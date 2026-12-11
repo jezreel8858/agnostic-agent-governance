@@ -1,0 +1,11 @@
+{
+  "schema_version": "1",
+  "allowed_effects": ["read", "write", "execute"],
+  "protected_paths": [".git", ".aag", ".github", ".codex", ".claude", "AGENTS.md", "CLAUDE.md"],
+  "required_controls": {
+    "read": ["target_scope", "result_observation"],
+    "write": ["target_scope", "preimage_digest", "result_observation"],
+    "execute": ["command_allowlist", "result_observation"]
+  },
+  "approval_effects": ["write", "execute"]
+}

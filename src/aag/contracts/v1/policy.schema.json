@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:policy",
+  "title": "AAG policy v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "allowed_effects", "protected_paths", "required_controls", "approval_effects"],
+  "properties": {
+    "schema_version": {"const": "1"},
+    "allowed_effects": {"$ref": "#/$defs/effects"},
+    "approval_effects": {"$ref": "#/$defs/effects"},
+    "protected_paths": {"$ref": "#/$defs/strings"},
+    "required_controls": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "read": {"$ref": "#/$defs/strings"},
+        "write": {"$ref": "#/$defs/strings"},
+        "execute": {"$ref": "#/$defs/strings"},
+        "external_write": {"$ref": "#/$defs/strings"}
+      }
+    }
+  },
+  "$defs": {
+    "text": {"type": "string", "minLength": 1, "pattern": "\\S", "not": {"pattern": "\u0000"}},
+    "strings": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/text"}},
+    "effects": {"type": "array", "uniqueItems": true, "items": {"enum": ["read", "write", "execute", "external_write"]}}
+  }
+}

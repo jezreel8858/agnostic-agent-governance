@@ -1,0 +1,29 @@
+{
+  "schema_version": "1",
+  "id": "bounded-change",
+  "version": "1.0.0",
+  "title": "Apply an authorized local change and verify its observed result",
+  "steps": [
+    {
+      "id": "inspect",
+      "capability": "workspace.read",
+      "effect": "read",
+      "skills": ["bounded-change"],
+      "completion": ["explicit_targets", "observed_preimage"]
+    },
+    {
+      "id": "apply",
+      "capability": "workspace.write",
+      "effect": "write",
+      "skills": ["bounded-change"],
+      "completion": ["trusted_authorization_for_complete_request", "observed_write_result"]
+    },
+    {
+      "id": "verify",
+      "capability": "process.execute",
+      "effect": "execute",
+      "skills": ["bounded-change"],
+      "completion": ["trusted_authorization_for_named_check", "observed_check_exit_and_output"]
+    }
+  ]
+}

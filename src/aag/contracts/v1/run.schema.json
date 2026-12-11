@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:run",
+  "title": "AAG persisted run envelope v1",
+  "description": "A versioned response envelope reusing the canonical nested request, policy, host, authorization and operation-result contracts.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "run_id", "request_id", "request_digest", "policy_digest", "project_digest", "request", "policy", "host", "status", "revision", "authorization", "result", "created_at", "updated_at"],
+  "properties": {
+    "schema_version": {"const": "1"},
+    "run_id": {"type": "string", "minLength": 1},
+    "request_id": {"type": "string", "minLength": 1},
+    "request_digest": {"$ref": "#/$defs/digest"},
+    "policy_digest": {"$ref": "#/$defs/digest"},
+    "project_digest": {"$ref": "#/$defs/digest"},
+    "request": {"$ref": "urn:aag:contracts:v1:operation-request"},
+    "policy": {"$ref": "urn:aag:contracts:v1:policy"},
+    "host": {"$ref": "urn:aag:contracts:v1:host-capabilities"},
+    "authorization": {"anyOf": [{"type": "null"}, {"$ref": "urn:aag:contracts:v1:authorization"}]},
+    "result": {"anyOf": [{"type": "null"}, {"$ref": "urn:aag:contracts:v1:operation-result"}]},
+    "status": {"enum": ["pending_approval", "ready", "running", "succeeded", "failed", "needs_reconciliation"]},
+    "revision": {"type": "integer", "minimum": 0},
+    "created_at": {"type": "string", "minLength": 1},
+    "updated_at": {"type": "string", "minLength": 1},
+    "decision": {"$ref": "urn:aag:contracts:v1:decision"},
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["revision", "kind", "payload", "created_at"],
+        "properties": {
+          "revision": {"type": "integer", "minimum": 0},
+          "kind": {"type": "string", "minLength": 1},
+          "payload": {"type": "object"},
+          "created_at": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "reconciliation": {"$ref": "urn:aag:contracts:v1:operation-result"}
+  },
+  "$defs": {"digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}
+}

@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=75", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agnostic-agent-governance"
+version = "0.1.0"
+description = "Deterministic, provider-independent governance for software engineering agents"
+readme = "README.md"
+requires-python = ">=3.12"
+authors = [{name = "Agnostic Agent Governance contributors"}]
+dependencies = ["jsonschema>=4.23,<5", "referencing>=0.35,<1", "PyYAML>=6.0.2,<7", "platformdirs>=4.3,<5"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Operating System :: OS Independent",
+  "Topic :: Software Development",
+]
+
+[project.optional-dependencies]
+mcp = ["mcp>=1.29,<2"]
+dev = ["pytest>=8.3,<10", "ruff>=0.9,<1", "build>=1.2,<2"]
+
+[project.scripts]
+aag = "aag.interfaces.cli:main"
+
+[project.urls]
+Repository = "https://github.com/jezreel8858/agnostic-agent-governance"
+Documentation = "https://github.com/jezreel8858/agnostic-agent-governance/tree/main/docs"
+Issues = "https://github.com/jezreel8858/agnostic-agent-governance/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+aag = ["contracts/**/*.json", "packs/**/*.json", "packs/**/*.yaml", "packs/**/*.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]

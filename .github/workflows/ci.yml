@@ -1,0 +1,92 @@
+name: Foundation quality
+
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  quality:
+    name: Python ${{ matrix.python }} / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ['3.12', '3.13']
+    env:
+      PYTHONIOENCODING: utf-8
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Build distributable wheel
+        run: |
+          python -m pip install build
+          python -m build --wheel
+      - name: Install wheel with development and MCP extras
+        shell: python
+        run: |
+          import pathlib
+          import subprocess
+          import sys
+          wheels = list(pathlib.Path('dist').glob('*.whl'))
+          if len(wheels) != 1:
+              raise SystemExit(f'Expected one wheel, found {len(wheels)}')
+          subprocess.run(
+              [sys.executable, '-m', 'pip', 'install', str(wheels[0]) + '[dev,mcp]'],
+              check=True,
+          )
+      - name: Lint
+        run: python -m ruff check .
+      - name: Check local documentation links
+        run: python scripts/check_docs.py
+      - name: Run complete test suite on Actions
+        run: python -m pytest -q
+      - name: Smoke pure policy benchmark
+        run: python benchmarks/policy.py --samples 10 --warmup 1
+      - name: Smoke installed package outside checkout
+        shell: python
+        run: |
+          import json
+          import os
+          import pathlib
+          import shutil
+          import subprocess
+          import sys
+          import tempfile
+          command = shutil.which('aag')
+          if command is None:
+              raise SystemExit('Installed aag entrypoint is missing')
+          with tempfile.TemporaryDirectory(prefix='aag-wheel-', dir=os.environ['RUNNER_TEMP']) as tmp:
+              root = pathlib.Path(tmp)
+              workspace = root / 'workspace with spaces'
+              runtime = root / 'runtime'
+              workspace.mkdir()
+              subprocess.run(
+                  [sys.executable, '-I', '-c', 'import aag; print(aag.__file__)'],
+                  cwd=root, check=True,
+              )
+              base = [command, '--workspace', str(workspace), '--runtime-dir', str(runtime)]
+              for arguments in (['init'], ['doctor', '--probe']):
+                  result = subprocess.run(
+                      [*base, *arguments], cwd=root, capture_output=True,
+                      text=True, encoding='utf-8', timeout=30, check=True,
+                  )
+                  json.loads(result.stdout)
+              print('Installed wheel: import, init and doctor succeeded outside checkout.')
