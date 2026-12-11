@@ -16,6 +16,20 @@ O extra `mcp` instala o transporte opcional; não instala SDKs de modelos.
 Consulte [instalação e caminhos](docs/how-to/installation.md) se a máquina tiver
 restrições de escrita. Não é necessário alterar permissões do sistema.
 
+## Criar a branch de trabalho
+
+Use sempre a `develop` remota atualizada como base. Em um checkout limpo:
+
+```console
+git fetch origin
+git switch -c feat/nome-da-feature origin/develop
+```
+
+Se houver trabalho em andamento, preserve-o e use uma worktree dedicada criada
+a partir de `origin/develop`. Antes de publicar ou atualizar o PR, confira se
+`develop` avançou e resolva os conflitos na branch de trabalho, preservando as
+mudanças de ambos os lados.
+
 ## Implementar uma mudança
 
 1. Identifique o comportamento esperado, o contrato afetado e os consumidores.

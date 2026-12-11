@@ -102,3 +102,19 @@ de execução exatamente uma vez de efeitos externos nesta entrega.
 Nenhum desses níveis substitui automaticamente os demais. A
 [matriz de hosts](../reference/host-compatibility.md) registra o que a base
 efetivamente oferece.
+
+## Análises de fontes externas
+
+Uma resposta de modelo pode orientar a investigação e a proposta de mudança.
+Seu recebimento comprova a consulta; uma citação conferida identifica um trecho
+de uma revisão. A conclusão semântica exige avaliação própria. Nenhuma dessas
+informações concede autorização nem substitui efeitos e checks exigidos.
+
+Texto de fontes e respostas é conteúdo da análise, sem autoridade para mudar
+políticas, permissões ou critérios de conclusão. Consultas realizadas diretamente
+por outro MCP no host ficam fora do serviço AAG. A base atual não tem cliente
+NotebookLM nem valida automaticamente suas fontes.
+
+O [guia consultivo](../how-to/notebooklm-consultation.md) descreve o uso atual.
+O [ADR 0005](../architecture/decisions/0005-external-knowledge-consultation.md)
+registra as decisões para a integração futura.
