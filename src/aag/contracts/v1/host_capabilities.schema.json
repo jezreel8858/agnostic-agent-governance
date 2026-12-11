@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:host-capabilities",
+  "title": "AAG host capabilities v1",
+  "description": "A trusted adapter supplies these observations; a declaration alone does not prove enforcement.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "host", "surface", "version", "platform", "capabilities", "controls"],
+  "properties": {
+    "schema_version": {"const": "1"},
+    "host": {"$ref": "#/$defs/text"},
+    "surface": {"$ref": "#/$defs/text"},
+    "version": {"$ref": "#/$defs/text"},
+    "platform": {"$ref": "#/$defs/text"},
+    "capabilities": {"$ref": "#/$defs/strings"},
+    "controls": {"$ref": "#/$defs/strings"},
+    "evidence_level": {"$ref": "#/$defs/text", "default": "reference"}
+  },
+  "$defs": {
+    "text": {"type": "string", "minLength": 1, "pattern": "\\S", "not": {"pattern": "\u0000"}},
+    "strings": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/text"}}
+  }
+}

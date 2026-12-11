@@ -1,0 +1,44 @@
+# Public contracts
+
+The `v1/` directory contains JSON Schema 2020-12 definitions included in the Python
+distribution. Public payloads require `schema_version: "1"`; unknown fields and
+versions are rejected, including run and operation-result response envelopes.
+References resolve only to fragments or bundled schema URNs in an offline
+registry. Validation does not retrieve schemas from the network.
+
+| Kind | Purpose |
+| --- | --- |
+| `operation_request` | Capability, effect, exact targets, complete parameters and requested controls |
+| `policy` | Allowed effects, protected paths, required controls and approval requirements |
+| `host_capabilities` | Adapter observations and their stated evidence level |
+| `authorization` | Application-issued approval bound to the complete request digest |
+| `decision` | Admission status, reason codes and outstanding/applied obligations |
+| `pack_manifest` | Exact resources belonging to a bundled declarative pack |
+| `workflow` | Participant-facing sequence of capabilities, skills and completion evidence |
+| `run` | Persisted operation, snapshots, lifecycle status, revision and optional response details |
+| `operation_result` | Observed outcome, evidence, verification and error details |
+
+Use `aag.contracts.validate(kind, payload)` to obtain a detached validated object.
+Use `aag.contracts.validation.schema(kind)` to inspect a detached bundled schema.
+The aliases `request` and `host`, and hyphenated kind spellings, resolve to the
+corresponding canonical contract. Validation never fills in authorization fields.
+
+`parameters` deliberately remains a JSON object: the concrete executor validates
+its exact keys and supported operation shape. Schema conformance alone therefore
+does not authorize an operation. The reference application also binds named checks
+to their trusted configured argv before approval.
+
+The operation digest is calculated from the complete normalized
+`OperationRequest.to_dict()` payload, including version, request ID, capability,
+effect, targets, every parameter and required controls. Key order does not alter
+the digest; changed values do. A model or remote request cannot manufacture trusted
+approval by supplying an otherwise valid authorization payload.
+
+Workflow definitions describe a canonical sequence for participants. They do not
+claim that the foundation contains a general workflow compiler or scheduler.
+
+Run envelopes reject unknown top-level fields and reuse the same nested request,
+policy, host, authorization and decision contracts. Optional events carry decoded
+JSON payloads. Operation results distinguish `succeeded`, `failed` and `unknown`;
+evidence and verification objects describe observations within their declared
+scope, not automatic proof of semantic correctness.

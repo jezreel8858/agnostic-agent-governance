@@ -1,0 +1,64 @@
+{
+  "schema_version": "1",
+  "id": "pure-policy-v1",
+  "cases": [
+    {
+      "id": "allowed-read",
+      "capability": "workspace.read",
+      "effect": "read",
+      "targets": ["example.txt"],
+      "expected_status": "allow",
+      "expected_reasons": ["policy_satisfied"]
+    },
+    {
+      "id": "write-needs-approval",
+      "capability": "workspace.write",
+      "effect": "write",
+      "targets": ["example.txt"],
+      "expected_status": "require_approval",
+      "expected_reasons": ["authorization_required"]
+    },
+    {
+      "id": "authorized-write",
+      "capability": "workspace.write",
+      "effect": "write",
+      "targets": ["example.txt"],
+      "authorization": true,
+      "expected_status": "allow",
+      "expected_reasons": ["policy_satisfied"]
+    },
+    {
+      "id": "protected-target",
+      "capability": "workspace.write",
+      "effect": "write",
+      "targets": [".git/config"],
+      "expected_status": "deny",
+      "expected_reasons": ["protected_target"]
+    },
+    {
+      "id": "unavailable-capability",
+      "capability": "remote.publish",
+      "effect": "execute",
+      "targets": ["example.txt"],
+      "expected_status": "deny",
+      "expected_reasons": ["capability_unavailable"]
+    },
+    {
+      "id": "unavailable-control",
+      "capability": "workspace.read",
+      "effect": "read",
+      "targets": ["example.txt"],
+      "required_controls": ["operating_system_sandbox"],
+      "expected_status": "deny",
+      "expected_reasons": ["control_unavailable"]
+    },
+    {
+      "id": "empty-scope",
+      "capability": "workspace.read",
+      "effect": "read",
+      "targets": [],
+      "expected_status": "deny",
+      "expected_reasons": ["scope_required"]
+    }
+  ]
+}

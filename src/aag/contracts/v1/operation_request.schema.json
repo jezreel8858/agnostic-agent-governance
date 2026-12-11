@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:operation-request",
+  "title": "AAG operation request v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "request_id", "capability", "effect", "targets", "parameters"],
+  "properties": {
+    "schema_version": {"const": "1"},
+    "request_id": {"$ref": "#/$defs/text"},
+    "capability": {"$ref": "#/$defs/text"},
+    "effect": {"enum": ["read", "write", "execute", "external_write"]},
+    "targets": {"$ref": "#/$defs/strings"},
+    "parameters": {"type": "object"},
+    "required_controls": {"$ref": "#/$defs/strings", "default": []}
+  },
+  "$defs": {
+    "text": {"type": "string", "minLength": 1, "pattern": "\\S", "not": {"pattern": "\u0000"}},
+    "strings": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/text"}}
+  }
+}

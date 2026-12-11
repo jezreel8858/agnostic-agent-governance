@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:decision",
+  "title": "AAG governance decision v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "status", "reasons", "obligations"],
+  "properties": {
+    "schema_version": {"const": "1"},
+    "status": {"enum": ["allow", "require_approval", "deny"]},
+    "reasons": {"$ref": "#/$defs/strings"},
+    "obligations": {"$ref": "#/$defs/strings"}
+  },
+  "$defs": {
+    "text": {"type": "string", "minLength": 1, "pattern": "\\S", "not": {"pattern": "\u0000"}},
+    "strings": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/text"}}
+  }
+}

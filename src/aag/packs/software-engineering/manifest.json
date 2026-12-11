@@ -1,0 +1,15 @@
+{
+  "schema_version": "1",
+  "id": "software-engineering",
+  "version": "1.0.0",
+  "policy": "policy.json",
+  "instructions": "instructions.md",
+  "workflows": [
+    {"id": "review", "path": "workflows/review.json"},
+    {"id": "bounded-change", "path": "workflows/bounded-change.json"}
+  ],
+  "skills": [
+    {"id": "code-review", "path": "skills/code-review/SKILL.md"},
+    {"id": "bounded-change", "path": "skills/bounded-change/SKILL.md"}
+  ]
+}

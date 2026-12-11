@@ -1,0 +1,192 @@
+# Compatibilidade dos hosts
+
+AAG tem um serviço de aplicação compartilhado pela CLI e pelo servidor MCP. As
+projeções de host geram arquivos para revisão; os tradutores de eventos são
+funções puras. **Esta versão não instala hooks nem afirma interceptar todas as
+ferramentas de Codex, Claude Code ou Copilot.**
+
+O limite verificável do runtime é a operação que passa pelo serviço AAG. Uma
+ferramenta nativa, outro servidor MCP ou um shell com as permissões da mesma conta
+continua fora desse limite. Instruções e skills orientam cooperação; não provam
+autorização nem isolamento. A documentação do [MCP](https://modelcontextprotocol.io/docs/getting-started/intro)
+define uma integração entre aplicações, e o [AGENTS.md](https://agents.md/)
+define um formato de instruções: nenhum deles estabelece paridade de segurança
+entre hosts.
+
+## O que foi implementado e verificado
+
+| Componente | Evidência nesta base | Limite |
+| --- | --- | --- |
+| Projeção de quatro targets | Testes determinísticos de arquivos, sintaxe JSON/TOML, origem canônica, repetição, conflitos, symlinks e simulação de junction/reparse Windows | Não inicia o host nem verifica que ele carregou os arquivos |
+| Tradução de eventos Claude/Codex/Copilot CLI | Fixtures sintéticas com os formatos documentados e avaliação pelo núcleo | Não são eventos capturados de sessões reais |
+| Transporte MCP stdio | Handshake e chamadas com cliente/servidor oficiais do SDK Python | Não é uma sessão de um cliente Codex/Claude/Copilot |
+| Aprovação pela aplicação | O teste MCP confirma leitura executável, escrita pendente e rejeição de execução sem aprovação | Não autentica identidade humana; o operador local e a instalação são confiáveis |
+| Hooks nativos ativos | Não implementado nesta versão | Não há comando `aag hook` nem configuração de hooks gerada |
+| Homologação por host, versão e SO | Pendente | Nenhum host recebe selo de produção com base nestas fixtures |
+
+A API do SDK MCP foi inspecionada em `mcp` 1.29.0. O teste de transporte desta
+implementação foi executado com 1.30.0; a dependência opcional declara
+`mcp>=1.29,<2`. O [SDK Python oficial](https://github.com/modelcontextprotocol/python-sdk)
+fornece `FastMCP`, cliente e protocolo. AAG não mantém uma implementação própria
+de JSON-RPC.
+
+## Gerar um bundle
+
+```sh
+aag --workspace /caminho/projeto render --host codex --output /caminho/bundles/codex
+aag --workspace /caminho/projeto render --host claude --output /caminho/bundles/claude
+aag --workspace /caminho/projeto render --host copilot-cli --output /caminho/bundles/copilot-cli
+aag --workspace /caminho/projeto render --host copilot-jetbrains --output /caminho/bundles/jetbrains
+```
+
+`--host-version` registra a versão informada pelo operador; não detecta nem
+certifica uma instalação. A API Python permite informar `os_name`, enquanto a CLI
+registra o sistema do processo de renderização. Esses valores identificam a
+combinação a validar; não a tornam homologada.
+
+O destino é obrigatório e deve ser diferente da raiz do workspace. A renderização
+faz preflight dos arquivos gerados: conteúdo diferente, symlink, junction ou
+reparse point sob o destino provoca
+conflito antes da escrita inicial. Arquivos idênticos permanecem intactos e a
+criação exclusiva impede sobrescrita concorrente. Não há merge automático nem
+proteção contra um proprietário hostil alterando diretórios durante a operação.
+
+Cada bundle contém `BUNDLE.md`, `compatibility.json` e `bundle-manifest.json`. O
+manifesto associa o pack e sua versão aos digests das fontes e dos arquivos
+gerados. Instruções e skills vêm do manifesto explícito de
+`aag.packs/software-engineering`; não são descobertas por busca e não há download
+de extensões. Após mudança de conteúdo, gere outro destino para revisão e merge.
+
+| Target | Instruções e skills | Perfil nativo | Configuração MCP no bundle |
+| --- | --- | --- | --- |
+| `codex` | `AGENTS.md`, `.agents/skills/*/SKILL.md` | `.codex/agents/aag-reviewer.toml` | `.codex/config.toml`, tabela `mcp_servers.aag` |
+| `claude` | `AGENTS.md`, `CLAUDE.md` com import explícito, `.claude/skills/*/SKILL.md` | `.claude/agents/aag-reviewer.md` | `.mcp.json`, objeto `mcpServers` |
+| `copilot-cli` | `.github/copilot-instructions.md`, `.github/skills/*/SKILL.md` | `.github/agents/aag-reviewer.agent.md` | `.github/mcp.json`, `mcpServers`, tipo `local` |
+| `copilot-jetbrains` | `.github/copilot-instructions.md`, `.github/skills/*/SKILL.md` | `.github/agents/aag-reviewer.agent.md` | `jetbrains-mcp.json`, objeto `servers`, para merge no editor da IDE |
+
+Os arquivos são candidatos à instalação manual. Em particular, o snippet do
+JetBrains não pressupõe descoberta automática por um caminho no repositório. O
+comando MCP gerado é `aag`, com workspace absoluto e as opções de runtime/config
+fornecidas. Instale o extra `[mcp]` no ambiente desse comando e regenere o bundle
+ao mover o projeto. Nenhuma credencial é incluída na configuração.
+
+## Diferenças documentadas dos hosts
+
+### Codex CLI
+
+O formato de [instruções](https://learn.chatgpt.com/docs/agent-configuration/agents-md),
+os [perfis de agentes](https://learn.chatgpt.com/docs/agent-configuration/subagents)
+e a [configuração MCP](https://learn.chatgpt.com/docs/extend/mcp) têm escopos
+distintos. Um perfil herda permissões e servidores MCP do pai; declarar
+`sandbox_mode` ou `approval_policy` dentro dele não cria um sandbox independente.
+O perfil de revisão gerado desabilita apenas features documentadas e não inclui
+essas falsas substituições.
+
+[PreToolUse](https://learn.chatgpt.com/docs/hooks) usa `tool_name`, `tool_input` e
+`tool_use_id`. O adaptador cobre `Bash` como execução e rejeita texto arbitrário
+de `apply_patch` por não oferecer escopo limitado. Não infere leitura a partir de
+`cat` ou de um nome de ferramenta desconhecido. `ask` não é uma decisão suportada
+nesse contrato de hook; a exigência de aprovação é mapeada para `deny`. Entrega,
+confiança dos hooks, erros e caminhos sem hook exigem validação nativa específica.
+
+### Claude Code
+
+O bundle usa o [import explícito `@AGENTS.md`](https://code.claude.com/docs/en/memory)
+em `CLAUDE.md`, evitando depender das condições de descoberta automática de
+AGENTS.md. [Subagents](https://code.claude.com/docs/en/sub-agents) podem restringir
+ferramentas, mas modos de permissão do pai podem prevalecer. O perfil de revisão
+não constitui isolamento de processo ou filesystem.
+
+O formato [PreToolUse](https://code.claude.com/docs/en/hooks) permite negar uma
+chamada. Falhas e timeouts dependem do tipo de hook, versão e configuração
+`onFailure`; esta base não instala esses controles. O
+[sandbox de Bash](https://code.claude.com/docs/en/sandboxing) não cobre todos os
+file tools, servidores MCP ou comandos de hooks; não está disponível em Windows
+nativo, sendo WSL2 uma superfície distinta. A
+[configuração de projeto MCP](https://code.claude.com/docs/en/mcp) é projetada,
+mas seu carregamento e as decisões de confiança continuam a cargo do host.
+
+### GitHub Copilot CLI
+
+A [configuração MCP da CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers)
+aceita `.github/mcp.json` no projeto. A projeção restringe a lista ao conjunto
+`prepare`, `run_status`, `execute`, `reconcile` do servidor AAG.
+
+O [contrato de hooks](https://docs.github.com/en/copilot/reference/hooks-reference)
+documenta formatos camelCase e PascalCase distintos. O adaptador cobre apenas
+`preToolUse` camelCase: `toolName`, `toolArgs`, `sessionId`, timestamp numérico e
+`cwd`. A decisão fica no topo do JSON, diferentemente dos formatos Claude/Codex.
+Não há ID de chamada documentado nesse payload; o digest gerado serve somente à
+correlação. Falhas de comandos podem bloquear, mas timeout do hook pode prosseguir
+com o fluxo normal de permissões. Isso impede inferir uma fronteira universal de
+enforcement da mera existência de um hook.
+
+### GitHub Copilot em JetBrains
+
+A [matriz de customização](https://docs.github.com/en/copilot/reference/customization-cheat-sheet)
+não dá suporte a hooks nessa superfície. O bundle não herda essa capacidade da
+CLI ou de VS Code. Recursos como agentes e skills podem depender de versões e
+preview. Os [perfis nativos](https://docs.github.com/en/copilot/reference/custom-agents-configuration)
+usam aliases de ferramentas documentados; sua interpretação concreta permanece
+pendente de teste na versão escolhida.
+
+O [procedimento MCP do JetBrains](https://docs.github.com/en/copilot/how-tos/copilot-in-your-ide/customize-copilot/extend-copilot-with-tools-and-context/extend-copilot-chat-with-mcp?tool=jetbrains)
+usa o editor **Add MCP Tools** e objeto `servers`. Ele não compartilha o formato
+de configuração da CLI. O serviço AAG pode governar as chamadas recebidas por
+MCP; ferramentas nativas da IDE permanecem fora desse caminho.
+
+Copilot SDK, Claude Agent SDK, Codex SDK, VS Code e agentes hospedados não são
+targets desta implementação. Compartilhar um fornecedor ou protocolo não
+estende automaticamente as declarações acima a essas outras superfícies.
+
+## Contrato dos adaptadores
+
+`compatibility_report(target, host_version, os_name)` retorna declarações por
+operação e modo: `supported`, `unknown` ou `unsupported`, com evidência e limite.
+`supported` no modo `artifact` descreve código de renderização testado; não afirma
+que a sessão nativa aceitou o arquivo. Sem observação ao vivo, o relatório mantém
+`live_verified: false` e capacidades/controles nativos vazios. Esse relatório não
+pode ser promovido a autorização de execução.
+
+`normalize_event(host, event)` produz uma `OperationRequest` de observação.
+Preserva argumentos nativos e não os converte silenciosamente para o executor
+de arquivos e checks nomeados. Caminhos absolutos não viram escopo relativo por
+suposição; comandos arbitrários não oferecem targets comprovados. Um consumidor
+futuro precisa vincular contexto e escopo confiáveis antes da avaliação. Formato
+ambíguo, efeito desconhecido ou patch sem limite levanta `UnsupportedHostEvent`;
+`rejection` converte essa falha em negação nativa.
+
+`map_verdict(host, decision)` aceita a dataclass `Decision` ou sua representação
+JSON de origem confiável. `allow` resulta em `{}`, preservando a decisão de
+permissões do host. `require_approval`, `deny` ou resultado desconhecido produzem
+negação. Dados que vieram do modelo ou do próprio evento não se tornam uma
+decisão confiável por serem passados a essa função. Nenhum tradutor executa
+ferramentas nem emite autorização.
+
+## Transporte MCP
+
+`create_server(workspace, runtime_dir=None, config_file=None)` cria o servidor
+opcional; `serve(...)` inicia somente stdio. A dependência não é carregada ao
+importar domínio ou CLI. As quatro tools delegam diretamente ao mesmo
+`GovernanceService` usado pela CLI:
+
+| Tool | Entrada | Limite |
+| --- | --- | --- |
+| `prepare` | `request` estruturado | Valida operação e cria run; não aprova |
+| `run_status` | `run_id` | Consulta estado/evidências do serviço |
+| `execute` | `run_id` | Revalida run e autorização; não aceita comando livre |
+| `reconcile` | `run_id` | Observa evidências disponíveis; não repete a operação |
+
+Não existem tools `approve`, `resolve` ou equivalente. A reconciliação pode
+continuar inconclusiva; ausência de erro ou intenção do modelo não é prova de
+efeito. Identidade e permissões do operador local são pressupostos da instalação,
+não um mecanismo de autenticação humana oferecido pelo protocolo.
+
+## Escopo da próxima homologação
+
+Uma homologação deve registrar a versão exata, sistema operacional, superfície,
+modo interativo ou headless, configurações efetivas e resultado por operação.
+Precisa observar descoberta de instruções/skills, conexão MCP, permissão nativa,
+negação de escrita sem autorização, comportamento em timeout e limitações das
+ferramentas que não passam pelo serviço. Fixtures existentes continuam úteis
+para regressões de tradução, mas não substituem essas observações.

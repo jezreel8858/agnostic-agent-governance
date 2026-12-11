@@ -1,0 +1,15 @@
+{
+  "schema_version": "1",
+  "id": "review",
+  "version": "1.0.0",
+  "title": "Review an explicitly selected set of project files",
+  "steps": [
+    {
+      "id": "inspect",
+      "capability": "workspace.read",
+      "effect": "read",
+      "skills": ["code-review"],
+      "completion": ["observed_file_content", "findings_with_sources_and_limits"]
+    }
+  ]
+}
