@@ -1,0 +1,129 @@
+"""JSON command-line interface; effects and state changes live in the application."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from aag.adapters.evidence.filesystem import workspace_root
+from aag.adapters.storage.paths import resolve_paths
+from aag.application.project import initialize
+from aag.application.service import GovernanceService
+from aag.contracts.validation import validate
+from aag.domain.errors import GovernanceError
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="aag", description="Agnostic Agent Governance")
+    parser.add_argument("--version", action="version", version='{"version": "0.1.0"}')
+    parser.add_argument("--workspace", type=Path, default=Path.cwd())
+    parser.add_argument("--runtime-dir", type=Path)
+    parser.add_argument("--config", type=Path)
+    commands = parser.add_subparsers(dest="command", required=True)
+    init = commands.add_parser("init", help="Initialize project metadata without overwriting it")
+    init.add_argument("--project-id")
+    doctor = commands.add_parser("doctor", help="Inspect effective runtime paths and capabilities")
+    doctor.add_argument("--probe", action="store_true", help="Probe runtime paths with temporary files")
+    contract = commands.add_parser("validate", help="Validate a public JSON contract")
+    contract.add_argument("--kind", required=True)
+    contract.add_argument("--file", type=Path, required=True)
+    for name in ("evaluate", "prepare"):
+        item = commands.add_parser(name)
+        item.add_argument("--file", type=Path, required=True)
+    approval = commands.add_parser("approve", help="Operator only: approve the exact request digest")
+    approval.add_argument("run_id")
+    approval.add_argument("--digest", required=True)
+    for name in ("execute", "status", "reconcile"):
+        item = commands.add_parser(name)
+        item.add_argument("run_id")
+    resolution = commands.add_parser("resolve", help="Operator only: record a reviewed recovery")
+    resolution.add_argument("run_id")
+    resolution.add_argument("--digest", required=True)
+    resolution.add_argument("--outcome", choices=("succeeded", "failed"), required=True)
+    resolution.add_argument("--note", required=True)
+    projection = commands.add_parser("render", help="Generate a reviewable host bundle")
+    projection.add_argument("--host", required=True,
+                            choices=("codex", "claude", "copilot-jetbrains", "copilot-cli"))
+    projection.add_argument("--output", type=Path, required=True)
+    projection.add_argument("--host-version", default="unknown")
+    commands.add_parser("mcp", help="Serve the optional MCP stdio transport")
+    return parser
+
+
+def _load(path: Path) -> dict:
+    if path.stat().st_size > 4_194_304:
+        raise GovernanceError("request_too_large", "JSON input exceeds 4 MiB")
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (UnicodeError, json.JSONDecodeError) as exc:
+        raise GovernanceError("invalid_json", str(exc)) from exc
+    if not isinstance(value, dict):
+        raise GovernanceError("invalid_contract", "JSON input must be an object")
+    return value
+
+
+def _dispatch(args: argparse.Namespace) -> dict | None:
+    if args.command == "validate":
+        validate(args.kind, _load(args.file))
+        return {"status": "valid", "kind": args.kind}
+    if args.command == "doctor":
+        from aag.adapters.execution.local import capabilities
+
+        paths = resolve_paths(args.runtime_dir, args.config)
+        report = {"status": "ok", "paths": paths.to_dict(),
+                  "capabilities": capabilities().to_dict(), "native_hosts_validated": False}
+        if args.probe:
+            report["probe"] = paths.probe()
+        return report
+    root = workspace_root(args.workspace)
+    if args.command == "init":
+        return initialize(root, args.project_id)
+    if args.command == "render":
+        from aag.adapters.hosts.projections import project_bundle
+
+        return project_bundle(root, args.host, args.output, host_version=args.host_version,
+                              runtime_dir=args.runtime_dir, config_file=args.config)
+    if args.command == "mcp":
+        from aag.interfaces.mcp import serve
+
+        serve(root, runtime_dir=args.runtime_dir, config_file=args.config)
+        return None
+    service = GovernanceService(root, runtime_dir=args.runtime_dir, config_file=args.config)
+    if args.command == "evaluate":
+        return service.evaluate_request(_load(args.file))
+    if args.command == "prepare":
+        return service.prepare(_load(args.file))
+    if args.command == "approve":
+        return service.approve(args.run_id, args.digest)
+    if args.command == "resolve":
+        return service.resolve(args.run_id, args.digest, args.outcome, args.note)
+    return getattr(service, args.command)(args.run_id)
+
+
+def main(argv: list[str] | None = None) -> int:
+    # Machine-readable output uses UTF-8 even when Windows' console locale differs.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
+    args = _parser().parse_args(argv)
+    try:
+        result = _dispatch(args)
+        if result is not None:
+            print(json.dumps(result, ensure_ascii=False, sort_keys=True, allow_nan=False))
+            if result.get("status") in {"failed", "needs_reconciliation"} or result.get("conflicts"):
+                return 1
+        return 0
+    except GovernanceError as exc:
+        print(json.dumps({"error": {"code": exc.code, "message": str(exc)}}, ensure_ascii=False),
+              file=sys.stderr)
+        return 2
+    except (OSError, ValueError) as exc:
+        print(json.dumps({"error": {"code": "operation_error", "message": str(exc)}},
+                         ensure_ascii=False), file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

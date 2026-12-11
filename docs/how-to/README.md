@@ -1,3 +1,8 @@
-# how-to
+# Guias de operação
 
-Guias para objetivos concretos de instalação, operação, integração e recuperação.
+- [Instalar e escolher os caminhos locais](installation.md).
+- [Preparar um bundle de host e iniciar o MCP](host-bundles.md).
+- [Recuperar uma operação interrompida](recovery.md).
+
+Se for seu primeiro contato, siga o
+[tutorial de alteração local](../tutorials/local-change.md).

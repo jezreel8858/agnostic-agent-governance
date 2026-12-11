@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:workflow",
+  "title": "AAG workflow definition v1",
+  "description": "A declarative guide for participants; it does not itself execute or authorize its steps.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "version", "title", "steps"],
+  "properties": {
+    "schema_version": {"const": "1"},
+    "id": {"$ref": "#/$defs/id"},
+    "version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
+    "title": {"type": "string", "minLength": 1},
+    "steps": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "capability", "effect", "skills", "completion"],
+        "properties": {
+          "id": {"$ref": "#/$defs/id"},
+          "capability": {"type": "string", "minLength": 1},
+          "effect": {"enum": ["read", "write", "execute", "external_write"]},
+          "skills": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/id"}},
+          "completion": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}}
+        }
+      }
+    }
+  },
+  "$defs": {"id": {"type": "string", "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"}}
+}

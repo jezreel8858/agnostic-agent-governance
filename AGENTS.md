@@ -11,7 +11,8 @@ Siga a solicitação autorizada pelo mantenedor. Evite planos, aprovações e wo
 - Configuração canônica e projeções identificadas.
 - Cada alegação de controle precisa de evidência e limite documentados.
 - SDKs de fornecedores são opcionais.
-- Estado, cache e temporários ficam fora do checkout e são configuráveis.
+- Estado, cache e temporários de runtime ficam fora do checkout e são configuráveis.
+  Staging de uma atualização autorizada pode usar o diretório do alvo para sua substituição atômica por arquivo.
 
 ## Qualidade
 

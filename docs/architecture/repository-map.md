@@ -2,7 +2,7 @@
 
 ## Critério de organização
 
-Um pacote Python, com contextos separados por responsabilidade e dependências voltadas ao domínio. Esta estrutura foi criada antes da implementação funcional.
+Um pacote Python, com contextos separados por responsabilidade e dependências voltadas ao domínio. A estrutura foi criada antes da implementação funcional; a fundação mantém o mesmo mapa durante a entrega vertical.
 
 | Caminho | Responsabilidade |
 |---|---|
