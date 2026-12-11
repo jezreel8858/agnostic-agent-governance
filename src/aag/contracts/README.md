@@ -17,6 +17,9 @@ registry. Validation does not retrieve schemas from the network.
 | `workflow` | Participant-facing sequence of capabilities, skills and completion evidence |
 | `run` | Persisted operation, snapshots, lifecycle status, revision and optional response details |
 | `operation_result` | Observed outcome, evidence, verification and error details |
+| `task_request` | Explicit bounded-change proposal inputs, concrete changes and named checks |
+| `input_manifest` | Declared paths, existence, byte lengths and SHA-256 values |
+| `task` | Immutable proposal, approval, child runs, historical completion and current verification |
 
 Use `aag.contracts.validate(kind, payload)` to obtain a detached validated object.
 Use `aag.contracts.validation.schema(kind)` to inspect a detached bundled schema.
@@ -34,8 +37,12 @@ effect, targets, every parameter and required controls. Key order does not alter
 the digest; changed values do. A model or remote request cannot manufacture trusted
 approval by supplying an otherwise valid authorization payload.
 
-Workflow definitions describe a canonical sequence for participants. They do not
-claim that the foundation contains a general workflow compiler or scheduler.
+Workflow definitions describe a canonical sequence for participants. Only the
+explicit `execution: bounded_change_v1` has a dedicated application coordinator;
+there is no general workflow compiler or scheduler. Task approval binds the whole
+proposal, including commands and expected manifests. `proposal_revision` identifies
+immutable content; `revision` protects concurrent database updates. A historical
+completion never substitutes for `current_verification.valid`.
 
 Run envelopes reject unknown top-level fields and reuse the same nested request,
 policy, host, authorization and decision contracts. Optional events carry decoded

@@ -4,11 +4,13 @@
 and their Agent Skills. These files are the canonical sources for host projections.
 
 - `review`: inspect explicit file targets and return findings with evidence.
-- `bounded-change`: inspect, request an authorized write, and run a focal named check.
+- `bounded-change`: prepare one frozen task, obtain its exact approval, apply the
+  changes and verify all required named checks against the same input manifest.
 
-The workflows guide participants. The foundation evaluates and records individual
-operations; it does not claim to schedule a whole workflow. Skills supply semantic
-guidance and do not grant capabilities or authorization.
+Pack version 1.1.0 names the dedicated `bounded_change_v1` application coordinator
+for bounded-change. Completion strings remain descriptive; they are not evaluated
+as code. Other workflows guide participants. Skills supply semantic guidance and
+do not grant capabilities or authorization. Individual operations remain available.
 
 The default policy protects Git metadata and governance/host configuration. It
 requires scoped structured reads, preimage checks for writes, and an exact command

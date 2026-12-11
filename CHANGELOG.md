@@ -3,6 +3,32 @@
 O histórico registra alterações observáveis e limites relevantes. Uma seção
 de versão não implica publicação automática em um registry.
 
+## Não lançado — tarefas bounded-change
+
+### Adicionado
+
+- Tarefas com proposta imutável por identidade e revisão, operações concretas
+  e aprovação única vinculada a um conjunto finito de runs.
+- Manifesto unido de arquivos alterados, inputs declarados dos checks e
+  configuração; conferência de entradas antes e depois da verificação.
+- Conclusão histórica separada da validade atual, retomada sem replay de
+  operações terminais e revisão posterior com história preservada.
+- Comandos `task prepare`, `approve`, `execute`, `status` e `reconcile`, com
+  o mesmo serviço de aplicação usado pelas quatro novas tools de tarefa MCP.
+- Coordenação local entre processos para efeitos e observações no workspace.
+- Contratos `task_request`, `input_manifest` e `task`; pack de engenharia de
+  software 1.1.0 com execução `bounded_change_v1`.
+- Exemplo de tarefa pelo serviço público, tutorial, recuperação e roteiro
+  de pilotos em Codex e Copilot JetBrains.
+
+### Limites
+
+- Inputs têm cobertura declarada e subprocessos continuam sem sandbox AAG.
+- Falha de check não concede tentativas ilimitadas; efeitos incertos exigem
+  reconciliação e relato do operador não equivale a teste observado.
+- Pilotos reais de hosts permanecem pendentes. A versão do pack não altera
+  implicitamente a versão do pacote Python nem publica uma release.
+
 ## 0.1.0 — Fundação
 
 ### Adicionado

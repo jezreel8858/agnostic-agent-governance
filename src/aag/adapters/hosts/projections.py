@@ -96,7 +96,9 @@ def _render(
         if target == "copilot-cli":
             files[".github/mcp.json"] = _json({
                 "mcpServers": {"aag": {"type": "local", **launch,
-                                       "tools": ["prepare", "run_status", "execute", "reconcile"]}},
+                                       "tools": ["prepare", "run_status", "execute", "reconcile",
+                                                 "task_prepare", "task_status", "task_execute",
+                                                 "task_reconcile"]}},
             })
         else:
             # JetBrains supplies its own configuration editor. This is an import
@@ -117,6 +119,11 @@ def _render(
         "Instructions are cooperative guidance. MCP controls only calls through the AAG service; "
         "native tools and a full shell remain outside that boundary. The service exposes no "
         "approval tool. The operator's local approval path requires the exact prepared digest. "
+        "For bounded changes, prepare the task with `task_prepare`, review the frozen proposal, "
+        "and obtain operator approval for its explicit revision and proposal digest before "
+        "`task_execute`. Inspect `task_status` for completion and current verification; use "
+        "`task_reconcile` after an uncertain outcome. The `aag-reviewer` profile remains for "
+        "review; use the host's implementation mode with the AAG MCP tools for execution. "
         "Profiles do not establish a separate sandbox. Review `compatibility.json` for the "
         "host, surface, version, OS, per-operation evidence and remaining limits.\n\n"
         "Fixtures cover rendering and event translation, not a live native host session.\n"

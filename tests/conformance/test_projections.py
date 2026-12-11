@@ -56,12 +56,31 @@ def test_mcp_configs_use_the_documented_host_format_and_bounded_tool_interface(t
     elif target == "copilot-cli":
         entry = json.loads((output / ".github/mcp.json").read_text(encoding="utf-8"))["mcpServers"]["aag"]
         assert entry["type"] == "local"
-        assert set(entry["tools"]) == {"prepare", "run_status", "execute", "reconcile"}
+        assert set(entry["tools"]) == {
+            "prepare", "run_status", "execute", "reconcile",
+            "task_prepare", "task_status", "task_execute", "task_reconcile",
+        }
     else:
         entry = json.loads((output / "jetbrains-mcp.json").read_text(encoding="utf-8"))["servers"]["aag"]
     assert entry["command"] == "aag"
     assert entry["args"] == ["--workspace", str(workspace), "--runtime-dir", str(runtime),
                              "--config", str(config), "mcp"]
+
+
+@pytest.mark.parametrize("target", ["copilot-cli", "copilot-jetbrains"])
+def test_task_bundle_keeps_reviewer_restricted_and_operator_approval_separate(tmp_path, target):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    output = tmp_path / target
+    project_bundle(workspace, target, output)
+    profile = (output / ".github/agents/aag-reviewer.agent.md").read_text(encoding="utf-8")
+    assert 'tools: ["read", "search"]' in profile
+    bundle = (output / "BUNDLE.md").read_text(encoding="utf-8")
+    for name in ("task_prepare", "task_execute", "task_status", "task_reconcile"):
+        assert f"`{name}`" in bundle
+    assert "operator approval" in bundle
+    assert "explicit revision and proposal digest" in bundle
+    assert "native tools and a full shell remain outside that boundary" in bundle
 
 
 def test_conflicting_user_file_is_preserved_and_prevents_partial_bundle(tmp_path):

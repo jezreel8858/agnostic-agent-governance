@@ -25,14 +25,17 @@ o efeito pretendido.
 | Entrada | Contrato, efeito, capability e alvos validados. | Validação estrutural não resolve a intenção semântica. |
 | Política | Decisão determinística e necessidade de aprovação. | A decisão depende dos fatos informados e do contexto verificado. |
 | Tentativa | Identidade, digest, estado persistente e transição. | Persistência local não autentica um usuário humano. |
+| Tarefa | Proposta imutável, conjunto finito de runs e evidências vinculadas aos inputs. | A cobertura dos inputs é declarada; não determina a qualidade semântica dos checks. |
 | Executor local | Verificações de território e pré-condições da operação integrada. | Não intercepta comandos executados fora dele. |
 | Host | Projeção de instruções e integração explicitamente declaradas. | Markdown não impõe permissões ao processo do host. |
 
 ## Aprovação do operador
 
-`approve` é uma operação da CLI, destinada ao contexto local do operador. O
+`approve` e `task approve` são operações da CLI, destinadas ao contexto local do operador. O
 digest esperado evita aprovar inadvertidamente um pedido diferente. O MCP
-não expõe esse comando.
+não expõe esses comandos. O aceite de tarefa autoriza apenas as operações
+concretas da proposta preparada e seus inputs vinculados; não é uma permissão
+geral para futuras mudanças ou novas tentativas.
 
 Essa separação reduz a superfície disponível pela interface MCP, mas não
 estabelece isolamento de usuários. Se um agente também recebe shell com
@@ -68,6 +71,18 @@ ou efeitos externos. Limitar o conteúdo capturado em uma resposta também
 não limita automaticamente o consumo de disco, CPU ou rede do programa.
 
 ## Falha, reinício e efeito incerto
+
+O manifesto da tarefa inclui todos os arquivos alterados, os inputs declarados
+dos checks e a configuração do projeto. Os hashes antes e depois da execução
+vinculam a evidência a esse conjunto. Não identificam dependências omitidas
+nem garantem detectar uma alteração externa que seja revertida durante o
+intervalo. Código de teste também pode ter efeitos: aprovar sua execução
+exige revisar o conteúdo vinculado, não apenas seu nome.
+
+O lock local serializa operações e observações cooperativas entre processos
+do AAG que usam o mesmo estado. Ele não impede editores externos ou ferramentas
+nativas do host. `completion` preserva a conclusão histórica;
+`current_verification` informa se ela permanece aplicável aos inputs atuais.
 
 Uma transação protege a progressão do estado local. Ela não torna atômicos
 um efeito externo e o registro da conclusão. Se o processo encerrar depois

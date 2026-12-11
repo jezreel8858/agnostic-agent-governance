@@ -18,6 +18,8 @@ aplicam os efeitos que realmente suportam. CLI e MCP usam as mesmas regras.
 |---|---|
 | Política determinística | Avalia efeito, capability, alvos, controles e autorização com razões estruturadas. |
 | Autorização vinculada | O operador aprova o digest exato de um pedido preparado. |
+| Tarefa bounded-change | Uma proposta imutável reúne alteração e checks, com aceite único do conjunto finito de operações. |
+| Conclusão verificável | Manifestos vinculam os checks ao conteúdo; a validade atual é separada da conclusão histórica. |
 | Executor local | Lê arquivos, aplica conteúdo com pré-condição e executa checks nomeados. |
 | Estado recuperável | SQLite por workspace, revisão, idempotência e reconciliação explícita de efeitos incertos. |
 | Runtime portátil | Paths resolvidos centralmente, defaults da plataforma e raiz configurável fora do consumidor. |
@@ -39,10 +41,11 @@ aag --help
 python examples/local-change/demo.py --workspace ../aag-demo-workspace --runtime-dir ../aag-demo-runtime
 ```
 
-A demonstração cria um projeto descartável, lê o arquivo e prepara uma
-correção. Ela para antes de aplicar a escrita, permitindo revisar o pedido e
-seu digest. O [tutorial completo](docs/tutorials/local-change.md) continua com
-aprovação, execução, verificação por teste focal e consulta de estado.
+A demonstração cria um projeto descartável e prepara uma tarefa de correção
+com seu check focal. Ela para antes da escrita e do teste, permitindo revisar
+a proposta, os inputs e seu digest. O
+[tutorial completo](docs/tutorials/local-change.md) continua com uma aprovação,
+execução, conclusão e consulta da validade atual.
 
 Para o transporte MCP, instale `python -m pip install ".[mcp]"`. Para máquinas
 com restrições de escrita, escolha um diretório permitido usando
@@ -73,6 +76,23 @@ flowchart TD
 O [mapa do repositório](docs/architecture/repository-map.md) mostra as
 responsabilidades e as dependências. Os
 [ADRs](docs/architecture/decisions/README.md) registram as decisões da fundação.
+
+## Concluir uma tarefa delimitada
+
+`task prepare` congela as operações e os inputs de uma revisão. `task approve`
+autoriza somente esse conjunto. `task execute` aplica a alteração e executa
+os checks elegíveis usando os mesmos casos de uso de operações. `task status`
+retorna os runs, a conclusão histórica e `current_verification`.
+
+O manifesto inclui os arquivos alterados, os inputs declarados dos checks e
+a configuração do projeto. Uma edição posterior pode tornar a evidência atual
+inválida sem apagar o que foi observado. Falhas e efeitos incertos não são
+repetidos automaticamente; uma nova proposta exige a revisão seguinte.
+
+Veja [como a tarefa é verificada](docs/explanation/bounded-change.md) e o
+[roteiro de pilotos Codex/Copilot JetBrains](docs/how-to/bounded-change-host-pilot.md).
+Os pilotos nativos continuam pendentes; o perfil `aag-reviewer` é somente de
+revisão, não o executor desse percurso.
 
 ## Garantias e limites
 

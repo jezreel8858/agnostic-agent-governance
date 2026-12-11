@@ -23,6 +23,13 @@ arguments. It does not provide operating-system isolation for child processes.
 Describe unavailable controls and uncertain outcomes explicitly. Never repeat a
 possibly executed operation before reconciliation with external evidence.
 
-The workflow definitions guide participants; this foundation governs individual
-operations and does not claim to schedule or complete a whole workflow. Native
-host projections are integration guidance, not proof of live host conformance.
+For a bounded change with known files and checks, use the task API described by
+the bounded-change skill: prepare the frozen proposal, obtain its exact local
+operator approval, execute it and inspect current verification. Do not execute
+its child runs individually. A terminal run is historical evidence; a task's
+`current_verification.valid` determines whether its recorded completion still
+applies to the current declared files. Changes need a new reviewed proposal.
+
+Only bounded-change has a dedicated application coordinator. Other workflow
+definitions guide participants and are not executable authorization. Native host
+projections are integration guidance, not proof of live host conformance.

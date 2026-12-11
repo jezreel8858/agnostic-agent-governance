@@ -63,7 +63,7 @@ def test_database_newer_than_supported_is_not_reinitialized(tmp_path):
 
     database = tmp_path / "future.sqlite3"
     with sqlite3.connect(database) as conn:
-        conn.execute("PRAGMA user_version = 2")
+        conn.execute("PRAGMA user_version = 3")
     with pytest.raises(GovernanceError) as caught:
         RunStore(database)
     assert caught.value.code == "unsupported_database_version"

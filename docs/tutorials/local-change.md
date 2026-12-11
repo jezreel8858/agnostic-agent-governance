@@ -1,137 +1,145 @@
-# Tutorial — da leitura à alteração verificada
+# Tutorial — uma tarefa com alteração e verificação
 
-Este percurso usa o executor local real, SQLite e um teste `unittest`. Não
-usa modelo de IA, conta de provedor nem SDK. A tarefa é corrigir uma função
-que subtrai quando deveria somar, em uma fixture descartável.
+Este percurso usa o executor local real, SQLite e um check `unittest`. Não
+precisa de modelo de IA, conta de provedor ou SDK. A fixture contém uma função
+que subtrai quando deveria somar. Uma única proposta congela a correção e o
+check que deve validar seu resultado.
 
 ## 1. Instalar e preparar a demonstração
 
 Instale o pacote seguindo o [guia de instalação](../how-to/installation.md).
-Execute os comandos abaixo a partir da raiz do checkout. Use dois diretórios
-novos, lado a lado e fora dele:
+Execute o comando na raiz do checkout, usando diretórios novos fora dele:
 
 ```console
 python examples/local-change/demo.py --workspace ../aag-demo-workspace --runtime-dir ../aag-demo-runtime
 ```
 
-O script recusa um workspace já ocupado. Ele cria `calculator.py`,
-`test_calculator.py`, o manifesto e três pedidos JSON. Faz a leitura governada
-de `calculator.py` e prepara uma escrita; sem `--approve`, a escrita fica
-aguardando autorização e o teste ainda não foi executado pelo check.
+O script recusa um workspace ocupado e runtime dentro dele. Cria
+`calculator.py`, `test_calculator.py`, `.aag/project.yaml` e `task-request.json`.
+Essa criação inicial é a montagem explícita da fixture, não uma operação
+emitida por um agente. A alteração posterior passa pelo serviço AAG.
 
-O relatório mostra o workspace, o runtime, a tentativa de escrita e o caminho
-de `check-request.json`. A fixture original contém:
+Sem `--approve`, o script prepara a tarefa e para antes da escrita e do check.
+A saída JSON apresenta `workspace`, `runtime_dir`, `task_request` e `task`.
+A identidade da demonstração é `local-change-demo`, revisão de proposta 1.
 
 ```python
 def add(left, right):
     return left - right
 ```
 
-A alteração proposta troca a subtração pela soma. O conteúdo anterior está
-vinculado a `before_sha256`; o pedido inclui o conteúdo completo a escrever.
+A proposta troca a subtração pela soma. O check `focused-tests` executa o
+interpretador do AAG com `-B -m unittest test_calculator`, para verificar
+`add(2, 3) == 5`. Tanto o código quanto o teste são inputs declarados; a
+configuração do projeto entra automaticamente no manifesto.
 
-## 2. Inspecionar o ambiente e o pedido
+## 2. Validar, preparar e revisar
 
 ```console
 aag --workspace ../aag-demo-workspace --runtime-dir ../aag-demo-runtime doctor --probe
-aag --workspace ../aag-demo-workspace --runtime-dir ../aag-demo-runtime validate --kind request --file ../aag-demo-workspace/write-request.json
-aag --workspace ../aag-demo-workspace --runtime-dir ../aag-demo-runtime evaluate --file ../aag-demo-workspace/write-request.json
+aag --workspace ../aag-demo-workspace --runtime-dir ../aag-demo-runtime validate --kind task_request --file ../aag-demo-workspace/task-request.json
+aag --workspace ../aag-demo-workspace --runtime-dir ../aag-demo-runtime task prepare --file ../aag-demo-workspace/task-request.json
 ```
 
-`validate` confere a estrutura. `evaluate` mostra a decisão e os digests,
-com `diagnostic_only: true`. Nenhum dos dois substitui a preparação e a
-aprovação da tentativa.
+A validação estrutural não autoriza efeitos. A preparação já foi feita pelo
+script; repetir o mesmo pedido recupera sua proposta, sem criar outra tarefa.
+Confira no resultado:
 
-## 3. Preparar e revisar a escrita
+- `task_id`, `proposal_revision` e o objetivo.
+- `proposal`, incluindo operações concretas, conteúdos, comando efetivo e
+  manifestos anterior (`input_manifest`) e esperado (`expected_manifest`).
+- `runs`: a operação de aplicação e a verificação nomeada, com seus próprios
+  IDs e digests.
+- `proposal_digest`, que será aprovado, e `approval`, ainda ausente.
+- `completion`, ainda ausente, e `current_verification.valid`, ainda falso.
+
+O manifesto unido inclui `calculator.py`, `test_calculator.py` e
+`.aag/project.yaml`. Ele não descobre dependências transitivas. Em um projeto
+real, declare os módulos, testes e configurações relevantes para o check.
+
+## 3. Aprovar o conjunto finito e executar
+
+Copie o `proposal_digest` real do resultado anterior. Substitua
+`PROPOSAL_DIGEST` abaixo por esse valor; não use o digest de outro arquivo,
+de um run isolado ou de uma revisão anterior.
 
 ```console
-aag --workspace ../aag-demo-workspace --runtime-dir ../aag-demo-runtime prepare --file ../aag-demo-workspace/write-request.json
+aag --workspace ../aag-demo-workspace --runtime-dir ../aag-demo-runtime task approve local-change-demo --revision 1 --digest PROPOSAL_DIGEST
+aag --workspace ../aag-demo-workspace --runtime-dir ../aag-demo-runtime task execute local-change-demo --revision 1
+aag --workspace ../aag-demo-workspace --runtime-dir ../aag-demo-runtime task status local-change-demo --revision 1
 ```
 
-O script já preparou esse pedido. Repetir `prepare` com a mesma identidade e
-conteúdo recupera a tentativa correspondente, em vez de criar outra ação.
-Confira:
+A aprovação abrange apenas os pedidos preparados daquela revisão: esta
+escrita e este check, sobre as entradas vinculadas. Não permite incluir
+outros comandos nem repetir um check falho indefinidamente. O operador
+precisa revisar também o código executado pelo teste, que herda suas
+permissões do sistema operacional e não é isolado por um sandbox do AAG.
 
-- `request.capability`: `workspace.write`.
-- `request.effect`: `write`.
-- `request.targets`: apenas `calculator.py`.
-- `request.parameters.changes`: conteúdo anterior esperado e conteúdo novo.
-- `status`: `pending_approval`.
+A aprovação pressupõe um contexto local confiável, sem autenticar uma pessoa.
+Ela não é uma ferramenta MCP. Veja as
+[fronteiras de confiança](../explanation/trust-boundaries.md).
 
-Copie `run_id` e `request_digest` do resultado. Nos próximos comandos,
-substitua `WRITE_RUN_ID` e `WRITE_DIGEST` por esses valores reais.
+## 4. Interpretar a conclusão
 
-## 4. Aprovar como operador e executar
+Na execução bem-sucedida desta fixture, o resultado esperado é:
+
+- `status: completed`.
+- `completion` com identidade da tarefa, digest da proposta, digest do
+  manifesto, IDs dos runs e instante de verificação.
+- `current_verification.valid: true`, com observação das entradas atuais.
+- Evidência do check `focused-tests` com exit code zero.
+
+A escrita possui sua evidência de integridade; o check possui sua evidência
+observada de execução. A tarefa associa ambos ao conteúdo previsto. O teste
+cobre o comportamento que ele exerce, não a correção completa de qualquer
+programa que use a função.
+
+## 5. Observar a invalidação após o teste
+
+Como exercício opcional na fixture descartável, abra `calculator.py` e
+acrescente um comentário depois da conclusão. Consulte novamente:
 
 ```console
-aag --workspace ../aag-demo-workspace --runtime-dir ../aag-demo-runtime approve WRITE_RUN_ID --digest WRITE_DIGEST
-aag --workspace ../aag-demo-workspace --runtime-dir ../aag-demo-runtime execute WRITE_RUN_ID
-aag --workspace ../aag-demo-workspace --runtime-dir ../aag-demo-runtime status WRITE_RUN_ID
+aag --workspace ../aag-demo-workspace --runtime-dir ../aag-demo-runtime task status local-change-demo --revision 1
 ```
 
-A aprovação deve ocorrer no contexto do operador que revisou o pedido. Ela
-não é autenticação de identidade humana. O
-[modelo de confiança](../explanation/trust-boundaries.md) explica por que um
-agente com shell irrestrito exige controles adicionais do host.
+A conclusão histórica permanece em `completion`, mas a correspondência com
+o conteúdo atual deixa de ser válida. Leia `current_verification.reasons`.
+Mesmo uma mudança sem efeito semântico altera os bytes vinculados; o runtime
+não reaproveita o resultado antigo como um novo teste.
 
-O resultado esperado é `succeeded`, com evidência do arquivo e
-`verification.kind: content_sha256`. `tests_executed: false` informa que essa
-etapa conferiu os bytes escritos; ela não executou o teste.
+Para corrigir, ampliar ou tentar novamente uma tarefa, prepare a revisão
+seguinte com as pré-condições atuais e o conjunto completo de mudanças e
+checks pretendidos. Revise e autorize seu novo digest. Não reescreva a
+proposta anterior nem ajuste hashes automaticamente para ocultar uma
+alteração externa.
 
-Se o conteúdo anterior mudar antes da execução, a pré-condição deixa de
-ser válida. Não atualize o hash automaticamente para fazer o pedido passar:
-leia a mudança, revise o escopo e prepare outro pedido quando necessário.
+## 6. Retomar com a mesma identidade
 
-## 5. Preparar a verificação como outra operação
+Reabrir a CLI ou o host não exige reconstruir o trabalho em memória: consulte
+`task status` com o mesmo `task_id` e `proposal_revision`. A execução pode
+continuar operações ainda não iniciadas, desde que a proposta e suas entradas
+continuem elegíveis. Ela não repete runs terminais nem efeitos incertos.
 
-O manifesto da fixture define `focused-tests`, que executa o interpretador
-Python corrente com `-B -m unittest test_calculator`. O pedido de teste
-referencia esse nome:
-
-```console
-aag --workspace ../aag-demo-workspace --runtime-dir ../aag-demo-runtime prepare --file ../aag-demo-workspace/check-request.json
-```
-
-Revise o `argv` efetivo, o timeout e o digest da configuração no pedido
-normalizado. Copie seu novo `run_id` e `request_digest` como `CHECK_RUN_ID` e
-`CHECK_DIGEST`:
-
-```console
-aag --workspace ../aag-demo-workspace --runtime-dir ../aag-demo-runtime approve CHECK_RUN_ID --digest CHECK_DIGEST
-aag --workspace ../aag-demo-workspace --runtime-dir ../aag-demo-runtime execute CHECK_RUN_ID
-aag --workspace ../aag-demo-workspace --runtime-dir ../aag-demo-runtime status CHECK_RUN_ID
-```
-
-Agora a evidência deve registrar o check `focused-tests`, `exit_code: 0` e
-`verification.kind: named_check`. O resultado sustenta o comportamento
-exercitado pelo teste — `add(2, 3) == 5` — e não uma avaliação abrangente de
-qualidade do projeto.
-
-## 6. Interpretar repetição e recuperação
-
-Repetir `execute` para uma tentativa terminal devolve o resultado persistido.
-Para uma observação nova, use um novo `request_id`; não reutilize a identidade
-da leitura inicial esperando um snapshot atualizado.
-
-Uma tentativa incerta não é repetida automaticamente. Consulte
-[recuperação](../how-to/recovery.md) para `needs_reconciliation` ou `running`
-após uma interrupção.
+Uma falha exige decisão sobre uma nova proposta; uma interrupção com efeito
+incerto exige reconciliação. Consulte [recuperação](../how-to/recovery.md)
+antes de criar novas operações. Para exercitar o percurso no editor, use o
+[roteiro de pilotos](../how-to/bounded-change-host-pilot.md).
 
 ## Demonstração automática explicitamente autorizada
 
-Em outros diretórios novos, o mesmo script aceita uma autorização explícita
-para a fixture conhecida:
+Em diretórios novos, o mesmo script aceita uma autorização expressa para a
+fixture conhecida:
 
 ```console
 python examples/local-change/demo.py --workspace ../aag-auto-workspace --runtime-dir ../aag-auto-runtime --approve
 ```
 
-Essa opção autoriza somente a escrita e a verificação dessa demonstração.
-O script também observa um teste inicial falhando antes da correção. Essa
-execução inicial é feita diretamente pelo harness da fixture; a verificação
-posterior passa pela operação governada `process.execute`. Não represente a
-checagem inicial como uma reserva AAG.
+O flag aprova somente a tarefa preparada por essa demonstração. O script
+executa e consulta o mesmo serviço compartilhado da CLI/MCP; seu único check
+é o teste focal configurado. Não executa uma suíte de projeto nem um teste
+inicial fora do fluxo governado. O comando retorna falha se não houver uma
+conclusão com verificação atual válida.
 
-O flag não é um modelo de autenticação nem um padrão para aprovar pedidos de
-origem desconhecida automaticamente. O percurso manual acima mantém a
-revisão do pedido concreta e visível.
+Esse flag não é um padrão para aprovar pedidos de origem desconhecida. O
+percurso manual permite revisar concretamente a proposta antes do aceite.

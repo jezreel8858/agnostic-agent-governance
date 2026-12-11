@@ -21,6 +21,7 @@ entre hosts.
 | Tradução de eventos Claude/Codex/Copilot CLI | Fixtures sintéticas com os formatos documentados e avaliação pelo núcleo | Não são eventos capturados de sessões reais |
 | Transporte MCP stdio | Handshake e chamadas com cliente/servidor oficiais do SDK Python | Não é uma sessão de um cliente Codex/Claude/Copilot |
 | Aprovação pela aplicação | O teste MCP confirma leitura executável, escrita pendente e rejeição de execução sem aprovação | Não autentica identidade humana; o operador local e a instalação são confiáveis |
+| Tarefa bounded-change | Casos de uso compartilhados de preparação, execução, consulta e reconciliação, com contrato de inputs e conclusão | Não comprova execução de uma sessão nativa de Codex ou Copilot JetBrains |
 | Hooks nativos ativos | Não implementado nesta versão | Não há comando `aag hook` nem configuração de hooks gerada |
 | Homologação por host, versão e SO | Pendente | Nenhum host recebe selo de produção com base nestas fixtures |
 
@@ -110,7 +111,8 @@ mas seu carregamento e as decisões de confiança continuam a cargo do host.
 
 A [configuração MCP da CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers)
 aceita `.github/mcp.json` no projeto. A projeção restringe a lista ao conjunto
-`prepare`, `run_status`, `execute`, `reconcile` do servidor AAG.
+`prepare`, `run_status`, `execute`, `reconcile`, `task_prepare`, `task_status`,
+`task_execute` e `task_reconcile` do servidor AAG.
 
 O [contrato de hooks](https://docs.github.com/en/copilot/reference/hooks-reference)
 documenta formatos camelCase e PascalCase distintos. O adaptador cobre apenas
@@ -167,7 +169,7 @@ ferramentas nem emite autorização.
 
 `create_server(workspace, runtime_dir=None, config_file=None)` cria o servidor
 opcional; `serve(...)` inicia somente stdio. A dependência não é carregada ao
-importar domínio ou CLI. As quatro tools delegam diretamente ao mesmo
+importar domínio ou CLI. As oito tools delegam diretamente ao mesmo
 `GovernanceService` usado pela CLI:
 
 | Tool | Entrada | Limite |
@@ -176,13 +178,27 @@ importar domínio ou CLI. As quatro tools delegam diretamente ao mesmo
 | `run_status` | `run_id` | Consulta estado/evidências do serviço |
 | `execute` | `run_id` | Revalida run e autorização; não aceita comando livre |
 | `reconcile` | `run_id` | Observa evidências disponíveis; não repete a operação |
+| `task_prepare` | `request` no contrato `task_request` | Congela a proposta e os runs; não aprova |
+| `task_status` | `task_id`, `proposal_revision` | Observa validade atual e preserva conclusão histórica |
+| `task_execute` | `task_id`, `proposal_revision` | Executa ou retoma o conjunto finito autorizado; não repete falhas |
+| `task_reconcile` | `task_id`, `proposal_revision` | Reavalia efeitos incertos; não substitui um check por relato |
 
-Não existem tools `approve`, `resolve` ou equivalente. A reconciliação pode
+Não existem tools `approve`, `task_approve`, `resolve` ou equivalente. A reconciliação pode
 continuar inconclusiva; ausência de erro ou intenção do modelo não é prova de
 efeito. Identidade e permissões do operador local são pressupostos da instalação,
 não um mecanismo de autenticação humana oferecido pelo protocolo.
 
 ## Escopo da próxima homologação
+
+Os pilotos de tarefa em Codex e Copilot JetBrains permanecem pendentes. O
+[roteiro público](../how-to/bounded-change-host-pilot.md) usa uma sessão em
+modo de agente com MCP habilitado; o perfil `aag-reviewer` é somente de
+revisão. A aprovação da proposta ocorre pelo contexto local do operador.
+
+| Combinação da tarefa | Suporte declarado | Evidência nativa |
+|---|---|---|
+| Codex, superfície e versão a registrar | Projeção e serviço MCP disponíveis para ensaio | Pendente |
+| Copilot no IntelliJ IDEA, IDE/plugin/versões a registrar | Projeção e serviço MCP disponíveis para ensaio | Pendente |
 
 Uma homologação deve registrar a versão exata, sistema operacional, superfície,
 modo interativo ou headless, configurações efetivas e resultado por operação.

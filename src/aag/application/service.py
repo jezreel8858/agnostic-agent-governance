@@ -9,7 +9,9 @@ import uuid
 from pathlib import Path
 
 from aag.adapters.evidence.filesystem import workspace_root
+from aag.adapters.evidence.manifest import observe_manifest
 from aag.adapters.execution import local
+from aag.adapters.storage.locking import WorkspaceLock
 from aag.adapters.storage.paths import resolve_paths
 from aag.adapters.storage.sqlite import RunStore
 from aag.application.project import check_parameters, load_project
@@ -39,9 +41,11 @@ class GovernanceService:
         self.paths.ensure()
         workspace_id = hashlib.sha256(str(self.workspace).encode("utf-8")).hexdigest()
         self.store = RunStore(self.paths.state / "workspaces" / workspace_id / "runs.sqlite3")
+        self.workspace_lock = WorkspaceLock(self.store.database.with_suffix(".sqlite3.lock"))
         self.host = local.capabilities()
 
-    def _request(self, payload: dict) -> tuple[OperationRequest, str]:
+    def _request(self, payload: dict, *,
+                 prospective_targets: frozenset[str] = frozenset()) -> tuple[OperationRequest, str]:
         validate("request", payload)
         project, project_digest = load_project(self.workspace)
         request = OperationRequest.from_dict(payload)
@@ -61,11 +65,15 @@ class GovernanceService:
             request = OperationRequest.from_dict(enriched)
         if len(json.dumps(request.to_dict(), ensure_ascii=False).encode("utf-8")) > 4_194_304:
             raise GovernanceError("request_too_large", "Maximum normalized request size is 4 MiB")
-        local.validate_operation(self.workspace, request)
+        local.validate_operation(self.workspace, request, prospective_targets=prospective_targets)
         return request, project_digest
 
     def evaluate_request(self, payload: dict) -> dict:
-        request, project_digest = self._request(payload)
+        return self._evaluate_request(payload)
+
+    def _evaluate_request(self, payload: dict, *,
+                          prospective_targets: frozenset[str] = frozenset()) -> dict:
+        request, project_digest = self._request(payload, prospective_targets=prospective_targets)
         policy = load_default_policy()
         decision = evaluate(request, policy, self.host)
         return {"request": request.to_dict(), "request_digest": canonical_digest(request.to_dict()),
@@ -90,6 +98,12 @@ class GovernanceService:
         return {**row, "events": self.store.events(run_id)}
 
     def approve(self, run_id: str, expected_digest: str) -> dict:
+        with self.workspace_lock:
+            if self.store.task_for_run(run_id) is not None:
+                raise GovernanceError("task_operation_managed", "Approve the complete task proposal")
+            return self._approve_run(run_id, expected_digest)
+
+    def _approve_run(self, run_id: str, expected_digest: str) -> dict:
         row = self.store.get(run_id)
         if row["request_digest"] != expected_digest:
             raise GovernanceError("approval_digest_mismatch", "Review the exact prepared request")
@@ -120,6 +134,13 @@ class GovernanceService:
             raise GovernanceError("stored_request_mismatch", "Stored request digest differs")
 
     def execute(self, run_id: str) -> dict:
+        with self.workspace_lock:
+            if self.store.task_for_run(run_id) is not None:
+                raise GovernanceError("task_operation_managed", "Execute through the owning task")
+            return self._execute_run(run_id)
+
+    def _execute_run(self, run_id: str, *, task_inputs: dict | None = None) -> dict:
+        """Internal operation path; the coordinator holds the workspace lock and binds inputs."""
         row = self.store.get(run_id)
         if row["status"] in ("succeeded", "failed"):
             return row
@@ -131,9 +152,19 @@ class GovernanceService:
         decision = evaluate(request, Policy.from_dict(row["policy"]), self.host, auth)
         if decision.status != "allow":
             raise GovernanceError("operation_denied", ", ".join(decision.reasons))
+        before = None
+        if task_inputs is not None:
+            before = observe_manifest(self.workspace, task_inputs["paths"])
+            if before != task_inputs["expected"]:
+                raise GovernanceError("task_inputs_changed", "Check inputs differ from the approved proposal")
         running = self.store.advance(run_id, row["revision"], "running")
         try:
             result = local.execute(self.workspace, request, self.paths.temporary)
+            if task_inputs is not None:
+                result["verification"]["task_inputs"] = {
+                    "binding": task_inputs["binding"], "before": before,
+                    "after": observe_manifest(self.workspace, task_inputs["paths"]),
+                }
         except (GovernanceError, OSError, ValueError) as exc:
             # The durable running marker precedes effects; unknown writes/commands cannot replay.
             code = getattr(exc, "code", "execution_error")
@@ -144,6 +175,10 @@ class GovernanceService:
                                   evidence={"source": "reference_executor", "verification": result["verification"]})
 
     def reconcile(self, run_id: str) -> dict:
+        with self.workspace_lock:
+            return self._reconcile_run(run_id)
+
+    def _reconcile_run(self, run_id: str) -> dict:
         row = self.store.get(run_id)
         if row["status"] in ("succeeded", "failed"):
             return row
@@ -160,6 +195,10 @@ class GovernanceService:
 
     def resolve(self, run_id: str, expected_digest: str, outcome: str, note: str) -> dict:
         """Record an explicit local-operator recovery; never exposed as an agent tool."""
+        with self.workspace_lock:
+            return self._resolve_run(run_id, expected_digest, outcome, note)
+
+    def _resolve_run(self, run_id: str, expected_digest: str, outcome: str, note: str) -> dict:
         row = self.store.get(run_id)
         if (row["request_digest"] != expected_digest or outcome not in {"succeeded", "failed"}
                 or not isinstance(note, str) or not note.strip() or len(note) > 4096):
@@ -174,3 +213,28 @@ class GovernanceService:
         result = {"schema_version": "1", "outcome": outcome, "evidence": [evidence],
                   "verification": {"kind": "operator_report", "independently_verified": False}}
         return self.store.advance(run_id, row["revision"], outcome, result=result, evidence=evidence)
+
+    def prepare_task(self, payload: dict) -> dict:
+        from aag.application.tasks import BoundedChange
+
+        return BoundedChange(self).prepare(payload)
+
+    def approve_task(self, task_id: str, proposal_revision: int, expected_digest: str) -> dict:
+        from aag.application.tasks import BoundedChange
+
+        return BoundedChange(self).approve(task_id, proposal_revision, expected_digest)
+
+    def execute_task(self, task_id: str, proposal_revision: int) -> dict:
+        from aag.application.tasks import BoundedChange
+
+        return BoundedChange(self).execute(task_id, proposal_revision)
+
+    def task_status(self, task_id: str, proposal_revision: int) -> dict:
+        from aag.application.tasks import BoundedChange
+
+        return BoundedChange(self).status(task_id, proposal_revision)
+
+    def reconcile_task(self, task_id: str, proposal_revision: int) -> dict:
+        from aag.application.tasks import BoundedChange
+
+        return BoundedChange(self).reconcile(task_id, proposal_revision)
