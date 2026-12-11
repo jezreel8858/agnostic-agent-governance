@@ -1,0 +1,22 @@
+# Colaboração no Agnostic Agent Governance
+
+## Mandato e escopo
+
+Siga a solicitação autorizada pelo mantenedor. Evite planos, aprovações e workflows redundantes. Preserve permissões, integridade e controles efetivos.
+
+## Arquitetura
+
+- Domínio puro; integrações dependem do núcleo.
+- Uma implementação das decisões e do lifecycle para CLI, MCP e hosts.
+- Configuração canônica e projeções identificadas.
+- Cada alegação de controle precisa de evidência e limite documentados.
+- SDKs de fornecedores são opcionais.
+- Estado, cache e temporários ficam fora do checkout e são configuráveis.
+
+## Qualidade
+
+Implemente testes focais para riscos materiais. Não execute a suíte completa localmente; a matriz ampla pertence ao GitHub Actions. Atualize a documentação junto do comportamento. Nunca declare homologação de um host com base apenas em fixtures.
+
+## Organização
+
+Consulte [o mapa do repositório](docs/architecture/repository-map.md) e a documentação do contexto modificado.
