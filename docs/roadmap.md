@@ -19,9 +19,18 @@ não equivale, por si só, a um resultado aprovado.
 | Qualidade | Corpus de contratos, integração local, testes e matriz de CI. | Resultados devem ser consultados no commit correspondente. |
 | Benchmark | Sete casos sintéticos de decisão de política. | Não mede comportamento de LLM, startup ou integração completa. |
 
+## Evidência registrada da fundação
+
+A fundação foi integrada em `develop` pelo
+[PR #1](https://github.com/jezreel8858/agnostic-agent-governance/pull/1) e em `main`
+pelo [PR #3](https://github.com/jezreel8858/agnostic-agent-governance/pull/3).
+O [CI de main@7d501bf](https://github.com/jezreel8858/agnostic-agent-governance/actions/runs/48712325998)
+concluiu com sucesso os seis jobs de Linux, Windows e macOS com Python 3.12 e
+3.13. Essa evidência pertence à revisão identificada e não homologa sessões
+nativas dos hosts.
+
 ## Evidência operacional ainda a produzir
 
-- Executar e registrar o CI da revisão integrada em Linux, Windows e macOS.
 - Exercitar a instalação e o override de paths na máquina corporativa real.
 - Executar uma sessão real de cada host/versão que se queira declarar
   suportado, incluindo comportamento de recusa e controles efetivos.
@@ -31,6 +40,24 @@ não equivale, por si só, a um resultado aprovado.
 Esses itens não são apresentados como testes já executados. A
 [matriz de hosts](reference/host-compatibility.md) deve acompanhar qualquer
 nova evidência de integração.
+
+## Próximas features
+
+| Ordem | Entrega | Situação |
+|---|---|---|
+| 1 | [Tarefas governadas com conclusão verificável — issue #2](https://github.com/jezreel8858/agnostic-agent-governance/issues/2). | Planejada; tornar o `bounded-change` executável e vincular a conclusão ao conteúdo verificado. |
+| 2 | [Consulta governada de conhecimento externo — issue #4](https://github.com/jezreel8858/agnostic-agent-governance/issues/4). | Planejada; primeiro adaptador opcional para NotebookLM, com fontes e revisões explícitas. |
+
+A ordem é uma decisão de produto. Experimentos consultivos podem ocorrer desde
+já pelo MCP do host, fora do runtime AAG. O
+[guia de uso](how-to/notebooklm-consultation.md) descreve esse percurso e o
+[ADR 0005](architecture/decisions/0005-external-knowledge-consultation.md) registra
+as decisões para a integração futura. Nenhum desses documentos implementa uma
+nova capability, cliente MCP ou schema executável.
+
+Na issue #2, material consultivo pode orientar a alteração, mas não satisfaz
+automaticamente autorização, escrita observada ou checks de conclusão. O
+adaptador da issue #4 permanece uma entrega própria.
 
 ## Evoluir por demanda
 

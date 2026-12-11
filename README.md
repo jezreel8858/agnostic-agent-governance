@@ -107,3 +107,10 @@ de LLM nem atribui uma nota global à arquitetura.
 O [roadmap](docs/roadmap.md) distingue recursos implementados de evidências
 operacionais ainda não obtidas. O [changelog](CHANGELOG.md) registra a
 fundação. O repositório não publica pacotes automaticamente em PyPI.
+
+Para apoiar investigações entre projetos, consulte o
+[guia de uso consultivo do NotebookLM](docs/how-to/notebooklm-consultation.md).
+Ele descreve a consulta direta pelo host e a conferência focal no código atual.
+O adaptador governado do AAG está planejado; sua separação de responsabilidades
+está registrada no
+[ADR 0005](docs/architecture/decisions/0005-external-knowledge-consultation.md).

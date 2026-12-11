@@ -1,7 +1,8 @@
 # Decisões arquiteturais
 
-Estes registros descrevem decisões materiais da fundação. Mudanças futuras
-devem atualizar seu status ou indicar o registro que as substitui.
+Estes registros descrevem decisões materiais da fundação e de sua evolução.
+O status da decisão não declara que sua implementação está disponível.
+Mudanças futuras devem atualizar o status ou indicar o registro que as substitui.
 
 | ADR | Decisão |
 |---|---|
@@ -9,3 +10,4 @@ devem atualizar seu status ou indicar o registro que as substitui.
 | [0002](0002-local-state-and-paths.md) | Estado SQLite local e paths explícitos. |
 | [0003](0003-versioned-contracts.md) | Contratos versionados e fontes canônicas. |
 | [0004](0004-evidence-and-proportionality.md) | Proporcionalidade e alegações limitadas à evidência. |
+| [0005](0005-external-knowledge-consultation.md) | Consulta externa opcional, proveniência e separação entre análise e autoridade; adaptador planejado. |
