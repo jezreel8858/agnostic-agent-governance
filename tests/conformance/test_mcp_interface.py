@@ -1,6 +1,7 @@
 """Official SDK transport checks; these do not launch any vendor agent host."""
 
 import asyncio
+import os
 import subprocess
 import sys
 
@@ -39,14 +40,16 @@ def test_mcp_dependency_is_optional_on_import():
     assert result.returncode == 0, result.stderr
 
 
-def test_only_four_tools_delegate_to_the_application_service(tmp_path):
+def test_nine_tools_preserve_existing_operation_delegation(tmp_path):
     pytest.importorskip("mcp")
     service = RecordingService()
     server = create_server(tmp_path, service=service)
 
     async def scenario():
         listed = {tool.name: tool for tool in await server.list_tools()}
-        assert set(listed) == {"prepare", "run_status", "execute", "reconcile"}
+        assert set(listed) == {"prepare", "run_status", "execute", "reconcile",
+                               "consultation_prepare", "consultation_status",
+                               "consultation_execute", "consultation_reconcile", "consultation_verify"}
         assert set(listed["execute"].inputSchema["properties"]) == {"run_id"}
         assert set(listed["prepare"].inputSchema["properties"]) == {"request"}
         request = {"schema_version": "1", "request_id": "fixture"}
@@ -76,6 +79,7 @@ def test_official_stdio_client_preserves_read_execution_and_write_approval_bound
         command=sys.executable,
         args=["-m", "aag", "--workspace", str(workspace),
               "--runtime-dir", str(tmp_path / "runtime"), "mcp"],
+        env={"PYTHONPATH": os.environ["PYTHONPATH"]} if os.environ.get("PYTHONPATH") else None,
     )
 
     async def scenario():
@@ -83,7 +87,9 @@ def test_official_stdio_client_preserves_read_execution_and_write_approval_bound
             async with ClientSession(read, write) as client:
                 await client.initialize()
                 tools = {tool.name for tool in (await client.list_tools()).tools}
-                assert tools == {"prepare", "run_status", "execute", "reconcile"}
+                assert tools == {"prepare", "run_status", "execute", "reconcile",
+                                 "consultation_prepare", "consultation_status",
+                                 "consultation_execute", "consultation_reconcile", "consultation_verify"}
                 read_request = {
                     "schema_version": "1", "request_id": "stdio-read",
                     "capability": "workspace.read", "effect": "read",

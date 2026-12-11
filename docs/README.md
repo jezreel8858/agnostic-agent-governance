@@ -9,7 +9,9 @@ testes disponíveis e homologação operacional.
 | Um percurso completo executável | [Tutorial de alteração local](tutorials/local-change.md). |
 | Instalar sem depender da unidade do sistema | [Instalação e paths](how-to/installation.md). |
 | Preparar uma integração de IDE/CLI | [Bundles de host](how-to/host-bundles.md). |
-| Consultar fontes no NotebookLM | [Uso consultivo](how-to/notebooklm-consultation.md), com conferência focal e limites do uso direto pelo host. |
+| Consultar fontes pelo AAG | [Tutorial de consulta governada](tutorials/knowledge-consultation.md), com aprovação e conferência focal. |
+| Configurar fontes ou recuperar uma consulta | [Fontes do sincronizador](reference/knowledge-sources.md) e [operação, recuperação e piloto](how-to/governed-knowledge.md). |
+| Consultar NotebookLM diretamente pelo host | [Uso consultivo direto](how-to/notebooklm-consultation.md), fora do percurso AAG. |
 | Recuperar uma tentativa interrompida | [Recuperação](how-to/recovery.md). |
 | Comandos e saídas exatos | [CLI](reference/cli.md), [configuração](reference/configuration.md) e [contratos](reference/contracts.md). |
 | Entender garantias e limitações | [Confiança](explanation/trust-boundaries.md), [proporcionalidade](explanation/proportionality.md) e [hosts](reference/host-compatibility.md). |

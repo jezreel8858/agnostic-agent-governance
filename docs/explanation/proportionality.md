@@ -17,6 +17,8 @@ o texto do pedido conter palavras como “rápido” ou “urgente”.
 | Escrever conteúdo conhecido | Alvos e conteúdo vinculados ao digest, aprovação quando exigida e pré-condição de conteúdo anterior. |
 | Executar uma verificação | Pedido próprio, comando configurado e autorização para seu efeito. |
 | Recuperar uma tentativa | Inspeção do estado e reconciliação; não repetição automática de efeito incerto. |
+| Consultar conhecimento externo | Aprovação da pergunta, destino, fontes e orçamento congelados; resposta consultiva. |
+| Conferir coordenadas de referência | Leitura suplementar contra fonte observada, manifesto e bytes; sem outra transmissão ou aprovação de escrita. |
 
 O fluxo completo não é obrigatório para uma análise conceitual fora do
 runtime. Dentro dele, a operação só dispensa uma etapa quando o contrato

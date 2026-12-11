@@ -32,6 +32,11 @@ presença de uma resposta não significa que o efeito terminou com sucesso.
 | `status` | `RUN_ID` | Consulta a tentativa e seu histórico de eventos. |
 | `reconcile` | `RUN_ID` | Observa uma operação incerta sem repetir o efeito. |
 | `resolve` | `RUN_ID --digest DIGEST --outcome failed\|succeeded --note TEXT` | Registra uma resolução explícita do operador. |
+| `consultation prepare` | `--file PATH` | Resolve fontes locais e prepara a consulta; não chama o provider. |
+| `consultation execute` | `RUN_ID` | Revalida e envia a consulta aprovada, dentro do orçamento congelado. |
+| `consultation status` | `RUN_ID` | Preserva histórico e observa a validade atual de fontes e citações armazenadas. |
+| `consultation reconcile` | `RUN_ID` | Tenta observar o envio incerto sem outro start; retomada depende do transporte, handle e orçamento. |
+| `consultation verify` | `RUN_ID --file PATH` | Confere coordenadas propostas de referências observadas; resultado suplementar somente leitura. |
 | `render` | `--host HOST --output PATH`, `--host-version VERSION` opcional | Gera a projeção declarada para um host, preservando arquivos existentes conforme seu contrato. |
 | `mcp` | Sem argumentos próprios | Inicia o transporte stdio opcional. |
 
@@ -39,7 +44,10 @@ Os nomes disponíveis de host e os limites de cada projeção estão na
 [matriz de compatibilidade](host-compatibility.md). Para `validate`, os kinds
 incluem `request`, `operation_request`, `policy`, `host`, `host_capabilities`,
 `authorization`, `decision`, `pack_manifest`, `workflow`, `run` e
-`operation_result`. Os schemas disponíveis são a fonte exata desses contratos.
+`operation_result`, `consultation_request`, `consultation_report`,
+`citation_proposals` e `citation_report`. Os schemas disponíveis são a fonte
+exata desses contratos. `doctor` não faz probe de autenticação ou consulta
+NotebookLM; suas capacidades e probes são locais.
 
 ## Preparação e aprovação
 
@@ -64,6 +72,8 @@ ferramentas MCP. Isso pressupõe um contexto local confiável, conforme o
 
 ## Estados
 
+Consultas externas reutilizam estes estados; não têm um lifecycle paralelo.
+
 | Estado | Significado |
 |---|---|
 | `pending_approval` | Pedido persistido que aguarda autorização. |
@@ -77,3 +87,26 @@ ferramentas MCP. Isso pressupõe um contexto local confiável, conforme o
 o resultado existente, sem repetir a operação. Uma tentativa incerta não
 volta automaticamente a `ready`. Consulte o
 [guia de recuperação](../how-to/recovery.md).
+
+## Consultas e citações
+
+`consultation prepare` retorna um envelope com `status`, `run` e
+`consultation`. Use **`run.run_id` e `run.request_digest`** na aprovação
+existente, sem um comando de aprovação específico por provider:
+
+```console
+aag --workspace WORKSPACE --runtime-dir RUNTIME --config CONFIG consultation prepare --file consultation.json
+aag --workspace WORKSPACE --runtime-dir RUNTIME --config CONFIG approve RUN_ID --digest REQUEST_DIGEST
+aag --workspace WORKSPACE --runtime-dir RUNTIME --config CONFIG consultation execute RUN_ID
+aag --workspace WORKSPACE --runtime-dir RUNTIME --config CONFIG consultation verify RUN_ID --file citations.json
+```
+
+`CONFIG` deve apontar para configuração de conhecimento fora do consumidor.
+O [tutorial](../tutorials/knowledge-consultation.md) contém os dois payloads.
+A conferência exige resposta observada `succeeded`; `operator_report` não a
+substitui. Ela retorna `proposal_digest`, citações com origem das coordenadas,
+`truncated` e `citations_omitted`, sem alterar o run original.
+
+Um comando válido de conferência pode retornar `unconfirmed`: saída zero
+não significa que todas as referências foram confirmadas. Para recuperação
+de transporte e medição, consulte o [guia operacional](../how-to/governed-knowledge.md).

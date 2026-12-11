@@ -23,6 +23,8 @@ aplicam os efeitos que realmente suportam. CLI e MCP usam as mesmas regras.
 | Runtime portátil | Paths resolvidos centralmente, defaults da plataforma e raiz configurável fora do consumidor. |
 | Fontes canônicas | Contratos e pack empacotados, com projeções de host identificadas. |
 | Integração opcional | MCP stdio e bundles para Codex, Claude, Copilot CLI e Copilot no JetBrains. |
+| Consulta governada | Pergunta, destino e fontes congelados, aprovação exata e adapter NotebookLM opcional. |
+| Proveniência de código | Leitura dos arquivos reais do sincronizador e conferência focal de citações contra manifesto e bytes locais. |
 
 A base não exige SDK de IA, credenciais de modelo, IDE ou Docker para executar
 o percurso local. A matriz de CI verifica Linux, Windows e macOS com Python
@@ -106,11 +108,29 @@ de LLM nem atribui uma nota global à arquitetura.
 
 O [roadmap](docs/roadmap.md) distingue recursos implementados de evidências
 operacionais ainda não obtidas. O [changelog](CHANGELOG.md) registra a
-fundação. O repositório não publica pacotes automaticamente em PyPI.
+evolução. O repositório não publica pacotes automaticamente em PyPI.
 
-Para apoiar investigações entre projetos, consulte o
-[guia de uso consultivo do NotebookLM](docs/how-to/notebooklm-consultation.md).
-Ele descreve a consulta direta pelo host e a conferência focal no código atual.
-O adaptador governado do AAG está planejado; sua separação de responsabilidades
-está registrada no
-[ADR 0005](docs/architecture/decisions/0005-external-knowledge-consultation.md).
+## Investigar com fontes do NotebookLM
+
+O [tutorial de consulta governada](docs/tutorials/knowledge-consultation.md)
+mostra o percurso completo: configurar projetos e revisões, preparar a
+pergunta, revisar e aprovar seu digest, executar e conferir referências.
+O AAG resolve notebook e fontes a partir da configuração confiável; o pedido
+do modelo não fornece destinos remotos arbitrários.
+
+A integração requer `[mcp]`, um provider instalado e autenticado separadamente
+e os [arquivos reais do sincronizador](docs/reference/knowledge-sources.md).
+Configuração de conexão e runtime ficam fora do checkout consumidor.
+Nenhum provider é instalado ou autenticado automaticamente.
+
+A resposta é consultiva. `consultation verify` confere coordenadas propostas
+de referências observadas, sem transformar essa correspondência em aprovação,
+teste executado ou prova da hipótese. A validade atual distingue fontes e
+arquivos citados do resultado histórico; não representa uma análise de todo
+o HEAD. Consulte o [ADR 0007](docs/architecture/decisions/0007-governed-knowledge-runtime.md).
+
+Os testes de protocolo e aplicação usam fixtures determinísticas. Pilotos com
+conta real, Codex ou IntelliJ e economia de créditos permanecem
+[pendentes de medição](docs/how-to/governed-knowledge.md). O
+[uso direto do NotebookLM pelo host](docs/how-to/notebooklm-consultation.md)
+continua sendo um percurso separado, fora da governança AAG.

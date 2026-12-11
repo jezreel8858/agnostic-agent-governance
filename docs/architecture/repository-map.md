@@ -10,7 +10,8 @@ Um pacote Python, com contextos separados por responsabilidade e dependências v
 | `src/aag/application/` | Casos de uso que coordenam política, autorização, execução, persistência e recuperação. |
 | `src/aag/interfaces/` | Interfaces de entrada CLI e MCP. Traduzem entradas e saídas sem duplicar regras. |
 | `src/aag/adapters/hosts/` | Projeções e tradução de eventos por host. Compatibilidade declarada por operação e controle. |
-| `src/aag/adapters/evidence/` | Coleta delimitada de evidências, com revisão, origem e limitações identificadas. |
+| `src/aag/adapters/evidence/` | Leitura das evidências publicadas pelo sincronizador e conferência mecânica de citações, sem repetir extração. |
+| `src/aag/adapters/knowledge/` | Configuração confiável e cliente MCP opcional do provider, com orçamento, checkpoints e resultados consultivos. |
 | `src/aag/adapters/execution/` | Execução de referência e limites efetivamente aplicados às operações. |
 | `src/aag/adapters/storage/` | Persistência SQLite e resolução centralizada dos caminhos locais. |
 | `src/aag/contracts/` | Contratos públicos JSON Schema versionados, incluídos no pacote distribuído. |

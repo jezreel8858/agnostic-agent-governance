@@ -38,6 +38,18 @@ def _parser() -> argparse.ArgumentParser:
     for name in ("execute", "status", "reconcile"):
         item = commands.add_parser(name)
         item.add_argument("run_id")
+    consultation = commands.add_parser("consultation", help="Prepare or inspect governed external knowledge")
+    consultation_commands = consultation.add_subparsers(dest="consultation_action", required=True)
+    consultation_prepare = consultation_commands.add_parser("prepare", help="Prepare a bounded query for approval")
+    consultation_prepare.add_argument("--file", type=Path, required=True)
+    for name in ("status", "execute", "reconcile"):
+        item = consultation_commands.add_parser(name)
+        item.add_argument("run_id")
+    consultation_verify = consultation_commands.add_parser(
+        "verify", help="Verify proposed citation coordinates against an observed consultation",
+    )
+    consultation_verify.add_argument("run_id")
+    consultation_verify.add_argument("--file", type=Path, required=True)
     resolution = commands.add_parser("resolve", help="Operator only: record a reviewed recovery")
     resolution.add_argument("run_id")
     resolution.add_argument("--digest", required=True)
@@ -91,6 +103,17 @@ def _dispatch(args: argparse.Namespace) -> dict | None:
         serve(root, runtime_dir=args.runtime_dir, config_file=args.config)
         return None
     service = GovernanceService(root, runtime_dir=args.runtime_dir, config_file=args.config)
+    if args.command == "consultation":
+        if args.consultation_action == "prepare":
+            return service.prepare_consultation(_load(args.file))
+        if args.consultation_action == "verify":
+            return service.verify_consultation_citations(args.run_id, _load(args.file))
+        handler = {
+            "status": service.consultation_status,
+            "execute": service.execute_consultation,
+            "reconcile": service.reconcile_consultation,
+        }[args.consultation_action]
+        return handler(args.run_id)
     if args.command == "evaluate":
         return service.evaluate_request(_load(args.file))
     if args.command == "prepare":

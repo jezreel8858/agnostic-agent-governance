@@ -27,6 +27,7 @@ o efeito pretendido.
 | Tentativa | Identidade, digest, estado persistente e transição. | Persistência local não autentica um usuário humano. |
 | Executor local | Verificações de território e pré-condições da operação integrada. | Não intercepta comandos executados fora dele. |
 | Host | Projeção de instruções e integração explicitamente declaradas. | Markdown não impõe permissões ao processo do host. |
+| Consulta externa | Pergunta, conexão, fontes, orçamento e autorização vinculados. | Não controla o provider nem ferramentas externas que contornem esse percurso. |
 
 ## Aprovação do operador
 
@@ -96,10 +97,43 @@ de uma revisão. A conclusão semântica exige avaliação própria. Nenhuma des
 informações concede autorização nem substitui efeitos e checks exigidos.
 
 Texto de fontes e respostas é conteúdo da análise, sem autoridade para mudar
-políticas, permissões ou critérios de conclusão. Consultas realizadas diretamente
-por outro MCP no host ficam fora do serviço AAG. A base atual não tem cliente
-NotebookLM nem valida automaticamente suas fontes.
+políticas, permissões ou critérios de conclusão. A consulta governada usa
+`knowledge.query` com efeito `external_write`: transmite a pergunta, pode
+criar histórico e consumir quota. Sua aprovação vincula destino, fontes,
+pergunta e orçamento, sem autorizar publicar ou excluir código.
 
-O [guia consultivo](../how-to/notebooklm-consultation.md) descreve o uso atual.
-O [ADR 0005](../architecture/decisions/0005-external-knowledge-consultation.md)
-registra as decisões para a integração futura.
+A configuração externa ao checkout é confiável pelo operador. O pedido
+seleciona aliases e revisões; o AAG resolve os IDs remotos nos arquivos reais
+do sincronizador. Não há extração paralela nem suposição de atualidade pelo
+título. A confirmação registrada pelo publicador não é uma nova observação
+remota feita pelo AAG nem um hash do texto integral indexado.
+
+O adapter usa ferramentas fixas de start e status, sem login, troca de perfil,
+upload ou seleção arbitrária de tools. Start e polling usam a mesma sessão.
+Perda de handle ou timeout não autoriza replay nem prova cancelamento remoto.
+Orçamento de resposta limita conteúdo normalizado, incluindo metadados de
+citações, mas não o tráfego ou os buffers já recebidos pelo SDK.
+
+### Citação, histórico e observação atual
+
+Referência sem span verificável permanece `unconfirmed`. O adapter qualificado
+não infere arquivos ou linhas a partir de texto do provider. O usuário pode
+propor coordenadas para `consultation verify`; o resultado as identifica como
+`caller_proposal`, confere referência observada, manifesto, bytes e literal,
+e mantém `semantic_support: "not_evaluated"`.
+
+`verified_coordinates` é correspondência mecânica, não prova de que o trecho
+sustenta a hipótese. Essa observação suplementar não altera o run, aprova
+mudanças ou satisfaz um teste de software.
+
+O status revalida configuração, fontes e citações presentes na análise
+persistida, preservando `run.result`. O tipo de observação é
+`configured_sources_and_cited_files`; uma confirmação anterior que regrediu
+gera `cited_content_changed`. Isso não é uma verificação de todo o HEAD ou
+checkout. As coordenadas suplementares não são persistidas e precisam de
+nova conferência para representar outro instante.
+
+Consultas realizadas diretamente por outro MCP no host continuam fora desse
+serviço. Consulte o [tutorial governado](../tutorials/knowledge-consultation.md),
+o [guia direto](../how-to/notebooklm-consultation.md) e a implementação descrita
+no [ADR 0007](../architecture/decisions/0007-governed-knowledge-runtime.md).
