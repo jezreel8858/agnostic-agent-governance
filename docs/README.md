@@ -9,6 +9,7 @@ testes disponíveis e homologação operacional.
 | Um percurso completo executável | [Tutorial de alteração local](tutorials/local-change.md). |
 | Instalar sem depender da unidade do sistema | [Instalação e paths](how-to/installation.md). |
 | Preparar uma integração de IDE/CLI | [Bundles de host](how-to/host-bundles.md). |
+| Consultar fontes no NotebookLM | [Uso consultivo](how-to/notebooklm-consultation.md), com conferência focal e limites do uso direto pelo host. |
 | Recuperar uma tentativa interrompida | [Recuperação](how-to/recovery.md). |
 | Comandos e saídas exatos | [CLI](reference/cli.md), [configuração](reference/configuration.md) e [contratos](reference/contracts.md). |
 | Entender garantias e limitações | [Confiança](explanation/trust-boundaries.md), [proporcionalidade](explanation/proportionality.md) e [hosts](reference/host-compatibility.md). |
