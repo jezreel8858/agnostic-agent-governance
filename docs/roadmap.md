@@ -1,8 +1,9 @@
 # Estado da fundação e evolução
 
-Este documento registra o escopo implementado na base `0.1.0` e as evidências
-que ainda precisam ser obtidas. A presença de código ou de um workflow de CI
-não equivale, por si só, a um resultado aprovado.
+Este documento registra a fundação `0.1.0`, a evolução de tarefas no código
+e as evidências que ainda precisam ser obtidas. A presença de código ou de
+um workflow de CI não equivale, por si só, a um resultado aprovado. A feature
+de tarefas não implica publicação de uma nova versão do pacote Python.
 
 ## Disponível na base
 
@@ -10,10 +11,12 @@ não equivale, por si só, a um resultado aprovado.
 |---|---|---|
 | Núcleo | Contratos, política pura e transições compartilhadas. | Decisões objetivas, sem julgamento semântico de código. |
 | Operação local | Leitura, escrita com pré-condição e checks nomeados. | Processos herdam permissões do SO; não há sandbox universal. |
+| Tarefa bounded-change | Proposta imutável, aprovação finita, runs vinculados e retomada pelo serviço compartilhado. | Falhas não autorizam replay automático; efeitos incertos exigem reconciliação. |
+| Conclusão | Checks vinculados ao manifesto unido e verificação atual separada do histórico. | Inputs têm cobertura declarada; testes não comprovam qualidade semântica completa. |
 | Autorização | Aprovação de digest pela CLI do operador. | Confiança local, sem autenticação de identidade humana. |
-| Persistência | SQLite por workspace, revisão e recuperação explícita. | Coordenação local; efeitos externos podem ficar incertos. |
+| Persistência | SQLite por workspace, revisão, lock entre processos e recuperação explícita. | Coordenação cooperativa local; efeitos externos podem ficar incertos. |
 | Paths | Defaults da plataforma e override explícito de runtime. | Permissões do ambiente continuam necessárias. |
-| Pack | Engenharia de software, workflows e skills declarativos. | Não é um orquestrador de modelos ou scheduler distribuído. |
+| Pack | Engenharia de software 1.1.0; bounded-change tem execução vinculada `bounded_change_v1`. | Outros workflows não se tornam executáveis por declaração; não é um orquestrador de modelos. |
 | MCP | Transporte stdio opcional dos casos de uso permitidos. | Não concede ao AAG controle sobre ferramentas externas ao transporte. |
 | Hosts | Bundles revisáveis e normalização delimitada de eventos. | Sessões nativas reais permanecem sem homologação geral. |
 | Qualidade | Corpus de contratos, integração local, testes e matriz de CI. | Resultados devem ser consultados no commit correspondente. |
@@ -41,11 +44,27 @@ Esses itens não são apresentados como testes já executados. A
 [matriz de hosts](reference/host-compatibility.md) deve acompanhar qualquer
 nova evidência de integração.
 
-## Próximas features
+## Estado da issue #2
+
+O runtime da [issue #2](https://github.com/jezreel8858/agnostic-agent-governance/issues/2)
+implementa o percurso local de tarefa, com
+[tutorial executável](tutorials/local-change.md),
+[recuperação](how-to/recovery.md) e [contratos](reference/contracts.md).
+A [ADR 0006](architecture/decisions/0006-bounded-change-tasks.md) registra suas
+decisões. As evidências desta revisão devem ser consultadas no CI do
+commit correspondente.
+
+Os ensaios reais Codex e Copilot JetBrains permanecem pendentes e têm um
+[roteiro próprio](how-to/bounded-change-host-pilot.md). Preparação de bundle,
+fixture e teste de transporte não satisfazem esse aceite nativo. Registre
+o resultado por combinação e cenário; não marque a homologação como feita
+apenas porque o fluxo local terminou.
+
+## Sequência de evolução
 
 | Ordem | Entrega | Situação |
 |---|---|---|
-| 1 | [Tarefas governadas com conclusão verificável — issue #2](https://github.com/jezreel8858/agnostic-agent-governance/issues/2). | Planejada; tornar o `bounded-change` executável e vincular a conclusão ao conteúdo verificado. |
+| 1 | [Tarefas governadas com conclusão verificável — issue #2](https://github.com/jezreel8858/agnostic-agent-governance/issues/2). | Implementada nesta revisão; pilotos nativos Codex e Copilot JetBrains pendentes. |
 | 2 | [Consulta governada de conhecimento externo — issue #4](https://github.com/jezreel8858/agnostic-agent-governance/issues/4). | Planejada; primeiro adaptador opcional para NotebookLM, com fontes e revisões explícitas. |
 
 A ordem é uma decisão de produto. Experimentos consultivos podem ocorrer desde

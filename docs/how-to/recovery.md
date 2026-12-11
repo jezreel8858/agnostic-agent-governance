@@ -1,4 +1,51 @@
-# Recuperar uma operação interrompida
+# Recuperar uma tarefa ou operação interrompida
+
+## Tarefa bounded-change
+
+Preserve a identidade da tarefa e consulte a proposta original:
+
+```console
+aag --workspace WORKSPACE --runtime-dir RUNTIME task status TASK_ID --revision N
+```
+
+Leia `proposal_digest`, `approval`, `runs`, `completion` e
+`current_verification`. O estado pertence à proposta indicada; `N` é a
+`proposal_revision`, não a revisão CAS de um run. Não reconstrua o progresso
+pela memória do agente ou por uma mensagem de chat.
+
+Se a consulta retornar `workspace_busy`, outro processo pode estar mantendo
+o lock durante a execução ou observação. Não crie uma segunda raiz de runtime
+para contornar a coordenação. Após um crash, o lock do SO pode ser liberado
+enquanto o run continua `running`; esse registro ainda impede novos efeitos
+até a resolução apropriada.
+
+| Situação observada | Como continuar |
+|---|---|
+| Proposta ainda não aprovada | Revise o pedido efetivo e aprove seu digest no contexto do operador. |
+| Operações concluídas e próximas operações ainda não iniciadas | `task execute` pode continuar as elegíveis, após revalidar proposta e inputs; não repete as concluídas. |
+| Um run falhou | Preserve o resultado. Uma nova tentativa exige nova proposta/revisão e autorização; repetir a execução não apaga a falha. |
+| Um efeito ficou incerto | Inspecione os runs e use reconciliação; não crie uma repetição sob outro ID para contornar a incerteza. |
+| `completion` presente, validade atual falsa | O histórico permanece. Revise as mudanças observadas e prepare uma nova proposta quando necessário. |
+| Proposta substituída por uma revisão posterior | Consulte a revisão atual para agir; a anterior continua sendo histórico. |
+
+Para observar os efeitos incertos da tarefa:
+
+```console
+aag --workspace WORKSPACE --runtime-dir RUNTIME task reconcile TASK_ID --revision N
+```
+
+A reconciliação não repete escrita ou check e não promove uma observação de
+bytes a resultado de teste. Se um run continuar `running`, ele pode ainda
+pertencer a um processo vivo. A liberação de um lock local também não comprova
+que todos os processos filhos terminaram. Investigue antes de usar a resolução
+do operador descrita abaixo.
+
+Um run resolvido manualmente pode registrar o desfecho conhecido, mas seu
+`operator_report` não substitui evidência observada de check. Não use esse
+relato para transformar a tarefa em verificada. A próxima proposta deve
+partir dos arquivos efetivamente observados e definir os checks necessários.
+
+## Consultar um run
 
 Comece consultando a tentativa original:
 
@@ -10,13 +57,13 @@ Os termos em maiúsculas são valores a substituir. Preserve `run_id`,
 `request_digest`, estado, resultado e eventos. Não prepare outra operação
 para repetir um efeito antes de entender o que ocorreu.
 
-## Estado terminal
+### Estado terminal
 
 `succeeded` e `failed` são estados finais. Uma nova chamada de `execute`
 retorna o resultado persistido e não repete a ação. Se for necessário realizar
 uma nova operação, crie um novo pedido com identidade própria.
 
-## Estado `needs_reconciliation`
+### Estado `needs_reconciliation`
 
 ```console
 aag --workspace WORKSPACE --runtime-dir RUNTIME reconcile RUN_ID
@@ -31,7 +78,7 @@ A reconciliação não reexecuta a escrita. Para um comando, observar apenas
 arquivos não comprova todos os efeitos; pode ser necessária uma resolução
 do operador.
 
-## Estado `running` e resolução do operador
+### Estado `running` e resolução do operador
 
 Uma tentativa `running` pode pertencer a um executor ainda ativo. Verifique
 o processo e interrompa-o, se necessário, antes de declarar uma resolução.
@@ -52,7 +99,9 @@ exposto pelo MCP.
 ## Limites
 
 O banco protege transições locais. Ele não torna atômicos uma operação externa
-e seu registro final. Atualizar um arquivo existente usa staging e `replace`
+e seu registro final. O lock entre processos serializa efeitos e observações
+do AAG no workspace, mas não isola editores nem programas fora do serviço.
+Atualizar um arquivo existente usa staging e `replace`
 por arquivo. Criar um arquivo novo usa criação exclusiva (`O_EXCL`), que impede
 sobrescrever um criador concorrente, mas pode deixar bytes parciais se houver
 interrupção durante a escrita.

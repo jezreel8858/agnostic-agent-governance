@@ -4,6 +4,10 @@
 
 Siga a solicitação autorizada pelo mantenedor. Evite planos, aprovações e workflows redundantes. Preserve permissões, integridade e controles efetivos.
 
+## Branches
+
+Crie novas branches de trabalho sempre a partir de `origin/develop`, após atualizar as refs remotas. Antes de publicar ou atualizar um PR, confira se `develop` avançou e resolva os conflitos na branch do PR, preservando as alterações das duas entregas.
+
 ## Arquitetura
 
 - Domínio puro; integrações dependem do núcleo.

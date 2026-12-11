@@ -15,6 +15,16 @@ from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
 
 
+def _positive_revision(value: str) -> int:
+    try:
+        revision = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("revision must be a positive integer") from exc
+    if revision < 1:
+        raise argparse.ArgumentTypeError("revision must be a positive integer")
+    return revision
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="aag", description="Agnostic Agent Governance")
     parser.add_argument("--version", action="version", version='{"version": "0.1.0"}')
@@ -43,6 +53,17 @@ def _parser() -> argparse.ArgumentParser:
     resolution.add_argument("--digest", required=True)
     resolution.add_argument("--outcome", choices=("succeeded", "failed"), required=True)
     resolution.add_argument("--note", required=True)
+    task = commands.add_parser("task", help="Prepare and run a bounded-change task")
+    task_commands = task.add_subparsers(dest="task_command", required=True)
+    task_prepare = task_commands.add_parser("prepare", help="Freeze an explicit task proposal")
+    task_prepare.add_argument("--file", type=Path, required=True)
+    for name in ("approve", "status", "execute", "reconcile"):
+        item = task_commands.add_parser(name)
+        item.add_argument("task_id")
+        item.add_argument("--revision", type=_positive_revision, required=True)
+        if name == "approve":
+            item.description = "Operator only: approve the exact task proposal digest"
+            item.add_argument("--digest", required=True)
     projection = commands.add_parser("render", help="Generate a reviewable host bundle")
     projection.add_argument("--host", required=True,
                             choices=("codex", "claude", "copilot-jetbrains", "copilot-cli"))
@@ -91,6 +112,14 @@ def _dispatch(args: argparse.Namespace) -> dict | None:
         serve(root, runtime_dir=args.runtime_dir, config_file=args.config)
         return None
     service = GovernanceService(root, runtime_dir=args.runtime_dir, config_file=args.config)
+    if args.command == "task":
+        if args.task_command == "prepare":
+            return service.prepare_task(_load(args.file))
+        if args.task_command == "approve":
+            return service.approve_task(args.task_id, args.revision, args.digest)
+        action = {"status": service.task_status, "execute": service.execute_task,
+                  "reconcile": service.reconcile_task}[args.task_command]
+        return action(args.task_id, args.revision)
     if args.command == "evaluate":
         return service.evaluate_request(_load(args.file))
     if args.command == "prepare":
@@ -112,7 +141,9 @@ def main(argv: list[str] | None = None) -> int:
         result = _dispatch(args)
         if result is not None:
             print(json.dumps(result, ensure_ascii=False, sort_keys=True, allow_nan=False))
-            if result.get("status") in {"failed", "needs_reconciliation"} or result.get("conflicts"):
+            if result.get("status") in {
+                "failed", "needs_reconciliation", "stale", "incomplete", "superseded",
+            } or result.get("conflicts"):
                 return 1
         return 0
     except GovernanceError as exc:

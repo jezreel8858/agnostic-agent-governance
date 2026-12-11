@@ -1,7 +1,7 @@
 # Tutoriais
 
-- [Da leitura à alteração verificada](local-change.md): fixture descartável,
-  preparação, aprovação do operador, escrita, teste focal e consulta de estado.
+- [Uma tarefa com alteração e verificação](local-change.md): fixture descartável,
+  proposta, aprovação única, escrita, teste focal, conclusão e validade atual.
 
 Para resolver um problema operacional específico, consulte os
 [guias](../how-to/README.md).

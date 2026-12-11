@@ -17,7 +17,7 @@ presença de uma resposta não significa que o efeito terminou com sucesso.
 | Saída | Significado |
 |---|---|
 | `0` | Comando concluído; em `evaluate`, a decisão continua sendo apenas diagnóstica e pode ser `deny`. |
-| `1` | Resultado com estado `failed` ou `needs_reconciliation`, ou conflito de projeção. |
+| `1` | Resultado `failed`, `needs_reconciliation`, `stale`, `incomplete` ou `superseded`, ou conflito de projeção. |
 | `2` | Erro de contrato, configuração, operação ou sintaxe de argumentos. |
 
 | Comando | Argumentos | Resultado e efeito |
@@ -32,6 +32,11 @@ presença de uma resposta não significa que o efeito terminou com sucesso.
 | `status` | `RUN_ID` | Consulta a tentativa e seu histórico de eventos. |
 | `reconcile` | `RUN_ID` | Observa uma operação incerta sem repetir o efeito. |
 | `resolve` | `RUN_ID --digest DIGEST --outcome failed\|succeeded --note TEXT` | Registra uma resolução explícita do operador. |
+| `task prepare` | `--file PATH` | Prepara uma tarefa bounded-change com proposta e runs exatos. |
+| `task approve` | `TASK_ID --revision N --digest DIGEST` | Autoriza o conjunto finito da proposta pelo contexto do operador. |
+| `task execute` | `TASK_ID --revision N` | Executa ou retoma operações elegíveis da proposta autorizada. |
+| `task status` | `TASK_ID --revision N` | Retorna histórico e validade atual da conclusão. |
+| `task reconcile` | `TASK_ID --revision N` | Reavalia efeitos incertos sem repetir operações. |
 | `render` | `--host HOST --output PATH`, `--host-version VERSION` opcional | Gera a projeção declarada para um host, preservando arquivos existentes conforme seu contrato. |
 | `mcp` | Sem argumentos próprios | Inicia o transporte stdio opcional. |
 
@@ -39,7 +44,8 @@ Os nomes disponíveis de host e os limites de cada projeção estão na
 [matriz de compatibilidade](host-compatibility.md). Para `validate`, os kinds
 incluem `request`, `operation_request`, `policy`, `host`, `host_capabilities`,
 `authorization`, `decision`, `pack_manifest`, `workflow`, `run` e
-`operation_result`. Os schemas disponíveis são a fonte exata desses contratos.
+`operation_result`, `task_request`, `input_manifest` e `task`.
+Os schemas disponíveis são a fonte exata desses contratos.
 
 ## Preparação e aprovação
 
@@ -62,7 +68,7 @@ comandos `approve` e `resolve` pertencem à superfície do operador e não são
 ferramentas MCP. Isso pressupõe um contexto local confiável, conforme o
 [modelo de segurança](../../SECURITY.md).
 
-## Estados
+## Estados de run
 
 | Estado | Significado |
 |---|---|
@@ -77,3 +83,53 @@ ferramentas MCP. Isso pressupõe um contexto local confiável, conforme o
 o resultado existente, sem repetir a operação. Uma tentativa incerta não
 volta automaticamente a `ready`. Consulte o
 [guia de recuperação](../how-to/recovery.md).
+
+## Preparar, aprovar e executar uma tarefa
+
+```console
+aag --workspace WORKSPACE --runtime-dir RUNTIME task prepare --file task-request.json
+aag --workspace WORKSPACE --runtime-dir RUNTIME task approve TASK_ID --revision 1 --digest PROPOSAL_DIGEST
+aag --workspace WORKSPACE --runtime-dir RUNTIME task execute TASK_ID --revision 1
+aag --workspace WORKSPACE --runtime-dir RUNTIME task status TASK_ID --revision 1
+```
+
+`--revision` seleciona a `proposal_revision`; não é a revisão CAS de um registro
+do banco. O digest do aceite é `proposal_digest` retornado pela preparação.
+A aprovação congela o conjunto exato de operações e os inputs vinculados,
+incluindo o conteúdo que os checks executarão. `task approve` não é uma tool
+MCP e não aceita uma autorização fornecida no pedido pelo modelo.
+
+`task execute` não repete runs terminais e não reinicia automaticamente uma
+falha ou efeito incerto. Para corrigir ou tentar novamente, prepare uma nova
+revisão com escopo explícito. Antes disso, resolva operações cujo efeito
+permaneça incerto conforme o [guia de recuperação](../how-to/recovery.md).
+
+`status: completed` informa conclusão com evidência observada. Leia também
+`completion` e `current_verification`: a conclusão histórica permanece após
+mudança dos arquivos, mas a validade atual pode ser falsa. A consulta da
+tarefa observa os inputs relevantes; ela não executa checks novamente.
+
+Essa observação participa do mesmo lock de workspace usado pelos efeitos.
+Enquanto outro processo executa uma tarefa, a consulta pode retornar
+`workspace_busy`; ela não publica uma validade transitória no meio do check.
+Isso também se aplica às operações avulsas que disputam o mesmo runtime.
+
+O [tutorial](../tutorials/local-change.md) contém comandos completos sobre uma
+fixture. O [contrato de tarefa](contracts.md) define os campos do relatório.
+
+### Estados de tarefa
+
+O estado é derivado da proposta, dos runs, do contexto e da observação atual.
+Ele não substitui os estados históricos de cada operação.
+
+| Estado | Significado |
+|---|---|
+| `pending_approval` | A proposta atual ainda não recebeu o aceite. |
+| `ready` | Os runs preparados estão autorizados e aguardam execução. |
+| `running` | Um run está em execução; também pode exigir investigação após interrupção. |
+| `needs_reconciliation` | Há um efeito incerto que impede prosseguir. |
+| `failed` | Um dos runs terminou em falha; não haverá replay automático. |
+| `incomplete` | Ainda não há conclusão; pode haver passos não iniciados ou evidência insuficiente. |
+| `completed` | Conclusão registrada e verificação atual válida. |
+| `stale` | Inputs ou contexto vinculados divergiram. |
+| `superseded` | Outra revisão da mesma tarefa passou a ser a proposta atual. |

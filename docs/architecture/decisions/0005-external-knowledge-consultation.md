@@ -15,7 +15,7 @@ A qualidade da resposta depende da cobertura, revisão e atualização das fonte
 além da interpretação do modelo. Delegar consultas a partir de um modelo mais
 barato não demonstra, por si só, economia ou correção.
 
-A base atual não oferece essa integração. O
+A revisão de referência deste contexto, `bd381c9`, não oferece essa integração. O
 [contrato de pedido](https://github.com/jezreel8858/agnostic-agent-governance/blob/bd381c95501948733c3d63f8ebfd3cad672d5484/src/aag/contracts/v1/operation_request.schema.json)
 aceita nomes de capabilities, mas enumera efeitos fechados; a
 [política](https://github.com/jezreel8858/agnostic-agent-governance/blob/bd381c95501948733c3d63f8ebfd3cad672d5484/src/aag/domain/policy.py)
@@ -24,6 +24,10 @@ interpreta todos os alvos como paths relativos. O
 usa o executor local para leitura, escrita e checks nomeados. A
 [interface MCP](https://github.com/jezreel8858/agnostic-agent-governance/blob/bd381c95501948733c3d63f8ebfd3cad672d5484/src/aag/interfaces/mcp.py)
 é um servidor de quatro ferramentas, sem cliente MCP remoto.
+
+A evolução de tarefas descrita no [ADR 0006](0006-bounded-change-tasks.md)
+acrescenta quatro ferramentas MCP de tarefa e mantém a consulta externa fora
+do serviço AAG. A contagem acima caracteriza a revisão de referência.
 
 ## Decisão
 
@@ -115,8 +119,9 @@ um check obrigatório, conforme a [ADR 0004](0004-evidence-and-proportionality.m
 
 ## Consequências e sequência
 
-A issue #2 continua prioritária: vincular mudança e verificação, distinguindo
-conteúdo consultivo de evidência de execução. Não absorverá a integração NotebookLM
-nem criará abstrações antecipadas. A issue #4 entregará o caso de consulta com
+A issue #2 precede a integração de consulta: vincula mudança e verificação,
+distinguindo conteúdo consultivo de evidência de execução, conforme o ADR 0006.
+Ela não incorpora a integração NotebookLM nem abstrações antecipadas.
+A issue #4 entregará o caso de consulta com
 contratos, controles, documentação e evidência próprios. O núcleo continuará
 operável sem provider externo, e os experimentos orientarão o escopo efetivo.

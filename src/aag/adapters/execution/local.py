@@ -34,7 +34,8 @@ def capabilities() -> HostCapabilities:
     })
 
 
-def validate_operation(root: Path, request: OperationRequest) -> None:
+def validate_operation(root: Path, request: OperationRequest, *,
+                       prospective_targets: frozenset[str] = frozenset()) -> None:
     expected_effect = {"workspace.read": "read", "workspace.write": "write",
                        "process.execute": "execute"}.get(request.capability)
     if expected_effect != request.effect:
@@ -77,7 +78,7 @@ def validate_operation(root: Path, request: OperationRequest) -> None:
                            for arg in params["argv"])):
             raise GovernanceError("invalid_command", "Check argv must be nonempty strings")
         for target in request.targets:
-            confined_path(root, target)
+            confined_path(root, target, allow_missing=target in prospective_targets)
 
 
 def _preflight_changes(root: Path, request: OperationRequest) -> list[tuple[Path, bytes, int]]:

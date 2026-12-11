@@ -23,6 +23,12 @@ coordena autorização, persistência, execução e recuperação. Os adapters
 concentram efeitos de filesystem, processos e armazenamento. As interfaces
 traduzem entradas e saídas.
 
+O workflow `bounded-change` tem um caso de uso de tarefa: prepara uma proposta
+imutável, vincula o aceite aos runs e verifica os inputs necessários à
+conclusão. A tarefa reutiliza as operações existentes, sem criar um motor
+genérico de workflows. Sua conclusão histórica e sua validade atual são
+informações distintas. Veja [tarefas delimitadas](bounded-change.md).
+
 O pack de engenharia de software fornece definições reutilizáveis. O
 manifesto do projeto seleciona o contexto aplicável. Instruções para hosts
 são projeções identificadas dessas fontes; não se tornam uma segunda fonte
@@ -44,6 +50,11 @@ SDK dentro do domínio para facilitar um único host.
 A configuração resolve os caminhos locais na entrada. O estado operacional
 fica fora do checkout e usa SQLite local. Cache e temporários têm papéis
 distintos do estado necessário à recuperação.
+
+Um lock entre processos no mesmo runtime protege o intervalo de efeitos e
+observações do workspace. SQLite continua responsável por transações e
+revisões dos registros. A coordenação não abrange ferramentas externas nem
+transforma arquivos e banco em uma única transação.
 
 O núcleo não administra um cluster, não é um banco de auditoria distribuído
 e não promete isolamento físico universal. Veja os

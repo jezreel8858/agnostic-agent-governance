@@ -39,8 +39,10 @@ Na configuração do host, use paths absolutos e argumentos separados.
 O transporte é stdio: stdout transporta mensagens do protocolo, não texto
 de interface. Não adicione wrappers que imprimam banners em stdout.
 
-As ferramentas oferecidas são `prepare`, `run_status`, `execute` e
-`reconcile`. Aprovação e resolução por relato do operador permanecem na CLI.
+As ferramentas de operação são `prepare`, `run_status`, `execute` e
+`reconcile`. As de tarefa são `task_prepare`, `task_status`, `task_execute` e
+`task_reconcile`. Aprovação de operação ou tarefa e resolução por relato do
+operador permanecem na CLI.
 Compartilhar shell irrestrito e o mesmo usuário com o agente pode contornar
 essa separação; configure o host conforme sua necessidade de isolamento.
 
@@ -51,3 +53,8 @@ fixtures. Uma sessão real de host exige teste próprio da versão, superfície
 e controles envolvidos. Registre essas dimensões quando acrescentar uma
 integração; não substitua uma capacidade ausente por um mock no relatório de
 homologação.
+
+Para exercitar a tarefa `bounded-change`, siga o
+[roteiro Codex/Copilot JetBrains](bounded-change-host-pilot.md). Use a sessão
+principal em modo de agente com MCP habilitado. O perfil `aag-reviewer`
+fornecido pelo bundle é somente de revisão e não deve ser usado como executor.

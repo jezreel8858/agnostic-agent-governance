@@ -135,20 +135,23 @@ Se a resposta chegar cortada ou excessiva, registre essa condição. Não conclu
 que qualificações ou referências ausentes nunca existiram; solicite apenas o
 esclarecimento necessário, mantendo a seleção e o contexto do diagnóstico.
 
-## 5. Da evidência confirmada à operação AAG
+## 5. Da evidência confirmada à tarefa AAG
 
 Formule a proposta a partir do código conferido: arquivos afetados, mudança
 pretendida e check focal adequado. A
 [skill canônica de alteração limitada](../../src/aag/packs/software-engineering/skills/bounded-change/SKILL.md)
 orienta esse trabalho. Então siga o
-[tutorial de alteração local](../tutorials/local-change.md): preparar o pedido
-estruturado, revisar o digest, obter a autorização aplicável e executar a
-operação. A verificação é outra operação, usando um check nomeado configurado.
+[tutorial de alteração local](../tutorials/local-change.md): preparar a tarefa
+`bounded-change`, revisar a proposta e seu digest, obter a aprovação do conjunto
+exato e executar a alteração e os checks nomeados configurados. O serviço
+coordena as operações e vincula a conclusão ao conteúdo verificado.
 
-A consulta não gera um run AAG, receipt de execução ou aprovação. As tools AAG
-atuais continuam sendo `prepare`, `run_status`, `execute` e `reconcile`; a
-aprovação permanece na CLI do operador. O workflow de tarefa da issue #2 ainda
-é evolução futura, não uma capacidade ativada por este guia. Consulte as
+A consulta externa não cria automaticamente uma tarefa ou run AAG, não fornece
+evidência de execução e não concede aprovação. As ferramentas MCP de tarefa são
+`task_prepare`, `task_status`, `task_execute` e `task_reconcile`; as operações
+avulsas continuam disponíveis por `prepare`, `run_status`, `execute` e
+`reconcile`. A aprovação permanece na CLI do operador. A integração governada
+da consulta externa continua pendente na issue #4. Consulte as
 [fronteiras de confiança](../explanation/trust-boundaries.md), inclusive o limite
 de um agente com shell irrestrito na mesma conta.
 
