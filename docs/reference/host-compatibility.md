@@ -21,6 +21,9 @@ entre hosts.
 | Tradução de eventos Claude/Codex/Copilot CLI | Fixtures sintéticas com os formatos documentados e avaliação pelo núcleo | Não são eventos capturados de sessões reais |
 | Transporte MCP stdio | Handshake e chamadas com cliente/servidor oficiais do SDK Python | Não é uma sessão de um cliente Codex/Claude/Copilot |
 | Aprovação pela aplicação | O teste MCP confirma leitura executável, escrita pendente e rejeição de execução sem aprovação | Não autentica identidade humana; o operador local e a instalação são confiáveis |
+| Consulta governada via MCP AAG | Fixtures de aplicação e protocolo exercitam preparação, recusa sem aprovação, execução, relatório e conferência suplementar | Não usam uma conta NotebookLM nem uma sessão nativa de IDE |
+| Cliente MCP para NotebookLM | Fixtures controladas de stdio e HTTP exercitam start/polling, checkpoints, limites e falhas | Não provam login, quota disponível ou qualidade semântica do provider real |
+| Fontes do sincronizador | Arquivos sintéticos no formato real exercitam joins, publicação, revisão, hashes e spans | Não representam nova publicação remota observada |
 | Hooks nativos ativos | Não implementado nesta versão | Não há comando `aag hook` nem configuração de hooks gerada |
 | Homologação por host, versão e SO | Pendente | Nenhum host recebe selo de produção com base nestas fixtures |
 
@@ -110,7 +113,8 @@ mas seu carregamento e as decisões de confiança continuam a cargo do host.
 
 A [configuração MCP da CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers)
 aceita `.github/mcp.json` no projeto. A projeção restringe a lista ao conjunto
-`prepare`, `run_status`, `execute`, `reconcile` do servidor AAG.
+`prepare`, `run_status`, `execute`, `reconcile` e as cinco ferramentas
+`consultation_*` listadas abaixo, do servidor AAG.
 
 O [contrato de hooks](https://docs.github.com/en/copilot/reference/hooks-reference)
 documenta formatos camelCase e PascalCase distintos. O adaptador cobre apenas
@@ -167,7 +171,7 @@ ferramentas nem emite autorização.
 
 `create_server(workspace, runtime_dir=None, config_file=None)` cria o servidor
 opcional; `serve(...)` inicia somente stdio. A dependência não é carregada ao
-importar domínio ou CLI. As quatro tools delegam diretamente ao mesmo
+importar domínio ou CLI. As nove tools delegam diretamente ao mesmo
 `GovernanceService` usado pela CLI:
 
 | Tool | Entrada | Limite |
@@ -176,11 +180,21 @@ importar domínio ou CLI. As quatro tools delegam diretamente ao mesmo
 | `run_status` | `run_id` | Consulta estado/evidências do serviço |
 | `execute` | `run_id` | Revalida run e autorização; não aceita comando livre |
 | `reconcile` | `run_id` | Observa evidências disponíveis; não repete a operação |
+| `consultation_prepare` | `request` estruturado | Resolve aliases/revisões em fontes locais e prepara; não envia nem aprova |
+| `consultation_status` | `run_id` | Retorna análise histórica e observação atual delimitada |
+| `consultation_execute` | `run_id` | Envia somente a consulta aprovada e congelada |
+| `consultation_reconcile` | `run_id` | Tenta observar o mesmo envio, sem outro start |
+| `consultation_verify` | `run_id`, `proposals` | Confere coordenadas propostas de referências observadas; somente leitura |
 
 Não existem tools `approve`, `resolve` ou equivalente. A reconciliação pode
 continuar inconclusiva; ausência de erro ou intenção do modelo não é prova de
 efeito. Identidade e permissões do operador local são pressupostos da instalação,
 não um mecanismo de autenticação humana oferecido pelo protocolo.
+
+O MCP de entrada do AAG continua sendo stdio. `streamable-http` é uma opção
+do **cliente de saída AAG → NotebookLM**; não significa que o servidor AAG
+passou a expor HTTP. O provider é instalado separadamente e a conexão vem
+de configuração confiável fora do checkout consumidor.
 
 ## Escopo da próxima homologação
 
@@ -190,3 +204,9 @@ Precisa observar descoberta de instruções/skills, conexão MCP, permissão nat
 negação de escrita sem autorização, comportamento em timeout e limitações das
 ferramentas que não passam pelo serviço. Fixtures existentes continuam úteis
 para regressões de tradução, mas não substituem essas observações.
+
+O [roteiro de consulta governada](../how-to/governed-knowledge.md) cobre
+Codex e Copilot no IntelliJ, incluindo revisão exata do AAG, preparação,
+recusa sem aprovação, fontes divergentes, conferência de citações e
+recuperação. Use modo Agent com o MCP habilitado; `aag-reviewer` continua
+sendo perfil de revisão. Os dois pilotos permanecem pendentes nesta entrega.

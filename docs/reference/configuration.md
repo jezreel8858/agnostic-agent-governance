@@ -1,7 +1,8 @@
 # Referência de configuração
 
 Existem duas configurações com responsabilidades distintas: o manifesto do
-projeto, que pode ser versionado, e a configuração local de paths da máquina.
+projeto, que pode ser versionado, e a configuração local da máquina, que
+define paths e conexões opcionais de conhecimento.
 
 ## Manifesto do projeto
 
@@ -41,7 +42,7 @@ O AAG não sobrescreve um manifesto existente ao repetir `init`.
 
 ## Configuração local
 
-O arquivo local é TOML e aceita `runtime_dir`:
+O arquivo local é TOML e aceita `runtime_dir` e `knowledge`:
 
 ```toml
 runtime_dir = "D:/aag-runtime"
@@ -57,6 +58,26 @@ A localização desse arquivo segue a ordem:
 Uma configuração explícita ausente ou inválida produz erro. Campos não
 reconhecidos também são rejeitados. A precedência de valores não torna válido
 um arquivo de configuração malformado.
+
+## Conexões de conhecimento
+
+`knowledge.connections.<alias>` define adapter, transporte, processo ou URL,
+versões declaradas, limites e fontes locais autorizadas. O
+[exemplo completo](knowledge-sources.md) usa os arquivos reais do sincronizador.
+Aliases de conexão e projeto aceitam letras, dígitos, `_`, `-` e `.`,
+começando por letra ou dígito, com até 128 caracteres.
+
+Uma configuração com `knowledge` deve ficar **fora do workspace consumidor**;
+o serviço rejeita `knowledge_config_inside_workspace`. Essa fronteira evita
+tomar destinos e comandos do próprio repositório analisado como configuração
+do operador. Não coloque conexão, notebook, headers ou credenciais em
+`.aag/project.yaml`.
+
+O provider é instalado e autenticado separadamente. A configuração seleciona
+`notebooklm-mcp` por `stdio` ou `streamable-http`; não há descoberta arbitrária
+de ferramentas. `package_version` é declaração do operador, separada do
+`server_info` observado. Consulte
+[instalação, transporte e orçamento](../how-to/governed-knowledge.md).
 
 ## Precedência da raiz de runtime
 
@@ -85,6 +106,10 @@ Cada raiz física de workspace recebe um namespace próprio em
 `state/workspaces/<digest>/runs.sqlite3`. Clones e worktrees em raízes distintas
 não compartilham automaticamente tentativas. Mover o diretório produz outra
 identidade local; não há migração automática de estado nesta entrega.
+
+Consultas reutilizam esse banco e a versão de schema existente, sem um
+banco paralelo ou dependência da entrega de tarefas do PR #6. Checkpoints
+armazenam progresso local; não tornam duráveis os handles do provider.
 
 O serviço de execução rejeita runtime dentro do workspace consumidor.
 Staging de uma atualização autorizada pode usar um arquivo temporário no diretório

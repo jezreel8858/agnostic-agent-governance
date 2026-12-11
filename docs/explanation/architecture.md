@@ -23,6 +23,13 @@ coordena autorização, persistência, execução e recuperação. Os adapters
 concentram efeitos de filesystem, processos e armazenamento. As interfaces
 traduzem entradas e saídas.
 
+O caso de consulta externa também usa essa aplicação, autorização e estado.
+O adapter de evidência lê os arquivos existentes do sincronizador; o cliente
+MCP opcional consulta o provider com destino e fontes congelados. O domínio
+conhece escopo remoto e controles, sem importar o provider. O
+[ADR 0007](../architecture/decisions/0007-governed-knowledge-runtime.md)
+registra essa divisão.
+
 O pack de engenharia de software fornece definições reutilizáveis. O
 manifesto do projeto seleciona o contexto aplicável. Instruções para hosts
 são projeções identificadas dessas fontes; não se tornam uma segunda fonte
@@ -50,3 +57,8 @@ e não promete isolamento físico universal. Veja os
 [limites de confiança](trust-boundaries.md), as
 [decisões arquiteturais](../architecture/decisions/README.md) e o
 [mapa físico](../architecture/repository-map.md).
+
+Checkpoints de consulta guardam o progresso local, não a fila remota.
+O resultado original é histórico; a observação atual de fontes e arquivos
+citados é recalculada. Coordenadas propostas produzem uma leitura suplementar,
+sem uma segunda máquina de estados ou conclusão de tarefa implícita.

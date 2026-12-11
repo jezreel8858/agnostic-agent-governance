@@ -56,7 +56,9 @@ def test_mcp_configs_use_the_documented_host_format_and_bounded_tool_interface(t
     elif target == "copilot-cli":
         entry = json.loads((output / ".github/mcp.json").read_text(encoding="utf-8"))["mcpServers"]["aag"]
         assert entry["type"] == "local"
-        assert set(entry["tools"]) == {"prepare", "run_status", "execute", "reconcile"}
+        assert set(entry["tools"]) == {"prepare", "run_status", "execute", "reconcile",
+                                       "consultation_prepare", "consultation_status",
+                                       "consultation_execute", "consultation_reconcile", "consultation_verify"}
     else:
         entry = json.loads((output / "jetbrains-mcp.json").read_text(encoding="utf-8"))["servers"]["aag"]
     assert entry["command"] == "aag"

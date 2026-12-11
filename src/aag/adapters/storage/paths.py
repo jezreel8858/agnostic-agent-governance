@@ -82,8 +82,10 @@ def resolve_paths(
             values = tomllib.loads(config.read_text(encoding="utf-8"))
         except (OSError, tomllib.TOMLDecodeError) as exc:
             raise GovernanceError("invalid_local_config", f"{config}: {exc}") from exc
-        if set(values) - {"runtime_dir"}:
-            raise GovernanceError("invalid_local_config", "Only runtime_dir is supported")
+        if set(values) - {"runtime_dir", "knowledge"}:
+            raise GovernanceError("invalid_local_config", "Only runtime_dir and knowledge are supported")
+        if "knowledge" in values and not isinstance(values["knowledge"], dict):
+            raise GovernanceError("invalid_local_config", "knowledge must be a table")
         if "runtime_dir" in values and (
             not isinstance(values["runtime_dir"], str) or not values["runtime_dir"].strip()
         ):

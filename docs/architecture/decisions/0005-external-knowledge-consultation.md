@@ -1,11 +1,12 @@
 # ADR 0005 — Consulta externa com proveniência e uso consultivo
 
-**Status:** aceita para evolução; adapter ainda não implementado.
+**Status:** aceita; implementação detalhada no
+[ADR 0007](0007-governed-knowledge-runtime.md). O contexto abaixo é histórico.
 
 **Data:** 2026-12-11.
 
 **Entrega:** [issue #4](https://github.com/jezreel8858/agnostic-agent-governance/issues/4),
-após [issue #2](https://github.com/jezreel8858/agnostic-agent-governance/issues/2).
+separada da [issue #2](https://github.com/jezreel8858/agnostic-agent-governance/issues/2).
 
 ## Contexto
 
@@ -15,7 +16,8 @@ A qualidade da resposta depende da cobertura, revisão e atualização das fonte
 além da interpretação do modelo. Delegar consultas a partir de um modelo mais
 barato não demonstra, por si só, economia ou correção.
 
-A base atual não oferece essa integração. O
+A base em `bd381c95501948733c3d63f8ebfd3cad672d5484` ainda não oferecia essa
+integração. Naquela revisão, o
 [contrato de pedido](https://github.com/jezreel8858/agnostic-agent-governance/blob/bd381c95501948733c3d63f8ebfd3cad672d5484/src/aag/contracts/v1/operation_request.schema.json)
 aceita nomes de capabilities, mas enumera efeitos fechados; a
 [política](https://github.com/jezreel8858/agnostic-agent-governance/blob/bd381c95501948733c3d63f8ebfd3cad672d5484/src/aag/domain/policy.py)
@@ -23,7 +25,8 @@ interpreta todos os alvos como paths relativos. O
 [serviço](https://github.com/jezreel8858/agnostic-agent-governance/blob/bd381c95501948733c3d63f8ebfd3cad672d5484/src/aag/application/service.py)
 usa o executor local para leitura, escrita e checks nomeados. A
 [interface MCP](https://github.com/jezreel8858/agnostic-agent-governance/blob/bd381c95501948733c3d63f8ebfd3cad672d5484/src/aag/interfaces/mcp.py)
-é um servidor de quatro ferramentas, sem cliente MCP remoto.
+era um servidor de quatro ferramentas, sem cliente MCP remoto. Essas
+descrições não representam o runtime de consultas implementado posteriormente.
 
 ## Decisão
 
@@ -80,9 +83,11 @@ Esse marcador sustenta correlação; não constitui comparação SHA-256 do corp
 integral indexado remotamente. Publicação confirmada também não comprova cobertura
 de arquivos não exportados nem atualização posterior do repositório.
 
-Consultas com corpus parcial, desatualizado ou de revisão desconhecida podem
-orientar investigação, com a limitação explícita. Não confirmam ausência de bugs
-ou completude de uma integração.
+Um corpus incompleto pode orientar investigação, com a limitação explícita.
+Não confirma ausência de bugs ou completude de uma integração. A implementação
+0007 distingue cobertura limitada de vínculo inválido: publicação parcial,
+revisão desconhecida ou divergente impedem a consulta governada. Um snapshot
+histórico válido continua consultável com a revisão exata selecionada.
 
 ### Conversa e limites operacionais
 
@@ -115,8 +120,10 @@ um check obrigatório, conforme a [ADR 0004](0004-evidence-and-proportionality.m
 
 ## Consequências e sequência
 
-A issue #2 continua prioritária: vincular mudança e verificação, distinguindo
-conteúdo consultivo de evidência de execução. Não absorverá a integração NotebookLM
-nem criará abstrações antecipadas. A issue #4 entregará o caso de consulta com
-contratos, controles, documentação e evidência próprios. O núcleo continuará
-operável sem provider externo, e os experimentos orientarão o escopo efetivo.
+A issue #2 vincula mudança e verificação, distinguindo conteúdo consultivo
+de evidência de execução; sua implementação está no
+[PR #6](https://github.com/jezreel8858/agnostic-agent-governance/pull/6).
+A issue #4 entrega o caso de consulta com contratos, controles, documentação
+e evidência próprios. Correlação de tarefa não cria dependência da máquina
+de tarefas nem autoriza alterações. O núcleo permanece operável sem provider
+externo, e pilotos próprios precisam sustentar alegações de utilidade e custo.

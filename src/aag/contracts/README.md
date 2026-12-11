@@ -17,6 +17,10 @@ registry. Validation does not retrieve schemas from the network.
 | `workflow` | Participant-facing sequence of capabilities, skills and completion evidence |
 | `run` | Persisted operation, snapshots, lifecycle status, revision and optional response details |
 | `operation_result` | Observed outcome, evidence, verification and error details |
+| `consultation_request` | Question, trusted connection alias, project/revision selection and budget |
+| `consultation_report` | Persisted run, provenance, consultative analysis and scoped current observation |
+| `citation_proposals` | Explicit caller-proposed coordinates for observed source references |
+| `citation_report` | Supplemental mechanical observations, digests, truncation and coordinate origin |
 
 Use `aag.contracts.validate(kind, payload)` to obtain a detached validated object.
 Use `aag.contracts.validation.schema(kind)` to inspect a detached bundled schema.
@@ -42,3 +46,12 @@ policy, host, authorization and decision contracts. Optional events carry decode
 JSON payloads. Operation results distinguish `succeeded`, `failed` and `unknown`;
 evidence and verification objects describe observations within their declared
 scope, not automatic proof of semantic correctness.
+
+`knowledge.query` uses `effect: "external_write"`, empty local `targets` and
+an explicit `remote` scope. The application derives notebook/source IDs from
+trusted configuration and freezes the complete operation before approval.
+Local requests omit `remote` and preserve their existing digest shape.
+
+Consultation `task_id` and optional `task_revision` are correlation values,
+not creation of a task workflow. Supplemental citation reports preserve the
+observed run and never authorize effects or claim semantic verification.

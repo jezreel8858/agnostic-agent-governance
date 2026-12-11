@@ -61,3 +61,16 @@ O readback e a reconciliação verificam esse conteúdo. Uma operação com vár
 arquivos também pode terminar parcialmente aplicada: não existe uma transação
 abrangendo todo o workspace. Veja
 [fronteiras de confiança](../explanation/trust-boundaries.md).
+
+## Consulta externa
+
+Use `consultation status RUN_ID` para obter histórico e observação atual.
+Em `needs_reconciliation`, `consultation reconcile RUN_ID` pode observar o
+mesmo handle HTTP dentro do prazo e orçamento originais. Não inicia outra
+pergunta. Handles de uma sessão stdio encerrada não são retomáveis.
+
+Uma tentativa `running` após crash exige conferir que o executor parou antes
+de resolução do operador; ela não é convertida silenciosamente em polling
+retomável. O resultado `operator_report` não é uma resposta do provider e
+não satisfaz os requisitos de continuação de conversa ou conferência de
+citação. O [guia de consulta](governed-knowledge.md) detalha esses casos.

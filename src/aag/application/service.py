@@ -10,12 +10,14 @@ from pathlib import Path
 
 from aag.adapters.evidence.filesystem import workspace_root
 from aag.adapters.execution import local
+from aag.adapters.knowledge.config import configured
 from aag.adapters.storage.paths import resolve_paths
 from aag.adapters.storage.sqlite import RunStore
 from aag.application.project import check_parameters, load_project
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
-from aag.domain.models import Authorization, OperationRequest, Policy
+from aag.domain.knowledge import KNOWLEDGE_CAPABILITY, KNOWLEDGE_CONTROLS
+from aag.domain.models import Authorization, HostCapabilities, OperationRequest, Policy
 from aag.domain.policy import evaluate
 from aag.domain.serialization import canonical_digest
 from aag.packs import load_default_policy
@@ -30,7 +32,7 @@ class GovernanceService:
     """
 
     def __init__(self, workspace: Path, runtime_dir: Path | None = None,
-                 config_file: Path | None = None):
+                 config_file: Path | None = None, *, knowledge_client_factory=None):
         self.workspace = workspace_root(Path(workspace))
         self.paths = resolve_paths(runtime_dir, config_file)
         for path in (self.paths.state, self.paths.cache, self.paths.temporary, self.paths.logs):
@@ -40,11 +42,43 @@ class GovernanceService:
         workspace_id = hashlib.sha256(str(self.workspace).encode("utf-8")).hexdigest()
         self.store = RunStore(self.paths.state / "workspaces" / workspace_id / "runs.sqlite3")
         self.host = local.capabilities()
+        self.knowledge_client_factory = knowledge_client_factory
+        if configured(self.paths.config_file):
+            if self.paths.config_file.resolve().is_relative_to(self.workspace):
+                raise GovernanceError("knowledge_config_inside_workspace",
+                                      "Operator connection settings must be outside the consumer checkout")
+            self.host = HostCapabilities.from_dict({
+                **self.host.to_dict(),
+                "capabilities": [*self.host.capabilities, KNOWLEDGE_CAPABILITY],
+                "controls": sorted(set(self.host.controls) | set(KNOWLEDGE_CONTROLS)),
+            })
+
+    def _consultations(self):
+        from aag.application.consultations import Consultations
+
+        return Consultations(self)
+
+    def prepare_consultation(self, payload: dict) -> dict:
+        return self._consultations().prepare(payload)
+
+    def consultation_status(self, run_id: str) -> dict:
+        return self._consultations().status(run_id)
+
+    def execute_consultation(self, run_id: str) -> dict:
+        return self._consultations().execute(run_id)
+
+    def reconcile_consultation(self, run_id: str) -> dict:
+        return self._consultations().reconcile(run_id)
+
+    def verify_consultation_citations(self, run_id: str, proposals: dict) -> dict:
+        return self._consultations().verify(run_id, proposals)
 
     def _request(self, payload: dict) -> tuple[OperationRequest, str]:
         validate("request", payload)
         project, project_digest = load_project(self.workspace)
         request = OperationRequest.from_dict(payload)
+        if request.capability == KNOWLEDGE_CAPABILITY:
+            request = self._consultations().bind(request)
         # Resolve a named check BEFORE approval; argv/configuration are part of the digest.
         if request.capability == "process.execute":
             params = request.parameters
@@ -61,7 +95,8 @@ class GovernanceService:
             request = OperationRequest.from_dict(enriched)
         if len(json.dumps(request.to_dict(), ensure_ascii=False).encode("utf-8")) > 4_194_304:
             raise GovernanceError("request_too_large", "Maximum normalized request size is 4 MiB")
-        local.validate_operation(self.workspace, request)
+        if request.capability != KNOWLEDGE_CAPABILITY:
+            local.validate_operation(self.workspace, request)
         return request, project_digest
 
     def evaluate_request(self, payload: dict) -> dict:
@@ -110,7 +145,7 @@ class GovernanceService:
                                   authorization=authorization.to_dict(),
                                   evidence={"source": "local_operator", "request_digest": expected_digest})
 
-    def _check_current(self, row: dict) -> None:
+    def _check_current(self, row: dict, *, knowledge_sources: bool = True) -> None:
         _, current = load_project(self.workspace)
         if current != row["project_digest"]:
             raise GovernanceError("project_changed", "Prepare a new request after reviewing project changes")
@@ -118,6 +153,8 @@ class GovernanceService:
             raise GovernanceError("policy_changed", "Prepare a new request against the current policy")
         if canonical_digest(row["request"]) != row["request_digest"]:
             raise GovernanceError("stored_request_mismatch", "Stored request digest differs")
+        if row["request"]["capability"] == KNOWLEDGE_CAPABILITY:
+            self._consultations().check_current(row, sources=knowledge_sources)
 
     def execute(self, run_id: str) -> dict:
         row = self.store.get(run_id)
@@ -133,15 +170,27 @@ class GovernanceService:
             raise GovernanceError("operation_denied", ", ".join(decision.reasons))
         running = self.store.advance(run_id, row["revision"], "running")
         try:
-            result = local.execute(self.workspace, request, self.paths.temporary)
+            if request.capability == KNOWLEDGE_CAPABILITY:
+                result, running = self._consultations().perform(running)
+            else:
+                result = local.execute(self.workspace, request, self.paths.temporary)
         except (GovernanceError, OSError, ValueError) as exc:
             # The durable running marker precedes effects; unknown writes/commands cannot replay.
             code = getattr(exc, "code", "execution_error")
-            result = {"schema_version": "1", "outcome": "unknown", "error": {"code": code, "message": str(exc)}}
+            if request.capability == KNOWLEDGE_CAPABILITY:
+                running = self.store.get(run_id)
+                if running["status"] != "running":
+                    raise GovernanceError("execution_changed", "The run changed during observation") from exc
+                result = {**(running.get("result") or {}), "schema_version": "1", "outcome": "unknown",
+                          "error": {"code": code, "message": "Consultation observation was interrupted"}}
+            else:
+                result = {"schema_version": "1", "outcome": "unknown", "error": {"code": code, "message": str(exc)}}
             state = "failed" if request.effect == "read" else "needs_reconciliation"
             return self.store.advance(run_id, running["revision"], state, result=result)
-        return self.store.advance(run_id, running["revision"], result["outcome"], result=result,
-                                  evidence={"source": "reference_executor", "verification": result["verification"]})
+        state = "needs_reconciliation" if result["outcome"] == "unknown" else result["outcome"]
+        source = "knowledge_adapter" if request.capability == KNOWLEDGE_CAPABILITY else "reference_executor"
+        return self.store.advance(run_id, running["revision"], state, result=result,
+                                  evidence={"source": source, "verification": result.get("verification", {})})
 
     def reconcile(self, run_id: str) -> dict:
         row = self.store.get(run_id)
@@ -152,6 +201,20 @@ class GovernanceService:
             raise GovernanceError("execution_may_be_active", "Use operator resolve after stopping the executor")
         if row["status"] != "needs_reconciliation":
             raise GovernanceError("reconciliation_not_required", row["status"])
+        if row["request"]["capability"] == KNOWLEDGE_CAPABILITY:
+            self._check_current(row, knowledge_sources=False)
+            request = OperationRequest.from_dict(row["request"])
+            auth = Authorization.from_dict(row["authorization"]) if row["authorization"] else None
+            decision = evaluate(request, Policy.from_dict(row["policy"]), self.host, auth)
+            if decision.status != "allow":
+                raise GovernanceError("operation_denied", ", ".join(decision.reasons))
+            result, current = self._consultations().perform(row, resume=True)
+            evidence = {"source": "knowledge_adapter", "verification": result.get("verification", {})}
+            if result["outcome"] == "unknown":
+                current = self.store.checkpoint(run_id, current["revision"], result=result, evidence=evidence)
+                return {**current, "reconciliation": result}
+            return self.store.advance(run_id, current["revision"], result["outcome"], result=result,
+                                      evidence=evidence)
         result = local.reconcile(self.workspace, OperationRequest.from_dict(row["request"]))
         if result["outcome"] == "unknown":
             return {**row, "reconciliation": result}

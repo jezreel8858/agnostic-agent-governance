@@ -11,6 +11,7 @@ from pathlib import Path
 
 from aag.domain.errors import GovernanceError
 from aag.domain.lifecycle import transition
+from aag.domain.serialization import json_copy
 
 
 def _json(value: object) -> str:
@@ -159,3 +160,33 @@ class RunStore:
         return [{"revision": row["revision"], "kind": row["kind"],
                  "payload": json.loads(row["payload_json"]), "created_at": row["created_at"]}
                 for row in rows]
+
+    def checkpoint(self, run_id: str, expected_revision: int, *,
+                   result: dict, evidence: dict) -> dict:
+        """Record progress or a reserved attempt without changing the operation state.
+
+        The caller validates the phase and remaining budget before reserving a
+        send or poll. Persist the checkpoint before the remote call. A retry with
+        an old revision must inspect the stored progress rather than repeat it.
+        """
+        if (type(expected_revision) is not int
+                or not 0 <= expected_revision < (1 << 63) - 1):
+            raise GovernanceError("invalid_revision", "Expected a supported nonnegative run revision")
+        result, evidence = json_copy(result), json_copy(evidence)
+        with self._transaction() as conn:
+            row = conn.execute("SELECT * FROM runs WHERE run_id=?", (run_id,)).fetchone()
+            if row is None:
+                raise GovernanceError("run_not_found", run_id)
+            if row["revision"] != expected_revision:
+                raise GovernanceError("revision_conflict", "Execution changed concurrently")
+            if row["status"] not in {"running", "needs_reconciliation"}:
+                raise GovernanceError("invalid_checkpoint_state", "Only active or uncertain runs accept progress")
+            revision, now = expected_revision + 1, _now()
+            conn.execute(
+                """UPDATE runs SET revision=?,result_json=?,updated_at=?
+                WHERE run_id=? AND revision=?""",
+                (revision, _json(result), now, run_id, expected_revision),
+            )
+            conn.execute("INSERT INTO events VALUES (NULL, ?, ?, 'checkpoint', ?, ?)",
+                         (run_id, revision, _json(evidence), now))
+            return self._decode(conn.execute("SELECT * FROM runs WHERE run_id=?", (run_id,)).fetchone())

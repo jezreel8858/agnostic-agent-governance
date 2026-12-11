@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:consultation-report",
+  "title": "AAG consultative knowledge report v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "status", "run", "consultation"],
+  "properties": {
+    "schema_version": {"const": "1"},
+    "status": {"enum": ["pending_approval", "ready", "running", "succeeded", "failed", "needs_reconciliation"]},
+    "run": {"$ref": "urn:aag:contracts:v1:run"},
+    "consultation": {
+      "type": "object", "additionalProperties": false,
+      "required": ["task_id", "task_revision", "question_digest", "scope_digest", "provider", "provenance", "analysis", "current_verification", "authority"],
+      "properties": {
+        "task_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "task_revision": {"type": ["integer", "null"], "minimum": 1},
+        "question_digest": {"$ref": "#/$defs/digest"},
+        "scope_digest": {"$ref": "#/$defs/digest"},
+        "provider": {"type": "object"},
+        "provenance": {"type": "object"},
+        "analysis": {"type": ["object", "null"]},
+        "current_verification": {
+          "type": "object", "additionalProperties": false,
+          "required": ["kind", "valid", "reasons", "observed_at"],
+          "properties": {
+            "kind": {"const": "configured_sources_and_cited_files"},
+            "valid": {"type": "boolean"},
+            "reasons": {"type": "array", "items": {"type": "string"}},
+            "observed_at": {"type": "string", "minLength": 1}
+          }
+        },
+        "authority": {"const": "consultative_only"}
+      }
+    }
+  },
+  "$defs": {"digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}
+}
