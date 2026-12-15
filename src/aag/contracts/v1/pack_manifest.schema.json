@@ -12,7 +12,7 @@
     "policy": {"$ref": "#/$defs/path"},
     "instructions": {"$ref": "#/$defs/path"},
     "workflows": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/resource"}},
-    "skills": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/resource"}}
+    "skills": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/skill"}}
   },
   "$defs": {
     "id": {"type": "string", "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"},
@@ -20,6 +20,20 @@
     "resource": {
       "type": "object", "additionalProperties": false, "required": ["id", "path"],
       "properties": {"id": {"$ref": "#/$defs/id"}, "path": {"$ref": "#/$defs/path"}}
+    },
+    "skill": {
+      "type": "object", "additionalProperties": false, "required": ["id", "path"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "path": {"$ref": "#/$defs/path"},
+        "references": {
+          "type": "array", "maxItems": 16, "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^skills/[a-z][a-z0-9-]*/references/[a-z][a-z0-9-]*\\.md$"
+          }
+        }
+      }
     }
   }
 }

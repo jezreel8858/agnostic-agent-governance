@@ -155,7 +155,7 @@ confirmada, nem habilita continuação baseada em resposta observada.
 ### Registros experimentais de `d153dcf`
 
 O formato anterior de conexão é recusado com `legacy_knowledge_config`.
-A migração SQLite v1 → v2 preserva registros e eventos, sem converter o
+A migração SQLite v1 → v2 → v3 preserva registros e eventos, sem converter o
 contrato experimental de consulta. Se receber `legacy_knowledge_run`,
 use o comando genérico para ler o histórico persistido.
 
@@ -233,7 +233,7 @@ truncamento e incerteza. Esta consulta não autoriza alterar código ou fontes.
 Em cada combinação, registre os seguintes cenários com dados autorizados
 e um escopo pequeno.
 
-1. Descoberta das 13 ferramentas AAG, ausência de `approve`/`resolve` no MCP
+1. Descoberta das 16 ferramentas AAG, ausência de `approve`/`resolve` no MCP
    e execução recusada antes da aprovação local.
 2. Preparação com projetos/revisões explícitos, aprovação exata e uma
    resposta com proveniência, lacunas e orçamento observado.

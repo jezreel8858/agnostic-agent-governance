@@ -16,11 +16,12 @@ a revisão avaliada.
 | Autorização | Aprovação de digest pela CLI do operador. | Confiança local, sem autenticação de identidade humana. |
 | Persistência | SQLite por workspace, revisão, lock entre processos e recuperação explícita. | Coordenação cooperativa local; efeitos externos podem ficar incertos. |
 | Paths | Defaults da plataforma e override explícito de runtime. | Permissões do ambiente continuam necessárias. |
-| Pack | Engenharia de software 1.2.0 com execução `bounded_change_v1` e capacidade `knowledge.query`. | Outros workflows não se tornam executáveis por declaração. |
+| Pack | Engenharia de software 1.3.0 com planejamento, implementação, revisão e `bounded-change`. | Descoberta e adesão dependem do host e do modelo. |
+| Colaboração | Planos e fatos locais por revisão, exportação e verificação focal. | Sem autenticação de agentes, autorização implícita ou controle de edições nativas. |
 | MCP | Transporte stdio opcional dos casos de uso permitidos. | Não concede ao AAG controle sobre ferramentas externas ao transporte. |
 | Hosts | Bundles revisáveis e normalização delimitada de eventos. | Sessões nativas reais permanecem sem homologação geral. |
 | Qualidade | Corpus de contratos, integração local, testes e matriz de CI. | Resultados devem ser consultados no commit correspondente. |
-| Benchmark | Sete casos sintéticos de decisão de política. | Não mede comportamento de LLM, startup ou integração completa. |
+| Benchmark | Política pura e [colaboração local](../benchmarks/README.md), incluindo retomada em outro processo. | Comportamento de modelos e custo real exigem campanhas próprias. |
 | Consulta externa | Provedor opcional, aprovação exata, checkpoints e relatório consultivo. | Não instala ou autentica o provedor, publica fontes ou comprova qualidade semântica. |
 | Fontes e citações | Catálogo independente para resolver fontes, vincular revisões e conferir referências. | Confirmação mecânica e atualidade delimitada, sem analisar todo o HEAD ou corpus ausente. |
 
@@ -108,8 +109,11 @@ compatíveis com o cenário.
 
 ## Colaboração leve
 
-Uma direção futura é facilitar a continuidade entre planejamento,
-implementação e revisão. Em uma experiência com GitHub Copilot, o mantenedor
+O [tutorial](tutorials/collaboration.md) exercita o plano portátil e a retomada
+local. Os [pilotos de Copilot no VS Code e IntelliJ](how-to/collaboration-pilots.md)
+continuam pendentes. A renderização dos bundles não homologa as IDEs.
+
+Em uma experiência com GitHub Copilot, o mantenedor
 escolheu um modelo com maior capacidade de raciocínio para investigar a
 demanda e registrar um plano. Em outra sessão, um modelo mais econômico
 executou o plano. Subagentes nativos revisaram as tarefas e os defeitos
@@ -148,7 +152,7 @@ de entrega ou prazo.
 |---|---|
 | Adapter nativo preventivo de um host | Consumidor real e API que permita impor o controle requerido. |
 | Mais packs ou seleção de workflow | Segundo cenário concreto que não caiba nos contratos atuais. |
-| Benchmark de integração | Pergunta de desempenho ou confiabilidade que a medição pura não responda. |
+| Medição adicional de integração | Pergunta de desempenho ou confiabilidade que os ensaios atuais não respondam. |
 | Avaliação comportamental com LLM | Corpus, autorização e critérios de avaliação explícitos. |
 | Distribuição autossuficiente | Instalação Python comprovadamente inviável para usuários prioritários. |
 | Serviço compartilhado | Necessidade real de coordenação entre máquinas ou identidades. |

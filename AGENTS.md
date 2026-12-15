@@ -12,6 +12,7 @@ Ao planejar, implementar ou revisar o AAG, siga a [divisão de responsabilidades
 - Trate planejamento, implementação e revisão como responsabilidades lógicas, sem exigir agentes ou modelos específicos.
 - Aplique controles determinísticos proporcionais ao risco. Reduza o consumo de contexto, as chamadas e o esforço do desenvolvedor na IDE de sua escolha.
 - Evolua por necessidades comprovadas. Escolha a solução completa mais simples.
+- Na [colaboração por artefatos](docs/architecture/decisions/0009-lightweight-collaboration.md), preserve a origem e a validade das evidências. Um plano ou parecer nunca autoriza efeitos.
 
 ## Branches
 

@@ -78,7 +78,7 @@ def test_read_connection_closes_even_on_query_failure(tmp_path, monkeypatch, mis
 def test_database_newer_than_supported_is_not_reinitialized(tmp_path):
     database = tmp_path / "future.sqlite3"
     with sqlite3.connect(database) as conn:
-        conn.execute("PRAGMA user_version = 3")
+        conn.execute("PRAGMA user_version = 4")
     with pytest.raises(GovernanceError) as caught:
         RunStore(database)
     assert caught.value.code == "unsupported_database_version"

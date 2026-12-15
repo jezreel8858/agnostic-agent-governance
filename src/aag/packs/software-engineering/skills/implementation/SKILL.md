@@ -1,0 +1,23 @@
+---
+name: implementation
+description: Implement an authorized fix, feature or planned task with focused validation and handoff for review.
+---
+
+# Implementation
+
+1. Read the applicable project instructions and plan if present. Confirm the
+   repository, baseline, scope and permissions. For a registered plan, retrieve
+   the pertinent task with `plan_status`. Check dependencies, current evidence
+   and outstanding findings before resuming.
+2. Confirm the cause. Apply the smallest complete solution and preserve other
+   changes. Use authorized native tools for host work. For a governed task,
+   follow `bounded-change` and its exact approvals. Never switch to a native
+   edit or command to evade a required AAG control.
+3. Add regressions for material risks and run focused checks within permission.
+   Identify changed files, revision or manifest, results, gaps and next steps.
+   Distinguish native work from AAG-observed checks. For registered plans use
+   `plan_record` for progress and implementation evidence.
+4. Request review of the exact content when required or justified by risk. Use
+   the host's available reviewer or hand off to a separate session. Address
+   material findings within scope, revalidate and request a fresh verdict on
+   the corrected content. Label any self-review explicitly.

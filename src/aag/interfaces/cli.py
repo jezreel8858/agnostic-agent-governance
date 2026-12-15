@@ -80,6 +80,16 @@ def _parser() -> argparse.ArgumentParser:
         if name == "approve":
             item.description = "Operator only: approve the exact task proposal digest"
             item.add_argument("--digest", required=True)
+    plan = commands.add_parser("plan", help="Share plans and evidence without authorizing effects")
+    actions = plan.add_subparsers(dest="plan_action", required=True)
+    for name in ("register", "record"):
+        actions.add_parser(name).add_argument("--file", type=Path, required=True)
+    status = actions.add_parser("status")
+    status.add_argument("plan_id")
+    status.add_argument("--plan-revision", type=_positive_revision)
+    status.add_argument("--task-id")
+    status.add_argument("--record-id")
+    status.add_argument("--export", choices=("json", "markdown"))
     projection = commands.add_parser("render", help="Generate a reviewable host bundle")
     projection.add_argument("--host", required=True,
                             choices=HOST_TARGETS)
@@ -94,7 +104,7 @@ def _load(path: Path) -> dict:
         raise GovernanceError("request_too_large", "JSON input exceeds 4 MiB")
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
-    except (UnicodeError, json.JSONDecodeError) as exc:
+    except (UnicodeError, json.JSONDecodeError, RecursionError) as exc:
         raise GovernanceError("invalid_json", str(exc)) from exc
     if not isinstance(value, dict):
         raise GovernanceError("invalid_contract", "JSON input must be an object")
@@ -118,6 +128,16 @@ def _dispatch(args: argparse.Namespace) -> dict | None:
         serve(workspace_root(args.workspace), runtime_dir=args.runtime_dir, config_file=args.config)
         return None
     service = GovernanceService(args.workspace, runtime_dir=args.runtime_dir, config_file=args.config)
+    if args.command == "plan":
+        if args.plan_action == "register":
+            return service.register_plan(_load(args.file))
+        if args.plan_action == "record":
+            return service.record_plan(_load(args.file))
+        result = service.plan_status(args.plan_id, args.plan_revision, args.task_id, args.record_id, args.export)
+        if args.export == "markdown":
+            print(result["markdown"])
+            return None
+        return result
     if args.command == "consultation":
         if args.consultation_action == "prepare":
             return service.prepare_consultation(_load(args.file))

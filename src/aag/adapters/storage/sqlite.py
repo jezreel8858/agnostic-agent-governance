@@ -1,4 +1,4 @@
-"""Transactional runs and immutable task proposals in a workspace-local database."""
+"""Transactional runs, task proposals and collaboration artifacts per workspace."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from aag.domain.errors import GovernanceError
 from aag.domain.knowledge import KNOWLEDGE_CAPABILITY, KNOWLEDGE_EFFECT
 from aag.domain.lifecycle import transition
 from aag.domain.models import Authorization
-from aag.domain.serialization import canonical_digest, json_copy
+from aag.domain.serialization import canonical_digest, canonical_json, json_copy
 from aag.domain.tasks import task_identity as _task_identity
 
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
@@ -45,7 +45,7 @@ class RunStore:
         database.parent.mkdir(parents=True, exist_ok=True)
         with self._transaction() as conn:
             version = conn.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (0, 1, 2):
+            if version not in (0, 1, 2, 3):
                 raise GovernanceError("unsupported_database_version", str(version))
             if version == 0:
                 conn.execute("""CREATE TABLE runs (
@@ -90,6 +90,31 @@ class RunStore:
                     FOREIGN KEY(run_id) REFERENCES runs(run_id)
                 )""")
                 conn.execute("PRAGMA user_version = 2")
+            if version < 3:
+                # Collaboration is append-only. No operational snapshot is rewritten.
+                conn.execute("""CREATE TABLE plans (
+                    plan_id TEXT NOT NULL, plan_revision INTEGER NOT NULL CHECK(plan_revision >= 1),
+                    plan_digest TEXT NOT NULL, plan_json TEXT NOT NULL,
+                    PRIMARY KEY(plan_id, plan_revision)
+                )""")
+                conn.execute("""CREATE TABLE plan_bindings (
+                    task_id TEXT NOT NULL, proposal_revision INTEGER NOT NULL,
+                    plan_id TEXT NOT NULL, plan_revision INTEGER NOT NULL, plan_task_id TEXT NOT NULL,
+                    PRIMARY KEY(task_id, proposal_revision),
+                    FOREIGN KEY(task_id, proposal_revision) REFERENCES tasks(task_id, proposal_revision),
+                    FOREIGN KEY(plan_id, plan_revision) REFERENCES plans(plan_id, plan_revision)
+                )""")
+                conn.execute("""CREATE TABLE plan_records (
+                    plan_id TEXT NOT NULL, plan_revision INTEGER NOT NULL,
+                    position INTEGER NOT NULL CHECK(position >= 1), record_id TEXT NOT NULL,
+                    task_id TEXT NOT NULL, record_json TEXT NOT NULL, observation_json TEXT,
+                    PRIMARY KEY(plan_id, plan_revision, position),
+                    UNIQUE(plan_id, plan_revision, record_id),
+                    FOREIGN KEY(plan_id, plan_revision) REFERENCES plans(plan_id, plan_revision)
+                )""")
+                conn.execute("""CREATE INDEX records_by_plan_task
+                    ON plan_records(plan_id, plan_revision, task_id, position)""")
+                conn.execute("PRAGMA user_version = 3")
 
     @contextmanager
     def _transaction(self):
@@ -492,3 +517,130 @@ class RunStore:
                 "ORDER BY created_at,run_id",
             ).fetchall()
         return [self._decode(row) for row in rows]
+
+    @staticmethod
+    def _latest_plan_revision(conn: sqlite3.Connection, plan_id: str) -> int:
+        return conn.execute(
+            "SELECT MAX(plan_revision) FROM plans WHERE plan_id=?", (plan_id,),
+        ).fetchone()[0] or 0
+
+    def register_plan(self, plan: dict) -> None:
+        """Register a validated revision and reserve its governed links atomically."""
+        payload = canonical_json(plan)
+        plan = json.loads(payload)
+        digest = canonical_digest(plan)
+        identity = plan["plan_id"], plan["plan_revision"]
+        with self._transaction() as conn:
+            previous = conn.execute(
+                "SELECT plan_digest,plan_json FROM plans WHERE plan_id=? AND plan_revision=?", identity,
+            ).fetchone()
+            if previous is not None:
+                if previous["plan_digest"] != digest or previous["plan_json"] != payload:
+                    raise GovernanceError("idempotency_conflict", "Plan revision already has different content")
+                return
+            if plan["plan_revision"] != self._latest_plan_revision(conn, plan["plan_id"]) + 1:
+                raise GovernanceError("plan_revision_conflict", "New plans must use the next revision")
+            conn.execute("INSERT INTO plans VALUES (?, ?, ?, ?)", (*identity, digest, payload))
+            for task in plan["tasks"]:
+                if "bounded_change" not in task:
+                    continue
+                binding = task["bounded_change"]
+                proposal = binding["task_id"], binding["proposal_revision"]
+                current = conn.execute(
+                    """SELECT proposal_revision,proposal_digest FROM tasks WHERE task_id=?
+                    ORDER BY proposal_revision DESC LIMIT 1""", (binding["task_id"],),
+                ).fetchone()
+                if (current is None or current["proposal_revision"] != binding["proposal_revision"]
+                        or current["proposal_digest"] != binding["proposal_digest"]):
+                    raise GovernanceError("task_binding_conflict", "Expected the current exact proposal")
+                # The first link owns this proposal across revisions of the same plan task.
+                owner = conn.execute(
+                    "SELECT plan_id,plan_task_id FROM plan_bindings WHERE task_id=? AND proposal_revision=?",
+                    proposal,
+                ).fetchone()
+                if owner is None:
+                    conn.execute("INSERT INTO plan_bindings VALUES (?, ?, ?, ?, ?)",
+                                 (*proposal, *identity, task["task_id"]))
+                elif tuple(owner) != (plan["plan_id"], task["task_id"]):
+                    raise GovernanceError("task_binding_conflict", "Proposal belongs to another plan task")
+
+    def get_plan(self, plan_id: str, plan_revision: int | None = None) -> dict:
+        with self._read_connection() as conn:
+            row = conn.execute(
+                """SELECT * FROM plans WHERE plan_id=? AND (? IS NULL OR plan_revision=?)
+                ORDER BY plan_revision DESC LIMIT 1""", (plan_id, plan_revision, plan_revision),
+            ).fetchone()
+        if row is None:
+            raise GovernanceError("plan_not_found", plan_id)
+        plan = json.loads(row["plan_json"])
+        if (plan["plan_id"] != plan_id or plan["plan_revision"] != row["plan_revision"]
+                or canonical_digest(plan) != row["plan_digest"]):
+            raise GovernanceError("stored_plan_mismatch", "Stored plan identity or digest differs")
+        return plan
+
+    @staticmethod
+    def _plan_version(conn: sqlite3.Connection, identity: tuple[str, int]) -> int:
+        return conn.execute(
+            "SELECT COUNT(*) FROM plan_records WHERE plan_id=? AND plan_revision=?", identity,
+        ).fetchone()[0]
+
+    def check_plan_version(self, plan_id: str, plan_revision: int, version: int) -> None:
+        """Recheck both append-only counters in one read snapshot after observation."""
+        with self._read_connection() as conn, conn:
+            conn.execute("BEGIN")
+            if (self._latest_plan_revision(conn, plan_id) != plan_revision
+                    or self._plan_version(conn, (plan_id, plan_revision)) != version):
+                raise GovernanceError("revision_conflict", "Plan revision or progress changed during observation")
+
+    def plan_history(self, plan_id: str, plan_revision: int, task_id: str | None = None,
+                     record_id: str | None = None) -> tuple[int, list[dict]]:
+        """Read the global CAS version and only the requested task's facts in one snapshot."""
+        identity = plan_id, plan_revision
+        with self._read_connection() as conn, conn:
+            conn.execute("BEGIN")
+            if record_id is not None:
+                owner = conn.execute(
+                    "SELECT task_id FROM plan_records WHERE plan_id=? AND plan_revision=? AND record_id=?",
+                    (*identity, record_id),
+                ).fetchone()
+                if owner is None or (task_id is not None and task_id != owner["task_id"]):
+                    raise GovernanceError("plan_record_not_found", record_id)
+                task_id = owner["task_id"]
+            query = "SELECT record_json,observation_json FROM plan_records WHERE plan_id=? AND plan_revision=?"
+            if task_id is None:
+                rows = conn.execute(query + " ORDER BY position", identity).fetchall()
+                version = len(rows)
+            else:
+                rows = conn.execute(query + " AND task_id=? ORDER BY position", (*identity, task_id)).fetchall()
+                version = self._plan_version(conn, identity)
+        return version, [{**json.loads(record), "observation": json.loads(observed) if observed else None}
+                         for record, observed in rows]
+
+    def append_plan_record(self, record: dict, observation: dict | None) -> int:
+        """Append a fact by CAS. An exact replay never replaces its original observation."""
+        payload = canonical_json(record)
+        record = json.loads(payload)
+        observed = canonical_json(observation) if observation is not None else None
+        identity = record["plan_id"], record["plan_revision"]
+        with self._transaction() as conn:
+            previous = conn.execute(
+                """SELECT position,record_json FROM plan_records
+                WHERE plan_id=? AND plan_revision=? AND record_id=?""", (*identity, record["record_id"]),
+            ).fetchone()
+            if previous is not None:
+                if previous["record_json"] != payload:
+                    raise GovernanceError("idempotency_conflict", "Record ID already has different content")
+                return previous["position"]
+            latest = self._latest_plan_revision(conn, record["plan_id"])
+            if record["plan_revision"] > latest:
+                raise GovernanceError("plan_not_found", record["plan_id"])
+            if record["plan_revision"] != latest:
+                raise GovernanceError("plan_superseded", "Record against the current plan revision")
+            version = self._plan_version(conn, identity)
+            if type(record["expected_version"]) is not int or record["expected_version"] != version:
+                raise GovernanceError("revision_conflict", "Plan progress changed concurrently")
+            if version >= 256:
+                raise GovernanceError("plan_record_limit", "At most 256 records per plan revision")
+            conn.execute("INSERT INTO plan_records VALUES (?, ?, ?, ?, ?, ?, ?)",
+                         (*identity, version + 1, record["record_id"], record["task_id"], payload, observed))
+            return version + 1

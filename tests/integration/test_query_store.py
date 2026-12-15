@@ -1,4 +1,4 @@
-"""Durable query checkpoints share revisions, events and the v2 task database."""
+"""Durable query checkpoints share revisions, events and the workspace database."""
 
 import json
 import sqlite3
@@ -59,7 +59,7 @@ def progress(query_id="remote-query-1", polls=0):
             "verification": {"kind": "remote_query_progress", "query_id": query_id, "polls": polls}}
 
 
-def test_checkpoint_preserves_state_authority_and_snapshots_in_v2(active_query):
+def test_checkpoint_preserves_state_authority_and_snapshots(active_query):
     store, original = active_query
     evidence = {"phase": "poll_reserved", "polls": 1, "query_id": "remote-query-1"}
     updated = store.checkpoint(original["run_id"], original["revision"],
@@ -73,9 +73,10 @@ def test_checkpoint_preserves_state_authority_and_snapshots_in_v2(active_query):
     assert store.events(original["run_id"])[-1]["payload"] == evidence
     assert RunStore(store.database).get(original["run_id"])["result"] == progress(polls=1)
     with closing(sqlite3.connect(store.database)) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 3
         assert conn.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").fetchall() == [
-            ("events",), ("runs",), ("task_runs",), ("tasks",),
+            ("events",), ("plan_bindings",), ("plan_records",), ("plans",),
+            ("runs",), ("task_runs",), ("tasks",),
         ]
 
 

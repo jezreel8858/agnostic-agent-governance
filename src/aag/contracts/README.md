@@ -14,6 +14,8 @@ registry. Validation does not retrieve schemas from the network.
 | `authorization` | Application-issued approval bound to the complete request digest |
 | `decision` | Admission status, reason codes and outstanding/applied obligations |
 | `pack_manifest` | Exact resources belonging to a bundled declarative pack |
+| `plan` | Portable implementation plan and optional exact bounded-change references |
+| `plan_record` | Versioned progress, implementation or review fact, without authority over effects |
 | `workflow` | Participant-facing sequence of capabilities, skills and completion evidence |
 | `run` | Persisted operation, snapshots, lifecycle status, revision and optional response details |
 | `operation_result` | Observed outcome, evidence, verification and error details |

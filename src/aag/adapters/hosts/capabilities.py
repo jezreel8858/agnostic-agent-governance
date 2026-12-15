@@ -8,7 +8,7 @@ from typing import Any
 from aag.domain.errors import GovernanceError
 from aag.domain.models import HostCapabilities
 
-TARGETS = ("codex", "claude", "copilot-jetbrains", "copilot-cli")
+TARGETS = ("codex", "claude", "copilot-jetbrains", "copilot-cli", "copilot-vscode")
 
 SOURCES = {
     "codex": [
@@ -35,6 +35,12 @@ SOURCES = {
         "https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers",
         "https://docs.github.com/en/copilot/reference/customization-cheat-sheet",
     ],
+    "copilot-vscode": [
+        "https://code.visualstudio.com/docs/agent-customization/custom-instructions",
+        "https://code.visualstudio.com/docs/agents/reference/agent-skills-reference",
+        "https://code.visualstudio.com/docs/agent-customization/custom-agents",
+        "https://code.visualstudio.com/docs/agents/reference/mcp-configuration",
+    ],
 }
 
 
@@ -52,6 +58,7 @@ def compatibility_report(
         "claude": ("claude-code", "cli"),
         "copilot-jetbrains": ("github-copilot", "jetbrains"),
         "copilot-cli": ("github-copilot", "cli"),
+        "copilot-vscode": ("github-copilot", "vscode"),
     }[target]
     native = HostCapabilities(
         host=host, surface=surface, version=host_version, platform=system,
@@ -75,7 +82,12 @@ def compatibility_report(
           "A host-specific launch configuration is rendered, never installed or started.")
     claim("mcp_stdio", "native_session", "unknown", "not_observed",
           "A live client handshake has not been observed for this host, version and OS.")
-    if target == "copilot-jetbrains":
+    if target == "copilot-vscode":
+        claim("pre_tool_use", "native_session", "unknown", "not_observed",
+              "No VS Code hook delivery has been observed.")
+        claim("pre_tool_use", "event_translation", "unsupported", "implementation",
+              "No VS Code event adapter is provided.")
+    elif target == "copilot-jetbrains":
         claim("pre_tool_use", "native_session", "unsupported", "vendor_documentation",
               "The documented JetBrains surface does not support hooks; no CLI parity is assumed.")
         claim("pre_tool_use", "event_translation", "unsupported", "implementation",
@@ -119,6 +131,11 @@ def compatibility_report(
             "Only documented camelCase preToolUse payloads are translated; other harness formats are rejected.",
             "Hook timeouts can fail open; a generic native enforcement guarantee is unavailable.",
             "The event digest is a correlation identifier, never authorization evidence.",
+        ]
+    elif target == "copilot-vscode":
+        limits += [
+            "The root .mcp.json targets the Copilot harness, distinct from editor-managed servers.",
+            "Review variable expansion and workspace trust in the actual execution environment.",
         ]
     else:
         limits += [

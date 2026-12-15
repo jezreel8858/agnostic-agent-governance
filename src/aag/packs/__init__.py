@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import stat
 from importlib.resources import files
+from pathlib import Path
 from typing import Any
 
 from aag.contracts.validation import validate
@@ -12,6 +14,7 @@ from aag.domain.models import Policy
 from aag.domain.scope import validate_relative_target
 
 _BUNDLED_PACKS = frozenset({"software-engineering"})
+_MAX_RESOURCE_BYTES = 64 * 1024
 
 
 def read_pack_file(relative_path: str, name: str = "software-engineering") -> str:
@@ -20,9 +23,36 @@ def read_pack_file(relative_path: str, name: str = "software-engineering") -> st
         raise GovernanceError("unknown_pack", "The requested pack is not bundled.")
     validate_relative_target(relative_path)
     try:
-        return files("aag.packs").joinpath(name, *relative_path.split("/")).read_text(encoding="utf-8")
+        resource = files("aag.packs")
+        for part in (name, *relative_path.split("/")):
+            resource = resource.joinpath(part)
+            if isinstance(resource, Path):
+                info = resource.lstat()
+                if (stat.S_ISLNK(info.st_mode)
+                        or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+                    raise GovernanceError("invalid_pack_resource", "Redirected pack resource.")
+        if not resource.is_file():
+            raise GovernanceError("invalid_pack_resource", "Expected a regular pack file.")
+        with resource.open("rb") as stream:
+            data = stream.read(_MAX_RESOURCE_BYTES + 1)
+        if len(data) > _MAX_RESOURCE_BYTES:
+            raise GovernanceError("invalid_pack_resource", "Pack resource exceeds its byte limit.")
+        # Preserve the canonical line endings previously provided by read_text.
+        content = data.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
     except (OSError, UnicodeError) as exc:
         raise GovernanceError("pack_resource_unavailable", "The requested pack resource is unavailable.") from exc
+    if not content.strip() or "\x00" in content:
+        raise GovernanceError("invalid_pack_resource", "Expected nonempty text.")
+    if relative_path.startswith("skills/") and relative_path.endswith("/SKILL.md"):
+        # The bundled skills use just two plain frontmatter fields in canonical order.
+        skill_id = relative_path.split("/")[-2]
+        header, separator, body = content.partition("\n---\n")
+        fields = header.splitlines()
+        if (not separator or not body.strip() or len(fields) != 3
+                or fields[:2] != ["---", f"name: {skill_id}"]
+                or not fields[2].startswith("description: ") or not fields[2].partition(":")[2].strip()):
+            raise GovernanceError("skill_identity_mismatch", "Invalid bundled skill metadata.")
+    return content
 
 
 def _read_json(path: str, name: str) -> dict[str, Any]:
@@ -46,6 +76,14 @@ def load_manifest(name: str = "software-engineering") -> dict[str, Any]:
             raise GovernanceError("invalid_pack_resource", "Pack resource identities must be unique.")
         for resource in manifest[field]:
             validate_relative_target(resource["path"])
+    for skill in manifest["skills"]:
+        directory = f"skills/{skill['id']}/"
+        if skill["path"] != directory + "SKILL.md":
+            raise GovernanceError("skill_identity_mismatch", "Skill path does not match its ID.")
+        for path in skill.get("references", []):
+            validate_relative_target(path)
+            if not path.startswith(directory + "references/"):
+                raise GovernanceError("invalid_pack_resource", "Reference belongs to another skill.")
     return manifest
 
 

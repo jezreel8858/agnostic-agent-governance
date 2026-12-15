@@ -13,6 +13,14 @@ from aag.packs import load_manifest, read_pack_file
 
 from .capabilities import compatibility_report
 
+_COPILOT_TOOLS = [
+    "prepare", "run_status", "execute", "reconcile",
+    "task_prepare", "task_status", "task_execute", "task_reconcile",
+    "consultation_prepare", "consultation_status", "consultation_execute",
+    "consultation_reconcile", "consultation_verify",
+    "plan_register", "plan_status", "plan_record",
+]
+
 
 def _json(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False) + "\n"
@@ -36,30 +44,34 @@ def _render(
         manifest["instructions"]: hashlib.sha256(instructions.encode()).hexdigest(),
         "manifest.json": hashlib.sha256(read_pack_file("manifest.json").encode()).hexdigest(),
     }
-    skills_root = {
-        "codex": ".agents/skills", "claude": ".claude/skills",
-        "copilot-cli": ".github/skills", "copilot-jetbrains": ".github/skills",
-    }[target]
+    skills_root = {"codex": ".agents/skills", "claude": ".claude/skills"}.get(
+        target, ".github/skills",
+    )
     refs = []
     for skill in manifest["skills"]:
-        content = read_pack_file(skill["path"])
+        for source in [skill["path"], *skill.get("references", [])]:
+            content = read_pack_file(source)
+            files[f"{skills_root}/{source.removeprefix('skills/')}"] = content
+            source_digests[source] = hashlib.sha256(content.encode()).hexdigest()
         path = f"{skills_root}/{skill['id']}/SKILL.md"
-        files[path] = content
-        source_digests[skill["path"]] = hashlib.sha256(content.encode()).hexdigest()
         refs.append(f"- `{skill['id']}`: `{path}`")
     projected_instructions = (
         canonical_header + instructions.rstrip() + "\n\n## Projected skills\n\n"
         + "\n".join(refs) + "\n"
     )
+    guidance = "AGENTS.md" if target in {"codex", "claude"} else ".github/copilot-instructions.md"
     reviewer_instructions = (
-        instructions.rstrip() + "\n\nUse the code-review skill at "
-        + f"{skills_root}/code-review/SKILL.md for the selected targets.\n"
+        f"Follow {guidance} and use {skills_root}/code-review/SKILL.md "
+        "for the selected targets. Review only.\n"
     )
-    args = ["--workspace", str(workspace)]
+    portable = target == "copilot-vscode"
+    args = ["--workspace", "${AAG_WORKSPACE}" if portable else str(workspace)]
     if runtime_dir is not None:
-        args += ["--runtime-dir", str(Path(runtime_dir).expanduser().resolve())]
+        args += ["--runtime-dir", "${AAG_RUNTIME_DIR}" if portable
+                 else str(Path(runtime_dir).expanduser().resolve())]
     if config_file is not None:
-        args += ["--config", str(Path(config_file).expanduser().resolve())]
+        args += ["--config", "${AAG_CONFIG_FILE}" if portable
+                 else str(Path(config_file).expanduser().resolve())]
     args += ["mcp"]
     launch = {"command": "aag", "args": args}
     if target == "codex":
@@ -93,28 +105,31 @@ def _render(
             "description: Review explicit source targets with the canonical AAG code-review skill.\n"
             'tools: ["read", "search"]\n---\n\n' + reviewer_instructions
         )
-        if target == "copilot-cli":
-            files[".github/mcp.json"] = _json({
-                "mcpServers": {"aag": {"type": "local", **launch,
-                                       "tools": ["prepare", "run_status", "execute", "reconcile",
-                                                 "task_prepare", "task_status", "task_execute",
-                                                 "task_reconcile",
-                                                 "consultation_prepare", "consultation_status",
-                                                 "consultation_execute", "consultation_reconcile",
-                                                 "consultation_verify"]}},
+        if target in {"copilot-cli", "copilot-vscode"}:
+            files[".mcp.json" if portable else ".github/mcp.json"] = _json({
+                "mcpServers": {"aag": {"type": "stdio" if portable else "local",
+                                       **launch, "tools": _COPILOT_TOOLS}},
             })
         else:
             # JetBrains supplies its own configuration editor. This is an import
             # snippet, not an assertion that a repository path is auto-discovered.
             files["jetbrains-mcp.json"] = _json({"servers": {"aag": launch}})
+    launch_notes = (
+        "For VS Code with the Copilot harness, review the root `.mcp.json`. "
+        "Set AAG_WORKSPACE and any referenced AAG_RUNTIME_DIR or AAG_CONFIG_FILE "
+        "to absolute paths in the execution environment. Check expansion before use."
+        if portable else
+        f"Workspace: `{workspace}`. The MCP launch uses this absolute workspace and any "
+        "supplied runtime/config paths. Regenerate after moving them. Keep these paths private."
+    )
     files["compatibility.json"] = _json(report)
     files["BUNDLE.md"] = (
         "# AAG host artifact bundle\n\n"
-        f"Target: `{target}`. Workspace: `{workspace}`.\n\n"
+        f"Target: `{target}`. {launch_notes}\n\n"
         "Review these files before manually merging the desired entries into host configuration. "
-        "Install `agnostic-agent-governance[mcp]` in the environment providing the `aag` command. "
-        "The MCP launch uses the absolute workspace and optional runtime/config paths recorded here. "
-        "Regenerate this bundle when moving the workspace or changing that environment.\n\n"
+        "Guidance and skills work without an agent profile or server. Keep the relative "
+        "references with each skill. For MCP, install `agnostic-agent-governance[mcp]` "
+        "in the environment providing the `aag` command.\n\n"
         "Existing files are never overwritten. A changed bundle requires a new output directory "
         "or an explicit manual merge. No hook is installed, no host is launched, and no global "
         "configuration is edited by rendering. JetBrains' `jetbrains-mcp.json` is a snippet for "
@@ -131,7 +146,7 @@ def _render(
         "host, surface, version, OS, per-operation evidence and remaining limits.\n\n"
         "Consultations require a compatible provider and source catalog configured by the operator. "
         "Their results remain consultative_only and do not replace local checks or approval.\n\n"
-        "Fixtures cover rendering and event translation, not a live native host session.\n"
+        "Native session qualification requires evidence from the actual host.\n"
     )
     files["bundle-manifest.json"] = _json({
         "schema_version": "1", "generator": "aag", "target": target,
@@ -165,7 +180,10 @@ def _conflict(path: Path, output: Path, expected: bytes) -> bool:
             break
         current = current.parent
     if path.exists():
-        return not path.is_file() or path.read_bytes() != expected
+        if not path.is_file():
+            return True
+        with path.open("rb") as stream:
+            return stream.read(len(expected) + 1) != expected
     return False
 
 

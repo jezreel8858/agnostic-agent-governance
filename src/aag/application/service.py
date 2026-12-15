@@ -22,11 +22,13 @@ from aag.application.consultations import (
     SourceCatalog,
 )
 from aag.application.operations import OperationContext, Operations
+from aag.application.plans import Plans
 from aag.application.project import PROJECT_FILE, check_parameters, initialize, load_project
 from aag.application.tasks import BoundedChange
 from aag.domain.errors import GovernanceError
 from aag.domain.knowledge import KNOWLEDGE_CAPABILITY, KNOWLEDGE_CONTROLS, KNOWLEDGE_EFFECT
 from aag.domain.models import HostCapabilities
+from aag.domain.serialization import canonical_digest
 from aag.packs import load_default_policy, load_workflow
 
 __all__ = ["GovernanceService", "HOST_TARGETS", "doctor", "initialize_project", "render_bundle",
@@ -133,6 +135,12 @@ class GovernanceService:
             operations=self._operations, store=self.store, lock=self.workspace_lock,
             observe=observe, now=observed_at, workflow=partial(load_workflow, "bounded-change"),
         )
+        self._plans = Plans(
+            store=self.store, operations=self._operations, task_status=self._tasks.status,
+            namespace=canonical_digest({
+                "workspace_id": workspace_id, "database": str(self.store.database.resolve()),
+            }),
+        )
 
     @property
     def host(self) -> HostCapabilities:
@@ -196,3 +204,13 @@ class GovernanceService:
 
     def reconcile_task(self, task_id: str, proposal_revision: int) -> dict:
         return self._tasks.reconcile(task_id, proposal_revision)
+
+    def register_plan(self, plan: dict) -> dict:
+        return self._plans.register(plan)
+
+    def record_plan(self, record: dict) -> dict:
+        return self._plans.record(record)
+
+    def plan_status(self, plan_id: str, plan_revision: int | None = None, task_id: str | None = None,
+                    record_id: str | None = None, export: str | None = None) -> dict:
+        return self._plans.status(plan_id, plan_revision, task_id, record_id, export)

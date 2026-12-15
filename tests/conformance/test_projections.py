@@ -58,23 +58,33 @@ def test_mcp_configs_use_the_documented_host_format_and_bounded_tool_interface(t
     elif target == "claude":
         entry = json.loads((output / ".mcp.json").read_text(encoding="utf-8"))["mcpServers"]["aag"]
         assert "@AGENTS.md" in (output / "CLAUDE.md").read_text(encoding="utf-8")
-    elif target == "copilot-cli":
-        entry = json.loads((output / ".github/mcp.json").read_text(encoding="utf-8"))["mcpServers"]["aag"]
-        assert entry["type"] == "local"
+    elif target in {"copilot-cli", "copilot-vscode"}:
+        location = ".mcp.json" if target == "copilot-vscode" else ".github/mcp.json"
+        entry = json.loads((output / location).read_text(encoding="utf-8"))["mcpServers"]["aag"]
+        assert entry["type"] == ("stdio" if target == "copilot-vscode" else "local")
         assert set(entry["tools"]) == {
             "prepare", "run_status", "execute", "reconcile",
             "task_prepare", "task_status", "task_execute", "task_reconcile",
             "consultation_prepare", "consultation_status", "consultation_execute",
             "consultation_reconcile", "consultation_verify",
+            "plan_register", "plan_status", "plan_record",
         }
     else:
         entry = json.loads((output / "jetbrains-mcp.json").read_text(encoding="utf-8"))["servers"]["aag"]
     assert entry["command"] == "aag"
-    assert entry["args"] == ["--workspace", str(workspace), "--runtime-dir", str(runtime),
-                             "--config", str(config), "mcp"]
+    if target == "copilot-vscode":
+        assert entry["args"] == ["--workspace", "${AAG_WORKSPACE}", "--runtime-dir",
+                                 "${AAG_RUNTIME_DIR}", "--config", "${AAG_CONFIG_FILE}", "mcp"]
+        for p in output.rglob("*"):
+            if p.is_file():
+                assert workspace.name not in p.read_text(encoding="utf-8")
+                assert tmp_path.name not in p.read_text(encoding="utf-8")
+    else:
+        assert entry["args"] == ["--workspace", str(workspace), "--runtime-dir", str(runtime),
+                                 "--config", str(config), "mcp"]
 
 
-@pytest.mark.parametrize("target", ["copilot-cli", "copilot-jetbrains"])
+@pytest.mark.parametrize("target", ["copilot-cli", "copilot-jetbrains", "copilot-vscode"])
 def test_task_bundle_keeps_reviewer_restricted_and_operator_approval_separate(tmp_path, target):
     workspace = tmp_path / "workspace"
     workspace.mkdir()
@@ -162,3 +172,65 @@ def test_render_requires_staging_and_honest_surface_claims(tmp_path):
                for row in report["operations"])
     assert all(row["support"] == "unknown" for row in report["operations"]
                if row["mode"] == "native_enforcement")
+
+
+@pytest.mark.parametrize("target", TARGETS)
+def test_projected_skills_are_self_contained_and_references_stay_progressive(tmp_path, target):
+    output = tmp_path / target
+    project_bundle(tmp_path, target, output)
+    manifest = json.loads((output / "bundle-manifest.json").read_text(encoding="utf-8"))
+    folder = {"codex": ".agents", "claude": ".claude"}.get(target, ".github")
+    entry = "AGENTS.md" if folder != ".github" else ".github/copilot-instructions.md"
+    instructions = (output / entry).read_text(encoding="utf-8")
+    for role in ("planning", "implementation", "bounded-change", "code-review"):
+        skill = f"{folder}/skills/{role}/SKILL.md"
+        assert skill in instructions
+        content = (output / skill).read_text(encoding="utf-8")
+        assert content == read_pack_file(f"skills/{role}/SKILL.md")
+        assert content not in instructions
+    planner = output / folder / "skills/planning/SKILL.md"
+    assert "](references/plan-contract.md)" in planner.read_text(encoding="utf-8")
+    reference = "skills/planning/references/plan-contract.md"
+    data = (output / folder / reference).read_bytes()
+    assert data.decode() not in instructions and data.decode() not in planner.read_text(encoding="utf-8")
+    digest = hashlib.sha256(data).hexdigest()
+    assert digest == manifest["generated_file_sha256"][f"{folder}/{reference}"]
+    assert digest == manifest["canonical_source_sha256"][reference]
+
+
+def test_vscode_projection_uses_the_copilot_harness_without_hook_claims(tmp_path):
+    output = tmp_path / "vscode"
+    report = project_bundle(tmp_path, "copilot-vscode", output)["compatibility"]
+    assert report["surface"] == "vscode"
+    assert not (output / ".vscode/mcp.json").exists()
+    assert not (output / "jetbrains-mcp.json").exists()
+    entry = json.loads((output / ".mcp.json").read_text())["mcpServers"]["aag"]
+    assert entry["args"] == ["--workspace", "${AAG_WORKSPACE}", "mcp"]
+    assert {r["mode"]: r["support"] for r in report["operations"]
+            if r["operation"] == "pre_tool_use"} == {
+        "event_translation": "unsupported", "native_session": "unknown",
+    }
+
+
+@pytest.mark.parametrize("conflict", [".mcp.json", ".github/skills/planning/references/plan-contract.md"])
+def test_vscode_conflicts_prevent_partial_updates(tmp_path, conflict):
+    output = tmp_path / "vscode"
+    saved = output / conflict
+    saved.parent.mkdir(parents=True)
+    saved.write_bytes(b"operator changes")
+    result = project_bundle(tmp_path, "copilot-vscode", output)
+    assert result["status"] == "conflict"
+    assert result["conflicts"] == [conflict]
+    assert saved.read_bytes() == b"operator changes"
+    assert not result["written"]
+
+
+def test_vscode_rejects_a_redirected_skill_reference_directory(tmp_path, monkeypatch):
+    output = tmp_path / "vscode"
+    redirected = output / ".github/skills/planning/references"
+    redirected.mkdir(parents=True)
+    original = Path.is_junction
+    monkeypatch.setattr(Path, "is_junction", lambda self: self == redirected or original(self))
+    result = project_bundle(tmp_path, "copilot-vscode", output)
+    assert result["conflicts"] == [".github/skills/planning/references/plan-contract.md"]
+    assert not result["written"]

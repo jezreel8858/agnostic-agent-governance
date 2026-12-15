@@ -1,7 +1,7 @@
 {
   "schema_version": "1",
   "id": "software-engineering",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "policy": "policy.json",
   "instructions": "instructions.md",
   "workflows": [
@@ -9,6 +9,11 @@
     {"id": "bounded-change", "path": "workflows/bounded-change.json"}
   ],
   "skills": [
+    {
+      "id": "planning", "path": "skills/planning/SKILL.md",
+      "references": ["skills/planning/references/plan-contract.md"]
+    },
+    {"id": "implementation", "path": "skills/implementation/SKILL.md"},
     {"id": "code-review", "path": "skills/code-review/SKILL.md"},
     {"id": "bounded-change", "path": "skills/bounded-change/SKILL.md"}
   ]

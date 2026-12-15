@@ -11,6 +11,10 @@ flowchart TD
     MCP["Interface MCP"] --> APP
     APP --> TASK["BoundedChange"]
     APP --> OPS["Operations"]
+    APP --> PLANS["Plans"]
+    PLANS --> OPS
+    PLANS --> STORE
+    PLANS --> DOMAIN
     TASK --> OPS
     TASK --> DOMAIN["Regras puras do domínio"]
     OPS --> DOMAIN
@@ -69,6 +73,14 @@ mas não comprova que um check foi executado. O
 delimita o que cada evidência sustenta.
 
 ## Responsabilidades do runtime
+
+`Plans` guarda um plano imutável por revisão e fatos anexados por versão.
+O domínio deriva a próxima pendência e a atualidade do parecer. A composição
+fornece a consulta pública de estado de tarefa para aproveitar a verificação
+de `bounded-change`. No percurso orientado, a admissão de leitura e o
+manifesto cobrem apenas os arquivos declarados. A autoria, o identificador
+Git e os testes relatados continuam declarações. Consulte o
+[ADR 0009](../architecture/decisions/0009-lightweight-collaboration.md).
 
 As interfaces traduzem argumentos, contratos e respostas. A composição
 resolve o workspace e as raízes locais, constrói o banco e o lock e injeta

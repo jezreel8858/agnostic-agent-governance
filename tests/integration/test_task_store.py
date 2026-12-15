@@ -93,9 +93,9 @@ def test_migration_from_v1_preserves_run_and_events_then_adds_tasks(tmp_path):
         before_events = conn.execute("SELECT * FROM events").fetchall()
     migrated = RunStore(database)
     migrated.prepare_task(**task_arguments("new-task"))
-    RunStore(database)  # Reopening v2 is not a second migration.
+    RunStore(database)  # Reopening the current version is not a second migration.
     with sqlite3.connect(database) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 3
         assert conn.execute("SELECT * FROM runs WHERE run_id='legacy-run'").fetchone() == before_run
         assert conn.execute("SELECT * FROM events WHERE run_id='legacy-run'").fetchall() == before_events
     assert migrated.get("legacy-run")["request"] == operation["request"]
