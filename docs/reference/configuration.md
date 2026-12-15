@@ -65,6 +65,22 @@ Uma configuração explícita ausente ou inválida produz erro. Campos não
 reconhecidos também são rejeitados. A precedência de valores não torna válido
 um arquivo de configuração malformado.
 
+## Biblioteca de skills
+
+`skills` segue a mesma precedência de runtime. Uma raiz configurada usa
+`state/skills/catalog.json`, `catalog.lock` e `objects/`. Com defaults da
+plataforma, procure `skills/` sob o campo `paths.state` de `doctor`. Proteja
+o diretório, os backups e o TOML com permissões da conta operadora. Mantenha
+a raiz fora de checkouts, áreas de descoberta do host e staging. O AAG recusa
+raízes de projeto selecionadas, ancestrais com `.git` ou `.aag/project.yaml`
+e caminhos nativos conhecidos. Diretórios sem marcadores e mecanismos de
+descoberta personalizados dependem da configuração do operador.
+
+Qualquer valor não vazio de `AAG_DISABLE_GITHUB_SKILLS` desabilita a aquisição
+GitHub. Remova a variável para voltar a permitir a seleção explícita. O acervo
+empacotado, a origem local, a governança e a renderização funcionam offline.
+Nenhum token, endpoint ou versão ativa é configurado no projeto.
+
 ## Ecossistemas
 
 O operador mantém o TOML fora dos workspaces, em arquivo regular sem hardlinks.

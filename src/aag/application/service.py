@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+import os
+from contextlib import nullcontext
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
@@ -34,7 +36,8 @@ from aag.domain.serialization import canonical_digest
 from aag.packs import load_default_policy, load_workflow
 
 __all__ = ["Ecosystem", "GovernanceService", "HOST_TARGETS", "bind_legacy_state", "doctor",
-           "initialize_project", "render_bundle", "workspace_root"]
+           "initialize_project", "render_bundle", "workspace_root", "skill_library",
+           "import_seeds", "import_skill", "curate_skill", "verify_skill_bundle"]
 
 
 def _database(workspace: Path, paths: RuntimePaths) -> Path:
@@ -86,10 +89,79 @@ def initialize_project(workspace: Path, project_id: str | None) -> dict:
     return initialize(workspace_root(workspace), project_id)
 
 
+def skill_library(runtime_dir: Path | None, config_file: Path | None = None,
+                  workspace: Path | None = None, *, paths: RuntimePaths | None = None):
+    from aag.adapters.skills.storage import SkillStorage
+    from aag.application.skill_imports import SkillImports
+
+    paths = paths or resolve_paths(runtime_dir, config_file)
+    if workspace is not None:
+        _check_runtime(workspace_root(workspace), paths)
+    return SkillImports(SkillStorage(paths.state), observed_at)
+
+
+def import_seeds(library, skill_id: str | None = None) -> dict:
+    from aag.adapters.skills.seeds import SEEDS, SeedSource, load_seed
+
+    versions = []
+    for name in SEEDS if skill_id is None else [skill_id]:
+        seed = load_seed(name)
+        versions.append(library.import_seed(seed, SeedSource(seed)))
+    return {"versions": versions}
+
+
+def import_skill(library, skill_id: str, source: str, path: str,
+                 repository: str | None, revision: str | None) -> dict:
+    if source == "github" and repository and revision:
+        if os.environ.get("AAG_DISABLE_GITHUB_SKILLS"):
+            raise GovernanceError("skill_source_disabled", "GitHub acquisition disabled locally")
+        from aag.adapters.skills.github import GitHubSource
+
+        return library.acquire(skill_id, GitHubSource(repository, revision, path))
+    if source == "filesystem" and repository is None and revision is None:
+        from aag.adapters.skills.filesystem import FilesystemSource
+
+        return library.acquire(skill_id, FilesystemSource(Path(path)))
+    raise GovernanceError("invalid_skill_source", "Only GitHub requires --repository and --ref")
+
+
+def curate_skill(library, skill_id: str, digest: str, review: Path, license_name: str,
+                 attribution: str, adapted: Path | None) -> dict:
+    from aag.adapters.skills.filesystem import FilesystemSource
+    from aag.adapters.skills.storage import read_document
+
+    return library.curate(skill_id, digest, read_document(review), license_name, attribution,
+                          FilesystemSource(adapted) if adapted else None)
+
+
+def verify_skill_bundle(library, bundle: Path, skills: list[str]) -> dict:
+    from aag.adapters.hosts.projections import verify_external
+    from aag.adapters.skills.storage import read_document
+
+    with library.selection(skills) as selected:
+        return verify_external(bundle.expanduser().absolute(), selected, read_document)
+
+
+def _selected_skills(paths: RuntimePaths, output: Path, skills: list[str]):
+    root = paths.state / "skills"
+    dest = output.expanduser().resolve()
+    if root.is_relative_to(dest) or dest.is_relative_to(root):
+        raise GovernanceError("skill_bundle_conflict", "Keep staging separate from library state")
+    return skill_library(None, paths=paths).selection(skills)
+
+
 def render_bundle(workspace: Path, target: str, output: Path, *, host_version: str,
-                  runtime_dir: Path | None, config_file: Path | None) -> dict:
-    return project_bundle(workspace_root(workspace), target, output, host_version=host_version,
-                          runtime_dir=runtime_dir, config_file=config_file)
+                  runtime_dir: Path | None, config_file: Path | None,
+                  skills: list[str] | None = None) -> dict:
+    root = workspace_root(workspace)
+    selection = nullcontext()
+    if skills:
+        paths = resolve_paths(runtime_dir, config_file)
+        _check_runtime(root, paths)
+        selection = _selected_skills(paths, output, skills)
+    with selection as selected:
+        return project_bundle(root, target, output, host_version=host_version, external=selected,
+                              runtime_dir=runtime_dir, config_file=config_file)
 
 
 def _provider(settings: dict, base: Path) -> KnowledgeProvider:
@@ -322,12 +394,15 @@ class Ecosystem:
 
         return ecosystem_plan_status(self.ecosystem_id, plan, initialized)
 
-    def render(self, target: str, output: Path, host_version: str) -> dict:
+    def render(self, target: str, output: Path, host_version: str, skills: list[str] | None = None) -> dict:
         self.registry.check()
         output = output.expanduser().absolute()
         self.registry.require_external(output)
         paths = self.registry.paths
-        return ecosystem_bundle(
-            self.ecosystem_id, target, output, host_version=host_version, config_file=paths.config_file,
-            runtime_dir=paths.state.parent if paths.source in {"environment", "argument"} else None,
-        )
+        selection = _selected_skills(paths, output, skills) if skills else nullcontext()
+        with selection as selected:
+            return ecosystem_bundle(
+                self.ecosystem_id, target, output, host_version=host_version, config_file=paths.config_file,
+                runtime_dir=paths.state.parent if paths.source in {"environment", "argument"} else None,
+                external=selected,
+            )

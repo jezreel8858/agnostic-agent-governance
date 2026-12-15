@@ -1,0 +1,102 @@
+{
+  "curated": {
+    "ATTRIBUTION": "Jesse Vincent — obra/superpowers @ 522986dabe61efd8bee711a6ffe30df679cf6195 / skills/verification-before-completion. Adaptação técnica para AAG.\n",
+    "LICENSE": "MIT License\n\nCopyright (c) 2025 Jesse Vincent\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.\n",
+    "SKILL.md": "---\nname: superpowers-verification-before-completion\ndescription: \"Conferência das evidências e de sua validade antes de afirmar que uma mudança funciona ou uma tarefa foi concluída.\"\n---\n\n# Sustentar cada afirmação\n\nEspecifique o comportamento, a revisão e o critério de aceite. Escolha a evidência capaz de demonstrá-lo. Uma compilação bem-sucedida comprova a compilação daquela versão. A correção de um defeito exige conferir o sintoma original nas condições pertinentes.\n\n## Conferir a procedência\n\n- **Verificação observada**. Identifique o projeto, a revisão ou manifesto, o mecanismo de execução e o resultado efetivo. Confira o estado final, erros, contagens e casos ignorados. Registre se a observação veio do AAG ou de ferramenta nativa.\n- **Resultado reportado**. Atribua a informação à fonte. Um relato de outra sessão permanece reportado até que haja evidência verificável correspondente.\n- **Parecer semântico**. Indique a origem e o conteúdo examinado. Explique o argumento sobre a correção e os limites de cobertura. Um parecer favorável não comprova a execução dos testes.\n\n## Reutilizar evidência atual\n\nPara uma tarefa governada, consulte o estado da revisão exata. Só relate conclusão atual com estado `completed` e `current_verification.valid` verdadeiro. Verifique a pertinência dos inputs declarados, inclusive configurações e dependências que afetem o comportamento. Uma conclusão histórica pode ter perdido validade.\n\nReutilize evidências pertinentes e atuais entre mensagens e sessões. Se faltar cobertura ou houver mudança relevante, identifique a lacuna e o menor teste focal autorizado que a esclareça. Uma nova tentativa governada segue as regras da tarefa. Reserve a suíte completa ao CI.\n\nPara uma regressão, distinga a falha anterior observada do resultado após a correção. Se apenas a versão corrigida foi testada, deixe isso claro. Preserve o trabalho existente. Conclua com os fatos demonstrados, os resultados contrários e as pendências, inclusive CI ou piloto ainda sem observação.\n"
+  },
+  "digest": "6578e0ac1ce8d7f12a79e4a3103fa8551f535de5a5369aa47f4a70c50493937a",
+  "manifest": {
+    "admission_policy_version": "1",
+    "attribution": "Jesse Vincent — obra/superpowers @ 522986dabe61efd8bee711a6ffe30df679cf6195 / skills/verification-before-completion. Adaptação técnica para AAG.",
+    "curated_digest": "307ebcf21a657b99c7338e6306d90911a11a85e4d6d912296aaf223f581b75fd",
+    "curated_resources": [
+      {
+        "kind": "text",
+        "oid": "",
+        "path": "ATTRIBUTION",
+        "sha256": "da677d68c4b9d35a922c44cceb9f25d8b9abc82a5c1b4f4ff9745cd945cf737d",
+        "size": 150
+      },
+      {
+        "kind": "text",
+        "oid": "",
+        "path": "LICENSE",
+        "sha256": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400",
+        "size": 1070
+      },
+      {
+        "kind": "text",
+        "oid": "",
+        "path": "SKILL.md",
+        "sha256": "988c36d7979a172214ea9e57a33bf9920de5c0eeac26adcf8fe749fde484093f",
+        "size": 2086
+      }
+    ],
+    "findings": [
+      {
+        "code": "description",
+        "line": 3,
+        "reason": "Review metadata visible before invocation.",
+        "resource": "SKILL.md",
+        "severity": "info"
+      }
+    ],
+    "license": "MIT",
+    "method": "adapted",
+    "review": {
+      "changes": "O vínculo entre afirmação e evidência substitui a exigência de repetir comandos a cada mensagem. A verificação usa revisão, resultado, cobertura e validade atual. A regressão distingue falha prévia observada de sucesso posterior, sem a instrução original de reverter o trabalho. A suíte completa fica no CI.",
+      "compatibility": "Permite retomada por artefatos sem repetição automática. Mantém a distinção entre histórico, validade atual, relato e parecer. Não concede autorização para uma nova execução, publicação ou merge.",
+      "decisions": {
+        "source/unsafe_skill_markup": "Marcação fora do perfil portátil substituída por orientação textual com exemplos locais."
+      },
+      "dependencies": "Não há outras skills obrigatórias, scripts ou integrações externas. O estado da tarefa AAG é pertinente quando o trabalho é governado. Evidências nativas e relatos continuam identificados pela origem.",
+      "risks": "Uma saída parcial, um input não declarado ou uma mudança externa pode invalidar uma conclusão ampla mesmo com um teste verde. A adaptação pede conferência de cobertura, resultado e atualidade e preserva pendências. A qualidade da seleção de testes continua dependente de julgamento."
+    },
+    "schema_version": "1",
+    "skill_id": "superpowers-verification-before-completion",
+    "snapshot_digest": "2df29e9b5d1ed3258cf599d774046cb48ac1ae10ffd8090951a083f5db26c5ba",
+    "source": {
+      "kind": "github",
+      "origin": "obra/superpowers",
+      "path": "skills/verification-before-completion"
+    },
+    "source_digest": "bb56e7b53b9746279015fd53023a5dfdcff802748d9037b07f456d56c28525f9",
+    "source_findings": [
+      {
+        "code": "unsafe_skill_markup",
+        "line": 1,
+        "reason": "Unsupported markup or external reference.",
+        "resource": "SKILL.md",
+        "severity": "blocking"
+      },
+      {
+        "code": "description",
+        "line": 3,
+        "reason": "Review metadata visible before invocation.",
+        "resource": "SKILL.md",
+        "severity": "info"
+      }
+    ],
+    "source_resources": [
+      {
+        "kind": "text",
+        "oid": "abf0390320aa14406af7a520b9b0739fdda9bf08",
+        "path": "LICENSE",
+        "sha256": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400",
+        "size": 1070
+      },
+      {
+        "kind": "text",
+        "oid": "7d45333cc4a49c57a80df6c1fe2fa777a207afbc",
+        "path": "SKILL.md",
+        "sha256": "2befe7fc55bcadaa3d97dd9e8efeb633d2561c0ebe74c5a8b17c4d9e7e4520b3",
+        "size": 3646
+      }
+    ],
+    "source_revision": "522986dabe61efd8bee711a6ffe30df679cf6195"
+  },
+  "original": {
+    "LICENSE": "MIT License\n\nCopyright (c) 2025 Jesse Vincent\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.\n",
+    "SKILL.md": "---\nname: verification-before-completion\ndescription: Use when about to claim work is complete, fixed, or passing, before committing or creating PRs - requires running verification commands and confirming output before making any success claims; evidence before assertions always\n---\n\n# Verification Before Completion\n\n## Overview\n\n**Core principle:** Evidence before claims, always.\n\n**Violating the letter of this rule is violating the spirit of this rule.**\n\n## The Iron Law\n\n```\nNO COMPLETION CLAIMS WITHOUT FRESH VERIFICATION EVIDENCE\n```\n\nIf you haven't run the verification command in this message, you cannot claim it passes.\n\n## The Gate Function\n\n```\nBEFORE claiming any status or expressing satisfaction:\n\n1. IDENTIFY: What command proves this claim?\n2. RUN: Execute the FULL command (fresh, complete)\n3. READ: Full output, check exit code, count failures\n4. VERIFY: Does output confirm the claim?\n   - If NO: State actual status with evidence\n   - If YES: State claim WITH evidence\n5. ONLY THEN: Make the claim\n\nSkip any step = lying, not verifying\n```\n\n## Common Failures\n\n| Claim | Requires | Not Sufficient |\n|-------|----------|----------------|\n| Tests pass | Test command output: 0 failures | Previous run, \"should pass\" |\n| Linter clean | Linter output: 0 errors | Partial check, extrapolation |\n| Build succeeds | Build command: exit 0 | Linter passing, logs look good |\n| Bug fixed | Test original symptom: passes | Code changed, assumed fixed |\n| Regression test works | Red-green cycle verified | Test passes once |\n| Agent completed | VCS diff shows changes | Agent reports \"success\" |\n| Requirements met | Line-by-line checklist | Tests passing |\n\n## Red Flags - STOP\n\n- Using \"should\", \"probably\", \"seems to\"\n- Expressing satisfaction before verification (\"Great!\", \"Perfect!\", \"Done!\", etc.)\n- About to commit/push/PR without verification\n- Trusting agent success reports\n- Relying on partial verification\n- Thinking \"just this once\"\n- Tired and wanting work over\n- **ANY wording implying success without having run verification**\n\n## Rationalization Prevention\n\n| Excuse | Reality |\n|--------|---------|\n| \"Should work now\" | RUN the verification |\n| \"I'm confident\" | Confidence ≠ evidence |\n| \"Just this once\" | No exceptions |\n| \"Linter passed\" | Linter ≠ compiler |\n| \"Agent said success\" | Verify independently |\n| \"I'm tired\" | Exhaustion ≠ excuse |\n| \"Partial check is enough\" | Partial proves nothing |\n| \"Different words so rule doesn't apply\" | Spirit over letter |\n\n## Key Patterns\n\n**Tests:**\n```\n✅ [Run test command] [See: 34/34 pass] \"All tests pass\"\n❌ \"Should pass now\" / \"Looks correct\"\n```\n\n**Regression tests (TDD Red-Green):**\n```\n✅ Write → Run (pass) → Revert fix → Run (MUST FAIL) → Restore → Run (pass)\n❌ \"I've written a regression test\" (without red-green verification)\n```\n\n**Build:**\n```\n✅ [Run build] [See: exit 0] \"Build passes\"\n❌ \"Linter passed\" (linter doesn't check compilation)\n```\n\n**Requirements:**\n```\n✅ Re-read plan → Create checklist → Verify each → Report gaps or completion\n❌ \"Tests pass, phase complete\"\n```\n\n**Agent delegation:**\n```\n✅ Agent reports success → Check VCS diff → Verify changes → Report actual state\n❌ Trust agent report\n```\n\n## When To Apply\n\n**ALWAYS before:**\n- ANY variation of success/completion claims\n- ANY expression of satisfaction\n- ANY positive statement about work state\n- Committing, PR creation, task completion\n- Moving to next task\n- Delegating to agents\n\n**Rule applies to:**\n- Exact phrases\n- Paraphrases and synonyms\n- Implications of success\n- ANY communication suggesting completion/correctness\n"
+  }
+}

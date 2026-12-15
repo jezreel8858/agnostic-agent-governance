@@ -1,5 +1,8 @@
 # Guias de operação
 
+- [Importar, curar, atualizar e revogar skills](skill-imports.md).
+- [Avaliar skills externas nos hosts](skill-pilots.md).
+
 - [Instalar e escolher os caminhos locais](installation.md).
 - [Preparar um bundle de host e iniciar o MCP](host-bundles.md).
 - [Avaliar a colaboração no Copilot para VS Code e IntelliJ](collaboration-pilots.md).

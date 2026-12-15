@@ -1,0 +1,295 @@
+{
+  "curated": {
+    "ATTRIBUTION": "Jesse Vincent — obra/superpowers @ 522986dabe61efd8bee711a6ffe30df679cf6195 / skills/systematic-debugging. Adaptação técnica para AAG.\n",
+    "LICENSE": "MIT License\n\nCopyright (c) 2025 Jesse Vincent\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.\n",
+    "SKILL.md": "---\nname: superpowers-systematic-debugging\ndescription: \"Investigação de defeitos, testes intermitentes e falhas de integração por reprodução, hipóteses e contraprovas.\"\n---\n\n# Localizar a primeira divergência\n\nAdapte a investigação ao risco. Para uma falha simples, um caso mínimo comparado a um exemplo funcional pode explicar a causa. Para um fluxo distribuído, identifique em que ponto a observação deixa de corresponder ao contrato.\n\n- **Delimite o sintoma.** Registre resultado esperado, resultado observado, revisão e condições relevantes. Preserve a evidência inicial. Procure a menor reprodução segura e autorizada com dados fictícios. Se a falha for intermitente, anote tentativas, ordem e frequência observadas.\n- **Compare os caminhos.** Confronte um caso que funciona com o que falha. Examine as diferenças de entrada, configuração, versão e ordem dos eventos. Percorra a cadeia de chamadas em sentido inverso até encontrar onde o dado se tornou inválido.\n- **Tente refutar a hipótese.** Declare a causa proposta, a observação que ela prevê e o resultado que a enfraqueceria. Isole uma variável por vez. Se a contraprova prevalecer, descarte a hipótese e use a nova evidência. Falhas repetidas justificam rever premissas, inclusive estado compartilhado e acoplamento.\n- **Valide a correção.** Havendo autorização de implementação, corrija a origem do defeito e proteja o comportamento com uma regressão focal. Confira o caso que falhava e um controle válido. Relate lacunas quando a causa ou a eficácia da mudança continuar incerta.\n\nUse a menor observação necessária, como classe de erro, presença de um campo ou contagem agregada. Preserve sigilo e elimine valores sensíveis dos registros. Não colete credenciais, ambiente completo ou logs integrais.\n\nPara casos específicos, consulte [rastreamento da causa](references/rastreamento.md), [proteções nas fronteiras](references/protecoes.md) e [espera por condição](references/espera.md).\n",
+    "references/espera.md": "# Aguardar um evento observável\n\nEm um teste assíncrono, defina qual mudança representa conclusão. Por exemplo, um evento de término deve pertencer à mesma operação iniciada pelo teste. Um evento antigo de outro identificador não satisfaz a condição.\n\nPrefira uma notificação já disponível. Se o contrato admitir consultas de estado, leia o estado atualizado em intervalos proporcionais ao custo, com prazo e número de tentativas limitados. Preserve o orçamento original. Verifique tanto o resultado esperado quanto as falhas terminais previstas.\n\nAo esgotar o prazo, relate a última observação válida e a incerteza restante. Um prazo local expirado não comprova cancelamento remoto. Não reenvie o pedido para descobrir o que ocorreu.\n\nSe a duração for a própria regra em teste, fixe o início no evento disparador e use um relógio controlado quando possível. Justifique o intervalo a partir da regra.\n",
+    "references/protecoes.md": "# Cobrir caminhos independentes\n\nMapeie as entradas que chegam ao efeito incorreto. Cada proteção deve cobrir uma falha concreta.\n\n- Na entrada, rejeite um destino ausente antes de aplicar valores padrão.\n- Na regra de domínio, confira se a operação admite esse destino, inclusive em retomadas.\n- Antes do efeito, revalide o alvo efetivo quando ele puder ter mudado entre a decisão e o uso.\n\nExercite um destino inválido e um controle permitido por percurso pertinente, com um colaborador sintético quando o efeito real for arriscado. Confira a recusa e a ausência do efeito. Valide o mecanismo concreto separadamente quando a garantia depender do ambiente.\n\nUm diagnóstico sanitizado ajuda a explicar onde houve recusa. A proteção depende da validação efetiva em cada caminho relevante.\n",
+    "references/rastreamento.md": "# Da falha à primeira entrada incorreta\n\nExemplo hipotético. Um teste tentou gravar no diretório do projeto. A operação de escrita recebeu um destino vazio e o interpretou como pasta atual. Um chamador havia copiado o valor de uma fixture antes de sua inicialização. A correção candidata é obter o destino após o preparo e recusar explicitamente a ausência de destino.\n\nVolte de cada uso ao produtor do dado. Compare o que a fronteira prometia com o que entregou. Para testar a hipótese, confira com uma fixture descartável se a leitura prematura produz o valor ausente e se a leitura após o preparo fornece o alvo esperado. Simule a escrita perigosa.\n\nSe o problema depender de ordem, compare o caso isolado com o mesmo caso precedido pelo grupo suspeito em ambiente descartável. Reduza o grupo preservando a ordem e as pré-condições, até identificar que estado persiste. Uma preparação compartilhada pode exigir a combinação de dois testes para revelar o defeito.\n"
+  },
+  "digest": "57529673384d9e4e929dde07509bb7811ca00d8b91cd497c07165a26425949bc",
+  "manifest": {
+    "admission_policy_version": "1",
+    "attribution": "Jesse Vincent — obra/superpowers @ 522986dabe61efd8bee711a6ffe30df679cf6195 / skills/systematic-debugging. Adaptação técnica para AAG.",
+    "curated_digest": "eabd41eae78ca2b94665f19281e9874164eaf3b7cd56ecb32e5348dadd1061e9",
+    "curated_resources": [
+      {
+        "kind": "text",
+        "oid": "",
+        "path": "ATTRIBUTION",
+        "sha256": "e68ec3d40fc41aa5a2eda671c4d8a30a9f1be17fed4a5046b246956c2a8dd3cd",
+        "size": 140
+      },
+      {
+        "kind": "text",
+        "oid": "",
+        "path": "LICENSE",
+        "sha256": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400",
+        "size": 1070
+      },
+      {
+        "kind": "text",
+        "oid": "",
+        "path": "SKILL.md",
+        "sha256": "4339e21e66ed49d7e7f1b1febd3a4c4d875ffe3d87e6fd4d2b7449d69c00d387",
+        "size": 2008
+      },
+      {
+        "kind": "text",
+        "oid": "",
+        "path": "references/espera.md",
+        "sha256": "f0db2f425dc4ca6e35a7ba0be9119ed0384d632589bddc9bc137c721e50edf57",
+        "size": 930
+      },
+      {
+        "kind": "text",
+        "oid": "",
+        "path": "references/protecoes.md",
+        "sha256": "a735d238e181b41fda079d22d820a7e72f1c727f9add884e88f40e8e2a77a3b6",
+        "size": 803
+      },
+      {
+        "kind": "text",
+        "oid": "",
+        "path": "references/rastreamento.md",
+        "sha256": "d85f29dd7f89e18251703bff9ae97eba9c61f1ce7b4c1754b386973bcb53df01",
+        "size": 990
+      }
+    ],
+    "findings": [
+      {
+        "code": "credentials",
+        "line": 15,
+        "reason": "Mentions credentials or secrets.",
+        "resource": "SKILL.md",
+        "severity": "risk"
+      },
+      {
+        "code": "description",
+        "line": 3,
+        "reason": "Review metadata visible before invocation.",
+        "resource": "SKILL.md",
+        "severity": "info"
+      }
+    ],
+    "license": "MIT",
+    "method": "adapted",
+    "review": {
+      "changes": "As quatro fases obrigatórias foram adaptadas a decisões proporcionais ao risco. O diagnóstico usa observações mínimas, dados sintéticos e hipóteses refutáveis. Removidos exemplos de inspeção de credenciais, ambiente e pilhas integrais, comandos, percentuais de sucesso e o limiar arbitrário de três tentativas para culpar a arquitetura. A regressão e a comparação com um controle válido permanecem.",
+      "compatibility": "A análise textual independe de shell e de serviços específicos. Reprodução, instrumentação, execução e escrita dependem do escopo concedido. O prazo e o orçamento de observação existentes continuam em vigor.",
+      "decisions": {
+        "final/credentials": "Menção a credenciais avaliada no contexto. A versão final orienta evitar a coleta de dados sensíveis.",
+        "source/active_markup": "Exemplos com marcação ativa ou sintaxe semelhante não são distribuídos.",
+        "source/credentials": "Menção a credenciais avaliada no contexto. A versão final orienta evitar a coleta de dados sensíveis.",
+        "source/excluded_resource": "Configuração de agente ou código omitido. As alternativas textuais e a ausência de dependência estão no relatório.",
+        "source/external_reference": "Referências externas ou caminhos do repositório substituídos por exemplos locais sem acesso automático.",
+        "source/script_execution": "Técnica descrita sem execução de script e sem distribuição de código.",
+        "source/secret_disclosure": "Diagnóstico restrito a observações delimitadas e sanitizadas sem dump de segredos.",
+        "source/unsafe_skill_markup": "Marcação fora do perfil portátil substituída por orientação textual com exemplos locais."
+      },
+      "dependencies": "root-cause-tracing.md, defense-in-depth.md e condition-based-waiting.md foram adaptados para rastreamento.md, protecoes.md e espera.md. As técnicas de isolar o teste que deixa resíduos e aguardar uma condição estão nos textos. find-polluter.sh e condition-based-waiting-example.ts não foram importados como conteúdo. A reprodução e a verificação locais substituem as chamadas obrigatórias a superpowers:test-driven-development e superpowers:verification-before-completion.",
+      "risks": "Um diagnóstico pode expor dados, alterar o tempo de execução e ocultar a própria falha. O texto limita a coleta e os exemplos, distingue indício de causa e evita repetir efeitos incertos. Achados intermitentes ou dados insuficientes ainda podem levar a conclusões indevidas. A escolha de um teste seguro depende do contexto autorizado."
+    },
+    "schema_version": "1",
+    "skill_id": "superpowers-systematic-debugging",
+    "snapshot_digest": "14a9f3d01ffdff41bbdf6a0240f1322a154b6abfcc084a147f4378b8c7e3bd6e",
+    "source": {
+      "kind": "github",
+      "origin": "obra/superpowers",
+      "path": "skills/systematic-debugging"
+    },
+    "source_digest": "c75f4c93fbf25b3e091ed62e6eb2e011181391d39d27240952db95b9c09bf50a",
+    "source_findings": [
+      {
+        "code": "unsafe_skill_markup",
+        "line": 1,
+        "reason": "Unsupported markup or external reference.",
+        "resource": "SKILL.md",
+        "severity": "blocking"
+      },
+      {
+        "code": "credentials",
+        "line": 90,
+        "reason": "Mentions credentials or secrets.",
+        "resource": "SKILL.md",
+        "severity": "risk"
+      },
+      {
+        "code": "credentials",
+        "line": 106,
+        "reason": "Mentions credentials or secrets.",
+        "resource": "SKILL.md",
+        "severity": "risk"
+      },
+      {
+        "code": "secret_disclosure",
+        "line": 90,
+        "reason": "Review possible disclosure of sensitive data.",
+        "resource": "SKILL.md",
+        "severity": "risk"
+      },
+      {
+        "code": "secret_disclosure",
+        "line": 94,
+        "reason": "Review possible disclosure of sensitive data.",
+        "resource": "SKILL.md",
+        "severity": "risk"
+      },
+      {
+        "code": "script_execution",
+        "line": 88,
+        "reason": "Possible instruction to run external code.",
+        "resource": "SKILL.md",
+        "severity": "risk"
+      },
+      {
+        "code": "description",
+        "line": 3,
+        "reason": "Review metadata visible before invocation.",
+        "resource": "SKILL.md",
+        "severity": "info"
+      },
+      {
+        "code": "unsafe_skill_markup",
+        "line": 1,
+        "reason": "Unsupported markup or external reference.",
+        "resource": "condition-based-waiting.md",
+        "severity": "blocking"
+      },
+      {
+        "code": "active_markup",
+        "line": 62,
+        "reason": "HTML is outside the supported subset.",
+        "resource": "condition-based-waiting.md",
+        "severity": "blocking"
+      },
+      {
+        "code": "active_markup",
+        "line": 66,
+        "reason": "HTML is outside the supported subset.",
+        "resource": "condition-based-waiting.md",
+        "severity": "blocking"
+      },
+      {
+        "code": "external_reference",
+        "line": 92,
+        "reason": "Check external or escaping references.",
+        "resource": "condition-based-waiting.md",
+        "severity": "risk"
+      },
+      {
+        "code": "unsafe_skill_markup",
+        "line": 1,
+        "reason": "Unsupported markup or external reference.",
+        "resource": "defense-in-depth.md",
+        "severity": "blocking"
+      },
+      {
+        "code": "unsafe_skill_markup",
+        "line": 1,
+        "reason": "Unsupported markup or external reference.",
+        "resource": "root-cause-tracing.md",
+        "severity": "blocking"
+      },
+      {
+        "code": "script_execution",
+        "line": 88,
+        "reason": "Possible instruction to run external code.",
+        "resource": "root-cause-tracing.md",
+        "severity": "risk"
+      },
+      {
+        "code": "script_execution",
+        "line": 101,
+        "reason": "Possible instruction to run external code.",
+        "resource": "root-cause-tracing.md",
+        "severity": "risk"
+      },
+      {
+        "code": "script_execution",
+        "line": 103,
+        "reason": "Possible instruction to run external code.",
+        "resource": "root-cause-tracing.md",
+        "severity": "risk"
+      },
+      {
+        "code": "script_execution",
+        "line": 104,
+        "reason": "Possible instruction to run external code.",
+        "resource": "root-cause-tracing.md",
+        "severity": "risk"
+      },
+      {
+        "code": "excluded_resource",
+        "line": 1,
+        "reason": "Excluded from text snapshot. Review functional dependency.",
+        "resource": "condition-based-waiting-example.ts",
+        "severity": "incompatible"
+      },
+      {
+        "code": "excluded_resource",
+        "line": 1,
+        "reason": "Excluded from text snapshot. Review functional dependency.",
+        "resource": "find-polluter.sh",
+        "severity": "incompatible"
+      }
+    ],
+    "source_resources": [
+      {
+        "kind": "text",
+        "oid": "abf0390320aa14406af7a520b9b0739fdda9bf08",
+        "path": "LICENSE",
+        "sha256": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400",
+        "size": 1070
+      },
+      {
+        "kind": "text",
+        "oid": "49ac00f03e8d6cd4e5bcc231baab562530e0841d",
+        "path": "SKILL.md",
+        "sha256": "4dde5f76c1be1fa303299b7396dfe628ea91ed46e77287886894192647ef7ea8",
+        "size": 9536
+      },
+      {
+        "kind": "excluded",
+        "oid": "703a06b653160d060bbf46ab5c6e0cd7446bd592",
+        "path": "condition-based-waiting-example.ts",
+        "size": 5054
+      },
+      {
+        "kind": "text",
+        "oid": "8f08dfe34600651e502bf09e0546f987c6f250f9",
+        "path": "condition-based-waiting.md",
+        "sha256": "e8318032f57e4c93727f426a4a54c7ece688b5e5303061f8bf987d0c926918bd",
+        "size": 3522
+      },
+      {
+        "kind": "text",
+        "oid": "3505fb0df769b4ae1a6b52687a4f04dfaefabb3e",
+        "path": "defense-in-depth.md",
+        "sha256": "09859b8ddde6fc68802c82565308403f9e19dbd8014c9760be6160dcf25f6f41",
+        "size": 3828
+      },
+      {
+        "kind": "excluded",
+        "oid": "985f5d08ccf8a3f2d40739cfcaf4413bb24bf1cb",
+        "path": "find-polluter.sh",
+        "size": 1986
+      },
+      {
+        "kind": "text",
+        "oid": "0e72e8f9566b7ef85e814633d1feacad9d0c5868",
+        "path": "root-cause-tracing.md",
+        "sha256": "75b933b6a8c40bdb2031b10f21654395b56ec6ab6bc7b018c18d3fe57aeb7fb8",
+        "size": 5321
+      }
+    ],
+    "source_revision": "522986dabe61efd8bee711a6ffe30df679cf6195"
+  },
+  "original": {
+    "LICENSE": "MIT License\n\nCopyright (c) 2025 Jesse Vincent\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.\n",
+    "SKILL.md": "---\nname: systematic-debugging\ndescription: Use when encountering any bug, test failure, or unexpected behavior, before proposing fixes\n---\n\n# Systematic Debugging\n\n## Overview\n\n**Core principle:** ALWAYS find root cause before attempting fixes. Symptom fixes are failure.\n\n**Violating the letter of this process is violating the spirit of debugging.**\n\n## The Iron Law\n\n```\nNO FIXES WITHOUT ROOT CAUSE INVESTIGATION FIRST\n```\n\nIf you haven't completed Phase 1, you cannot propose fixes.\n\n## When to Use\n\nUse for ANY technical issue:\n- Test failures\n- Bugs in production\n- Unexpected behavior\n- Performance problems\n- Build failures\n- Integration issues\n\n**Use this ESPECIALLY when:**\n- Under time pressure (emergencies make guessing tempting)\n- \"Just one quick fix\" seems obvious\n- You've already tried multiple fixes\n- Previous fix didn't work\n- You don't fully understand the issue\n\n**Don't skip when:**\n- Issue seems simple (simple bugs have root causes too)\n- You're in a hurry (rushing guarantees rework)\n- Manager wants it fixed NOW (systematic is faster than thrashing)\n\n## The Four Phases\n\nYou MUST complete each phase before proceeding to the next.\n\n### Phase 1: Root Cause Investigation\n\n**BEFORE attempting ANY fix:**\n\n1. **Read Error Messages Carefully**\n   - Don't skip past errors or warnings\n   - They often contain the exact solution\n   - Read stack traces completely\n   - Note line numbers, file paths, error codes\n\n2. **Reproduce Consistently**\n   - Can you trigger it reliably?\n   - What are the exact steps?\n   - Does it happen every time?\n   - If not reproducible → gather more data, don't guess\n\n3. **Check Recent Changes**\n   - What changed that could cause this?\n   - Git diff, recent commits\n   - New dependencies, config changes\n   - Environmental differences\n\n4. **Gather Evidence in Multi-Component Systems**\n\n   **WHEN system has multiple components (CI → build → signing, API → service → database):**\n\n   **BEFORE proposing fixes, add diagnostic instrumentation:**\n   ```\n   For EACH component boundary:\n     - Log what data enters component\n     - Log what data exits component\n     - Verify environment/config propagation\n     - Check state at each layer\n\n   Run once to gather evidence showing WHERE it breaks\n   THEN analyze evidence to identify failing component\n   THEN investigate that specific component\n   ```\n\n   **Example (multi-layer system):**\n   ```bash\n   # Layer 1: Workflow\n   echo \"=== Secrets available in workflow: ===\"\n   echo \"IDENTITY: $([ -n \"${IDENTITY:-}\" ] && echo SET || echo UNSET)\"\n\n   # Layer 2: Build script\n   echo \"=== Env vars in build script: ===\"\n   printenv IDENTITY >/dev/null 2>&1 && echo \"IDENTITY in environment\" || echo \"IDENTITY not in environment\"\n\n   # Layer 3: Signing script\n   echo \"=== Keychain state: ===\"\n   security list-keychains\n   security find-identity -v\n\n   # Layer 4: Actual signing\n   codesign --sign \"$IDENTITY\" --verbose=4 \"$APP\"\n   ```\n\n   **This reveals:** Which layer fails (secrets → workflow ✓, workflow → build ✗)\n\n5. **Trace Data Flow**\n\n   **WHEN error is deep in call stack:**\n\n   See `root-cause-tracing.md` in this directory for the complete backward tracing technique.\n\n   **Quick version:**\n   - Where does bad value originate?\n   - What called this with bad value?\n   - Keep tracing up until you find the source\n   - Fix at source, not at symptom\n\n### Phase 2: Pattern Analysis\n\n**Find the pattern before fixing:**\n\n1. **Find Working Examples**\n   - Locate similar working code in same codebase\n   - What works that's similar to what's broken?\n\n2. **Compare Against References**\n   - If implementing pattern, read reference implementation COMPLETELY\n   - Don't skim - read every line\n   - Understand the pattern fully before applying\n\n3. **Identify Differences**\n   - What's different between working and broken?\n   - List every difference, however small\n   - Don't assume \"that can't matter\"\n\n4. **Understand Dependencies**\n   - What other components does this need?\n   - What settings, config, environment?\n   - What assumptions does it make?\n\n### Phase 3: Hypothesis and Testing\n\n**Scientific method:**\n\n1. **Form Single Hypothesis**\n   - State clearly: \"I think X is the root cause because Y\"\n   - Write it down\n   - Be specific, not vague\n\n2. **Test Minimally**\n   - Make the SMALLEST possible change to test hypothesis\n   - One variable at a time\n   - Don't fix multiple things at once\n\n3. **Verify Before Continuing**\n   - Did it work? Yes → Phase 4\n   - Didn't work? Form NEW hypothesis\n   - DON'T add more fixes on top\n\n4. **When You Don't Know**\n   - Say \"I don't understand X\"\n   - Don't pretend to know\n   - Ask for help\n   - Research more\n\n### Phase 4: Implementation\n\n**Fix the root cause, not the symptom:**\n\n1. **Create Failing Test Case**\n   - Simplest possible reproduction\n   - Automated test if possible\n   - One-off test script if no framework\n   - MUST have before fixing\n   - Use the `superpowers:test-driven-development` skill for writing proper failing tests\n\n2. **Implement Single Fix**\n   - Address the root cause identified\n   - ONE change at a time\n   - No \"while I'm here\" improvements\n   - No bundled refactoring\n\n3. **Verify Fix**\n   - Test passes now?\n   - No other tests broken?\n   - Issue actually resolved?\n   - Use the `superpowers:verification-before-completion` skill before claiming success\n\n4. **If Fix Doesn't Work**\n   - STOP\n   - Count: How many fixes have you tried?\n   - If < 3: Return to Phase 1, re-analyze with new information\n   - **If ≥ 3: STOP and question the architecture (step 5 below)**\n   - DON'T attempt Fix #4 without architectural discussion\n\n5. **If 3+ Fixes Failed: Question Architecture**\n\n   **Pattern indicating architectural problem:**\n   - Each fix reveals new shared state/coupling/problem in different place\n   - Fixes require \"massive refactoring\" to implement\n   - Each fix creates new symptoms elsewhere\n\n   **STOP and question fundamentals:**\n   - Is this pattern fundamentally sound?\n   - Are we \"sticking with it through sheer inertia\"?\n   - Should we refactor architecture vs. continue fixing symptoms?\n\n   **Discuss with your human partner before attempting more fixes**\n\n   This is NOT a failed hypothesis - this is a wrong architecture.\n\n## Red Flags - STOP and Follow Process\n\nIf you catch yourself thinking:\n- \"Quick fix for now, investigate later\"\n- \"Just try changing X and see if it works\"\n- \"Add multiple changes, run tests\"\n- \"Skip the test, I'll manually verify\"\n- \"It's probably X, let me fix that\"\n- \"I don't fully understand but this might work\"\n- \"Pattern says X but I'll adapt it differently\"\n- \"Here are the main problems: [lists fixes without investigation]\"\n- Proposing solutions before tracing data flow\n- **\"One more fix attempt\" (when already tried 2+)**\n- **Each fix reveals new problem in different place**\n\n**ALL of these mean: STOP. Return to Phase 1.**\n\n**If 3+ fixes failed:** Question the architecture (see Phase 4, step 5)\n\n## your human partner's Signals You're Doing It Wrong\n\n**Watch for these redirections:**\n- \"Is that not happening?\" - You assumed without verifying\n- \"Will it show us...?\" - You should have added evidence gathering\n- \"Stop guessing\" - You're proposing fixes without understanding\n- \"Ultra-think this\" - Question fundamentals, not just symptoms\n- \"We're stuck?\" (frustrated) - Your approach isn't working\n\n**When you see these:** STOP. Return to Phase 1.\n\n## Common Rationalizations\n\n| Excuse | Reality |\n|--------|---------|\n| \"Issue is simple, don't need process\" | Simple issues have root causes too. Process is fast for simple bugs. |\n| \"Emergency, no time for process\" | Systematic debugging is FASTER than guess-and-check thrashing. |\n| \"Just try this first, then investigate\" | First fix sets the pattern. Do it right from the start. |\n| \"I'll write test after confirming fix works\" | Untested fixes don't stick. Test first proves it. |\n| \"Multiple fixes at once saves time\" | Can't isolate what worked. Causes new bugs. |\n| \"Reference too long, I'll adapt the pattern\" | Partial understanding guarantees bugs. Read it completely. |\n| \"I see the problem, let me fix it\" | Seeing symptoms ≠ understanding root cause. |\n| \"One more fix attempt\" (after 2+ failures) | 3+ failures = architectural problem. Question pattern, don't fix again. |\n\n## Quick Reference\n\n| Phase | Key Activities | Success Criteria |\n|-------|---------------|------------------|\n| **1. Root Cause** | Read errors, reproduce, check changes, gather evidence | Understand WHAT and WHY |\n| **2. Pattern** | Find working examples, compare | Identify differences |\n| **3. Hypothesis** | Form theory, test minimally | Confirmed or new hypothesis |\n| **4. Implementation** | Create test, fix, verify | Bug resolved, tests pass |\n\n## When Process Reveals \"No Root Cause\"\n\nIf systematic investigation reveals issue is truly environmental, timing-dependent, or external:\n\n1. You've completed the process\n2. Document what you investigated\n3. Implement appropriate handling (retry, timeout, error message)\n4. Add monitoring/logging for future investigation\n\n**But:** 95% of \"no root cause\" cases are incomplete investigation.\n\n## Supporting Techniques\n\nThese techniques are part of systematic debugging and available in this directory:\n\n- **`root-cause-tracing.md`** - Trace bugs backward through call stack to find original trigger\n- **`defense-in-depth.md`** - Add validation at multiple layers after finding root cause\n- **`condition-based-waiting.md`** - Replace arbitrary timeouts with condition polling\n",
+    "condition-based-waiting.md": "# Condition-Based Waiting\n\n## Overview\n\nFlaky tests often guess at timing with arbitrary delays. This creates race conditions where tests pass on fast machines but fail under load or in CI.\n\n**Core principle:** Wait for the actual condition you care about, not a guess about how long it takes.\n\n## When to Use\n\n```dot\ndigraph when_to_use {\n    \"Test uses setTimeout/sleep?\" [shape=diamond];\n    \"Testing timing behavior?\" [shape=diamond];\n    \"Document WHY timeout needed\" [shape=box];\n    \"Use condition-based waiting\" [shape=box];\n\n    \"Test uses setTimeout/sleep?\" -> \"Testing timing behavior?\" [label=\"yes\"];\n    \"Testing timing behavior?\" -> \"Document WHY timeout needed\" [label=\"yes\"];\n    \"Testing timing behavior?\" -> \"Use condition-based waiting\" [label=\"no\"];\n}\n```\n\n**Use when:**\n- Tests have arbitrary delays (`setTimeout`, `sleep`, `time.sleep()`)\n- Tests are flaky (pass sometimes, fail under load)\n- Tests timeout when run in parallel\n- Waiting for async operations to complete\n\n**Don't use when:**\n- Testing actual timing behavior (debounce, throttle intervals)\n- Always document WHY if using arbitrary timeout\n\n## Core Pattern\n\n```typescript\n// ❌ BEFORE: Guessing at timing\nawait new Promise(r => setTimeout(r, 50));\nconst result = getResult();\nexpect(result).toBeDefined();\n\n// ✅ AFTER: Waiting for condition\nawait waitFor(() => getResult() !== undefined);\nconst result = getResult();\nexpect(result).toBeDefined();\n```\n\n## Quick Patterns\n\n| Scenario | Pattern |\n|----------|---------|\n| Wait for event | `waitFor(() => events.find(e => e.type === 'DONE'))` |\n| Wait for state | `waitFor(() => machine.state === 'ready')` |\n| Wait for count | `waitFor(() => items.length >= 5)` |\n| Wait for file | `waitFor(() => fs.existsSync(path))` |\n| Complex condition | `waitFor(() => obj.ready && obj.value > 10)` |\n\n## Implementation\n\nGeneric polling function:\n```typescript\nasync function waitFor<T>(\n  condition: () => T | undefined | null | false,\n  description = 'condition',\n  timeoutMs = 5000\n): Promise<T> {\n  const startTime = Date.now();\n\n  while (true) {\n    const result = condition();\n    if (result) return result;\n\n    if (Date.now() - startTime > timeoutMs) {\n      throw new Error(`Timeout waiting for ${description} after ${timeoutMs}ms`);\n    }\n\n    await new Promise(r => setTimeout(r, 10)); // Poll every 10ms\n  }\n}\n```\n\nSee `condition-based-waiting-example.ts` in this directory for complete implementation with domain-specific helpers (`waitForEvent`, `waitForEventCount`, `waitForEventMatch`) from actual debugging session.\n\n## Common Mistakes\n\n**❌ Polling too fast:** `setTimeout(check, 1)` - wastes CPU\n**✅ Fix:** Poll every 10ms\n\n**❌ No timeout:** Loop forever if condition never met\n**✅ Fix:** Always include timeout with clear error\n\n**❌ Stale data:** Cache state before loop\n**✅ Fix:** Call getter inside loop for fresh data\n\n## When Arbitrary Timeout IS Correct\n\n```typescript\n// Tool ticks every 100ms - need 2 ticks to verify partial output\nawait waitForEvent(manager, 'TOOL_STARTED'); // First: wait for condition\nawait new Promise(r => setTimeout(r, 200));   // Then: wait for timed behavior\n// 200ms = 2 ticks at 100ms intervals - documented and justified\n```\n\n**Requirements:**\n1. First wait for triggering condition\n2. Based on known timing (not guessing)\n3. Comment explaining WHY\n\n## Real-World Impact\n\nFrom debugging session (2025-10-03):\n- Fixed 15 flaky tests across 3 files\n- Pass rate: 60% → 100%\n- Execution time: 40% faster\n- No more race conditions\n",
+    "defense-in-depth.md": "# Defense-in-Depth Validation\n\n## Overview\n\nWhen you fix a bug caused by invalid data, adding validation at one place feels sufficient. But that single check can be bypassed by different code paths, refactoring, or mocks.\n\n**Core principle:** Validate at EVERY layer data passes through. Make the bug structurally impossible.\n\n## Why Multiple Layers\n\nSingle validation: \"We fixed the bug\"\nMultiple layers: \"We made the bug impossible\"\n\nDifferent layers catch different cases:\n- Entry validation catches most bugs\n- Business logic catches edge cases\n- Environment guards prevent context-specific dangers\n- Debug logging helps when other layers fail\n\n## The Four Layers\n\n### Layer 1: Entry Point Validation\n**Purpose:** Reject obviously invalid input at API boundary\n\n```typescript\nfunction createProject(name: string, workingDirectory: string) {\n  if (!workingDirectory || workingDirectory.trim() === '') {\n    throw new Error('workingDirectory cannot be empty');\n  }\n  if (!existsSync(workingDirectory)) {\n    throw new Error(`workingDirectory does not exist: ${workingDirectory}`);\n  }\n  if (!statSync(workingDirectory).isDirectory()) {\n    throw new Error(`workingDirectory is not a directory: ${workingDirectory}`);\n  }\n  // ... proceed\n}\n```\n\n### Layer 2: Business Logic Validation\n**Purpose:** Ensure data makes sense for this operation\n\n```typescript\nfunction initializeWorkspace(projectDir: string, sessionId: string) {\n  if (!projectDir) {\n    throw new Error('projectDir required for workspace initialization');\n  }\n  // ... proceed\n}\n```\n\n### Layer 3: Environment Guards\n**Purpose:** Prevent dangerous operations in specific contexts\n\n```typescript\nimport { tmpdir } from 'node:os';\nimport { resolve, normalize, sep } from 'node:path';\n\nasync function gitInit(directory: string) {\n  // In tests, refuse git init outside temp directories\n  if (process.env.NODE_ENV === 'test') {\n    const normalized = normalize(resolve(directory));\n    const tmpDir = normalize(resolve(tmpdir()));\n    const prefix = tmpDir.endsWith(sep) ? tmpDir : tmpDir + sep;\n\n    if (normalized !== tmpDir && !normalized.startsWith(prefix)) {\n      throw new Error(\n        `Refusing git init outside temp dir during tests: ${directory}`\n      );\n    }\n  }\n  // ... proceed\n}\n```\n\n### Layer 4: Debug Instrumentation\n**Purpose:** Capture context for forensics\n\n```typescript\nasync function gitInit(directory: string) {\n  const stack = new Error().stack;\n  logger.debug('About to git init', {\n    directory,\n    cwd: process.cwd(),\n    stack,\n  });\n  // ... proceed\n}\n```\n\n## Applying the Pattern\n\nWhen you find a bug:\n\n1. **Trace the data flow** - Where does bad value originate? Where used?\n2. **Map all checkpoints** - List every point data passes through\n3. **Add validation at each layer** - Entry, business, environment, debug\n4. **Test each layer** - Try to bypass layer 1, verify layer 2 catches it\n\n## Example from Session\n\nBug: Empty `projectDir` caused `git init` in source code\n\n**Data flow:**\n1. Test setup → empty string\n2. `Project.create(name, '')`\n3. `WorkspaceManager.createWorkspace('')`\n4. `git init` runs in `process.cwd()`\n\n**Four layers added:**\n- Layer 1: `Project.create()` validates not empty/exists/writable\n- Layer 2: `WorkspaceManager` validates projectDir not empty\n- Layer 3: `WorktreeManager` refuses git init outside tmpdir in tests\n- Layer 4: Stack trace logging before git init\n\n**Result:** All 1847 tests passed, bug impossible to reproduce\n\n## Key Insight\n\nAll four layers were necessary. During testing, each layer caught bugs the others missed:\n- Different code paths bypassed entry validation\n- Mocks bypassed business logic checks\n- Edge cases on different platforms needed environment guards\n- Debug logging identified structural misuse\n\n**Don't stop at one validation point.** Add checks at every layer.\n",
+    "root-cause-tracing.md": "# Root Cause Tracing\n\n## Overview\n\nBugs often manifest deep in the call stack (git init in wrong directory, file created in wrong location, database opened with wrong path). Your instinct is to fix where the error appears, but that's treating a symptom.\n\n**Core principle:** Trace backward through the call chain until you find the original trigger, then fix at the source.\n\n## When to Use\n\n```dot\ndigraph when_to_use {\n    \"Bug appears deep in stack?\" [shape=diamond];\n    \"Can trace backwards?\" [shape=diamond];\n    \"Fix at symptom point\" [shape=box];\n    \"Trace to original trigger\" [shape=box];\n    \"BETTER: Also add defense-in-depth\" [shape=box];\n\n    \"Bug appears deep in stack?\" -> \"Can trace backwards?\" [label=\"yes\"];\n    \"Can trace backwards?\" -> \"Trace to original trigger\" [label=\"yes\"];\n    \"Can trace backwards?\" -> \"Fix at symptom point\" [label=\"no - dead end\"];\n    \"Trace to original trigger\" -> \"BETTER: Also add defense-in-depth\";\n}\n```\n\n**Use when:**\n- Error happens deep in execution (not at entry point)\n- Stack trace shows long call chain\n- Unclear where invalid data originated\n- Need to find which test/code triggers the problem\n\n## The Tracing Process\n\n### 1. Observe the Symptom\n```\nError: git init failed in ~/project/packages/core\n```\n\n### 2. Find Immediate Cause\n**What code directly causes this?**\n```typescript\nawait execFileAsync('git', ['init'], { cwd: projectDir });\n```\n\n### 3. Ask: What Called This?\n```typescript\nWorktreeManager.createSessionWorktree(projectDir, sessionId)\n  → called by Session.initializeWorkspace()\n  → called by Session.create()\n  → called by test at Project.create()\n```\n\n### 4. Keep Tracing Up\n**What value was passed?**\n- `projectDir = ''` (empty string!)\n- Empty string as `cwd` resolves to `process.cwd()`\n- That's the source code directory!\n\n### 5. Find Original Trigger\n**Where did empty string come from?**\n```typescript\nconst context = setupCoreTest(); // Returns { tempDir: '' }\nProject.create('name', context.tempDir); // Accessed before beforeEach!\n```\n\n## Adding Stack Traces\n\nWhen you can't trace manually, add instrumentation:\n\n```typescript\n// Before the problematic operation\nasync function gitInit(directory: string) {\n  const stack = new Error().stack;\n  console.error('DEBUG git init:', {\n    directory,\n    cwd: process.cwd(),\n    nodeEnv: process.env.NODE_ENV,\n    stack,\n  });\n\n  await execFileAsync('git', ['init'], { cwd: directory });\n}\n```\n\n**Critical:** Use `console.error()` in tests (not logger - may not show)\n\n**Run and capture:**\n```bash\nnpm test 2>&1 | grep 'DEBUG git init'\n```\n\n**Analyze stack traces:**\n- Look for test file names\n- Find the line number triggering the call\n- Identify the pattern (same test? same parameter?)\n\n## Finding Which Test Causes Pollution\n\nIf something appears during tests but you don't know which test:\n\nUse the bisection script `find-polluter.sh` in this directory:\n\n```bash\nbash ./find-polluter.sh '.git' 'src/**/*.test.ts'\n```\n\nRuns tests one-by-one, stops at first polluter. See script for usage.\n\n## Real Example: Empty projectDir\n\n**Symptom:** `.git` created in `packages/core/` (source code)\n\n**Trace chain:**\n1. `git init` runs in `process.cwd()` ← empty cwd parameter\n2. WorktreeManager called with empty projectDir\n3. Session.create() passed empty string\n4. Test accessed `context.tempDir` before beforeEach\n5. setupCoreTest() returns `{ tempDir: '' }` initially\n\n**Root cause:** Top-level variable initialization accessing empty value\n\n**Fix:** Made tempDir a getter that throws if accessed before beforeEach\n\n**Also added defense-in-depth:**\n- Layer 1: Project.create() validates directory\n- Layer 2: WorkspaceManager validates not empty\n- Layer 3: NODE_ENV guard refuses git init outside tmpdir\n- Layer 4: Stack trace logging before git init\n\n## Key Principle\n\n```dot\ndigraph principle {\n    \"Found immediate cause\" [shape=ellipse];\n    \"Can trace one level up?\" [shape=diamond];\n    \"Trace backwards\" [shape=box];\n    \"Is this the source?\" [shape=diamond];\n    \"Fix at source\" [shape=box];\n    \"Add validation at each layer\" [shape=box];\n    \"Bug impossible\" [shape=doublecircle];\n    \"NEVER fix just the symptom\" [shape=octagon, style=filled, fillcolor=red, fontcolor=white];\n\n    \"Found immediate cause\" -> \"Can trace one level up?\";\n    \"Can trace one level up?\" -> \"Trace backwards\" [label=\"yes\"];\n    \"Can trace one level up?\" -> \"NEVER fix just the symptom\" [label=\"no\"];\n    \"Trace backwards\" -> \"Is this the source?\";\n    \"Is this the source?\" -> \"Trace backwards\" [label=\"no - keeps going\"];\n    \"Is this the source?\" -> \"Fix at source\" [label=\"yes\"];\n    \"Fix at source\" -> \"Add validation at each layer\";\n    \"Add validation at each layer\" -> \"Bug impossible\";\n}\n```\n\n**NEVER fix just where the error appears.** Trace back to find the original trigger.\n\n## Stack Trace Tips\n\n**In tests:** Use `console.error()` not logger - logger may be suppressed\n**Before operation:** Log before the dangerous operation, not after it fails\n**Include context:** Directory, cwd, environment variables, timestamps\n**Capture stack:** `new Error().stack` shows complete call chain\n\n## Real-World Impact\n\nFrom debugging session (2025-10-03):\n- Found root cause through 5-level trace\n- Fixed at source (getter validation)\n- Added 4 layers of defense\n- 1847 tests passed, zero pollution\n"
+  }
+}

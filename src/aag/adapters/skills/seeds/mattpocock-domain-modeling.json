@@ -1,0 +1,164 @@
+{
+  "curated": {
+    "ATTRIBUTION": "Matt Pocock — mattpocock/skills @ 4cf254eb8ad1036500595515332f8b3030c25cce / skills/engineering/domain-modeling. Adaptação técnica para AAG.\n",
+    "LICENSE": "MIT License\n\nCopyright (c) 2026 Matt Pocock\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.\n",
+    "SKILL.md": "---\nname: mattpocock-domain-modeling\ndescription: \"Modelagem de domínio para esclarecer termos ambíguos, delimitar contextos e justificar decisões com exemplos do projeto.\"\n---\n\n# Dar significado aos termos do projeto\n\nIdentifique o processo, os participantes e a decisão em discussão. Consulte a documentação, os contratos e os exemplos pertinentes ao projeto autorizado. Forme uma linguagem ubíqua com os termos que o negócio e o código usam para expressar a mesma regra.\n\n1. Localize um termo com mais de um significado ou dois nomes para o mesmo conceito. Compare a definição local com a regra solicitada e o comportamento observado. Explicite divergências sem presumir qual fonte deve mudar.\n2. Teste a definição com um cenário típico e um contraexemplo. Se um pedido com dois itens tem apenas um cancelado, o que significa dizer que o pedido foi cancelado? Que estado muda e que obrigação permanece?\n3. Delimite cada contexto em que a regra é consistente. Identifique quem define o termo, qual evento ou identificador atravessa a fronteira e como o destinatário o interpreta. Permita significados distintos quando as responsabilidades forem diferentes.\n4. Proponha uma formulação precisa, cite os exemplos que a sustentam e destaque a dúvida que ainda altera uma decisão. Quando faltar uma escolha de negócio, apresente as consequências das opções.\n\nPara comunicar o resultado, adapte o [exemplo de glossário](references/glossario.md) ou a [nota de decisão](references/decisao.md). Respeite a estrutura documental do projeto. Só crie ou altere glossários, ADRs ou instruções quando essa edição fizer parte do escopo autorizado.\n",
+    "references/decisao.md": "# Quando vale registrar uma decisão\n\nUm registro de decisão arquitetural é particularmente útil quando mudar de ideia custa caro, a razão da escolha surpreenderia quem só leu o código e havia alternativas viáveis. Para um detalhe reversível, normalmente basta justificar a proposta na revisão.\n\nExemplo de decisão proposta sobre preços históricos\n\n- **Contexto**. O catálogo muda diariamente e os comprovantes precisam reproduzir o valor aceito pelo comprador.\n- **Escolha**. Conservar o preço aceito com cada item do pedido.\n- **Alternativa**. Consultar o preço vigente simplificaria a gravação, mas alteraria comprovantes antigos. Um catálogo versionado exigiria reter todas as revisões referenciadas.\n- **Consequência**. A correção de um preço exige um ajuste rastreável. Uma atualização comum do catálogo deixa o pedido intacto.\n\nDistinga propostas de decisões adotadas. Se a decisão evoluir, preserve a justificativa anterior e relacione os registros segundo a convenção local.\n",
+    "references/glossario.md": "# Exemplo de glossário por contexto\n\n**Vendas** organiza os compromissos assumidos com o comprador.\n\n- **Pedido** é o conjunto de itens aceito pelo vendedor sob um identificador.\n- **Cancelamento de item** é a retirada de uma unidade ou linha desse compromisso. Reserve o termo **cancelamento do pedido** para a retirada integral, se essa for a regra confirmada.\n\n**Faturamento** acompanha os valores devidos. Um **estorno** é a reversão de uma cobrança já realizada. Um cancelamento antes da cobrança pode dispensar estorno.\n\nEntre os contextos, explicite como o identificador do pedido e a quantidade cancelada são relacionados à cobrança. Assinale termos alternativos que induzem a erro. Mantenha as definições curtas e deixe os detalhes de persistência nas referências técnicas do projeto.\n"
+  },
+  "digest": "a7b32b6881fba18f267c45c30fb0bb5519a903e36d91281b0c2004d12942b59a",
+  "manifest": {
+    "admission_policy_version": "1",
+    "attribution": "Matt Pocock — mattpocock/skills @ 4cf254eb8ad1036500595515332f8b3030c25cce / skills/engineering/domain-modeling. Adaptação técnica para AAG.",
+    "curated_digest": "71d2920c3ad4a611fd0e7948a48846caf6efd393681e43959923c7f865a2c440",
+    "curated_resources": [
+      {
+        "kind": "text",
+        "oid": "",
+        "path": "ATTRIBUTION",
+        "sha256": "0230d07cc1b5fce3b872eff540eca2feeb343248cdb0f14f6e9a517ad8929ac4",
+        "size": 146
+      },
+      {
+        "kind": "text",
+        "oid": "",
+        "path": "LICENSE",
+        "sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
+        "size": 1068
+      },
+      {
+        "kind": "text",
+        "oid": "",
+        "path": "SKILL.md",
+        "sha256": "d30305a7912f7767fe7f57f742d705f81c7a9295996a5da1a1f9f5d9f3cbfc8d",
+        "size": 1671
+      },
+      {
+        "kind": "text",
+        "oid": "",
+        "path": "references/decisao.md",
+        "sha256": "7bf3ba6c4af3498da72c122c8b83f099bc68c19c759bfc50931ad1855c534185",
+        "size": 1015
+      },
+      {
+        "kind": "text",
+        "oid": "",
+        "path": "references/glossario.md",
+        "sha256": "c243f5ebe533d7abe90fd182c4676f6b5178c2ab5566363d7c64fcfbb197b80d",
+        "size": 810
+      }
+    ],
+    "findings": [
+      {
+        "code": "description",
+        "line": 3,
+        "reason": "Review metadata visible before invocation.",
+        "resource": "SKILL.md",
+        "severity": "info"
+      }
+    ],
+    "license": "MIT",
+    "method": "adapted",
+    "review": {
+      "changes": "O confronto entre termos, código e exemplos foi mantido. GLOSSARY-FORMAT.md virou um exemplo contextual com tradução entre áreas. ADR-FORMAT.md preserva os critérios de reversibilidade, surpresa e alternativas. A versão não cria diretórios ao detectar termos novos, não exige numeração própria e preserva registros anteriores em vez de instruir sua exclusão.",
+      "compatibility": "Funciona como análise textual em projetos com um ou vários contextos. A convenção local determina o formato da documentação. Propor uma definição não autoriza escrita, renomeação de APIs ou mudanças de comportamento.",
+      "decisions": {
+        "source/excluded_resource": "Configuração de agente ou código omitido. As alternativas textuais e a ausência de dependência estão no relatório.",
+        "source/external_reference": "Referências externas ou caminhos do repositório substituídos por exemplos locais sem acesso automático.",
+        "source/invalid_target_path": "Caminhos não portáteis substituídos por nomes locais explícitos.",
+        "source/unsafe_skill_markup": "Marcação fora do perfil portátil substituída por orientação textual com exemplos locais."
+      },
+      "dependencies": "As referências locais glossario.md e decisao.md substituem os modelos originais. A identificação de contextos delimitados está no corpo, sem consulta externa nem dependência de GLOSSARY.md, GLOSSARY-MAP.md ou docs/adr. agents/openai.yaml foi excluído.",
+      "risks": "A implementação pode divergir da intenção de negócio. Unificar homônimos ou inferir uma regra a partir de um exemplo pode perder distinções importantes. A versão pede contraexemplos, confronto de fontes e decisão de negócio para dúvidas materiais. A correção do modelo continua sujeita à avaliação dos responsáveis pelo domínio."
+    },
+    "schema_version": "1",
+    "skill_id": "mattpocock-domain-modeling",
+    "snapshot_digest": "fbc86473a6930c8bb56a06a52b9c41c767e73a1b36b457a1c1615a306bbaa8c2",
+    "source": {
+      "kind": "github",
+      "origin": "mattpocock/skills",
+      "path": "skills/engineering/domain-modeling"
+    },
+    "source_digest": "508931397a14b7d1d621c5cb70ccc60802be871105ebe3f30aa834fbde12d9d4",
+    "source_findings": [
+      {
+        "code": "unsafe_skill_markup",
+        "line": 1,
+        "reason": "Unsupported markup or external reference.",
+        "resource": "GLOSSARY-FORMAT.md",
+        "severity": "blocking"
+      },
+      {
+        "code": "invalid_target_path",
+        "line": 1,
+        "reason": "Empty, traversal and trailing-dot or whitespace path components are not allowed.",
+        "resource": "SKILL.md",
+        "severity": "blocking"
+      },
+      {
+        "code": "external_reference",
+        "line": 12,
+        "reason": "Check external or escaping references.",
+        "resource": "SKILL.md",
+        "severity": "risk"
+      },
+      {
+        "code": "description",
+        "line": 3,
+        "reason": "Review metadata visible before invocation.",
+        "resource": "SKILL.md",
+        "severity": "info"
+      },
+      {
+        "code": "excluded_resource",
+        "line": 1,
+        "reason": "Excluded from text snapshot. Review functional dependency.",
+        "resource": "agents/openai.yaml",
+        "severity": "incompatible"
+      }
+    ],
+    "source_resources": [
+      {
+        "kind": "text",
+        "oid": "274ca5e7f62aea2d3f08be4b10f2e7ebbd2295d6",
+        "path": "ADR-FORMAT.md",
+        "sha256": "76f8be226ec34c6dbc298f6cdecade75f012b30001ff13cf0ca3a620761656b4",
+        "size": 2981
+      },
+      {
+        "kind": "text",
+        "oid": "09f5f79d9f625304e51ee93a1940167a582360c1",
+        "path": "GLOSSARY-FORMAT.md",
+        "sha256": "479bb4d9cae0ef5cca8fa23ffb5ed5b1b93b41490878315551ceb0c727146cb6",
+        "size": 2504
+      },
+      {
+        "kind": "text",
+        "oid": "f1dd2c09108dde1a5f56097cee8461b3ea834499",
+        "path": "LICENSE",
+        "sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
+        "size": 1068
+      },
+      {
+        "kind": "text",
+        "oid": "310b16e0b7147a1f566921273829574c11e02b39",
+        "path": "SKILL.md",
+        "sha256": "d0ad21ef16c6d77ef309b24916c4a0fa38f54fed61b9ec07d31e6f26ac967092",
+        "size": 3426
+      },
+      {
+        "kind": "excluded",
+        "oid": "7f1522d2f11506ee205275ab7c282aa52366ecf6",
+        "path": "agents/openai.yaml",
+        "size": 101
+      }
+    ],
+    "source_revision": "4cf254eb8ad1036500595515332f8b3030c25cce"
+  },
+  "original": {
+    "ADR-FORMAT.md": "# ADR Format\n\nADRs live in `docs/adr/` and use sequential numbering: `0001-slug.md`, `0002-slug.md`, etc.\n\nCreate the `docs/adr/` directory lazily: only when the first ADR is needed.\n\n## Template\n\n```md\n# {Short title of the decision}\n\n{1-3 sentences: what's the context, what did we decide, and why.}\n```\n\nThat's it. An ADR can be a single paragraph. The value is in recording *that* a decision was made and *why*, not in filling out sections.\n\n## Optional sections\n\nOnly include these when they add genuine value. Most ADRs won't need them.\n\n- **Considered Options**: only when the rejected alternatives are worth remembering\n- **Consequences**: only when non-obvious downstream effects need to be called out\n\n## When a decision changes\n\nThe code says _what_ the app does, and stays the source of truth for it. An ADR adds _why_. When the code moves on from an ADR, write a new ADR for the new decision, list the old approach in its Considered Options (\"we did this, and dropped it, because...\"), and delete the old ADR. Git keeps it. Also delete any ADR that fails the bar below.\n\n## Numbering\n\nScan `docs/adr/` for the highest existing number and increment by one.\n\n## When to offer an ADR\n\nAll three of these must be true:\n\n1. **Hard to reverse**: the cost of changing your mind later is meaningful\n2. **Surprising without context**: a future reader will look at the code and wonder \"why on earth did they do it this way?\"\n3. **The result of a real trade-off**: there were genuine alternatives and you picked one for specific reasons\n\nIf a decision is easy to reverse, skip it: you'll just reverse it. If it's not surprising, nobody will wonder why. If there was no real alternative, there's nothing to record beyond \"we did the obvious thing.\"\n\n### What qualifies\n\n- **Architectural shape.** \"We're using a monorepo.\" \"The write model is event-sourced, the read model is projected into Postgres.\"\n- **Integration patterns between contexts.** \"Ordering and Billing communicate via domain events, not synchronous HTTP.\"\n- **Technology choices that carry lock-in.** Database, message bus, auth provider, deployment target. Not every library: just the ones that would take a quarter to swap out.\n- **Boundary and scope decisions.** \"Customer data is owned by the Customer context; other contexts reference it by ID only.\" The explicit no-s are as valuable as the yes-s.\n- **Deliberate deviations from the obvious path.** \"We're using manual SQL instead of an ORM because X.\" Anything where a reasonable reader would assume the opposite. These stop the next engineer from \"fixing\" something that was deliberate.\n- **Constraints not visible in the code.** \"We can't use AWS because of compliance requirements.\" \"Response times must be under 200ms because of the partner API contract.\"\n- **Rejected alternatives when the rejection is non-obvious.** If you considered GraphQL and picked REST for subtle reasons, record it; otherwise someone will suggest GraphQL again in six months.\n",
+    "GLOSSARY-FORMAT.md": "# GLOSSARY.md Format\n\n## Structure\n\n```md\n# {Context Name}\n\n{One or two sentence description of what this context is and why it exists.}\n\n## Language\n\n**Order**:\n{A one or two sentence description of the term}\n_Avoid_: Purchase, transaction\n\n**Invoice**:\nA request for payment for an **Order**, sent to its **Customer** after delivery.\n_Avoid_: Bill, payment request\n\n**Customer**:\nA person or organization that places an **Order**.\n_Avoid_: Client, buyer, account\n```\n\n## Rules\n\n- **Be opinionated.** When multiple words exist for the same concept, pick the best one and list the others under `_Avoid_`.\n- **Keep definitions tight.** One or two sentences max. Define what it IS, not what it does.\n- **Bold other glossary terms inside a definition.** When a definition mentions another term, write it as `**Order**`, and let the sentence around it say how the two relate.\n- **Only include terms specific to this project's context.** General programming concepts (timeouts, error types, utility patterns) don't belong even if the project uses them extensively. Before adding a term, ask: is this a concept unique to this context, or a general programming concept? Only the former belongs.\n- **Group terms under subheadings** when natural clusters emerge. If all terms belong to a single cohesive area, a flat list is fine.\n\n## Single vs multi-context repos\n\n**Single context (most repos):** One `GLOSSARY.md` at the repo root.\n\n**Multiple contexts:** A `GLOSSARY-MAP.md` at the repo root lists the contexts, where they live, and how they relate to each other:\n\n```md\n# Glossary Map\n\n## Contexts\n\n- [Ordering](./src/ordering/GLOSSARY.md): receives and tracks customer orders\n- [Billing](./src/billing/GLOSSARY.md): generates invoices and processes payments\n- [Fulfillment](./src/fulfillment/GLOSSARY.md): manages warehouse picking and shipping\n\n## Relationships\n\n- **Ordering → Fulfillment**: Ordering emits `OrderPlaced` events; Fulfillment consumes them to start picking\n- **Fulfillment → Billing**: Fulfillment emits `ShipmentDispatched` events; Billing consumes them to generate invoices\n- **Ordering ↔ Billing**: Shared types for `CustomerId` and `Money`\n```\n\nThe skill infers which structure applies:\n\n- If `GLOSSARY-MAP.md` exists, read it to find contexts\n- If only a root `GLOSSARY.md` exists, single context\n- If neither exists, create a root `GLOSSARY.md` lazily when the first term is resolved\n\nWhen multiple contexts exist, infer which one the current topic relates to. If unclear, ask.\n",
+    "LICENSE": "MIT License\n\nCopyright (c) 2026 Matt Pocock\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.\n",
+    "SKILL.md": "---\nname: domain-modeling\ndescription: Build and sharpen a project's domain model. Use when discussing codebase terminology, writing or editing a GLOSSARY.md, or recording or editing an ADR.\n---\n\n# Domain Modeling\n\nActively build and sharpen the project's domain model as you design. This is the *active* discipline: challenging terms, inventing edge-case scenarios, and writing the glossary and decisions down the moment they crystallise. (Merely *reading* `GLOSSARY.md` for vocabulary is not this skill: that's a one-line habit any skill can do. This skill is for when you're changing the model, not just consuming it.)\n\n## File structure\n\nMost repos have a single [bounded context](https://martinfowler.com/bliki/BoundedContext.html), in the DDD sense:\n\n```\n/\n├── GLOSSARY.md\n├── docs/\n│   └── adr/\n│       ├── 0001-event-sourced-orders.md\n│       └── 0002-postgres-for-write-model.md\n└── src/\n```\n\nIf a `GLOSSARY-MAP.md` exists at the root, the repo has multiple contexts. The map points to where each one lives:\n\n```\n/\n├── GLOSSARY-MAP.md\n├── docs/\n│   └── adr/                          ← system-wide decisions\n├── src/\n│   ├── ordering/\n│   │   ├── GLOSSARY.md\n│   │   └── docs/adr/                 ← context-specific decisions\n│   └── billing/\n│       ├── GLOSSARY.md\n│       └── docs/adr/\n```\n\nCreate files lazily: only when you have something to write. If no `GLOSSARY.md` exists, create one when the first term is resolved. If no `docs/adr/` exists, create it when the first ADR is needed.\n\n## During the session\n\n### Challenge against the glossary\n\nWhen the user uses a term that conflicts with the existing language in `GLOSSARY.md`, call it out immediately. \"Your glossary defines 'cancellation' as X, but you seem to mean Y. Which is it?\"\n\n### Sharpen fuzzy language\n\nWhen the user uses vague or overloaded terms, propose a precise canonical term. \"You're saying 'account': do you mean the Customer or the User? Those are different things.\"\n\n### Discuss concrete scenarios\n\nWhen domain relationships are being discussed, stress-test them with specific scenarios. Invent scenarios that probe edge cases and force the user to be precise about the boundaries between concepts.\n\n### Cross-reference with code\n\nWhen the user states how something works, check whether the code agrees. If you find a contradiction, surface it: \"Your code cancels entire Orders, but you just said partial cancellation is possible. Which is right?\"\n\n### Update GLOSSARY.md inline\n\nWhen a term is resolved, update `GLOSSARY.md` right there. Don't batch these up: capture them as they happen. Use the format in [GLOSSARY-FORMAT.md](./GLOSSARY-FORMAT.md).\n\n`GLOSSARY.md` should be totally devoid of implementation details. Do not treat `GLOSSARY.md` as a spec, a scratch pad, or a repository for implementation decisions. It is a glossary and nothing else.\n\n### Offer ADRs sparingly\n\nOnly offer to create an ADR when all three are true:\n\n1. **Hard to reverse**: the cost of changing your mind later is meaningful\n2. **Surprising without context**: a future reader will wonder \"why did they do it this way?\"\n3. **The result of a real trade-off**: there were genuine alternatives and you picked one for specific reasons\n\nIf any of the three is missing, skip the ADR. Use the format in [ADR-FORMAT.md](./ADR-FORMAT.md).\n"
+  }
+}

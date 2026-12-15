@@ -13,6 +13,7 @@ na rede.
 | `authorization` | Autorização emitida pela aplicação para o digest de um pedido. |
 | `decision` | Decisão `allow`, `require_approval` ou `deny`, com razões e obrigações. |
 | `pack_manifest` | Identidade e caminhos exatos dos recursos de um pack empacotado. |
+| [`skill_manifest`](../../src/aag/contracts/v1/skill_manifest.schema.json) | Proveniência, regras de admissão e relatório imutável de uma candidata externa. |
 | `workflow` | Sequência declarativa de capabilities, skills e evidências de conclusão. |
 | `run` | Pedido persistido, snapshots, estado, revisão e detalhes opcionais da resposta. |
 | `operation_result` | Resultado observado, evidências, verificação e detalhes de erro. |
@@ -34,6 +35,23 @@ de seus respectivos contratos. Campos desconhecidos são rejeitados.
 Referências entre schemas são resolvidas
 por um registro local empacotado, sem recuperação de schemas na rede. O domínio
 aplica invariantes adicionais; validação de schema não concede permissão.
+
+## Identidade de uma skill
+
+O digest da candidata é `canonical_digest` do manifesto completo, em JSON
+UTF-8 compacto com chaves ordenadas, sem escapes ASCII obrigatórios. O
+`snapshot_digest` identifica o registro de aquisição. `source_digest` e
+`curated_digest` identificam, cada um, um objeto com chave `resources` e a
+respectiva lista ordenada por caminho. Cada texto vincula bytes, tamanho
+e SHA-256. O campo `oid` conserva o identificador Git quando disponível.
+Exclusões preservam caminho, tipo, tamanho e eventual OID, sem hash declarado
+de bytes não obtidos. A revisão local é o digest desse inventário.
+
+O manifesto inclui versão de admissão, licença, atribuição, método, findings
+da origem e do resultado, alterações, dependências resolvidas, compatibilidade,
+riscos e decisões por etapa e código. Nomes e descrições entram pelos bytes
+exatos de `SKILL.md`. Datas, aprovação e revogação são fatos separados.
+O [guia do operador](../how-to/skill-imports.md) descreve a validação semântica.
 
 ## Colaboração
 

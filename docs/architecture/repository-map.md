@@ -19,6 +19,9 @@ O AAG é um monólito modular em um pacote Python. Altere o componente responsá
 | `src/aag/adapters/knowledge/` | Configuração confiável e cliente MCP opcional do provider, com orçamento, checkpoints e resultados consultivos. |
 | `src/aag/adapters/execution/` | Execução de referência e limites efetivamente aplicados às operações. |
 | `src/aag/adapters/storage/` | Persistência SQLite e resolução centralizada dos caminhos locais. |
+| `src/aag/application/skill_imports.py` | Contrato estrutural `SkillSource`, aquisição, curadoria, decisões e seleção da biblioteca. |
+| `src/aag/domain/skill*.py` | Inventário, caminhos, validação do subconjunto textual, scanner e identidades. |
+| `src/aag/adapters/skills/` | Aquisição GitHub e local, JSON do acervo offline em `seeds/`, objetos e índice local. |
 | `src/aag/contracts/` | Contratos públicos JSON Schema versionados, incluídos no pacote distribuído. |
 | `src/aag/packs/software-engineering/` | Workflows e skills canônicos do domínio de engenharia de software. |
 | `docs/tutorials/` | Aprendizado guiado com exemplos executáveis do início ao fim. |
@@ -56,6 +59,7 @@ Operações, tarefas e planos podem anotar `RunStore` sob `TYPE_CHECKING`. A com
 
 - Ecossistemas locais: `adapters/storage/ecosystems.py` lê o cadastro confiável. `Ecosystem` em `application/service.py` valida o destino e compõe o serviço sob demanda. Consulte o [ADR 0010](decisions/0010-multi-project-ecosystem.md).
 - Contratos: `src/aag/contracts/`.
+- Biblioteca opcional: [ADR 0011](decisions/0011-governed-skill-imports.md). O catálogo por runtime separa decisões do operador e recursos imutáveis. Apenas a seleção exata entra na projeção.
 - Políticas e workflows: `src/aag/packs/`.
 - Instruções por host: projeções dos packs e do manifesto do projeto.
 - Estado operacional: SQLite no diretório local resolvido, nunca no código-fonte.

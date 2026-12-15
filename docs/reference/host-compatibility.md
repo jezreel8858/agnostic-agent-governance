@@ -34,6 +34,18 @@ implementação foi executado com 1.30.0; a dependência opcional declara
 fornece `FastMCP`, cliente e protocolo. AAG não mantém uma implementação própria
 de JSON-RPC.
 
+## Skills externas
+
+Os cinco targets usam as mesmas raízes das skills canônicas. Codex recebe
+`.agents/skills`, Claude recebe `.claude/skills` e Copilot recebe
+`.github/skills`. Somente os IDs selecionados por digest acrescentam conteúdo.
+O host decide quando descobrir descrições, carregar corpos ou abrir referências.
+O AAG não projeta metadados de ativação ou permissões do fornecedor.
+Na análise de arquitetura, a exigência de pedido explícito está no texto e
+na descrição. Se precisar de bloqueio preventivo, deixe-a fora do bundle
+até verificar uma restrição equivalente no host. Consulte os
+[pilotos pendentes](../how-to/skill-pilots.md).
+
 ## Gerar um bundle
 
 ```sh

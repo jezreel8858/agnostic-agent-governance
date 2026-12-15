@@ -11,6 +11,7 @@ testes disponíveis e homologação operacional.
 | Retomar um plano em outra sessão | [Colaboração por artefatos](tutorials/collaboration.md) e [pilotos em VS Code e IntelliJ](how-to/collaboration-pilots.md). |
 | Instalar sem depender da unidade do sistema | [Instalação e paths](how-to/installation.md). |
 | Preparar uma integração de IDE/CLI | [Bundles de host](how-to/host-bundles.md). |
+| Avaliar uma skill da comunidade | [Acervo offline](tutorials/skill-library.md), [curadoria e retirada](how-to/skill-imports.md) e [pilotos](how-to/skill-pilots.md). |
 | Exercitar uma tarefa em Codex ou IntelliJ | [Roteiro de pilotos](how-to/bounded-change-host-pilot.md), com homologação nativa ainda pendente. |
 | Consultar fontes pelo AAG | [Tutorial de consulta governada](tutorials/knowledge-consultation.md), com aprovação e conferência focal. |
 | Configurar integrações ou recuperar uma consulta | [Configuração](reference/configuration.md), [fontes e proveniência](reference/knowledge-sources.md) e [operação, recuperação e piloto](how-to/governed-knowledge.md). |

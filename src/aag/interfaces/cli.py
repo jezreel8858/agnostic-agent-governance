@@ -12,9 +12,14 @@ from aag.application.service import (
     Ecosystem,
     GovernanceService,
     bind_legacy_state,
+    curate_skill,
     doctor,
+    import_seeds,
+    import_skill,
     initialize_project,
     render_bundle,
+    skill_library,
+    verify_skill_bundle,
     workspace_root,
 )
 from aag.contracts.validation import validate
@@ -106,8 +111,69 @@ def _parser() -> argparse.ArgumentParser:
                             choices=HOST_TARGETS)
     projection.add_argument("--output", type=Path, required=True)
     projection.add_argument("--host-version", default="unknown")
+    projection.add_argument("--skill", action="append", metavar="ID@DIGEST")
+    _skill_commands(commands.add_parser("skills", help="Manage optional operator guidance"))
     commands.add_parser("mcp", help="Serve the optional MCP stdio transport")
     return parser
+
+
+def _skill_commands(parser: argparse.ArgumentParser) -> None:
+    actions = parser.add_subparsers(dest="skill_action", required=True)
+    acquire = actions.add_parser("import")
+    acquire.add_argument("--source", choices=("filesystem", "github", "seed"), required=True)
+    acquire.add_argument("--id", dest="skill_id")
+    acquire.add_argument("--all", action="store_true", help="All six packaged candidates only")
+    acquire.add_argument("--repository")
+    acquire.add_argument("--ref")
+    acquire.add_argument("--path")
+    listing = actions.add_parser("list")
+    listing.add_argument("--id", dest="skill_id")
+    listing.add_argument("--offset", type=int, default=0)
+    inspect, curate, approve, revoke = [
+        actions.add_parser(name) for name in ("inspect", "curate", "approve", "revoke")
+    ]
+    for command in (inspect, curate, approve, revoke):
+        command.add_argument("skill_id")
+        command.add_argument("--digest", required=True)
+    inspect.add_argument("--compare", metavar="PREVIOUS_DIGEST")
+    curate.add_argument("--review", type=Path, required=True)
+    curate.add_argument("--license", required=True)
+    curate.add_argument("--attribution", required=True)
+    curate.add_argument("--adapted", type=Path)
+    approve.add_argument("--reviewed", action="store_true", help="Confirm review of all final bytes")
+    approve.add_argument("--accept-risks", action="store_true", help="Accept recorded residual risks")
+    revoke.add_argument("--reason", required=True)
+    verify = actions.add_parser("verify-bundle")
+    verify.add_argument("--bundle", required=True, type=Path)
+    verify.add_argument("--skill", action="append", required=True, metavar="ID@DIGEST")
+
+
+def _skills(args: argparse.Namespace, eco: Ecosystem | None) -> dict:
+    library = skill_library(args.runtime_dir, args.config, args.workspace,
+                            paths=eco.registry.paths if eco else None)
+    action = args.skill_action
+    if action == "import":
+        if args.source == "seed":
+            if (bool(args.skill_id) == args.all
+                    or any(x is not None for x in (args.path, args.repository, args.ref))):
+                raise GovernanceError("invalid_skill_seed", "Select --id or --all without a location")
+            return import_seeds(library, args.skill_id)
+        if args.all or not args.skill_id or not args.path:
+            raise GovernanceError("invalid_skill_source", "Supply --id and --path for one source")
+        return import_skill(library, args.skill_id, args.source, args.path, args.repository, args.ref)
+    if action == "list":
+        return library.list_versions(args.skill_id, args.offset)
+    if action == "verify-bundle":
+        return verify_skill_bundle(library, args.bundle, args.skill)
+    if action == "inspect":
+        return library.inspect(args.skill_id, args.digest, args.compare)
+    if action == "curate":
+        return curate_skill(library, args.skill_id, args.digest, args.review, args.license,
+                            args.attribution, args.adapted)
+    if action == "approve":
+        return library.approve(args.skill_id, args.digest, reviewed=args.reviewed,
+                               accept_risks=args.accept_risks)
+    return library.revoke(args.skill_id, args.digest, args.reason)
 
 
 def _load(path: Path) -> dict:
@@ -126,7 +192,7 @@ def _dispatch(args: argparse.Namespace) -> dict | None:
     if args.ecosystem is None and (args.project is not None or args.command in {"projects", "ecosystem-plan"}):
         raise GovernanceError("ecosystem_required", "Select --ecosystem explicitly")
     if args.project is not None and args.command in {
-        "validate", "doctor", "projects", "ecosystem-plan", "render", "mcp",
+        "validate", "doctor", "projects", "ecosystem-plan", "render", "mcp", "skills",
     }:
         raise GovernanceError("unexpected_project", "This command does not select a project")
     if args.command == "validate":
@@ -137,13 +203,15 @@ def _dispatch(args: argparse.Namespace) -> dict | None:
             raise GovernanceError("workspace_required", "Explicitly select the original --workspace")
         return bind_legacy_state(args.workspace, args.runtime_dir, args.config)
     eco = Ecosystem(args.ecosystem, args.runtime_dir, args.config) if args.ecosystem is not None else None
+    if args.command == "skills":
+        return _skills(args, eco)
     if eco is not None:
         if args.command == "projects":
             return eco.projects()
         if args.command == "ecosystem-plan":
             return eco.plan_status(_load(args.file))
         if args.command == "render":
-            return eco.render(args.host, args.output, args.host_version)
+            return eco.render(args.host, args.output, args.host_version, args.skill)
         if args.command == "mcp":
             from aag.interfaces.mcp import serve
 
@@ -164,7 +232,7 @@ def _dispatch(args: argparse.Namespace) -> dict | None:
         return initialize_project(workspace, args.project_id)
     if args.command == "render":
         return render_bundle(workspace, args.host, args.output, host_version=args.host_version,
-                             runtime_dir=args.runtime_dir, config_file=args.config)
+                             runtime_dir=args.runtime_dir, config_file=args.config, skills=args.skill)
     if args.command == "mcp":
         from aag.interfaces.mcp import serve
 
@@ -224,7 +292,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         result = _dispatch(args)
         if result is not None:
-            print(json.dumps(result, ensure_ascii=False, sort_keys=True, allow_nan=False))
+            print(json.dumps(result, ensure_ascii=args.command == "skills", sort_keys=True, allow_nan=False))
             if args.project is not None:
                 result = result["result"]
             if result.get("status") in {
@@ -233,7 +301,7 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
         return 0
     except GovernanceError as exc:
-        print(json.dumps({"error": {"code": exc.code, "message": str(exc)}}, ensure_ascii=False),
+        print(json.dumps({"error": {"code": exc.code, "message": str(exc)}}, ensure_ascii=args.command == "skills"),
               file=sys.stderr)
         return 2
     except (OSError, ValueError) as exc:
