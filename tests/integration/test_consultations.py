@@ -487,12 +487,12 @@ def test_synchronous_substitution_uses_real_catalog_cli_and_mcp(setup, capfd):
     assert service.prepare(run["request"])["run_id"] == run["run_id"]
 
     async def exercise():
-        from mcp.server.fastmcp.exceptions import ToolError
-
         same = await server.call_tool("consultation_prepare", {"request": query})
         assert same[1]["run"]["request_digest"] == run["request_digest"]
-        with pytest.raises(ToolError):
-            await server.call_tool("execute", {"run_id": run["run_id"]})
+        denied = await server.call_tool("execute", {"run_id": run["run_id"]})
+        assert denied.isError is True
+        assert denied.structuredContent["error"]["code"] == "run_not_ready"
+        assert service.status(run["run_id"])["status"] == "pending_approval"
         assert not provider.calls
         assert cli.main(["--workspace", str(setup["workspace"]), "--config", str(config),
                          "--runtime-dir", str(config.parent / "runtime"), "approve", run["run_id"],
