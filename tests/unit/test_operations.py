@@ -3,11 +3,11 @@
 from contextlib import nullcontext
 from dataclasses import replace
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, call, create_autospec
 
 import pytest
 
-from aag.application.operations import OperationContext, Operations
+from aag.application.operations import Executor, OperationContext, Operations
 from aag.domain.errors import GovernanceError
 from aag.domain.models import HostCapabilities, OperationRequest, Policy
 from aag.domain.serialization import canonical_digest
@@ -20,7 +20,8 @@ def operations():
     host = HostCapabilities("fixture", "test", "1", "test", ("workspace.read",), ("target_scope",))
     return Operations(
         workspace=Path("workspace"), temporary=Path("tmp"), store=Mock(), lock=nullcontext(),
-        executor=Mock(EXECUTION_SOURCE="fixture"), host=host, context=Mock(return_value=context),
+        executor=create_autospec(Executor, instance=True, EXECUTION_SOURCE="fixture"),
+        host=host, context=Mock(return_value=context),
         observe=Mock(),
     )
 
@@ -52,6 +53,33 @@ def test_diagnostic_and_persisted_request_share_one_admission_path(operations):
     with pytest.raises(GovernanceError) as caught:
         operations.check_approval(prepared)
     assert caught.value.code == "policy_changed"
+
+
+def test_execute_uses_injected_executor_and_records_its_evidence(operations):
+    request = OperationRequest("read", "workspace.read", "read", ("file",), {})
+    snapshot, _ = operations.plan(request.to_dict())
+    operations.store.task_for_run.return_value = None
+    operations.store.get.return_value = {
+        **snapshot, "run_id": "run", "revision": 0, "authorization": None,
+    }
+    operations.store.advance.side_effect = lambda run_id, revision, status, **fields: {
+        "run_id": run_id, "revision": revision + 1, "status": status, **fields,
+    }
+    result = {"schema_version": "1", "outcome": "succeeded", "verification": {"kind": "synthetic"}}
+    operations.executor.execute.return_value = result
+
+    completed = operations.execute("run")
+
+    operations.executor.execute.assert_called_once_with(
+        operations.workspace, request, operations.temporary,
+    )
+    assert operations.store.advance.call_args_list == [
+        call("run", 0, "running"),
+        call("run", 1, "succeeded", result=result,
+             evidence={"source": "fixture", "verification": result["verification"]}),
+    ]
+    assert completed["status"] == "succeeded"
+    assert completed["result"] == result
 
 
 def test_wrong_task_revision_cannot_claim_or_execute_a_child(operations):

@@ -10,13 +10,14 @@ Crie novas branches de trabalho sempre a partir de `origin/develop`, após atual
 
 ## Arquitetura
 
-- Preserve o monólito modular. Mantenha mudanças locais e prefira a solução mais simples que preserve os controles.
-- Domínio puro. Integrações dependem do núcleo. Componha adaptadores em `application/service.py`.
-- Coordenadores usam operações compartilhadas. Evite dependências entre coordenadores, acesso a membros privados alheios e abstrações sem consumidor.
+- Preserve o AAG como monólito modular simples, independente de fornecedores e com domínio puro. Siga o [ADR 0007](docs/architecture/decisions/0007-modular-composition.md).
+- Toda integração externa opcional deve poder ser desabilitada, removida ou substituída sem afetar o núcleo, os controles ou funcionalidades não relacionadas. Demonstre isso em testes focais, com doubles quando bastarem.
+- Integrações dependem de contratos pequenos, explícitos e neutros definidos pelo núcleo. Crie interfaces e abstrações apenas por necessidade concreta.
+- A composição em `application/service.py` seleciona implementações por configuração confiável. Mantenha SDKs de fornecedores opcionais e isole nos adaptadores seus detalhes, ferramentas, autenticação e formatos externos.
+- Coordenadores usam operações compartilhadas. Evite dependências entre coordenadores e acesso a membros privados alheios.
 - Uma implementação das decisões e do lifecycle para CLI, MCP e hosts.
 - Configuração canônica e projeções identificadas.
 - Cada alegação de controle precisa de evidência e limite documentados.
-- SDKs de fornecedores são opcionais.
 - Estado, cache e temporários de runtime ficam fora do checkout e são configuráveis.
   Staging de uma atualização autorizada pode usar o diretório do alvo para sua substituição atômica por arquivo.
 

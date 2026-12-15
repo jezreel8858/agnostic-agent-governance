@@ -13,12 +13,13 @@ Isso obrigava a considerar o ciclo de colaboração até para mudar o executor.
 
 ## Decisão
 
-Manter um pacote, um runtime e um banco SQLite por workspace. Simplicidade,
-baixo acoplamento e manutenção localizada orientam as mudanças. A
+O AAG permanece um monólito modular simples e independente de fornecedores,
+com um pacote, um runtime e um banco SQLite por workspace. A
 [matriz de imports](../repository-map.md) protege a direção das dependências.
 
-- `application.service` escolhe as implementações locais. A fachada preserva
-  os métodos públicos e delega a colaboradores já construídos.
+- A composição manual em `application.service` escolhe as implementações
+  concretas com base em configuração confiável. A fachada preserva os
+  métodos públicos e delega a colaboradores já construídos.
 - `OperationContext` reúne a configuração que vinculou os pedidos. A
   preparação usa a mesma política para decidir, calcular o digest e montar
   o registro. O contexto é recarregado nas verificações posteriores.
@@ -29,6 +30,25 @@ baixo acoplamento e manutenção localizada orientam as mudanças. A
 - `BoundedChange` controla o conjunto finito de filhos, as observações e a
   aprovação conjunta. O domínio calcula o vínculo da verificação, as razões
   de conclusão e a validade atual a partir dos dados observados.
+
+### Substituibilidade das integrações
+
+Toda integração externa opcional deve poder ser desabilitada, removida ou
+substituída sem comprometer o núcleo, os contratos públicos de governança
+ou funcionalidades não relacionadas. A composição seleciona os adaptadores
+explicitamente, sem descoberta automática ou registro genérico de plugins.
+
+O núcleo consumidor define contratos pequenos, explícitos e neutros em
+relação a fornecedores. Os adaptadores traduzem dados para esses contratos
+e isolam SDKs opcionais, nomes de ferramentas, autenticação e formatos
+externos. Só se justifica uma interface ou abstração quando resolve uma
+necessidade concreta de desacoplamento ou teste isolado.
+
+Testes focais devem demonstrar a substituição e o funcionamento sem a
+integração opcional. Use doubles quando bastarem. O
+[teste de execução](../../../tests/unit/test_operations.py) exercita
+`Operations.execute` com um double de `Executor` e verifica as transições,
+o resultado e a origem da evidência sem chamar o executor local.
 
 ## Consequências
 
@@ -47,13 +67,52 @@ Os [testes de arquitetura](../../../tests/unit/test_architecture.py) verificam
 imports estáticos e ciclos. Testes de integração exercitam efeitos locais
 e recuperação. Nenhum desses resultados homologa uma IDE.
 
-## Consulta externa ainda planejada
+## Decisão vinculante para a futura consulta externa
+
+Na [issue #4](https://github.com/jezreel8858/agnostic-agent-governance/issues/4),
+preservam-se os controles do [ADR 0005](0005-external-knowledge-consultation.md).
+As referências a notebooks e ao sincronizador nesse ADR descrevem uma
+combinação possível. A aplicação deverá definir duas fronteiras independentes.
+
+- `KnowledgeProvider` consulta o escopo autorizado e devolve um resultado
+  consultivo normalizado. NotebookLM é uma implementação opcional e substituível.
+- `SourceCatalog` resolve fontes e revisões, informa proveniência e atualidade
+  e permite verificar referências. O adaptador de `notebooklm-codebase-sync`
+  é uma implementação opcional e substituível. O catálogo não realiza uploads.
+
+Os contratos compartilhados usam referências opacas e delimitadas para
+coleções e fontes. Não exigem `notebook_id`, sessão, polling, publicação
+ou formatos internos de um sincronizador. Continuação, observação e
+recuperação são capacidades explícitas de cada implementação.
+
+A composição seleciona cada adaptador por configuração confiável do operador,
+fora do workspace consumidor. Na ausência de um ou de ambos, a instalação,
+as operações e as tarefas locais continuam sem carregar os respectivos SDKs,
+ler credenciais ou exigir artefatos de publicação.
+
+Antes de qualquer efeito remoto, a aplicação verifica a compatibilidade
+das referências e das capacidades exigidas. Recusa combinações incompatíveis
+ou indisponíveis de forma explícita e segura apenas no percurso afetado,
+sem fallback silencioso nem ampliação de escopo.
+
+A troca preserva autorização exata, proveniência, limites, isolamento de
+conversas e recuperação sem reenvio. Mudanças de provedor, catálogo, destino,
+fontes, revisão, configuração, parâmetros ou dados transmitidos exigem
+revalidar o vínculo com o pedido autorizado. Se o vínculo mudar, a autorização
+anterior deixa de valer. A aplicação mantém a política, o orçamento, a
+idempotência e os checkpoints. Registra efeitos incertos e distingue
+evidência ausente, desconhecida ou divergente de confirmação.
+
+Na integração futura, testes focais devem substituir cada colaborador
+por um double compatível, mantendo o outro e o caso de uso inalterados.
+Devem também cobrir a ausência de ambos e a recusa antes de efeitos, com
+os mesmos controles pela aplicação, CLI e MCP.
+
+### Impacto no candidato
 
 O [PR #7](https://github.com/jezreel8858/agnostic-agent-governance/pull/7)
 foi examinado em [d153dcf](https://github.com/jezreel8858/agnostic-agent-governance/tree/d153dcf1c59615fde10bea323f8f9ca1bdcaa4b9/src/aag)
-fora da base desta decisão. Ao integrar a
-[issue #4](https://github.com/jezreel8858/agnostic-agent-governance/issues/4),
-preservar o [ADR 0005](0005-external-knowledge-consultation.md) e conciliar os seguintes pontos.
+fora da base desta decisão. Os pontos abaixo se aplicam à futura integração.
 
 | Ponto observado na proposta | Implicação para a integração futura |
 |---|---|
