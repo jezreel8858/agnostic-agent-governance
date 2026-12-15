@@ -131,6 +131,42 @@ def test_filesystem_curate_select_tamper_and_revoke(operator, tmp_path):
     assert path.read_bytes() == saved
 
 
+@pytest.mark.parametrize("target", HOST_TARGETS)
+@pytest.mark.parametrize("ecosystem", [False, True], ids=["workspace", "ecosystem"])
+def test_canonical_render_rejects_revoked_skill_in_unfinished_stage(
+    operator, tmp_path, monkeypatch, target, ecosystem,
+):
+    cli = operator
+    name = SEEDS[0]
+    version = cli("skills", "import", "--source", "seed", "--id", name)["versions"][0]
+    digest = version["digest"]
+    cli("skills", "approve", name, "--digest", digest, "--reviewed", "--accept-risks")
+    scope = ("--ecosystem", "lab") if ecosystem else ("--workspace", tmp_path / "project")
+    render = (*scope, "render", "--host", target, "--output")
+    stage = tmp_path / "interrupted"
+    assert cli(*render, stage, "--skill", name + "@" + digest)["status"] == "rendered"
+    # Reproduce the files left behind when publication stops before the receipt.
+    manifest = stage / "bundle-manifest.json"
+    manifest.unlink()
+    root = {"codex": ".agents", "claude": ".claude"}.get(target, ".github")
+    assert (stage / root / "skills" / name / "SKILL.md").is_file()
+    before = {p: p.read_bytes() for p in stage.rglob("*") if p.is_file()}
+    cli("skills", "revoke", name, "--digest", digest, "--reason", "Test withdrawal")
+
+    for module in ("storage", "seeds", "github"):
+        monkeypatch.setitem(sys.modules, "aag.adapters.skills." + module, None)
+    result = cli(*render, stage, exit_code=2)
+    assert result["error"]["code"] == "skill_bundle_conflict"
+    assert not manifest.exists()
+    assert {p: p.read_bytes() for p in stage.rglob("*") if p.is_file()} == before
+
+    clean = tmp_path / "clean"
+    first = cli(*render, clean)
+    again = cli(*render, clean)
+    assert first["status"] == again["status"] == "rendered"
+    assert not again["written"] and again["unchanged"] == first["written"]
+
+
 def test_revocation_cannot_interleave_with_publication(operator, tmp_path, monkeypatch):
     other = skill_library(None)
     name = SEEDS[0]

@@ -109,6 +109,12 @@ cada diretório com `verify-bundle` antes de incorporar manualmente a pasta
 e a seleção autorizada. Nenhum comando instala automaticamente os arquivos.
 
 Repita `--skill ID@DIGEST` para até 16 versões distintas. Use staging novo
-para outra seleção. A [retirada](../how-to/skill-imports.md#retirar-uma-versão)
+para outra seleção. Uma interrupção antes da publicação do manifesto pode
+deixar uma skill externa na pasta de skills do host. Ao repetir `render`
+sem `--skill`, o AAG detecta essa sobra e retorna `skill_bundle_conflict`
+sem alterar os arquivos nem publicar o manifesto. Revise o conteúdo e use
+um diretório vazio.
+
+A [retirada](../how-to/skill-imports.md#retirar-uma-versão)
 também abrange cópias e sessões em andamento. O [roteiro de pilotos](../how-to/skill-pilots.md)
 separa verificação dos arquivos de homologação real.

@@ -331,8 +331,7 @@ def _stage(destination: Path, report: dict[str, Any], files: dict[str, str],
     }
     if conflicts:
         return result
-    if external:
-        _check_extras(destination, report["target"], external)
+    _check_extras(destination, report["target"], external or {})
     for name, content in encoded.items():
         path = destination / name
         if _conflict(path, content):
