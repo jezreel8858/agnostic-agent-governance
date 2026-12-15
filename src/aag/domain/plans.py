@@ -104,6 +104,20 @@ def pending_work(note: dict | None, implementation: dict | None) -> list[str]:
     ) else []
 
 
+def pending_references(latest_by_kind: dict[str, dict]) -> list[str]:
+    """Independent historical pointers, without asserting the implementation is current."""
+    implementation = latest_by_kind.get("implementation")
+    note = latest_by_kind.get("progress")
+    review = latest_by_kind.get("review")
+    records = []
+    if note and pending_work(note, implementation):
+        records.append(note)
+    if (review and implementation and review["verdict"] != "PASS"
+            and matches_implementation(review, implementation)):
+        records.append(review)
+    return [r["record_id"] for r in sorted(records, key=lambda r: r["expected_version"])]
+
+
 def progress(task: dict, records: list[dict], *, current: bool, verified: dict) -> dict:
     """A later implementation supersedes prior reviews, including for identical bytes."""
     implementation = latest(records, "implementation")

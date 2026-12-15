@@ -93,7 +93,12 @@ pareceres nunca aprovam nem executam operações.
 A consulta `pending` v1 lista até 50 referências do projeto selecionado,
 10 por padrão. Prioriza runs em execução ou com efeito incerto, inclusive
 filhos de tarefas, e inclui aprovações, tarefas sem conclusão registrada,
-runs prontos e últimos relatos de pendência ou revisão desfavorável.
+runs prontos e referências de colaboração da revisão vigente de cada plano.
+O último progresso com pendências e o último parecer desfavorável ou
+inconclusivo vinculado à implementação podem aparecer juntos. Um progresso
+vazio encerra só a pendência de progresso e um parecer favorável substitui
+só o parecer anterior. Nova implementação supera os dois relatos anteriores.
+As referências são ordenadas por plano, tarefa e posição de registro.
 `has_more` avisa quando o recorte é parcial. A marca `historical` exige
 consultar o status antes de tomar qualquer decisão. Uma tarefa sem conclusão
 pode estar interrompida, ter falhado ou ainda aguardar execução.

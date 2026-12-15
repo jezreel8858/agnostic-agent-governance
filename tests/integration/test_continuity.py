@@ -215,6 +215,122 @@ def test_resume_reuses_full_election_and_cas(project, monkeypatch):
     assert changed.value.code == "revision_conflict"
 
 
+@pytest.mark.parametrize("verdict,state", [
+    ("CHANGES_REQUESTED", "changes_requested"), ("INCONCLUSIVE", "inconclusive"),
+])
+def test_pending_review_survives_empty_progress(project, verdict, state):
+    project.register_plan(plan())
+    implementation = project.record_plan(fact())
+    project.record_plan(review(implementation, verdict=verdict, findings=["Needs attention"]))
+    project.record_plan(fact(2, "progress", pending=[]))
+    assert project.plan_status("answer")["tasks"][0]["state"] == state
+    assert [item["record_id"] for item in project.pending()["items"]] == ["fact-1"]
+
+
+def test_pending_progress_survives_passing_review(project):
+    project.register_plan(plan())
+    implementation = project.record_plan(fact())
+    project.record_plan(fact(1, "progress", pending=["Confirm scope"]))
+    project.record_plan(review(implementation, 2))
+    assert project.plan_status("answer")["tasks"][0]["state"] == "pending"
+    assert [item["record_id"] for item in project.pending()["items"]] == ["fact-1"]
+
+
+def test_pending_reports_both_kinds_until_each_is_superseded(project):
+    project.register_plan(plan())
+    implementation = project.record_plan(fact())
+    project.record_plan(review(implementation, record_id="z", verdict="CHANGES_REQUESTED",
+                               findings=["Correct this"]))
+    project.record_plan(fact(2, "progress", pending=["Confirm scope"]))
+
+    def ids():
+        return [item["record_id"] for item in project.pending()["items"]]
+
+    assert ids() == ["z", "fact-2"]
+    first = project.pending(limit=1)
+    both = project.pending(limit=2)
+    assert first["items"] == both["items"][:1]
+    assert first["has_more"] and not both["has_more"]
+    project.record_plan(review(implementation, 3, verdict="INCONCLUSIVE"))
+    assert ids() == ["fact-2", "fact-3"]
+    project.record_plan(fact(4, "progress", pending=["New note"]))
+    assert ids() == ["fact-3", "fact-4"]
+    project.record_plan(review(implementation, 5))
+    assert ids() == ["fact-4"]
+    project.record_plan(fact(6, "progress", pending=[]))
+    assert ids() == []
+
+
+@pytest.mark.parametrize("mismatch", [{"binding_digest": "0" * 64}, {"implementation_id": "other"}])
+def test_pending_requires_both_implementation_id_and_digest(project, mismatch):
+    project.register_plan(plan())
+    implementation = project.record_plan(fact())
+    # Simulate a stored review from a different observation. The normal application
+    # API rejects mismatched receipts before append.
+    record = review(implementation, verdict="INCONCLUSIVE", **mismatch)
+    project.store.append_plan_record(record, {"binding_digest": record["binding_digest"]})
+    assert project.plan_status("answer")["tasks"][0]["state"] == "review_pending"
+    assert project.pending()["items"] == []
+
+
+def test_pending_new_implementation_and_revision_preserve_history(project):
+    project.register_plan(plan())
+    implementation = project.record_plan(fact())
+    project.record_plan(fact(1, "progress", pending=["Follow up"]))
+    project.record_plan(review(implementation, 2, verdict="INCONCLUSIVE"))
+    assert len(project.pending()["items"]) == 2
+    project.record_plan(fact(3))
+    assert project.pending()["items"] == []
+    assert project.plan_status("answer")["tasks"][0]["state"] == "review_pending"
+    project.record_plan(fact(4, "progress", pending=["Inspect"]))
+    assert project.pending()["items"][0]["record_id"] == "fact-4"
+    project.register_plan(plan(plan_revision=2))
+    assert project.pending()["items"] == []
+    history = project.plan_status("answer", 1, record_id="fact-2")
+    assert not history["record_current"] and history["record"]["verdict"] == "INCONCLUSIVE"
+    project.record_plan(fact(0, "progress", plan_revision=2, pending=["Other revision"]))
+    assert [item["plan_revision"] for item in project.pending()["items"]] == [2]
+
+
+def test_pending_is_local_ordered_and_never_revalidates_evidence(config, monkeypatch):
+    initialize(config.parent / "b", "second")
+    ecosystem = Ecosystem("dev", config_file=config)
+    services = [ecosystem.service(item["project_ref"]) for item in ecosystem.projects()["projects"]]
+    for service in services:
+        service.register_plan(plan())
+    services[0].record_plan(fact(kind="progress", pending=["Sensitive details"]))
+    assert services[1].pending()["items"] == []
+    (services[0].workspace / "answer.txt").write_bytes(b"initial")
+    tasks = [dict(plan()["tasks"][0], task_id=task) for task in ("z", "a")]
+    services[0].register_plan(plan(plan_id="A", tasks=tasks))
+    implementation = services[0].record_plan(fact(plan_id="A", task_id="z"))
+    services[0].record_plan(review(implementation, plan_id="A", task_id="z", verdict="INCONCLUSIVE"))
+    services[0].record_plan(fact(2, "progress", plan_id="A", task_id="a", pending=["Inspect"]))
+    (services[0].workspace / "answer.txt").write_bytes(b"changed")
+
+    queries = []
+    connect = sqlite3.connect
+
+    def traced(*args, **kwargs):
+        conn = connect(*args, **kwargs)
+        conn.set_trace_callback(queries.append)
+        return conn
+
+    def unexpected(*args):
+        pytest.fail("A historical lookup must not observe current files")
+
+    monkeypatch.setattr(sqlite3, "connect", traced)
+    monkeypatch.setattr(services[0]._operations, "observe", unexpected)
+    report = services[0].pending()
+    assert len([q for q in queries if "FROM plan_records" in q]) == 1
+    assert report["validity"] == "historical" and "Sensitive details" not in str(report)
+    assert [(item["plan_id"], item["task_id"]) for item in report["items"]] == [
+        ("A", "a"), ("A", "z"), ("answer", "fix"),
+    ]
+    page = services[0].pending(2)
+    assert page["has_more"] and page["items"] == report["items"][:2]
+
+
 def test_compact_preserves_pending_authority_failure_and_uncertainty(project):
     prepared = project.prepare_task(test_tasks.task_payload())
     scope = ["answer.txt", "check.py", "dependency.txt"]

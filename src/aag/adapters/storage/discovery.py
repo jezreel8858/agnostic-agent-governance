@@ -4,6 +4,10 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from itertools import groupby
+from operator import itemgetter
+
+from aag.domain.plans import pending_references
 
 
 def pending_items(conn: sqlite3.Connection, limit: int) -> list[dict]:
@@ -37,22 +41,29 @@ def pending_items(conn: sqlite3.Connection, limit: int) -> list[dict]:
     if len(items) == limit:
         return items
 
-    # A plan note is a pointer to inspect, never a claim of present validity.
-    # Do not expose historical free text, or use an old revision as current.
-    def requires_attention(payload: str) -> bool:
-        record = json.loads(payload)
-        return bool(record.get("pending") or record.get("verdict") in {"CHANGES_REQUESTED", "INCONCLUSIVE"})
-
-    conn.create_function("requires_attention", 1, requires_attention, deterministic=True)
+    # Stream records_by_plan_task in position order. Retain at most one fact per
+    # kind for one task and stop as soon as the caller's lookahead is filled.
     rows = conn.execute("""
-        SELECT p.plan_id, p.plan_revision, p.task_id, p.record_id FROM plan_records p
+        SELECT p.plan_id, p.plan_revision, p.task_id, p.record_json, p.observation_json
+        FROM plan_records p
         WHERE NOT EXISTS (SELECT 1 FROM plans n WHERE n.plan_id=p.plan_id
                           AND n.plan_revision>p.plan_revision)
-        AND NOT EXISTS (SELECT 1 FROM plan_records n WHERE n.plan_id=p.plan_id
-                        AND n.plan_revision=p.plan_revision AND n.task_id=p.task_id
-                        AND n.position>p.position)
-        AND requires_attention(p.record_json)
-        ORDER BY p.plan_id, p.task_id LIMIT ?
-    """, (limit - len(items),))
-    items.extend({"kind": "plan_record", "status": "reported_pending", **dict(row)} for row in rows)
+        ORDER BY p.plan_id, p.plan_revision, p.task_id, p.position
+    """)
+    key = itemgetter("plan_id", "plan_revision", "task_id")
+    for (plan_id, revision, task_id), facts in groupby(rows, key):
+        latest = {}
+        observation = None
+        for row in facts:
+            record = json.loads(row["record_json"])
+            latest[record["kind"]] = record
+            if record["kind"] == "implementation":
+                observation = row["observation_json"]
+        if observation and "review" in latest:
+            latest["implementation"]["observation"] = json.loads(observation)
+        for record_id in pending_references(latest):
+            items.append({"kind": "plan_record", "status": "reported_pending", "plan_id": plan_id,
+                          "plan_revision": revision, "task_id": task_id, "record_id": record_id})
+            if len(items) == limit:
+                return items
     return items
