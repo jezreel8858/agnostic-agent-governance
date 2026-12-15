@@ -64,11 +64,11 @@ def test_cli_plan_resumes_in_stdio_and_review_survives_the_server(tmp_path, proj
     assert registered["plan_digest"] == canonical_digest(PLAN)
 
     async def scenario():
-        async with stdio_client(params) as (read, write), ClientSession(read, write) as client:
+        async with stdio_client(params, errlog=sys.stderr) as (read, write), ClientSession(read, write) as client:
             await client.initialize()
             tools = {tool.name for tool in (await client.list_tools()).tools}
             assert {name for name in tools if name.startswith("plan_")} == {
-                "plan_register", "plan_status", "plan_record",
+                "plan_register", "plan_status", "plan_record", "plan_list",
             }
             for tool, arguments in [
                 ("plan_register", {"plan": {**PLAN, "plan_id": "other", "approval": True}}),

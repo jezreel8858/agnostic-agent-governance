@@ -176,13 +176,15 @@ def test_mcp_consultation_tools_delegate_and_copilot_allowlist_matches_actual_se
 
     async def scenario():
         listed = {tool.name: tool for tool in await server.list_tools()}
-        assert len(listed) == 16
+        assert len(listed) == 18
         assert not {"approve", "resolve", "consultation_approve"} & listed.keys()
         assert set(listed["consultation_prepare"].inputSchema["properties"]) == {"request"}
         result = await server.call_tool("consultation_prepare", {"request": request})
         assert result[1] == service.report
         for name in ("consultation_status", "consultation_execute", "consultation_reconcile"):
-            assert set(listed[name].inputSchema["properties"]) == {"run_id"}
+            assert set(listed[name].inputSchema["properties"]) == (
+                {"run_id", "view"} if name == "consultation_status" else {"run_id"}
+            )
             result = await server.call_tool(name, {"run_id": "consultation-1"})
             assert result[1] == service.report
         assert set(listed["consultation_verify"].inputSchema["properties"]) == {"run_id", "proposals"}
@@ -211,7 +213,6 @@ def test_mcp_consultation_tools_delegate_and_copilot_allowlist_matches_actual_se
 ])
 def test_mcp_service_denial_does_not_return_consultative_success(tmp_path, tool, method):
     pytest.importorskip("mcp")
-    from mcp.server.fastmcp.exceptions import ToolError
 
     service = RecordingService(failure=GovernanceError("source_scope_denied", "Configured source scope refused"))
     server = create_server(tmp_path, service=service)
@@ -222,8 +223,9 @@ def test_mcp_service_denial_does_not_return_consultative_success(tmp_path, tool,
         if tool == "consultation_verify":
             arguments["proposals"] = {"schema_version": "1", "citations": []}
             expected = ("consultation-1", arguments["proposals"])
-        with pytest.raises(ToolError, match="Configured source scope refused"):
-            await server.call_tool(tool, arguments)
+        denied = await server.call_tool(tool, arguments)
+        assert denied.isError and denied.structuredContent["error"]["code"] == "source_scope_denied"
+        assert "result" not in denied.structuredContent
         assert service.calls == [(method, expected)]
 
     asyncio.run(scenario())

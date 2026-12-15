@@ -71,6 +71,13 @@ def test_real_offline_seeds_and_all_hosts(operator, tmp_path):
         assert result["status"] == "rendered"
         verified = cli("skills", "verify-bundle", "--bundle", output, *selectors)
         assert len(verified["external_skills"]) == 6
+        verify = ("skills", "verify-bundle", "--bundle", output, *selectors, "--host")
+        assert cli(*verify, target)["status"] == "verified"
+        other = "copilot-cli" if target == "copilot-vscode" else "copilot-vscode"
+        assert cli(*verify, other, exit_code=2)["error"]["code"] == "skill_bundle_mismatch"
+        full = ("--ecosystem", "lab", "host", "verify", "--host", target, "--bundle", output)
+        assert cli(*full, *selectors)["status"] == "verified"
+        assert cli(*full, *selectors[2:], exit_code=2)["error"]["code"] == "host_bundle_modified"
         root = output / {"codex": ".agents", "claude": ".claude"}.get(target, ".github") / "skills"
         for name in SEEDS:
             expected = load_seed(name)["curated"]
@@ -100,11 +107,14 @@ def test_filesystem_curate_select_tamper_and_revoke(operator, tmp_path):
     render = ("--workspace", tmp_path / "project", "render", "--host", "codex",
               "--output", out, "--skill", name + "@" + digest)
     verify = ("skills", "verify-bundle", "--bundle", out, "--skill", name + "@" + digest)
+    full = ("--workspace", tmp_path / "project", "host", "verify", "--host", "codex",
+            "--bundle", out, "--skill", name + "@" + digest)
     assert cli(*render, exit_code=2)["error"]["code"] == "skill_not_approved"
     cli("skills", "approve", name, "--digest", digest, "--reviewed", "--accept-risks")
     assert cli(*render)["status"] == "rendered"
     assert cli(*render)["written"] == []
     assert cli(*verify)["status"] == "verified"
+    assert cli(*full)["status"] == "verified"
     assert str(root) not in str(cli(*verify)["external_skills"])
     path = out / ".agents/skills/sample-demo/SKILL.md"
     saved = path.read_bytes()
@@ -126,7 +136,7 @@ def test_filesystem_curate_select_tamper_and_revoke(operator, tmp_path):
     assert cli(*verify, exit_code=2)["error"]["code"] == "skill_bundle_conflict"
     assert cli(*render, exit_code=2)["error"]["code"] == "skill_bundle_conflict"
     cli("skills", "revoke", name, "--digest", digest, "--reason", "Test withdrawal")
-    for command in (render, verify):
+    for command in (render, verify, full):
         assert cli(*command, exit_code=2)["error"]["code"] == "skill_revoked"
     assert path.read_bytes() == saved
 

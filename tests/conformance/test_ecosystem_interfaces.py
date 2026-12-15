@@ -75,12 +75,13 @@ def test_stdio_requires_explicit_routing_including_consultations(command, tmp_pa
         return json.loads(output.getvalue())
 
     async def scenario():
-        async with stdio_client(server) as (read, write), ClientSession(read, write) as session:
+        async with stdio_client(server, errlog=sys.stderr) as (read, write), ClientSession(read, write) as session:
             await session.initialize()
             tools = {tool.name: tool.inputSchema for tool in (await session.list_tools()).tools}
             assert tools.pop("ecosystem_projects")["properties"] == {}
             assert tools.pop("ecosystem_plan_status")["required"] == ["plan"]
-            assert len(tools) == 16 and all("project_ref" in s["required"] for s in tools.values())
+            assert tools.pop("project_resolve")["required"] == ["workspace"]
+            assert len(tools) == 18 and all("project_ref" in s["required"] for s in tools.values())
             assert not any("approve" in name or "resolve" in name or "bind" in name for name in tools)
 
             async def call(tool, **args):

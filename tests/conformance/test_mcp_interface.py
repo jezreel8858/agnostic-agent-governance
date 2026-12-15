@@ -13,7 +13,7 @@ from aag.interfaces import cli
 from aag.interfaces.mcp import create_server
 
 EXPECTED_TOOLS = {
-    "plan_register", "plan_status", "plan_record",
+    "plan_register", "plan_status", "plan_record", "plan_list", "pending",
     "prepare", "run_status", "execute", "reconcile",
     "task_prepare", "task_status", "task_execute", "task_reconcile",
     "consultation_prepare", "consultation_status", "consultation_execute",
@@ -96,7 +96,8 @@ def test_closed_tool_set_preserves_operation_and_task_delegation(tmp_path):
         assert result[1] == {"operation": "prepare_task", "request": task_request}
         for name in ("task_status", "task_execute", "task_reconcile"):
             schema = listed[name].inputSchema
-            assert set(schema["properties"]) == {"task_id", "proposal_revision"}
+            assert set(schema["properties"]) == ({"task_id", "proposal_revision", "view"}
+                                                  if name == "task_status" else {"task_id", "proposal_revision"})
             assert set(schema["required"]) == {"task_id", "proposal_revision"}
             assert schema["properties"]["proposal_revision"]["minimum"] == 1
             result = await server.call_tool(name, {"task_id": "task-fixture", "proposal_revision": 2})
@@ -148,7 +149,7 @@ def test_official_stdio_client_preserves_read_execution_and_write_approval_bound
     )
 
     async def scenario():
-        async with stdio_client(parameters) as (read, write):
+        async with stdio_client(parameters, errlog=sys.stderr) as (read, write):
             async with ClientSession(read, write) as client:
                 await client.initialize()
                 tools = {tool.name for tool in (await client.list_tools()).tools}
