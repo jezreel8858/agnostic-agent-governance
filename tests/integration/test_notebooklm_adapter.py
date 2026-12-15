@@ -160,6 +160,13 @@ def test_invalid_scope_or_budget_is_rejected_without_provider_process(tmp_path, 
     ("quota", "provider_quota_exceeded", "failed"),
     ("tool-error", "provider_rejected", "unknown"),
     ("missing", "provider_handle_lost", "unknown"),
+    ("poll-tool-error", "provider_rejected", "unknown"),
+    ("poll-no-id", "provider_invalid_response", "unknown"),
+    ("poll-wrong-id", "provider_invalid_response", "unknown"),
+    ("poll-incomplete", "provider_invalid_response", "unknown"),
+    ("poll-denied", "provider_permission_denied", "failed"),
+    ("poll-not-found", "provider_not_found", "failed"),
+    ("poll-timeout", "provider_timeout", "unknown"),
     ("malformed", "provider_invalid_response", "unknown"),
     ("pending", "provider_poll_budget_exhausted", "unknown"),
 ])
@@ -231,7 +238,7 @@ def test_stdio_resume_preserves_budget_and_never_reposts(tmp_path):
     assert calls(tmp_path) == before
 
 
-def test_http_resume_reuses_only_the_existing_id_and_persisted_deadline(tmp_path):
+def test_http_resume_reuses_only_the_existing_id_and_persisted_deadline(tmp_path, monkeypatch):
     with http_provider(tmp_path) as config:
         seen = []
 
@@ -244,6 +251,13 @@ def test_http_resume_reuses_only_the_existing_id_and_persisted_deadline(tmp_path
         query = request()
         first = NotebookLMClient(config).run(query, checkpoint=interrupt_after_first_poll)
         assert first["error"]["code"] == "checkpoint_failed", first
+        before = calls(tmp_path)
+        with monkeypatch.context() as unavailable:
+            unavailable.setitem(sys.modules, "mcp", None)
+            interrupted = NotebookLMClient(config).run(query, seen[-1], checkpoint=seen.append)
+        assert interrupted["outcome"] == "unknown"
+        assert interrupted["error"]["code"] == "provider_dependency_missing"
+        assert calls(tmp_path) == before
         resumed = NotebookLMClient(config).run(query, seen[-1], checkpoint=lambda state: None)
         assert resumed["outcome"] == "succeeded", resumed
         assert resumed["progress"]["start_count"] == 1 and resumed["progress"]["poll_count"] == 2

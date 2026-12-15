@@ -241,7 +241,7 @@ def _validate(config: dict, query: dict) -> None:
     _json_bytes(query)
 
 
-def _provider_error(payload: dict, *, polling: bool) -> _Failure:
+def _provider_error(payload: dict) -> _Failure:
     details = payload.get("error_details")
     category = None
     if isinstance(details, dict):
@@ -254,10 +254,7 @@ def _provider_error(payload: dict, *, polling: bool) -> _Failure:
         "no authentication found", "authentication expired", "notebooklm authentication",
     )):
         code = "provider_auth_unavailable"
-    # Status IDs are process-local. Expired/missing IDs do not justify another start.
-    if polling and code in {"provider_not_found", "provider_rejected"}:
-        code = "provider_handle_lost"
-    return _Failure(code, "unknown" if code in {"provider_timeout", "provider_handle_lost"} else "failed")
+    return _Failure(code, "unknown" if code == "provider_timeout" else "failed")
 
 
 def _fit_answer(answer: str, citations: list[dict], budget: int) -> str:
@@ -521,7 +518,7 @@ class NotebookLMClient:
                 from mcp import ClientSession, types
                 from mcp.client.stdio import StdioServerParameters, stdio_client
             except ImportError as exc:
-                raise _Failure("provider_dependency_missing") from exc
+                raise _Failure("provider_dependency_missing", "unknown" if state["submitted"] else "failed") from exc
 
             async def call(session: Any, name: str, arguments: dict) -> dict:
                 if name not in _TOOLS:
@@ -588,7 +585,7 @@ class NotebookLMClient:
                         arguments["new_conversation"] = True
                     submitted = await call(session, "notebook_query_start", arguments)
                     if submitted.get("status") == "error":
-                        raise _provider_error(submitted, polling=False)
+                        raise _provider_error(submitted)
                     if submitted.get("status") != "in_progress" or not _text(submitted.get("query_id"), 256):
                         raise _Failure("provider_invalid_response", "unknown")
                     state.update({"query_id": submitted["query_id"], "phase": "polling"})
@@ -599,10 +596,21 @@ class NotebookLMClient:
                     state["phase"] = "polling"
                     save()
                     polled = await call(session, "notebook_query_status", {"query_id": state["query_id"]})
-                    if polled.get("status") == "error":
-                        raise _provider_error(polled, polling=True)
+                    # query_status echoes the handle even for a failed query. The MCP
+                    # wrapper can also report its own error without observing the query.
                     if polled.get("query_id") != state["query_id"]:
+                        message = polled.get("error")
+                        if ("query_id" not in polled and polled.get("status") == "error"
+                                and isinstance(message, str)
+                                and message.startswith(f"Query ID '{state['query_id']}' not found.")):
+                            raise _Failure("provider_handle_lost", "unknown")
                         raise _Failure("provider_invalid_response", "unknown")
+                    if polled.get("status") == "error":
+                        details = polled.get("error_details")
+                        if (not _text(polled.get("error")) or polled.get("result") is not None
+                                or (details is not None and not isinstance(details, dict))):
+                            raise _Failure("provider_invalid_response", "unknown")
+                        raise _provider_error(polled)
                     if polled.get("status") == "completed":
                         if not isinstance(polled.get("result"), dict):
                             raise _Failure("provider_invalid_response", "unknown")

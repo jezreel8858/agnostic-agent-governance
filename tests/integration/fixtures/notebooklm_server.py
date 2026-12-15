@@ -58,7 +58,23 @@ def notebook_query_status(query_id: str) -> dict[str, Any]:
     if SCENARIO == "slow":
         time.sleep(3)
     if SCENARIO == "missing" or query_id != "fixture-query":
-        return {"status": "error", "error": "Query ID not found. raw-secret"}
+        return {"status": "error", "error": f"Query ID '{query_id}' not found. raw-secret"}
+    if SCENARIO == "poll-tool-error":
+        raise ValueError("raw-secret in observation")
+    if SCENARIO == "poll-no-id":
+        return {"status": "error", "error": "raw-secret",
+                "error_details": {"category": "permission_denied", "provider_code": 7}}
+    if SCENARIO == "poll-incomplete":
+        return {"status": "error", "query_id": query_id, "result": None, "error": None,
+                "error_details": {"category": "permission_denied", "provider_code": 7}}
+    if SCENARIO in {"poll-wrong-id", "poll-denied", "poll-not-found", "poll-timeout"}:
+        category, code = {
+            "poll-not-found": ("not_found", 5),
+            "poll-timeout": ("deadline_exceeded", 4),
+        }.get(SCENARIO, ("permission_denied", 7))
+        return {"status": "error", "query_id": "other-query" if SCENARIO == "poll-wrong-id" else query_id,
+                "result": None, "error": "raw-secret",
+                "error_details": {"category": category, "provider_code": code}}
     if SCENARIO == "pending" or (SCENARIO == "resume" and POLLS == 1):
         return {"status": "in_progress", "query_id": query_id, "result": None,
                 "error": None, "error_details": None}

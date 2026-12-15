@@ -11,7 +11,9 @@ from pathlib import Path
 
 import pytest
 from knowledge_fixture import make_sync_fixture
+from test_notebooklm_adapter import calls, http_provider
 
+from aag.adapters.knowledge.notebooklm import NotebookLMClient
 from aag.application import service as composition
 from aag.application.project import initialize
 from aag.application.service import GovernanceService
@@ -262,6 +264,45 @@ def test_timeout_keeps_handle_and_reconcile_uses_existing_approval(setup):
     assert provider.calls[1]["progress"]["handle"] == "query-fixture"
     assert provider.calls[1]["progress"]["call_count"] == 1
     assert resumed["run"]["authorization"] == first["run"]["authorization"]
+
+
+@pytest.mark.parametrize("scenario", ["poll-no-id", "poll-wrong-id"])
+def test_unidentified_observation_keeps_remote_block_and_original_budget(setup, tmp_path, monkeypatch, scenario):
+    service = setup["service"]
+    setup["query"]["budget"] = {"max_calls": 3}
+    with http_provider(tmp_path, scenario) as config:
+        client = NotebookLMClient(config)
+        monkeypatch.setattr(composition, "_provider", lambda settings, base: client)
+        run = approved(setup)
+        other = approved({**setup, "query": {**setup["query"], "request_id": "query-2"}})
+        first = service.execute_consultation(run["run_id"])["run"]
+        assert first["status"] == "needs_reconciliation"
+        with rejected("workspace_busy"):
+            service.execute_consultation(other["run_id"])
+
+        service.reconcile_consultation(run["run_id"])
+        resumed = service.status(run["run_id"])
+        assert resumed["authorization"] == first["authorization"]
+        original = first["result"]["verification"]["adapter_progress"]
+        for row, count in ((first, 2), (resumed, 3)):
+            assert row["status"] == "needs_reconciliation"
+            assert row["result"]["outcome"] == "unknown"
+            progress = row["result"]["verification"]["adapter_progress"]
+            assert progress["request_digest"] == run["request_digest"]
+            assert progress["handle"] == progress["details"]["query_id"] == "fixture-query"
+            assert progress["deadline"] == progress["details"]["deadline"] == original["deadline"]
+            assert progress["call_count"] == count
+            assert progress["details"]["start_count"] == 1
+            assert progress["details"]["poll_count"] == count - 1
+        with rejected("query_budget_exhausted"):
+            service.reconcile_consultation(run["run_id"])
+        with rejected("workspace_busy"):
+            service.execute_consultation(other["run_id"])
+        logged = calls(tmp_path)
+        assert [call["name"] for call in logged] == [
+            "notebook_query_start", "notebook_query_status", "notebook_query_status",
+        ]
+        assert all(call["arguments"] == {"query_id": "fixture-query"} for call in logged[1:])
 
 
 def test_provider_text_is_data_and_does_not_authorize_other_effects(setup):
