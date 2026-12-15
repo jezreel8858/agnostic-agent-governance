@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:plan-list",
+  "title": "Page of latest plan revisions",
+  "type": "object", "additionalProperties": false,
+  "required": ["schema_version", "plans", "next_after"],
+  "properties": {
+    "schema_version": {"const": "1"},
+    "plans": {
+      "type": "array", "maxItems": 50,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["plan_id", "plan_revision", "plan_digest", "objective"],
+        "properties": {
+          "plan_id": {"$ref": "urn:aag:contracts:v1:plan#/$defs/id"},
+          "plan_revision": {"$ref": "urn:aag:contracts:v1:plan#/$defs/revision"},
+          "plan_digest": {"$ref": "urn:aag:contracts:v1:plan#/$defs/digest"},
+          "objective": {"$ref": "urn:aag:contracts:v1:plan#/$defs/text"}
+        }
+      }
+    },
+    "next_after": {"oneOf": [{"$ref": "urn:aag:contracts:v1:plan#/$defs/id"}, {"type": "null"}]}
+  }
+}

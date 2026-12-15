@@ -20,6 +20,7 @@ CONTRACT_KINDS = frozenset({
     "pack_manifest", "workflow", "operation_result", "run", "task_request", "input_manifest", "task",
     "consultation_request", "consultation_report", "citation_proposals", "citation_report",
     "plan", "plan_record", "ecosystem_plan", "skill_manifest",
+    "plan_list", "plan_resume", "project_resolution", "pending", "doctor",
 })
 _SCHEMA_IDS = frozenset("urn:aag:contracts:v1:" + kind.replace("_", "-") for kind in CONTRACT_KINDS)
 

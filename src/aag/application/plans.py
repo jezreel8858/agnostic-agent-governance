@@ -14,14 +14,17 @@ from aag.domain.errors import GovernanceError
 from aag.domain.plans import (
     check_identity,
     check_local_binding,
+    check_page,
     check_plan,
     check_size,
     implementation_binding,
     latest,
     matches_implementation,
     next_task,
+    pending_work,
     plan_reference,
     progress,
+    resume_state,
 )
 from aag.domain.scope import is_protected_target
 from aag.domain.serialization import canonical_digest
@@ -71,6 +74,47 @@ def _task(plan: dict, task_id: str) -> dict:
         if task["task_id"] == task_id:
             return task
     raise GovernanceError("plan_task_not_found", task_id)
+
+
+def _resume(plan: dict, status: dict, records: list[dict]) -> dict:
+    """Reduce an already observed status. Keep exceptions, even outside the selected task."""
+    selected = status["next_task_id"]
+    summaries = status["tasks"]
+    result = {
+        "schema_version": "1", **{k: v for k, v in status.items() if k != "tasks"},
+        "resume_state": resume_state(status), "task_count": len(summaries),
+        "reported_count": sum(t["state"] == "reported" for t in summaries),
+        "decisions": plan["decisions"], "open_decisions": plan.get("open_decisions", []),
+        "limitations": plan.get("limitations", []), "authority": "guidance_only",
+        "task": _task(plan, selected) if selected else None,
+        "evidence": next((t for t in summaries if t["task_id"] == selected), None),
+        "attention": [], "pending": [], "review_refs": [],
+        "omitted": ["other_tasks", "full_plan", "record_details"],
+        "details": {"operation": "plan_status", "view": "full",
+                    "selectors": ["task_id", "record_id"], "export": "json"},
+    }
+    facts = {r["record_id"]: r for r in records}
+    for summary in summaries:
+        if summary["task_id"] != selected and (
+            summary["state"] not in {"implementation_pending", "reported"}
+            or "unavailable" in summary or "bounded_status" in summary
+        ):
+            result["attention"].append(summary)
+        if selected == summary["task_id"]:
+            note = facts.get(summary.get("progress_id"))
+            implementation = facts.get(summary.get("implementation_id"))
+            result["pending"] = pending_work(note, implementation)
+            for record in (note, implementation):
+                if record and record.get("limitations"):
+                    result["limitations"] = [*result["limitations"], *record["limitations"]]
+        if review := summary.get("review"):
+            record = facts[review["record_id"]]
+            if record["findings"] or record["limitations"] or not review["current"]:
+                result["review_refs"].append({
+                    "task_id": summary["task_id"], **review,
+                    "findings": len(record["findings"]), "limitations": len(record["limitations"]),
+                })
+    return validate("plan_resume", result)
 
 
 @dataclass(kw_only=True)
@@ -179,8 +223,20 @@ class Plans:
         current = bool(implementation and manifest and manifest == implementation["observation"]["manifest"])
         return progress(task, facts, current=current, verified=verified)
 
+    def list_plans(self, query: str, limit: int, after: str | None) -> dict:
+        check_page(limit, query, after)
+        items = self.store.plan_page(query, limit + 1, after)
+        return validate("plan_list", {
+            "schema_version": "1", "plans": items[:limit],
+            "next_after": items[limit - 1]["plan_id"] if len(items) > limit else None,
+        })
+
     def status(self, plan_id: str, revision: int | None, task_id: str | None,
-               record_id: str | None, export: str | None) -> dict:
+               record_id: str | None, export: str | None, view: str = "full") -> dict:
+        if view not in ("full", "resume") or (
+            view == "resume" and any(v is not None for v in (task_id, record_id, export))
+        ):
+            raise GovernanceError("invalid_plan_selection", "Resume accepts only a plan and optional revision")
         check_identity(plan_id, revision, task_id, record_id)
         plan = self.store.get_plan(plan_id, revision)
         if export is not None:
@@ -225,5 +281,6 @@ class Plans:
             else:
                 result["record_ids"] = [r["record_id"] for r in records]
             return result
-        return {**result, "objective": plan["objective"],
-                "next_task_id": next_task(tasks, summaries) if is_current else None}
+        result.update(objective=plan["objective"],
+                      next_task_id=next_task(tasks, summaries) if is_current else None)
+        return _resume(plan, result, records) if view == "resume" else result

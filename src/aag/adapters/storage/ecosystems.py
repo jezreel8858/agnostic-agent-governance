@@ -5,10 +5,16 @@ from __future__ import annotations
 import os
 import re
 import stat
-import unicodedata
 from pathlib import Path
 
-from aag.adapters.storage.paths import config_location, directory_id, read_settings, runtime_paths
+from aag.adapters.storage.paths import (
+    config_location,
+    directory_id,
+    portable_path,
+    read_settings,
+    runtime_paths,
+)
+from aag.adapters.storage.sqlite import inspect_database
 from aag.domain.errors import GovernanceError
 
 _NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,63}")
@@ -25,11 +31,6 @@ def _stamp(path: Path) -> tuple:
     if not stat.S_ISREG(info.st_mode) or info.st_nlink > 1:
         raise GovernanceError("invalid_local_config", "Use a regular operator file without hard links")
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
-
-
-def _portable(path: Path) -> Path:
-    # POSIX Path comparisons alone miss aliases on case-insensitive APFS volumes.
-    return Path(unicodedata.normalize("NFC", str(path)).casefold())
 
 
 def _location(base: Path, value: str) -> Path:
@@ -81,6 +82,7 @@ class Registry:
         except OSError as exc:
             raise GovernanceError("invalid_local_config", "Ecosystem requires a local TOML file") from exc
         settings = read_settings(config)
+        self.settings = settings
         self.configured = settings.get("runtime_dir")
         self.paths = runtime_paths(self.runtime, config, self.configured, os.environ)
         groups = settings.get("ecosystems", {})
@@ -101,7 +103,7 @@ class Registry:
         for alias, value in projects.items():
             self._locations[alias] = _location(config.parent, value)
             root = _root(self._locations[alias])
-            key = _portable(root)
+            key = portable_path(root)
             try:
                 info = root.stat()
             except OSError:
@@ -121,7 +123,7 @@ class Registry:
             self.require_external(path)
 
     def require_external(self, path: Path) -> None:
-        resolved = _portable(path.resolve())
+        resolved = portable_path(path.resolve())
         if any(resolved.is_relative_to(root) or root.is_relative_to(resolved)
                for root in self._destinations):
             raise GovernanceError("ecosystem_path_overlap", "Use a path outside registered workspaces")
@@ -140,7 +142,7 @@ class Registry:
         except (OSError, RuntimeError) as exc:
             raise GovernanceError("ecosystem_changed", "Recheck operator configuration and runtime") from exc
 
-    def check_project(self, alias: str, database: Path) -> None:
+    def check_project(self, alias: str, database: Path) -> int | None:
         root = self.roots[alias]
         try:
             if self._locations[alias] != root and self._locations[alias].resolve(strict=True) != root:
@@ -156,5 +158,6 @@ class Registry:
             _direct(database.parent)
             _direct(database)
             _direct(database.with_suffix(".sqlite3.lock"))
+            return inspect_database(database, root)
         except (OSError, RuntimeError) as exc:
             raise GovernanceError("workspace_unavailable", "Cannot validate project paths") from exc

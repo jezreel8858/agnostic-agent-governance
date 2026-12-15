@@ -5,13 +5,20 @@ from __future__ import annotations
 import os
 import tempfile
 import tomllib
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping
 
 from platformdirs import user_cache_path, user_config_path, user_state_path
 
+from aag.contracts.capabilities import groups
 from aag.domain.errors import GovernanceError
+
+
+def portable_path(path: Path) -> Path:
+    # Cover aliases on case-insensitive volumes, including decomposed Unicode.
+    return Path(unicodedata.normalize("NFC", str(path)).casefold())
 
 
 def directory_id(info: os.stat_result) -> str | None:
@@ -90,15 +97,32 @@ def config_location(config_file: Path | None, env: Mapping[str, str]) -> Path:
 
 def read_settings(config: Path) -> dict:
     try:
-        values = tomllib.loads(config.read_text(encoding="utf-8"))
-    except (OSError, ValueError, RecursionError) as exc:
-        raise GovernanceError("invalid_local_config", "Cannot read local TOML configuration") from exc
-    if set(values) - {"runtime_dir", "knowledge", "ecosystems"}:
+        with config.open("rb") as stream:
+            raw = stream.read(1_048_577)
+        if len(raw) > 1_048_576:
+            raise GovernanceError("invalid_local_config", "Local configuration exceeds 1 MiB")
+        values = tomllib.loads(raw.decode("utf-8-sig"))
+    except FileNotFoundError as exc:
+        raise GovernanceError("invalid_local_config", "File missing. Check --config or AAG_CONFIG_FILE") from exc
+    except OSError as exc:
+        raise GovernanceError("invalid_local_config", "Cannot open file. Check read permissions") from exc
+    except UnicodeError as exc:
+        raise GovernanceError("invalid_local_config", "Save the operator file as UTF-8") from exc
+    except (tomllib.TOMLDecodeError, RecursionError) as exc:
+        raise GovernanceError("invalid_local_config", "Invalid TOML. Check syntax and quoting") from exc
+    if set(values) - {"runtime_dir", "knowledge", "ecosystems", "mcp", "observability"}:
         raise GovernanceError("invalid_local_config", "Unknown local configuration field")
     if "runtime_dir" in values and (
         not isinstance(values["runtime_dir"], str) or not values["runtime_dir"].strip()
     ):
         raise GovernanceError("invalid_local_config", "runtime_dir must be a nonempty path")
+    options = values.get("observability", {})
+    if (not isinstance(options, dict) or options.keys() - {"enabled", "max_bytes"}
+            or type(options.get("enabled", False)) is not bool
+            or type(options.get("max_bytes", 1048576)) is not int
+            or not 1024 <= options.get("max_bytes", 1048576) <= 8388608):
+        raise GovernanceError("invalid_local_config", "Check observability.enabled and max_bytes (1024..8388608)")
+    groups(values)
     return values
 
 

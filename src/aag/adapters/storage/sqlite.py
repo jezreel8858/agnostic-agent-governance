@@ -11,6 +11,7 @@ from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
+from aag.adapters.storage.discovery import pending_items
 from aag.adapters.storage.paths import directory_id
 from aag.domain.errors import GovernanceError
 from aag.domain.knowledge import KNOWLEDGE_CAPABILITY, KNOWLEDGE_EFFECT
@@ -51,6 +52,47 @@ def _workspace_identity(workspace: Path) -> str:
     # Birth time can distinguish recycled IDs on filesystems exposing it. Directory
     # modification and metadata-change times vary during ordinary work.
     return f"{identity}:{getattr(info, 'st_birthtime_ns', '')}"
+
+
+def _check_binding(conn: sqlite3.Connection, workspace: Path, identity: str) -> int:
+    row = conn.execute("SELECT directory_id, legacy_version FROM workspace_binding WHERE id=1").fetchone()
+    if (row is None or row["directory_id"] != identity
+            or _workspace_identity(workspace) != identity):
+        raise GovernanceError("workspace_identity_mismatch",
+                              "Workspace differs from stored state. Restore the original directory "
+                              "or use a distinct path for the new checkout")
+    return row["legacy_version"]
+
+
+def inspect_database(database: Path, workspace: Path) -> int | None:
+    """Inspect the v4 binding without creating, migrating or recovering a database."""
+    identity = _workspace_identity(workspace)
+    try:
+        try:
+            info = database.lstat()
+        except FileNotFoundError:
+            return None
+        if (not stat.S_ISREG(info.st_mode) or database.resolve() != database or info.st_nlink != 1):
+            raise GovernanceError("project_redirected", "Use a direct workspace database")
+        # This store uses rollback journals. Do not open a live WAL in read-only
+        # mode as SQLite can still create -shm files on a writable volume.
+        with database.open("rb") as stream:
+            header = stream.read(20)
+        if header[18:20] == b"\x02\x02" or Path(str(database) + "-wal").exists():
+            raise GovernanceError("storage_unavailable", "Inspect WAL state with the operator")
+        with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True, timeout=1)) as conn:
+            conn.row_factory = sqlite3.Row
+            conn.execute("BEGIN")
+            version = conn.execute("PRAGMA user_version").fetchone()[0]
+            if version in (1, 2, 3):
+                raise GovernanceError("workspace_identity_required",
+                                      "Verify the original workspace before using bind-legacy-state")
+            if version != 4:
+                raise GovernanceError("unsupported_database_version", str(version))
+            _check_binding(conn, workspace, identity)
+            return version
+    except (sqlite3.Error, OSError) as exc:
+        raise GovernanceError("storage_unavailable", "Cannot inspect workspace state") from exc
 
 
 class RunStore:
@@ -153,13 +195,7 @@ class RunStore:
                 raise GovernanceError("workspace_already_bound", "This database already has a workspace binding")
 
     def _check_workspace(self, conn: sqlite3.Connection) -> int:
-        row = conn.execute("SELECT directory_id, legacy_version FROM workspace_binding WHERE id=1").fetchone()
-        if (row is None or row["directory_id"] != self.workspace_identity
-                or _workspace_identity(self.workspace) != self.workspace_identity):
-            raise GovernanceError("workspace_identity_mismatch",
-                                  "Workspace differs from stored state. Restore the original directory "
-                                  "or use a distinct path for the new checkout")
-        return row["legacy_version"]
+        return _check_binding(conn, self.workspace, self.workspace_identity)
 
     @contextmanager
     def _transaction(self, *, opening: bool = False):
@@ -568,6 +604,10 @@ class RunStore:
             ).fetchall()
         return [self._decode(row) for row in rows]
 
+    def pending(self, limit: int) -> list[dict]:
+        with self._read_connection() as conn:
+            return pending_items(conn, limit)
+
     @staticmethod
     def _latest_plan_revision(conn: sqlite3.Connection, plan_id: str) -> int:
         return conn.execute(
@@ -622,11 +662,36 @@ class RunStore:
             ).fetchone()
         if row is None:
             raise GovernanceError("plan_not_found", plan_id)
+        return self._decode_plan(row)
+
+    @staticmethod
+    def _decode_plan(row: sqlite3.Row) -> dict:
         plan = json.loads(row["plan_json"])
-        if (plan["plan_id"] != plan_id or plan["plan_revision"] != row["plan_revision"]
+        if (plan["plan_id"] != row["plan_id"] or plan["plan_revision"] != row["plan_revision"]
                 or canonical_digest(plan) != row["plan_digest"]):
             raise GovernanceError("stored_plan_mismatch", "Stored plan identity or digest differs")
         return plan
+
+    def plan_page(self, query: str, limit: int, after: str | None) -> list[dict]:
+        """Indexed keyset page of latest revisions. Never read records or observe inputs."""
+        needle = query.casefold()
+
+        def matches(plan_id: str, payload: str) -> bool:
+            # Unicode literal search, including on SQLite builds without JSON extensions.
+            return needle in plan_id.casefold() or needle in json.loads(payload)["objective"].casefold()
+
+        with self._read_connection() as conn:
+            conn.create_function("matches_plan", 2, matches, deterministic=True)
+            rows = conn.execute("""
+                SELECT p.* FROM plans p WHERE p.plan_id > ?
+                AND NOT EXISTS (SELECT 1 FROM plans newer WHERE newer.plan_id = p.plan_id
+                                AND newer.plan_revision > p.plan_revision)
+                AND (? = '' OR matches_plan(p.plan_id, p.plan_json))
+                ORDER BY p.plan_id COLLATE BINARY ASC LIMIT ?
+            """, (after or "", needle, limit))
+            return [{"plan_id": row["plan_id"], "plan_revision": row["plan_revision"],
+                     "plan_digest": row["plan_digest"], "objective": self._decode_plan(row)["objective"]}
+                    for row in rows]
 
     @staticmethod
     def _plan_version(conn: sqlite3.Connection, identity: tuple[str, int]) -> int:
