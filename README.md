@@ -1,18 +1,23 @@
 # Agnostic Agent Governance
 
-**Governança local, verificável e independente de fornecedor para operações
-de agentes de engenharia de software.**
+**Uma camada leve, modular e agnóstica de orientação, colaboração e
+governança para agentes de engenharia de software.**
 
-O AAG conecta políticas, capacidades, autorização e evidências em um único
-percurso. Um núcleo Python decide; a aplicação coordena tentativas; adapters
-aplicam os efeitos que realmente suportam. CLI e MCP usam as mesmas regras.
+Você escolhe a IDE, o agente e o modelo. O AAG complementa os recursos do
+host com instruções portáveis e controles determinísticos sobre as operações
+que passam pelo runtime. CLI e MCP usam as mesmas regras para decidir o que
+pode ser feito, vincular a autorização ao pedido e registrar o resultado.
+
+O objetivo é facilitar entregas de qualidade e operações confiáveis, com
+decisões rastreáveis e software fácil de manter. A continuidade entre sessões
+e modelos deve favorecer a produtividade e o uso eficiente de IA.
 
 [Começar](#começar) · [Documentação](docs/README.md) ·
 [Arquitetura](docs/explanation/architecture.md) ·
 [Hosts e limites](docs/reference/host-compatibility.md) ·
 [Contribuir](CONTRIBUTING.md)
 
-## O que a base oferece
+## O que está disponível hoje
 
 | Capacidade | Comportamento |
 |---|---|
@@ -32,6 +37,14 @@ A base não exige SDK de IA, credenciais de modelo, IDE ou Docker para executar
 o percurso local. A matriz de CI verifica Linux, Windows e macOS com Python
 3.12 e 3.13. A configuração dessa matriz não substitui a consulta do resultado
 do commit que você pretende utilizar.
+
+## Direção futura
+
+Queremos facilitar a passagem de trabalho entre quem planeja, implementa
+e revisa. A ideia é que outra sessão possa retomar uma tarefa a partir de
+um plano curto e de evidências, sem reconstruir toda a conversa. O
+[roadmap](docs/roadmap.md#colaboração-leve) descreve essa direção.
+Hoje o AAG não distribui tarefas entre agentes nem seleciona modelos.
 
 ## Começar
 

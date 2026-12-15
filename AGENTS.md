@@ -4,6 +4,15 @@
 
 Siga a solicitação autorizada pelo mantenedor. Evite planos, aprovações e workflows redundantes. Preserve permissões, integridade e controles efetivos.
 
+## Direção de produto
+
+Ao planejar, implementar ou revisar o AAG, siga a [divisão de responsabilidades](docs/explanation/architecture.md#papéis-e-limites) e os [critérios de priorização](docs/roadmap.md#como-priorizar-propostas).
+
+- Oriente os agentes com instruções concisas e artefatos compartilháveis. Aproveite a coordenação nativa do host sem duplicá-la.
+- Trate planejamento, implementação e revisão como responsabilidades lógicas, sem exigir agentes ou modelos específicos.
+- Aplique controles determinísticos proporcionais ao risco. Reduza o consumo de contexto, as chamadas e o esforço do desenvolvedor na IDE de sua escolha.
+- Evolua por necessidades comprovadas. Escolha a solução completa mais simples.
+
 ## Branches
 
 Crie novas branches de trabalho sempre a partir de `origin/develop`, após atualizar as refs remotas. Antes de publicar ou atualizar um PR, confira se `develop` avançou e resolva os conflitos na branch do PR, preservando as alterações das duas entregas.

@@ -86,7 +86,63 @@ real de créditos, tokens faturados, qualidade semântica ou redução de
 retrabalho. A evidência de CI da fundação acima não aprova automaticamente
 o commit desta feature.
 
+## Como priorizar propostas
+
+Toda proposta com impacto arquitetural deve considerar as perguntas abaixo.
+Elas orientam a escolha da menor solução completa, sem exigir formulário,
+etapa de aprovação ou documento adicional.
+
+| Aspecto | Perguntas para decidir |
+|---|---|
+| Necessidade | Qual problema concreto a mudança resolve? Como facilita o trabalho do desenvolvedor na IDE e com o agente que ele já usa? |
+| Recursos disponíveis | Que capacidades nativas do host podemos aproveitar? Instruções, uma skill especializada ou um artefato compartilhado seriam suficientes? |
+| Reuso | Que mecanismos do AAG podemos reutilizar? A solução preserva a modularidade e o baixo acoplamento? |
+| Portabilidade | As integrações continuam substituíveis? É possível dispensar novas dependências obrigatórias? |
+| Custo e simplicidade | A proposta reduz o custo operacional ou demonstra um benefício que o justifique? Há solução mais simples que atenda a toda a necessidade? |
+
+Considere tokens e contexto, créditos de IA, latência, chamadas MCP, volume
+transmitido, operações de leitura e escrita, retrabalho e manutenção.
+Carregue apenas o contexto e as skills pertinentes e reutilize resultados
+ainda válidos. Alegações de economia, desempenho ou qualidade exigem medições
+compatíveis com o cenário.
+
+## Colaboração leve
+
+Uma direção futura é facilitar a continuidade entre planejamento,
+implementação e revisão. Em uma experiência com GitHub Copilot, o mantenedor
+escolheu um modelo com maior capacidade de raciocínio para investigar a
+demanda e registrar um plano. Em outra sessão, um modelo mais econômico
+executou o plano. Subagentes nativos revisaram as tarefas e os defeitos
+foram corrigidos antes de prosseguir. Essa experiência ilustra o fluxo,
+sem medir ganhos de qualidade, custo ou produtividade.
+
+Um único agente pode assumir as três responsabilidades. A revisão também
+pode ocorrer em outra sessão ou com outro fornecedor.
+
+| Responsabilidade | O que permite continuar o trabalho |
+|---|---|
+| Planejar | A partir da demanda, registrar um plano proporcional com escopo, decisões, tarefas e critérios de aceite quando isso ajudar a execução. |
+| Implementar | Executar o escopo autorizado, validar a mudança e registrar a revisão do código, o estado da tarefa e as evidências. |
+| Revisar e concluir | Quando o risco justificar, revisar a unidade funcional, registrar achados, corrigir e revalidar o que mudou. Sustentar a conclusão com evidências e limites explícitos. |
+
+O desenvolvedor pode escolher modelos conforme a dificuldade, o custo e as
+capacidades disponíveis. A coordenação cabe ao host. Subagentes são opcionais
+e dependem do suporte nativo. Essa direção dispensa hierarquias fixas,
+especialistas obrigatórios e roteadores próprios de agentes ou modelos.
+
+Para afirmar que houve revisão independente, é preciso evidência da origem
+da revisão, do que foi examinado e do parecer. O relato do implementador
+de que chamou outro agente, por si só, é insuficiente.
+
+Para explicar um trecho de código, uma resposta direta pode bastar. Uma
+migração pode exigir plano e revisão por unidade funcional. Evite impor a
+cada pequena edição novos planos, aprovações, chamadas ou checkpoints.
+Preserve sempre as autorizações e os controles aplicáveis ao efeito.
+
 ## Evoluir por demanda
+
+As possibilidades abaixo dependem de demanda comprovada, sem compromisso
+de entrega ou prazo.
 
 | Possível feature | Condição para priorizar |
 |---|---|
@@ -98,6 +154,6 @@ o commit desta feature.
 | Serviço compartilhado | Necessidade real de coordenação entre máquinas ou identidades. |
 
 UI, marketplace, broker, banco remoto e autenticação distribuída não fazem
-parte da primeira entrega. Cada nova feature deve chegar completa, com seu
-caso de uso, documentação e evidência proporcional; não é necessário criar
+parte da primeira entrega. Cada nova funcionalidade deve chegar completa,
+com seu caso de uso, documentação e evidência proporcional. Evite criar
 camadas vazias para antecipá-la.
