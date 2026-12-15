@@ -32,8 +32,8 @@ def _toml_string(value: str) -> str:
 
 
 def _render(
-    workspace: Path, target: str, report: dict[str, Any],
-    runtime_dir: Path | None, config_file: Path | None,
+    target: str, report: dict[str, Any], args: list[str], launch_notes: str, *,
+    ecosystem: bool = False,
 ) -> dict[str, str]:
     manifest = load_manifest()
     instructions = read_pack_file(manifest["instructions"])
@@ -64,15 +64,6 @@ def _render(
         f"Follow {guidance} and use {skills_root}/code-review/SKILL.md "
         "for the selected targets. Review only.\n"
     )
-    portable = target == "copilot-vscode"
-    args = ["--workspace", "${AAG_WORKSPACE}" if portable else str(workspace)]
-    if runtime_dir is not None:
-        args += ["--runtime-dir", "${AAG_RUNTIME_DIR}" if portable
-                 else str(Path(runtime_dir).expanduser().resolve())]
-    if config_file is not None:
-        args += ["--config", "${AAG_CONFIG_FILE}" if portable
-                 else str(Path(config_file).expanduser().resolve())]
-    args += ["mcp"]
     launch = {"command": "aag", "args": args}
     if target == "codex":
         files["AGENTS.md"] = projected_instructions
@@ -106,22 +97,20 @@ def _render(
             'tools: ["read", "search"]\n---\n\n' + reviewer_instructions
         )
         if target in {"copilot-cli", "copilot-vscode"}:
-            files[".mcp.json" if portable else ".github/mcp.json"] = _json({
-                "mcpServers": {"aag": {"type": "stdio" if portable else "local",
-                                       **launch, "tools": _COPILOT_TOOLS}},
+            vscode = target == "copilot-vscode"
+            path = ".mcp.json" if vscode else ".github/mcp.json"
+            tools = _COPILOT_TOOLS
+            if ecosystem:
+                path = "mcp-config.json"
+                tools = [*tools, "ecosystem_projects", "ecosystem_plan_status"]
+            files[path] = _json({
+                "mcpServers": {"aag": {"type": "stdio" if vscode else "local",
+                                       **launch, "tools": tools}},
             })
         else:
             # JetBrains supplies its own configuration editor. This is an import
             # snippet, not an assertion that a repository path is auto-discovered.
             files["jetbrains-mcp.json"] = _json({"servers": {"aag": launch}})
-    launch_notes = (
-        "For VS Code with the Copilot harness, review the root `.mcp.json`. "
-        "Set AAG_WORKSPACE and any referenced AAG_RUNTIME_DIR or AAG_CONFIG_FILE "
-        "to absolute paths in the execution environment. Check expansion before use."
-        if portable else
-        f"Workspace: `{workspace}`. The MCP launch uses this absolute workspace and any "
-        "supplied runtime/config paths. Regenerate after moving them. Keep these paths private."
-    )
     files["compatibility.json"] = _json(report)
     files["BUNDLE.md"] = (
         "# AAG host artifact bundle\n\n"
@@ -169,16 +158,13 @@ def _redirected(path: Path) -> bool:
     return bool(attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
 
 
-def _conflict(path: Path, output: Path, expected: bytes) -> bool:
-    current = path
-    while True:
-        if _redirected(current):
+def _conflict(path: Path, expected: bytes) -> bool:
+    # Check ancestors first, including a redirected parent of the staging root.
+    for current in reversed(path.parents):
+        if _redirected(current) or (current.exists() and not current.is_dir()):
             return True
-        if current != path and current.exists() and not current.is_dir():
-            return True
-        if current == output:
-            break
-        current = current.parent
+    if _redirected(path):
+        return True
     if path.exists():
         if not path.is_file():
             return True
@@ -210,12 +196,56 @@ def project_bundle(
     if destination.resolve() == workspace:
         raise GovernanceError("staging_output_required", "Choose an explicit staging directory outside the workspace root.")
     report = compatibility_report(target, host_version, os_name)
-    files = _render(workspace, target, report, runtime_dir, config_file)
+    portable = target == "copilot-vscode"
+    args = ["--workspace", "${AAG_WORKSPACE}" if portable else str(workspace)]
+    if runtime_dir is not None:
+        args += ["--runtime-dir", "${AAG_RUNTIME_DIR}" if portable
+                 else str(Path(runtime_dir).expanduser().resolve())]
+    if config_file is not None:
+        args += ["--config", "${AAG_CONFIG_FILE}" if portable
+                 else str(Path(config_file).expanduser().resolve())]
+    notes = (
+        "For VS Code with the Copilot harness, review the root `.mcp.json`. "
+        "Set AAG_WORKSPACE and any referenced AAG_RUNTIME_DIR or AAG_CONFIG_FILE "
+        "to absolute paths in the execution environment. Check expansion before use."
+        if portable else
+        f"Workspace: `{workspace}`. The MCP launch uses this absolute workspace and any "
+        "supplied runtime/config paths. Regenerate after moving them. Keep these paths private."
+    )
+    return _stage(destination, report, _render(target, report, [*args, "mcp"], notes))
+
+
+def ecosystem_bundle(
+    ecosystem_id: str, target: str, output: Path, *, host_version: str = "unknown",
+    runtime_dir: Path | None = None, config_file: Path,
+) -> dict[str, Any]:
+    """Project one trusted launch without reading or enumerating consumer workspaces."""
+    report = compatibility_report(target, host_version)
+    args = ["--config", str(config_file), "--ecosystem", ecosystem_id]
+    if runtime_dir is not None:
+        args += ["--runtime-dir", str(runtime_dir)]
+    for path in (config_file, runtime_dir):
+        if path is not None and (not path.is_absolute() or "${" in str(path)):
+            raise GovernanceError("invalid_launch_path", "Use absolute paths without variable expansion.")
+    notes = (
+        f"Ecosystem `{ecosystem_id}` uses one MCP entry. Keep its operator paths private. "
+        "Review the executable and absolute arguments in the host's execution environment. "
+        "Merge guidance and skills separately in each relevant repository. Use "
+        "`ecosystem_projects` when needed and pass the selected `project_ref` to every "
+        "project tool. Use `ecosystem_plan_status` with the shared document for cross-project progress."
+    )
+    if target in {"copilot-cli", "copilot-vscode"}:
+        notes += " Review `mcp-config.json` for the Copilot user configuration."
+    files = _render(target, report, [*args, "mcp"], notes, ecosystem=True)
+    return _stage(Path(output).expanduser().absolute(), report, files)
+
+
+def _stage(destination: Path, report: dict[str, Any], files: dict[str, str]) -> dict[str, Any]:
     encoded = {name: value.encode("utf-8") for name, value in sorted(files.items())}
     conflicts = [name for name, content in encoded.items()
-                 if _conflict(destination / name, destination, content)]
+                 if _conflict(destination / name, content)]
     result: dict[str, Any] = {
-        "status": "conflict" if conflicts else "rendered", "target": target,
+        "status": "conflict" if conflicts else "rendered", "target": report["target"],
         "output": str(destination), "written": [], "unchanged": [],
         "conflicts": conflicts, "compatibility": report,
     }
@@ -223,7 +253,7 @@ def project_bundle(
         return result
     for name, content in encoded.items():
         path = destination / name
-        if _conflict(path, destination, content):
+        if _conflict(path, content):
             result["status"] = "conflict"
             result["conflicts"].append(name)
             return result

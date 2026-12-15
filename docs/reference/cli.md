@@ -2,6 +2,7 @@
 
 ```console
 aag [--workspace PATH] [--runtime-dir PATH] [--config PATH] COMMAND
+aag --ecosystem ID [--project REF] [--runtime-dir PATH] [--config PATH] COMMAND
 ```
 
 Forneça as opções globais antes do comando. `--workspace` identifica a raiz
@@ -9,7 +10,7 @@ consumidora; para um percurso reproduzível, passe esse valor explicitamente.
 `--runtime-dir` e `--config` seguem a
 [precedência de configuração](configuration.md).
 
-As operações retornam JSON em stdout, salvo a exportação Markdown.
+As operações retornam JSON em stdout, salvo a exportação Markdown individual.
 Erros de aplicação retornam JSON em
 stderr. A ajuda e os erros de sintaxe de argumentos são texto do parser.
 Um JSON de estado deve ser interpretado pelo seu `status` e `result`; a
@@ -18,12 +19,13 @@ presença de uma resposta não significa que o efeito terminou com sucesso.
 | Saída | Significado |
 |---|---|
 | `0` | Comando concluído; em `evaluate`, a decisão continua sendo apenas diagnóstica e pode ser `deny`. |
-| `1` | Resultado `failed`, `needs_reconciliation`, `stale`, `incomplete` ou `superseded`, ou conflito de projeção. |
+| `1` | Resultado `failed`, `needs_reconciliation`, `stale`, `incomplete` ou `superseded`, conflito de projeção ou consulta transversal parcial. |
 | `2` | Erro de contrato, configuração, operação ou sintaxe de argumentos. |
 
 | Comando | Argumentos | Resultado e efeito |
 |---|---|---|
 | `init` | `--project-id ID` opcional | Cria o manifesto; preserva um manifesto existente. |
+| `bind-legacy-state` | Exige a opção global `--workspace PATH` | O operador confirma a continuidade do [estado v1 a v3](configuration.md#adoção-de-estado-v1-a-v3) uma única vez. |
 | `doctor` | `--probe` opcional | Mostra configuração/capacidades; probe exercita escrita e limpeza nos destinos locais. |
 | `validate` | `--kind KIND --file PATH` | Valida um documento contra o schema empacotado. |
 | `evaluate` | `--file PATH` | Retorna decisão diagnóstica, pedido normalizado e digests; não reserva execução. |
@@ -53,11 +55,40 @@ Os nomes disponíveis de host e os limites de cada projeção estão na
 [matriz de compatibilidade](host-compatibility.md). Para `validate`, os kinds
 incluem `request`, `operation_request`, `policy`, `host`, `host_capabilities`,
 `authorization`, `decision`, `pack_manifest`, `workflow`, `run`,
-`operation_result`, `task_request`, `input_manifest`, `task`, `plan`, `plan_record`,
+`operation_result`, `task_request`, `input_manifest`, `task`, `plan`, `plan_record`, `ecosystem_plan`,
 `consultation_request`, `consultation_report`, `citation_proposals` e
 `citation_report`. Os schemas disponíveis são a fonte exata desses
 contratos. O diagnóstico de `doctor` é local e não autentica nem consulta
 um provedor externo.
+
+## Seleção em ecossistemas
+
+`--workspace` e `--ecosystem` são mutuamente exclusivos. Omitir ambos
+seleciona o diretório atual como workspace individual, exceto em
+`bind-legacy-state`, exclusivo do modo individual com raiz explícita. Use o
+[cadastro do operador](configuration.md#ecossistemas) para obter referências.
+
+```console
+aag --config CONFIG --ecosystem seguros projects
+aag --config CONFIG --ecosystem seguros --project REF init
+aag --config CONFIG --ecosystem seguros --project REF plan register --file local.json
+aag --config CONFIG --ecosystem seguros ecosystem-plan status --file shared.json
+aag --config CONFIG --ecosystem seguros --project REF approve RUN_ID --digest REQUEST_DIGEST
+aag --config CONFIG --ecosystem seguros --project REF task approve TASK_ID --revision 1 --digest PROPOSAL_DIGEST
+aag --config CONFIG --ecosystem seguros mcp
+```
+
+No ecossistema, passe `--project` com a referência qualificada em todas as
+operações de projeto, inclusive consultas externas e recuperação. A resposta
+identifica `ecosystem_id` e `project_ref` e conserva o registro em `result`.
+A exportação Markdown fica em `result.markdown`. Confira o destino e o digest
+antes de aprovar. A CLI recusa um alias isolado, caminho ou referência antiga.
+
+Omita `--project` em `projects`, `ecosystem-plan status`, `render`, `mcp`,
+`doctor` e `validate`. O último valida somente o schema. A CLI lê o
+[plano comum](contracts.md#plano-de-ecossistema) pelo caminho indicado
+pelo operador. O MCP recebe apenas o conteúdo. A consulta devolve JSON
+também quando `partial` é verdadeiro e o código de saída é 1.
 
 ## Retomada entre sessões
 

@@ -155,7 +155,8 @@ confirmada, nem habilita continuação baseada em resposta observada.
 ### Registros experimentais de `d153dcf`
 
 O formato anterior de conexão é recusado com `legacy_knowledge_config`.
-A migração SQLite v1 → v2 → v3 preserva registros e eventos, sem converter o
+A [migração do SQLite para v4](../reference/configuration.md#adoção-de-estado-v1-a-v3)
+preserva registros e eventos, sem converter o
 contrato experimental de consulta. Se receber `legacy_knowledge_run`,
 use o comando genérico para ler o histórico persistido.
 

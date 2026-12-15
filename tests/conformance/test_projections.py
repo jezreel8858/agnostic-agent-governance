@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from aag.adapters.hosts import TARGETS, compatibility_report, project_bundle
+from aag.adapters.hosts import TARGETS, compatibility_report, ecosystem_bundle, project_bundle
 from aag.domain.errors import GovernanceError
 from aag.packs import read_pack_file
 
@@ -234,3 +234,95 @@ def test_vscode_rejects_a_redirected_skill_reference_directory(tmp_path, monkeyp
     result = project_bundle(tmp_path, "copilot-vscode", output)
     assert result["conflicts"] == [".github/skills/planning/references/plan-contract.md"]
     assert not result["written"]
+
+
+@pytest.mark.parametrize("target,filename,section", [
+    ("copilot-jetbrains", "jetbrains-mcp.json", "servers"),
+    ("copilot-vscode", "mcp-config.json", "mcpServers"),
+    ("copilot-cli", "mcp-config.json", "mcpServers"),
+    ("codex", ".codex/config.toml", "mcp_servers"),
+    ("claude", ".mcp.json", "mcpServers"),
+])
+def test_ecosystem_bundle_projects_one_server_and_only_pack_content(tmp_path, target, filename, section):
+    config = tmp_path / "local settings.toml"
+    config.write_text('[ecosystems.seguros.projects]\na="private-project"\nb="other-project"\n')
+    runtime = tmp_path / "local runtime"
+    output = tmp_path / target
+    options = {"runtime_dir": runtime, "config_file": config, "host_version": "fixture"}
+    first = ecosystem_bundle("seguros", target, output, **options)
+    again = ecosystem_bundle("seguros", target, output, **options)
+    assert first["status"] == again["status"] == "rendered"
+    assert not again["written"] and again["unchanged"] == first["written"]
+    assert first["compatibility"]["live_verified"] is False
+    launch = (output / filename).read_text(encoding="utf-8")
+    content = tomllib.loads(launch) if target == "codex" else json.loads(launch)
+    assert list(content[section]) == ["aag"]
+    entry = content[section]["aag"]
+    assert entry["command"] == "aag"
+    assert entry["args"] == [
+        "--config", str(config), "--ecosystem", "seguros", "--runtime-dir", str(runtime), "mcp",
+    ]
+    if target in {"copilot-vscode", "copilot-cli"}:
+        assert entry["type"] == ("stdio" if target == "copilot-vscode" else "local")
+        assert {"ecosystem_projects", "ecosystem_plan_status", "plan_status",
+                "consultation_verify", "task_prepare"} <= set(entry["tools"])
+        assert len(set(entry["tools"])) == 18
+        assert not any("approve" in name or "resolve" in name for name in entry["tools"])
+    manifest = json.loads((output / "bundle-manifest.json").read_text(encoding="utf-8"))
+    generated = manifest["generated_file_sha256"]
+    assert [name for name in generated if "mcp" in name or name.endswith("config.toml")] == [filename]
+    assert sum(name.endswith("/SKILL.md") for name in generated) == 4
+    assert any(name.endswith("/planning/references/plan-contract.md") for name in generated)
+    for name, digest in generated.items():
+        data = (output / name).read_bytes()
+        assert hashlib.sha256(data).hexdigest() == digest
+        assert b"private-project" not in data and b"other-project" not in data
+        assert b"AAG_WORKSPACE" not in data
+
+
+@pytest.mark.parametrize("target,filename", [
+    ("copilot-vscode", "mcp-config.json"), ("copilot-jetbrains", "jetbrains-mcp.json"),
+])
+def test_ecosystem_bundle_does_not_overwrite_an_existing_server(tmp_path, target, filename):
+    output = tmp_path / "bundle"
+    output.mkdir()
+    launch = output / filename
+    launch.write_bytes(b"operator entry")
+    result = ecosystem_bundle("seguros", target, output, config_file=tmp_path / "operator.toml")
+    assert result["status"] == "conflict" and result["conflicts"] == [filename]
+    assert not result["written"]
+    assert list(output.iterdir()) == [launch] and launch.read_bytes() == b"operator entry"
+
+
+@pytest.mark.parametrize("path", ["relative.toml", "${OTHER}/config.toml"])
+def test_ecosystem_rejects_paths_that_the_client_could_resolve_differently(tmp_path, path):
+    config = tmp_path / path if "$" in path else Path(path)
+    with pytest.raises(GovernanceError, match="absolute paths"):
+        ecosystem_bundle("seguros", "copilot-vscode", tmp_path / "bundle", config_file=config)
+    assert not list(tmp_path.iterdir())
+
+
+def test_ecosystem_rejects_redirected_staging_ancestor(tmp_path, monkeypatch):
+    redirected = tmp_path / "redirected"
+    redirected.mkdir()
+    original = Path.is_junction
+    monkeypatch.setattr(Path, "is_junction", lambda self: self == redirected or original(self))
+    result = ecosystem_bundle("seguros", "copilot-jetbrains", redirected / "bundle",
+                              config_file=tmp_path / "config.toml")
+    assert result["status"] == "conflict" and not result["written"]
+    assert not list(redirected.iterdir())
+
+
+def test_ecosystem_preflight_rejects_a_skill_symlink(tmp_path):
+    output = tmp_path / "bundle"
+    github = output / ".github"
+    github.mkdir(parents=True)
+    user_files = tmp_path / "protected"
+    user_files.mkdir()
+    try:
+        (github / "skills").symlink_to(user_files, target_is_directory=True)
+    except OSError:
+        pytest.skip("Creating symlinks requires unavailable OS permissions")
+    result = ecosystem_bundle("seguros", "copilot-vscode", output, config_file=tmp_path / "config.toml")
+    assert result["status"] == "conflict" and not result["written"]
+    assert not list(user_files.iterdir()) and not (output / "mcp-config.json").exists()

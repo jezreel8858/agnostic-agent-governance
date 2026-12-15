@@ -5,11 +5,13 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+import stat
 import uuid
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
+from aag.adapters.storage.paths import directory_id
 from aag.domain.errors import GovernanceError
 from aag.domain.knowledge import KNOWLEDGE_CAPABILITY, KNOWLEDGE_EFFECT
 from aag.domain.lifecycle import transition
@@ -37,16 +39,39 @@ def _digest(value: str) -> None:
         raise GovernanceError("invalid_task_digest", "Expected a lowercase SHA-256 digest")
 
 
+def _workspace_identity(workspace: Path) -> str:
+    try:
+        info = workspace.lstat()
+    except OSError as exc:
+        raise GovernanceError("workspace_identity_unavailable", "Cannot inspect workspace directory") from exc
+    identity = directory_id(info)
+    if (identity is None or not stat.S_ISDIR(info.st_mode)
+            or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+        raise GovernanceError("workspace_identity_unavailable", "No usable workspace directory ID")
+    # Birth time can distinguish recycled IDs on filesystems exposing it. Directory
+    # modification and metadata-change times vary during ordinary work.
+    return f"{identity}:{getattr(info, 'st_birthtime_ns', '')}"
+
+
 class RunStore:
     """One database per canonical workspace; not a remote or shared-network service."""
 
-    def __init__(self, database: Path):
+    def __init__(self, database: Path, *, workspace: Path, bind_legacy: bool = False):
         self.database = database
+        self.workspace = workspace
+        self.workspace_identity = _workspace_identity(workspace)
+        if bind_legacy and not database.is_file():
+            raise GovernanceError("legacy_state_missing", "Expected an existing legacy workspace database")
         database.parent.mkdir(parents=True, exist_ok=True)
-        with self._transaction() as conn:
+        with self._transaction(opening=True) as conn:
             version = conn.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (0, 1, 2, 3):
+            if version not in (0, 1, 2, 3, 4):
                 raise GovernanceError("unsupported_database_version", str(version))
+            if 1 <= version <= 3 and not bind_legacy:
+                raise GovernanceError("workspace_identity_required",
+                                      "Verify the original workspace before using bind-legacy-state")
+            if version == 0 and bind_legacy:
+                raise GovernanceError("legacy_state_missing", "Expected a v1, v2 or v3 database")
             if version == 0:
                 conn.execute("""CREATE TABLE runs (
                     run_id TEXT PRIMARY KEY, request_id TEXT NOT NULL UNIQUE,
@@ -115,15 +140,37 @@ class RunStore:
                 conn.execute("""CREATE INDEX records_by_plan_task
                     ON plan_records(plan_id, plan_revision, task_id, position)""")
                 conn.execute("PRAGMA user_version = 3")
+            if version < 4:
+                conn.execute("""CREATE TABLE workspace_binding (
+                    id INTEGER PRIMARY KEY CHECK(id = 1),
+                    directory_id TEXT NOT NULL,
+                    legacy_version INTEGER NOT NULL CHECK(legacy_version BETWEEN 0 AND 3)
+                )""")
+                conn.execute("INSERT INTO workspace_binding VALUES (1, ?, ?)", (self.workspace_identity, version))
+                conn.execute("PRAGMA user_version = 4")
+            self.legacy_version = self._check_workspace(conn)
+            if version == 4 and bind_legacy:
+                raise GovernanceError("workspace_already_bound", "This database already has a workspace binding")
+
+    def _check_workspace(self, conn: sqlite3.Connection) -> int:
+        row = conn.execute("SELECT directory_id, legacy_version FROM workspace_binding WHERE id=1").fetchone()
+        if (row is None or row["directory_id"] != self.workspace_identity
+                or _workspace_identity(self.workspace) != self.workspace_identity):
+            raise GovernanceError("workspace_identity_mismatch",
+                                  "Workspace differs from stored state. Restore the original directory "
+                                  "or use a distinct path for the new checkout")
+        return row["legacy_version"]
 
     @contextmanager
-    def _transaction(self):
+    def _transaction(self, *, opening: bool = False):
         conn = None
         try:
             conn = sqlite3.connect(self.database, timeout=5, isolation_level=None)
             conn.row_factory = sqlite3.Row
             conn.execute("PRAGMA foreign_keys = ON")
             conn.execute("BEGIN IMMEDIATE")
+            if not opening:
+                self._check_workspace(conn)
             yield conn
             conn.commit()
         except sqlite3.Error as exc:
@@ -141,8 +188,11 @@ class RunStore:
     @contextmanager
     def _read_connection(self):
         try:
-            with closing(sqlite3.connect(self.database, timeout=5)) as conn:
+            with closing(sqlite3.connect(self.database, timeout=5)) as conn, conn:
                 conn.row_factory = sqlite3.Row
+                # Check the binding and read operational data in the same snapshot.
+                conn.execute("BEGIN")
+                self._check_workspace(conn)
                 yield conn
         except sqlite3.Error as exc:
             raise GovernanceError("storage_unavailable", str(exc)) from exc
@@ -586,8 +636,7 @@ class RunStore:
 
     def check_plan_version(self, plan_id: str, plan_revision: int, version: int) -> None:
         """Recheck both append-only counters in one read snapshot after observation."""
-        with self._read_connection() as conn, conn:
-            conn.execute("BEGIN")
+        with self._read_connection() as conn:
             if (self._latest_plan_revision(conn, plan_id) != plan_revision
                     or self._plan_version(conn, (plan_id, plan_revision)) != version):
                 raise GovernanceError("revision_conflict", "Plan revision or progress changed during observation")
@@ -596,8 +645,7 @@ class RunStore:
                      record_id: str | None = None) -> tuple[int, list[dict]]:
         """Read the global CAS version and only the requested task's facts in one snapshot."""
         identity = plan_id, plan_revision
-        with self._read_connection() as conn, conn:
-            conn.execute("BEGIN")
+        with self._read_connection() as conn:
             if record_id is not None:
                 owner = conn.execute(
                     "SELECT task_id FROM plan_records WHERE plan_id=? AND plan_revision=? AND record_id=?",

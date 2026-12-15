@@ -25,6 +25,7 @@ SOURCES = {
         "https://code.claude.com/docs/en/sandboxing",
     ],
     "copilot-jetbrains": [
+        "https://docs.github.com/en/copilot/reference/copilot-feature-matrix?tool=jetbrains",
         "https://docs.github.com/en/copilot/reference/customization-cheat-sheet",
         "https://docs.github.com/en/copilot/reference/custom-agents-configuration",
         "https://docs.github.com/en/copilot/how-tos/copilot-in-your-ide/customize-copilot/extend-copilot-with-tools-and-context/extend-copilot-chat-with-mcp?tool=jetbrains",
@@ -36,6 +37,7 @@ SOURCES = {
         "https://docs.github.com/en/copilot/reference/customization-cheat-sheet",
     ],
     "copilot-vscode": [
+        "https://code.visualstudio.com/updates/v1_143/",
         "https://code.visualstudio.com/docs/agent-customization/custom-instructions",
         "https://code.visualstudio.com/docs/agents/reference/agent-skills-reference",
         "https://code.visualstudio.com/docs/agent-customization/custom-agents",
@@ -134,7 +136,7 @@ def compatibility_report(
         ]
     elif target == "copilot-vscode":
         limits += [
-            "The root .mcp.json targets the Copilot harness, distinct from editor-managed servers.",
+            "Use the Copilot harness with root .mcp.json or user mcp-config.json as projected.",
             "Review variable expansion and workspace trust in the actual execution environment.",
         ]
     else:

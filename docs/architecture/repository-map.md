@@ -39,6 +39,7 @@ Esta matriz descreve imports diretos. Cada linha inclui os módulos do próprio 
 | `__main__` | CLI. |
 | `interfaces` | Fachada em `application.service`, contratos, erros, modelos e limite da revisão de tarefa. O transporte MCP carrega seus extras sob demanda. |
 | `application.service` | Aplicação, adaptadores, packs, contratos e domínio. É o ponto de escolha das implementações. |
+| `application.ecosystem_plans` | Contratos e domínio. Recebe da composição a resolução de cada serviço local. |
 | `application.project` | Domínio, YAML e acesso delimitado a arquivos em `adapters.evidence.filesystem`. |
 | `application.tasks`, `application.consultations`, `application.plans` e novos coordenadores | Operações compartilhadas, domínio e contratos. Sem dependência da fachada ou de outro coordenador. |
 | `application.operations` | Domínio e contratos. Recebe o efeito de consulta por protocolo estrutural. |
@@ -53,6 +54,7 @@ Operações, tarefas e planos podem anotar `RunStore` sob `TYPE_CHECKING`. A com
 
 ## Fontes canônicas
 
+- Ecossistemas locais: `adapters/storage/ecosystems.py` lê o cadastro confiável. `Ecosystem` em `application/service.py` valida o destino e compõe o serviço sob demanda. Consulte o [ADR 0010](decisions/0010-multi-project-ecosystem.md).
 - Contratos: `src/aag/contracts/`.
 - Políticas e workflows: `src/aag/packs/`.
 - Instruções por host: projeções dos packs e do manifesto do projeto.

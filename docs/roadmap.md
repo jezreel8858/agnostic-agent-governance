@@ -16,7 +16,8 @@ a revisão avaliada.
 | Autorização | Aprovação de digest pela CLI do operador. | Confiança local, sem autenticação de identidade humana. |
 | Persistência | SQLite por workspace, revisão, lock entre processos e recuperação explícita. | Coordenação cooperativa local; efeitos externos podem ficar incertos. |
 | Paths | Defaults da plataforma e override explícito de runtime. | Permissões do ambiente continuam necessárias. |
-| Pack | Engenharia de software 1.3.0 com planejamento, implementação, revisão e `bounded-change`. | Descoberta e adesão dependem do host e do modelo. |
+| Pack | Engenharia de software 1.4.0 com planejamento, implementação, revisão e `bounded-change`. | Descoberta e adesão dependem do host e do modelo. |
+| Ecossistemas | Um servidor MCP local, seleção explícita por projeto e [progresso transversal](tutorials/ecosystem.md). | Sem execução coletiva ou visão atômica. Pilotos nativos de múltiplas raízes em IntelliJ e VS Code pendentes. |
 | Colaboração | Planos e fatos locais por revisão, exportação e verificação focal. | Sem autenticação de agentes, autorização implícita ou controle de edições nativas. |
 | MCP | Transporte stdio opcional dos casos de uso permitidos. | Não concede ao AAG controle sobre ferramentas externas ao transporte. |
 | Hosts | Bundles revisáveis e normalização delimitada de eventos. | Sessões nativas reais permanecem sem homologação geral. |

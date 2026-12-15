@@ -1,7 +1,8 @@
 # Hosts
 
-`project_bundle` gera projeções determinísticas do pack canônico em um destino
-explícito de staging. Preserva arquivos existentes e não ativa hooks.
+`project_bundle` e `ecosystem_bundle` projetam o pack canônico com uma única
+entrada MCP para o modo escolhido. Ambos usam o mesmo staging determinístico,
+preservam arquivos existentes e não ativam hooks.
 
 `normalize_event` e `map_verdict` traduzem formatos documentados para o domínio e
 de volta, sem executar ferramentas ou fornecer autorização. `compatibility_report`

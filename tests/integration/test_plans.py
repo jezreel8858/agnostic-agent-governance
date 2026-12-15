@@ -368,7 +368,7 @@ def test_bounded_change_keeps_approval_checks_and_completion_authoritative(proje
     assert current["record_current"]
     assert current["record"]["observation"]["manifest"] == completed["current_verification"]["manifest"]
     assert current["tasks"][0]["observed_check_runs"] == completed["completion"]["run_ids"][1:]
-    # Copy the idle v3 store to another namespace for the same physical workspace.
+    # Copy the idle store to another namespace for the same physical workspace.
     copied = GovernanceService(project.workspace, runtime_dir=project.workspace.parent / "copy")
     shutil.copyfile(project.store.database, copied.store.database)
     historical = copied.task_status("fix-answer", 1)

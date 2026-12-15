@@ -51,6 +51,16 @@ Experimente o [tutorial de colaboração](docs/tutorials/collaboration.md)
 sem credenciais ou agentes customizados. Para uma mudança simples, use
 diretamente a skill pertinente. As instruções também funcionam sem servidor.
 
+## Trabalhar em vários repositórios
+
+Cadastre as raízes no TOML do operador e conecte a IDE a um único servidor
+com `aag --config D:/aag/config.toml --ecosystem seguros mcp`.
+Use `ecosystem_projects` para obter a referência de cada projeto. Um plano
+compartilhado liga tarefas de repositórios distintos, mantendo aprovações,
+checks e evidências em cada workspace. O [tutorial com dois serviços e um
+frontend](docs/tutorials/ecosystem.md) mostra como retomar a mudança e
+identificar uma revisão que perdeu a validade.
+
 ## Começar
 
 Use Python 3.12 ou posterior em um ambiente dedicado. Na raiz do checkout:

@@ -5,6 +5,11 @@ description: Implement an authorized fix, feature or planned task with focused v
 
 # Implementation
 
+In an ecosystem, check the shared plan with `ecosystem_plan_status` when
+relevant. Confirm the authorized target with `ecosystem_projects` as needed.
+Use its exact `project_ref` and local plan revision. Keep context and changes
+within that scope and follow the target's `AGENTS.md` where present.
+
 1. Read the applicable project instructions and plan if present. Confirm the
    repository, baseline, scope and permissions. For a registered plan, retrieve
    the pertinent task with `plan_status`. Check dependencies, current evidence

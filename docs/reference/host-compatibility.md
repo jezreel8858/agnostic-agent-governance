@@ -44,15 +44,14 @@ aag --workspace /caminho/projeto render --host copilot-jetbrains --output /camin
 aag --workspace /caminho/projeto render --host copilot-vscode --output /caminho/bundles/vscode
 ```
 
-`--host-version` registra a versão informada pelo operador; não detecta nem
-certifica uma instalação. A API Python permite informar `os_name`, enquanto a CLI
-registra o sistema do processo de renderização. Esses valores identificam a
-combinação a validar; não a tornam homologada.
+`--host-version` registra a versão informada pelo operador. A API de projeção
+individual permite informar `os_name`, enquanto a CLI registra o sistema do
+processo de renderização. Esses valores identificam a combinação a validar.
 
-O destino é obrigatório e deve ser diferente da raiz do workspace. A renderização
-faz preflight dos arquivos gerados: conteúdo diferente, symlink, junction ou
-reparse point sob o destino provoca
-conflito antes da escrita inicial. Arquivos idênticos permanecem intactos e a
+O destino é obrigatório e deve ser diferente da raiz do workspace. O preflight
+recusa conteúdo diferente, symlink, junction ou reparse point no caminho de
+saída, inclusive nos ancestrais, antes da escrita inicial.
+Arquivos idênticos permanecem intactos e a
 criação exclusiva impede sobrescrita concorrente. Não há merge automático nem
 proteção contra um proprietário hostil alterando diretórios durante a operação.
 
@@ -67,9 +66,9 @@ de extensões. Após mudança de conteúdo, gere outro destino para revisão e m
 | --- | --- | --- | --- |
 | `codex` | `AGENTS.md`, `.agents/skills/*/SKILL.md` | `.codex/agents/aag-reviewer.toml` | `.codex/config.toml`, tabela `mcp_servers.aag` |
 | `claude` | `AGENTS.md`, `CLAUDE.md` com import explícito, `.claude/skills/*/SKILL.md` | `.claude/agents/aag-reviewer.md` | `.mcp.json`, objeto `mcpServers` |
-| `copilot-cli` | `.github/copilot-instructions.md`, `.github/skills/*/SKILL.md` | `.github/agents/aag-reviewer.agent.md` | `.github/mcp.json`, `mcpServers`, tipo `local` |
+| `copilot-cli` | `.github/copilot-instructions.md`, `.github/skills/*/SKILL.md` | `.github/agents/aag-reviewer.agent.md` | `.github/mcp.json` individual ou `mcp-config.json` de usuário para ecossistema, `mcpServers`, tipo `local` |
 | `copilot-jetbrains` | `.github/copilot-instructions.md`, `.github/skills/*/SKILL.md` | `.github/agents/aag-reviewer.agent.md` | `jetbrains-mcp.json`, objeto `servers`, para merge no editor da IDE |
-| `copilot-vscode` | `.github/copilot-instructions.md`, `.github/skills/*/SKILL.md` | `.github/agents/aag-reviewer.agent.md` | `.mcp.json` na raiz do workspace, `mcpServers`, tipo `stdio` |
+| `copilot-vscode` | `.github/copilot-instructions.md`, `.github/skills/*/SKILL.md` | `.github/agents/aag-reviewer.agent.md` | `.mcp.json` individual ou `mcp-config.json` de usuário para ecossistema, `mcpServers`, tipo `stdio` |
 
 Os arquivos são candidatos à instalação manual. Cada projeção distribui
 `planning`, `implementation`, `code-review` e `bounded-change`. A referência
@@ -77,11 +76,19 @@ Os arquivos são candidatos à instalação manual. Cada projeção distribui
 próprio. As [instruções de uso](../how-to/host-bundles.md) cobrem a leitura
 explícita onde faltar descoberta automática. O perfil de revisão é opcional.
 
-Instale o extra `[mcp]` no ambiente do comando `aag` se usar MCP. Os bundles
-de Codex, Claude, CLI e JetBrains levam o workspace absoluto e os caminhos
+Instale o extra `[mcp]` no ambiente do comando `aag` se usar MCP. Em modo
+individual, os bundles de Codex, Claude, CLI e JetBrains levam o workspace absoluto e os caminhos
 de runtime/config fornecidos. Mantenha esses arquivos locais e regenere-os
 ao mover o projeto. A projeção VS Code usa referências de ambiente.
 Nenhum bundle inclui as credenciais de uma conexão.
+
+Com `--ecosystem`, escolha um destino fora dos projetos cadastrados. Todos os
+targets recebem uma entrada MCP com `--config`, o caminho local absoluto,
+`--ecosystem`, o identificador e `mcp` em argumentos separados. Se houver
+override de runtime, confira também `--runtime-dir`. Caminhos com `${` são
+recusados para evitar expansão pelo cliente. A projeção usa o pack comum,
+sem copiar o TOML, manifestos ou instruções dos projetos. Veja a
+[instalação por IDE](../how-to/host-bundles.md#usar-um-servidor-para-vários-projetos-no-windows).
 
 ## Diferenças documentadas dos hosts
 
@@ -122,7 +129,8 @@ mas seu carregamento e as decisões de confiança continuam a cargo do host.
 ### GitHub Copilot CLI
 
 A [configuração MCP da CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers)
-aceita `.github/mcp.json` no projeto. A projeção restringe a lista às
+aceita `.github/mcp.json` no projeto e `~/.copilot/mcp-config.json` no perfil.
+A projeção restringe a lista às
 ferramentas de operação, tarefa, consulta e colaboração do servidor AAG descritas na
 seção [Transporte MCP](#transporte-mcp).
 
@@ -145,18 +153,24 @@ usam aliases de ferramentas documentados; sua interpretação concreta permanece
 pendente de teste na versão escolhida.
 
 O [procedimento MCP do JetBrains](https://docs.github.com/en/copilot/how-tos/copilot-in-your-ide/customize-copilot/extend-copilot-with-tools-and-context/extend-copilot-chat-with-mcp?tool=jetbrains)
-usa o editor **Add MCP Tools** e objeto `servers`. Ele não compartilha o formato
-de configuração da CLI. O serviço AAG pode governar as chamadas recebidas por
-MCP; ferramentas nativas da IDE permanecem fora desse caminho.
+inclui IntelliJ IDEA e usa o editor **Add MCP Tools** com objeto `servers`.
+O arquivo do bundle é um trecho para integração manual. A
+[matriz de versões do plugin](https://docs.github.com/en/copilot/reference/copilot-feature-matrix?tool=jetbrains)
+indica MCP nas versões 1.5.62 a 1.5.66 e skills em preview de 1.5.64 a 1.5.66.
+Essa evidência documental não comprova o carregamento pelo plugin instalado.
 
 ### GitHub Copilot no VS Code
 
-A projeção atende ao ambiente **Copilot** do VS Code. A documentação da
+A projeção atende ao ambiente **Copilot**, padrão para novas sessões desde
+o [VS Code 1.143](https://code.visualstudio.com/updates/v1_143/). A documentação da
 Microsoft define os caminhos de [instruções](https://code.visualstudio.com/docs/agent-customization/custom-instructions),
 [skills e recursos relativos](https://code.visualstudio.com/docs/agents/reference/agent-skills-reference)
 e [perfis opcionais](https://code.visualstudio.com/docs/agent-customization/custom-agents).
 A [configuração MCP portátil](https://code.visualstudio.com/docs/agents/reference/mcp-configuration)
-usa `.mcp.json`, objeto `mcpServers` e argumentos stdio com referências
+usa `mcpServers` no `mcp-config.json` do usuário em `$COPILOT_HOME` ou,
+por padrão, em `~/.copilot`. Para um workspace individual o AAG gera
+`.mcp.json` na raiz, cuja descoberta depende da opção experimental
+`chat.mcp.workspaceRootConfig.enabled`, com argumentos stdio e referências
 como `${AAG_WORKSPACE}`. O ambiente de execução deve fornecer os valores.
 O formulário da IDE pode rejeitar expressões `${...}`. Nesse caso, confira
 o arquivo-fonte e a expansão efetiva no ambiente escolhido.
@@ -197,10 +211,10 @@ ferramentas nem emite autorização.
 
 ## Transporte MCP
 
-`create_server(workspace, runtime_dir=None, config_file=None, *, service=None)`
-cria o servidor opcional. `serve(...)` inicia somente stdio. O SDK é opcional ao
-importar domínio ou CLI. As 16 ferramentas delegam ao mesmo
-`GovernanceService` usado pela CLI.
+`create_server(workspace, ...)` ou `create_server(ecosystem=...)` cria o
+servidor opcional. `serve(...)` inicia somente stdio. O SDK é opcional ao
+importar domínio ou CLI. As 16 ferramentas abaixo delegam ao mesmo
+`GovernanceService` usado pela CLI no workspace selecionado.
 
 | Tool | Entrada | Limite |
 | --- | --- | --- |
@@ -220,6 +234,15 @@ importar domínio ou CLI. As 16 ferramentas delegam ao mesmo
 | `consultation_execute` | `run_id` | Envia somente a consulta aprovada e congelada |
 | `consultation_reconcile` | `run_id` | Tenta observar o mesmo envio, sem repetir a pergunta |
 | `consultation_verify` | `run_id`, `proposals` | Confere coordenadas propostas de referências observadas em uma leitura suplementar |
+
+Em modo ecossistema, cada uma dessas 16 ferramentas exige também
+`project_ref` ao lado dos argumentos originais. O resultado local vem em
+`result` com `ecosystem_id` e `project_ref` no envelope. Há duas ferramentas
+adicionais. `ecosystem_projects()` lista os projetos cadastrados e sua
+disponibilidade. `ecosystem_plan_status(plan)` recebe o conteúdo JSON e
+consulta o progresso dos planos referenciados, sem executar tarefas ou
+alterar registros de colaboração. A referência identifica o destino e
+nunca concede permissão.
 
 Não existem tools `approve`, `task_approve`, `resolve` ou equivalente. A reconciliação pode
 continuar inconclusiva; ausência de erro ou intenção do modelo não é prova de

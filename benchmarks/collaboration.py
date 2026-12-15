@@ -1,10 +1,11 @@
-"""Measure synthetic instruction sets and an offline handoff through the real local service."""
+"""Measure synthetic instructions, offline handoff and single-project use in an ecosystem."""
 
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
+import os
 import platform
 import subprocess
 import sys
@@ -14,7 +15,7 @@ from time import perf_counter_ns
 
 from policy import package_version
 
-from aag.application.service import GovernanceService, initialize_project
+from aag.application.service import Ecosystem, GovernanceService, initialize_project
 from aag.domain.serialization import canonical_digest, canonical_json
 from aag.packs import load_manifest, read_pack_file
 
@@ -135,6 +136,115 @@ def handoff(root: Path, corpus: dict) -> dict:
     }
 
 
+def ecosystem_sample(root: Path, source: str, size: int, events: list | None) -> dict:
+    projects = root / "projects"
+    config = root / "config.toml"
+    entries = ["[ecosystems.demo.projects]"]
+    for index in range(size):
+        alias = f"service{index}"
+        workspace = projects / alias
+        workspace.mkdir(parents=True)
+        (workspace / "cache.py").write_bytes(source.encode("utf-8"))
+        initialize_project(workspace, f"demo-{index}")
+        entries.append(f"{alias} = {json.dumps(workspace.as_posix(), ensure_ascii=False)}")
+    config.write_text("\n".join(entries), encoding="utf-8")
+    # Target the last registration. Setup, response checks and audit analysis are untimed.
+    target = f"service{size - 1}"
+    workspace = projects / target
+    if events is not None:
+        events.clear()
+    start = perf_counter_ns()
+    ecosystem = Ecosystem("demo", runtime_dir=root / "runtime", config_file=config)
+    initialized = perf_counter_ns()
+    listing = ecosystem.projects()
+    discovered = perf_counter_ns()
+    by_alias = {entry["alias"]: entry for entry in listing["projects"]}
+    if len(by_alias) != size or not all(p["initialized"] for p in by_alias.values()):
+        raise ValueError("Incomplete ecosystem discovery")
+    reference = by_alias[target]["project_ref"]
+    after_discovery = len(events or ())
+    resolve_start = perf_counter_ns()
+    resolved = ecosystem.resolve(reference)
+    resolved_at = perf_counter_ns()
+    before_service = len(events or ())
+    service = ecosystem.service(reference)
+    opened = perf_counter_ns()
+    if resolved != workspace or service.workspace != workspace:
+        raise ValueError("Unexpected workspace selection")
+    request = {"schema_version": "1", "request_id": "benchmark", "effect": "read",
+               "capability": "workspace.read", "targets": ["cache.py"], "parameters": {}}
+    before_operation = len(events or ())
+    prepare_start = perf_counter_ns()
+    run = service.prepare(request)
+    prepared = perf_counter_ns()
+    selected = ecosystem.service(reference)
+    selected_at = perf_counter_ns()
+    result = selected.execute(run["run_id"])
+    executed = perf_counter_ns()
+    if result["status"] != "succeeded" or result["result"]["evidence"][0]["content"] != source:
+        raise ValueError("Governed read failed")
+
+    if events is not None:
+        databases, sources = set(), set()
+        for index, (event, file) in enumerate(events):
+            path = Path(file)
+            if event == "sqlite3.connect":
+                if index < before_service:
+                    raise ValueError("Premature database access")
+                databases.add(path)
+            elif path.is_relative_to(projects):
+                unrelated = index >= after_discovery and not path.is_relative_to(workspace)
+                if event != "open" or unrelated:
+                    raise ValueError("Project scan or unrelated project access")
+                if path.parts[-2:] != (".aag", "project.yaml"):
+                    if index < before_operation:
+                        raise ValueError("Source access before preparing a read")
+                    sources.add(path)
+        if databases != {service.store.database} or sources != {workspace / "cache.py"}:
+            raise ValueError("Expected only the selected database and source file")
+        return {"projects": size, "distinct_databases": len(databases),
+                "distinct_source_files": len(sources)}
+
+    return {
+        "projects": size, "listing_bytes": len(canonical_json(listing).encode("utf-8")),
+        "service_us": {
+            "initialize": (initialized - start) / 1000,
+            "discover": (discovered - initialized) / 1000,
+            "resolve": (resolved_at - resolve_start) / 1000,
+            "first_service": (opened - resolved_at) / 1000,
+            "prepare": (prepared - prepare_start) / 1000,
+            "select_again": (selected_at - prepared) / 1000,
+            "execute": (executed - selected_at) / 1000,
+        },
+    }
+
+
+def ecosystems(temp_dir: Path, source: str, samples: int) -> dict:
+    sizes = (1, 10, 32)
+    events = None
+
+    def sample(size: int) -> dict:
+        with TemporaryDirectory(prefix="aag-ecosystem-", dir=temp_dir) as root:
+            return ecosystem_sample(Path(root).resolve(), source, size, events)
+
+    timings = [sample(size) for _ in range(samples) for size in sizes]
+
+    # CPython audit hooks last until process exit. Install only after all timing samples.
+    def observe(event, args):
+        if (events is not None and event in {"open", "sqlite3.connect", "os.scandir", "os.listdir"}
+                and isinstance(args[0], (str, bytes, os.PathLike))):
+            events.append((event, os.fsdecode(args[0])))
+
+    events = []
+    sys.addaudithook(observe)
+    try:
+        checks = [sample(size) for size in sizes]
+    finally:
+        events = None
+    return {"operation": "workspace.read", "samples_per_size": samples,
+            "samples": timings, "access_checks": checks}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--samples", type=int, default=3)
@@ -143,7 +253,7 @@ def main() -> int:
     parser.add_argument("--temp-dir", type=Path, default=Path(gettempdir()))
     args = parser.parse_args()
     if not 1 <= args.samples <= 100:
-        parser.error("Use 1 to 100 independent workspaces")
+        parser.error("Use 1 to 100 samples per scenario")
     if args.temp_dir.resolve().is_relative_to(Path(__file__).resolve().parents[1]):
         parser.error("Choose a temporary directory outside the checkout")
     raw = Path(__file__).with_name("collaboration-corpus.json").read_bytes()
@@ -166,6 +276,7 @@ def main() -> int:
         "corpus": corpus["id"], "corpus_sha256": hashlib.sha256(raw).hexdigest(),
         "instructions": instructions,
         "handoff": {"scenario": "resume", "sample_count": len(samples), "samples": samples},
+        "ecosystems": ecosystems(args.temp_dir, corpus["fixture"]["cache.py"], args.samples),
         "limitations": [
             "Instruction sets are synthetic selections. No model, IDE or MCP traffic was observed.",
             "UTF-8 payloads do not establish tokens, credits, savings or actual model context.",
