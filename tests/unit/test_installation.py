@@ -1,6 +1,7 @@
 """Behavioral checks for the operator's local installation."""
 
 import json
+import os
 import sqlite3
 import subprocess
 import sys
@@ -136,3 +137,71 @@ def test_state_changed_while_building_candidate_blocks_activation(tmp_path, monk
         manage(command="upgrade", home=home, config=config, runtime=home / "runtime", wheel=wheel)
     assert exc.value.code == "incompatible_state"
     assert pointer.read_bytes() == before
+
+
+@pytest.mark.parametrize("restore_fails", [False, True])
+def test_upgrade_failed_stable_command_restores_exact_selection_or_keeps_both_environments(
+    tmp_path, monkeypatch, restore_fails,
+):
+    home = tmp_path / "installation"
+    config = Path(manage(command="setup", home=home)["config"])
+    pointer = home / "entry" / installation._SITE / "aag.pth"
+    pointer.parent.mkdir(parents=True)
+    active = {"id": "a" * 12, "version": "1", "mcp": True}
+    previous = {"id": "b" * 12, "version": "0", "mcp": True}
+    candidate = {"id": "c" * 12, "mcp": True}
+    for release in (active, previous):
+        (home / "versions" / release["id"]).mkdir(parents=True)
+    original = installation._selection(active, previous).replace("\n", "\r\n").encode("ascii")
+    pointer.write_bytes(original)
+    wheel = tmp_path / "agnostic_agent_governance-2-py3-none-any.whl"
+    with ZipFile(wheel, "w") as archive:
+        archive.writestr("agnostic_agent_governance-2.dist-info/METADATA",
+                         "Name: agnostic-agent-governance\nVersion: 2\n")
+    directory = home / "versions" / candidate["id"]
+
+    def stage(home, wheel, wheelhouse, with_mcp, work, pending):
+        directory.mkdir()
+        pending.callback(installation._discard, home, directory)
+        return candidate
+
+    def validate(home, selected, work, *, entry=False):
+        if entry and selected == candidate:
+            assert installation._current(home, pointer) == (candidate, active)
+            raise GovernanceError("installation_failed", "Console cannot start after selection")
+
+    replace = os.replace
+
+    def deny_restoration(source, destination):
+        if destination == pointer and Path(source).read_bytes() == original:
+            raise PermissionError("selector in use")
+        replace(source, destination)
+
+    monkeypatch.setattr(installation, "_candidate", stage)
+    monkeypatch.setattr(installation, "_validate", validate)
+    if restore_fails:
+        monkeypatch.setattr(os, "replace", deny_restoration)
+    with pytest.raises(GovernanceError) as exc:
+        manage(command="upgrade", home=home, config=config, runtime=home / "runtime", wheel=wheel)
+    if restore_fails:
+        assert exc.value.code == "installation_recovery_required"
+        assert directory.is_dir() and installation._current(home, pointer) == (candidate, active)
+    else:
+        assert exc.value.code == "installation_failed"
+        assert pointer.read_bytes() == original and not directory.exists()
+    for release in (active, previous):
+        assert (home / "versions" / release["id"]).is_dir()
+
+
+def test_recovery_refuses_a_different_mcp_profile_even_when_active_cli_is_missing(tmp_path):
+    config = Path(manage(command="setup", home=tmp_path)["config"])
+    pointer = tmp_path / "entry" / installation._SITE / "aag.pth"
+    pointer.parent.mkdir(parents=True)
+    active = {"id": "a" * 12, "version": "2", "mcp": True}
+    previous = {"id": "b" * 12, "version": "1", "mcp": False}
+    original = installation._selection(active, previous).encode("ascii")
+    pointer.write_bytes(original)
+    with pytest.raises(GovernanceError) as exc:
+        manage(command="rollback", home=tmp_path, config=config, runtime=tmp_path / "runtime")
+    assert exc.value.code == "installation_conflict"
+    assert pointer.read_bytes() == original

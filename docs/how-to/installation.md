@@ -112,7 +112,8 @@ $aag = 'D:\aag\entry\Scripts\aag.exe'
 $config = 'D:\aag\config\config.toml'
 $pacote = 'D:\Próxima versão'
 $wheel = (Get-ChildItem "$pacote\agnostic_agent_governance-*.whl").FullName
-& $aag --config $config upgrade --check
+$antes = & $aag --config $config upgrade --check | ConvertFrom-Json
+$antes.active
 & $aag --config $config upgrade --from $wheel --wheelhouse $pacote
 & $aag self-test --offline
 ~~~
@@ -124,9 +125,13 @@ um arquivo de seleção `.pth` no ambiente de entrada. Uma instrução fixa
 `site.addsitedir` usa o ID hexadecimal do ambiente para carregar o diretório
 da distribuição e seus arquivos de inicialização Python, inclusive os de
 pywin32 no Windows. A instalação verifica o executável e a compatibilidade
-binária do Python. O executável gerado pelo pip permanece estável, inclusive
-quando está aberto no Windows. Se a validação ou a substituição falhar,
-a seleção atual permanece válida. O lock do sistema exclui trocas concorrentes.
+binária do Python. Conserve o ID e o digest de `$antes.active` para recuperação.
+O executável gerado pelo pip permanece estável, inclusive quando está aberto
+no Windows. Um wheel que muda o destino do comando `aag` de
+`aag.interfaces.cli:main` é recusado com `incompatible_installation`.
+Sob o mesmo lock, upgrade e rollback testam o executável estável após a troca.
+Se ele falhar, o instalador restaura atomicamente a seleção original inteira,
+inclusive a referência anterior.
 
 Para voltar à seleção imediatamente anterior, execute
 `& $aag --config $config rollback`. A troca requer contrato de estado
@@ -139,7 +144,31 @@ Verifique-os separadamente antes da troca.
 Não apague locks, não adote estado legado nem restaure bancos para contornar
 uma recusa. Nenhuma troca migra dados ou concede autorizações. Ambientes
 publicados anteriormente são conservados em `versions/` e ocupam espaço.
-Reinicie os servidores MCP após qualquer troca e confira o doctor.
+Reinicie os servidores MCP após uma troca bem-sucedida e confira o doctor.
+
+### Recuperar quando o comando ativo não inicia
+
+Use uma CLI independente, confiável e com esta correção. Versões antigas
+podem exigir que a versão ativa ainda funcione. O exemplo usa o ambiente
+aprovado registrado antes do upgrade. Confirme que ele continua íntegro,
+tem a correção e corresponde à seleção anterior. Outra instalação confiável
+com Python compatível também pode executar o comando com `--home`.
+
+~~~powershell
+$raiz = 'D:\aag'
+$resgate = Join-Path $raiz "versions\$($antes.active.id)\Scripts\python.exe"
+& $resgate -I -m aag --config $config rollback --home $raiz
+& $aag --config $config upgrade --check
+~~~
+
+O resgate valida o destino da reversão, o perfil MCP e os bancos sem exigir
+a execução do pacote danificado. Se o sistema impedir também a restauração
+automática, `installation_recovery_required` indica que a seleção pode
+continuar apontando para o candidato. Ambos os ambientes são conservados.
+Mantenha os servidores parados e confira os IDs no comentário da primeira
+linha de `entry/Lib/site-packages/aag.pth` no Windows antes do resgate.
+Se o seletor ou o executável estável tiver sido removido, interrompa a
+operação e verifique a integridade da instalação.
 
 ## Instalação a partir do repositório
 

@@ -1,6 +1,10 @@
 """Offline wheel lifecycle test. Run from CI or against an operator-prepared wheelhouse."""
 
 import argparse
+import base64
+import csv
+import hashlib
+import io
 import json
 import os
 import shutil
@@ -10,6 +14,42 @@ import sys
 import tempfile
 from contextlib import closing
 from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
+
+
+def _release(wheel: Path, work: Path, *, relocated: bool = False) -> Path:
+    """Produce a distinct disposable release without a build backend or the checkout."""
+    package, version, tags = wheel.name.split("-", 2)
+    revision = version.split("+")[0] + ("+relocated" if relocated else "+candidate")
+    output = work / f"{package}-{revision}-{tags}"
+    original = f"{package}-{version}.dist-info/"
+    target = f"{package}-{revision}.dist-info/"
+    records = io.StringIO()
+    writer = csv.writer(records)
+    with ZipFile(wheel) as source, ZipFile(output, "w", ZIP_DEFLATED) as destination:
+        for name in source.namelist():
+            if name == original + "RECORD":
+                continue
+            data = source.read(name)
+            if name == original + "METADATA":
+                data = data.replace(f"Version: {version}".encode(), f"Version: {revision}".encode(), 1)
+            if relocated and name == original + "entry_points.txt":
+                data = data.replace(b"aag.interfaces.cli:main", b"aag.interfaces.relocated:main")
+            if name == "aag/interfaces/cli.py":
+                if relocated:
+                    name = "aag/interfaces/relocated.py"
+                else:
+                    # Fail only in the operator's stable environment, after activation.
+                    data += (b"\nif Path(sys.prefix).name == 'entry' and "
+                             b"(Path(sys.prefix).parent / 'reject-entry').exists():\n"
+                             b"    raise SystemExit(47)\n")
+            name = name.replace(original, target, 1)
+            destination.writestr(name, data)
+            digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode()
+            writer.writerow([name, f"sha256={digest}", len(data)])
+        writer.writerow([target + "RECORD", "", ""])
+        destination.writestr(target + "RECORD", records.getvalue())
+    return output
 
 
 def exercise(args, work: Path) -> None:
@@ -81,8 +121,23 @@ def exercise(args, work: Path) -> None:
     empty.mkdir()
     run(entry, "upgrade", "--from", args.wheel, "--wheelhouse", empty, error="installation_failed")
     assert run(entry, "upgrade", "--check")["active"] == first
-    updated = run(entry, "upgrade", "--from", args.wheel, "--wheelhouse", args.wheelhouse)
+    site = Path("Lib") if os.name == "nt" else Path(f"lib/python{sys.version_info.major}.{sys.version_info.minor}")
+    site /= "site-packages"
+    pointer = home / "entry" / site / "aag.pth"
+    if not args.with_mcp:
+        incompatible = _release(args.wheel, work, relocated=True)
+        original = pointer.read_bytes()
+        run(entry, "upgrade", "--from", incompatible, "--wheelhouse", args.wheelhouse,
+            error="incompatible_installation")
+        assert pointer.read_bytes() == original
+        assert run(entry, "--version")["version"] == first["version"]
+
+    release = _release(args.wheel, work)
+    updated = run(entry, "upgrade", "--from", release, "--wheelhouse", args.wheelhouse)
     assert updated["previous"] == first and updated["active"]["id"] != first["id"]
+    second = updated["active"]
+    assert second["version"] != first["version"] and second["mcp"] == first["mcp"]
+    assert run(entry, "--version")["version"] == second["version"]
     database = home / "runtime" / "state" / "workspaces" / "synthetic" / "runs.sqlite3"
     database.parent.mkdir(parents=True)
     with closing(sqlite3.connect(database)) as conn:
@@ -93,10 +148,29 @@ def exercise(args, work: Path) -> None:
     with closing(sqlite3.connect(database)) as conn:
         conn.execute("PRAGMA user_version = 4")
     compatible = database.read_bytes()
-    assert run(entry, "rollback")["active"] == first
-    assert run(entry, "upgrade", "--check")["active"] == first
+    # The active CLI is missing. A separate trusted executable must still be able
+    # to roll back without importing or launching the broken release.
+    trusted = home / "versions" / first["id"] / interpreter.relative_to(home / "entry")
+    active_cli = home / "versions" / second["id"] / site / "aag" / "interfaces" / "cli.py"
+    missing = active_cli.with_suffix(".unavailable")
+    active_cli.rename(missing)
+    try:
+        assert subprocess.run([entry, "--version"], env=env, cwd=work,
+                              capture_output=True, timeout=60).returncode != 0
+        recovered = run(trusted, "-I", "-m", "aag", "--config", config, "rollback", "--home", home)
+        assert recovered["active"] == first and recovered["previous"] == second
+    finally:
+        missing.rename(active_cli)
+    assert run(entry, "--version")["version"] == first["version"]
+    # The isolated version still starts but fails after the stable pointer changes.
+    original = pointer.read_bytes()
+    (home / "reject-entry").touch()
+    run(entry, "rollback", error="installation_failed")
+    assert pointer.read_bytes() == original
+    checked = run(entry, "upgrade", "--check")
+    assert checked["active"] == first and checked["previous"] == second
     assert compatible == database.read_bytes() and before == config.read_bytes()
-    print("Offline install, repeat, probe, self-test, failed upgrade, upgrade and rollback passed.")
+    print("Offline install, repeat, probe, self-test, distinct release, recovery and restoration passed.")
 
 
 if __name__ == "__main__":

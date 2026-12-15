@@ -31,6 +31,9 @@ from aag.domain.errors import GovernanceError
 # state (including non-SQLite formats). Unknown releases are never activated.
 STATE_CONTRACT = "aag-1/sqlite-4"
 _PACKAGE = "agnostic-agent-governance"
+# pip generates the stable executable once. A release changing this target
+# needs a new installation, even if its own console script works in isolation.
+_CONSOLE_SCRIPT = "aag.interfaces.cli:main"
 _BIN = Path("Scripts" if os.name == "nt" else "bin")
 _PYTHON = _BIN / ("python.exe" if os.name == "nt" else "python")
 _COMMAND = _BIN / ("aag.exe" if os.name == "nt" else "aag")
@@ -218,11 +221,13 @@ def _validate(home: Path, selected: dict, work: Path, *, entry: bool = False) ->
     if not all((environment / exe).is_file() for exe in (_PYTHON, _COMMAND)):
         raise GovernanceError("incompatible_installation", "Managed executable missing")
     code = (
-        "import aag,json,sys,sysconfig; from pathlib import Path; from importlib.metadata import version; "
+        "import aag,json,sys,sysconfig; from pathlib import Path; from importlib.metadata import distribution; "
         "from aag.adapters.installation import STATE_CONTRACT; "
         "from aag.packs import load_default_policy; load_default_policy(); "
         + ("import mcp.server, mcp.client.stdio; " if selected["mcp"] else "")
-        + f"print(json.dumps([STATE_CONTRACT, version('{_PACKAGE}'), sys.implementation.cache_tag, "
+        + f"package = distribution('{_PACKAGE}'); "
+        "scripts = [ep.value for ep in package.entry_points.select(group='console_scripts', name='aag')]; "
+        "print(json.dumps([scripts, STATE_CONTRACT, package.version, sys.implementation.cache_tag, "
         "sysconfig.get_platform(), sysconfig.get_config_var('SOABI'), "
         "str(Path(aag.__file__).resolve())]))"
     )
@@ -230,11 +235,12 @@ def _validate(home: Path, selected: dict, work: Path, *, entry: bool = False) ->
                                cwd=work, step="Verify package"))
     version = json.loads(_run(environment / _COMMAND, "--version", cwd=work,
                               step="Verify executable"))["version"]
-    expected = [STATE_CONTRACT, selected["version"], sys.implementation.cache_tag,
+    expected = [[_CONSOLE_SCRIPT], STATE_CONTRACT, selected["version"], sys.implementation.cache_tag,
                 sysconfig.get_platform(), sysconfig.get_config_var("SOABI"),
                 str((candidate / _SITE / "aag" / "__init__.py").resolve())]
     if identity != expected or selected["version"] != version:
-        raise GovernanceError("incompatible_installation", "Check Python ABI, package and state contract")
+        raise GovernanceError("incompatible_installation",
+                              "Check the console entry point, Python ABI, package and state contract")
 
 
 def _check_state(home: Path, config: Path | None, runtime: Path | None) -> None:
@@ -263,13 +269,37 @@ def _check_state(home: Path, config: Path | None, runtime: Path | None) -> None:
                 raise GovernanceError("incompatible_state", "Expected SQLite v4. State left untouched.")
 
 
-def _activate(pointer: Path, active: dict, previous: dict | None) -> None:
-    with tempfile.NamedTemporaryFile(dir=pointer.parent, delete=False) as tmp:
-        tmp.write(_selection(active, previous).encode("ascii"))
+def _replace(pointer: Path, content: bytes) -> None:
+    tmp = tempfile.NamedTemporaryFile(dir=pointer.parent, delete=False)
     try:
+        with tmp:
+            tmp.write(content)
         os.replace(tmp.name, pointer)
     finally:
         Path(tmp.name).unlink(missing_ok=True)
+
+
+def _activate(home: Path, pointer: Path, selected: dict, active: dict | None,
+              pending: ExitStack) -> None:
+    """Commit only after the operator's actual command can start the new release."""
+    original = pointer.read_bytes() if active else None
+    _replace(pointer, _selection(selected, active).encode("ascii"))
+    try:
+        _validate(home, selected, home, entry=True)
+    except BaseException:
+        if original is not None:
+            try:
+                _replace(pointer, original)
+            except OSError as exc:
+                # Never remove a version the selector may still reference.
+                pending.pop_all()
+                raise GovernanceError(
+                    "installation_recovery_required",
+                    "Cannot restore the prior selection. Keep both environments. "
+                    "Inspect the selector and use a trusted independent CLI to recover.",
+                ) from exc
+        raise
+    pending.pop_all()
 
 
 def manage(*, command: str, home: Path | None, wheel: Path | None = None,
@@ -305,13 +335,15 @@ def manage(*, command: str, home: Path | None, wheel: Path | None = None,
                 raise _conflict()
             with tempfile.TemporaryDirectory(dir=home, prefix="stage-") as temp:
                 work = Path(temp)
-                if active:
+                if active and command != "rollback":
                     _validate(home, active, work, entry=True)
-                    if command != "install":
-                        _check_state(home, config, runtime)
+                if active and command != "install":
+                    _check_state(home, config, runtime)
                 if command == "rollback":
                     if not previous:
                         raise GovernanceError("rollback_unavailable", "No previous installation")
+                    if previous["mcp"] != active["mcp"]:
+                        raise _conflict()
                     _validate(home, previous, work)
                     selected = previous
                 else:
@@ -337,10 +369,7 @@ def manage(*, command: str, home: Path | None, wheel: Path | None = None,
                         _prepare_entry(home, selected, staged, work, pending)
             if active:
                 _check_state(home, config, runtime)
-            _activate(pointer, selected, active)
-            if not active:
-                _validate(home, selected, home, entry=True)
-            pending.pop_all()
+            _activate(home, pointer, selected, active, pending)
             return _report(home, selected, active, True)
     except GovernanceError:
         raise
