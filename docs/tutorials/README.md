@@ -1,5 +1,7 @@
 # Tutoriais
 
+- [Revisar e projetar uma skill do acervo offline](skill-library.md).
+
 - [Trabalhar em vários projetos](ecosystem.md) com um servidor MCP, dependências e retomada entre processos.
 - [Planejar, implementar e revisar entre sessões](collaboration.md) com um plano portátil e uma alteração sintética.
 

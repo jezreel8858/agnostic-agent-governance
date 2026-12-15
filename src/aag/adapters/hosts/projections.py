@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import stat
 from pathlib import Path
 from typing import Any
 
 from aag.domain.errors import GovernanceError
+from aag.domain.serialization import canonical_digest
 from aag.packs import load_manifest, read_pack_file
 
 from .capabilities import compatibility_report
@@ -31,9 +33,32 @@ def _toml_string(value: str) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
+def _skills_root(target: str) -> str:
+    return {"codex": ".agents/skills", "claude": ".claude/skills"}.get(target, ".github/skills")
+
+
+def _external(target: str, selected: dict) -> tuple[list[dict], dict[str, str]]:
+    canonical = {item["id"] for item in load_manifest()["skills"]}
+    records, files = [], {}
+    for name, (version, texts) in sorted(selected.items()):
+        if name in canonical:
+            raise GovernanceError("skill_id_collision", "Cannot replace a canonical skill")
+        source = version["source"]
+        if source["kind"] == "filesystem":
+            source = {"kind": "filesystem", "identity": canonical_digest(source)}
+        records.append({
+            "skill_id": name, "digest": canonical_digest(version), "source": source,
+            **{key: version[key] for key in ("source_revision", "source_digest", "curated_digest",
+                                             "admission_policy_version", "license")},
+        })
+        for path, content in texts.items():
+            files[f"{_skills_root(target)}/{name}/{path}"] = content
+    return records, files
+
+
 def _render(
     target: str, report: dict[str, Any], args: list[str], launch_notes: str, *,
-    ecosystem: bool = False,
+    ecosystem: bool = False, external: dict | None = None,
 ) -> dict[str, str]:
     manifest = load_manifest()
     instructions = read_pack_file(manifest["instructions"])
@@ -44,9 +69,7 @@ def _render(
         manifest["instructions"]: hashlib.sha256(instructions.encode()).hexdigest(),
         "manifest.json": hashlib.sha256(read_pack_file("manifest.json").encode()).hexdigest(),
     }
-    skills_root = {"codex": ".agents/skills", "claude": ".claude/skills"}.get(
-        target, ".github/skills",
-    )
+    skills_root = _skills_root(target)
     refs = []
     for skill in manifest["skills"]:
         for source in [skill["path"], *skill.get("references", [])]:
@@ -137,7 +160,13 @@ def _render(
         "Their results remain consultative_only and do not replace local checks or approval.\n\n"
         "Native session qualification requires evidence from the actual host.\n"
     )
+    provenance = {}
+    if external:
+        records, resources = _external(target, external)
+        files.update(resources)
+        provenance["external_skills"] = records
     files["bundle-manifest.json"] = _json({
+        **provenance,
         "schema_version": "1", "generator": "aag", "target": target,
         "pack": {"id": manifest["id"], "version": manifest["version"]},
         "canonical_source_sha256": source_digests,
@@ -166,7 +195,7 @@ def _conflict(path: Path, expected: bytes) -> bool:
     if _redirected(path):
         return True
     if path.exists():
-        if not path.is_file():
+        if not path.is_file() or path.stat().st_nlink != 1:
             return True
         with path.open("rb") as stream:
             return stream.read(len(expected) + 1) != expected
@@ -182,6 +211,7 @@ def project_bundle(
     os_name: str | None = None,
     runtime_dir: Path | None = None,
     config_file: Path | None = None,
+    external: dict | None = None,
 ) -> dict[str, Any]:
     """Render into explicit staging, preserving every differing existing file.
 
@@ -212,12 +242,14 @@ def project_bundle(
         f"Workspace: `{workspace}`. The MCP launch uses this absolute workspace and any "
         "supplied runtime/config paths. Regenerate after moving them. Keep these paths private."
     )
-    return _stage(destination, report, _render(target, report, [*args, "mcp"], notes))
+    files = _render(target, report, [*args, "mcp"], notes, external=external)
+    return _stage(destination, report, files, external)
 
 
 def ecosystem_bundle(
     ecosystem_id: str, target: str, output: Path, *, host_version: str = "unknown",
     runtime_dir: Path | None = None, config_file: Path,
+    external: dict | None = None,
 ) -> dict[str, Any]:
     """Project one trusted launch without reading or enumerating consumer workspaces."""
     report = compatibility_report(target, host_version)
@@ -236,11 +268,59 @@ def ecosystem_bundle(
     )
     if target in {"copilot-cli", "copilot-vscode"}:
         notes += " Review `mcp-config.json` for the Copilot user configuration."
-    files = _render(target, report, [*args, "mcp"], notes, ecosystem=True)
-    return _stage(Path(output).expanduser().absolute(), report, files)
+    files = _render(target, report, [*args, "mcp"], notes, ecosystem=True, external=external)
+    return _stage(Path(output).expanduser().absolute(), report, files, external)
 
 
-def _stage(destination: Path, report: dict[str, Any], files: dict[str, str]) -> dict[str, Any]:
+def _check_extras(destination: Path, target: str, selected: dict) -> None:
+    directory = destination / _skills_root(target)
+    allowed = set(selected) | {item["id"] for item in load_manifest()["skills"]}
+    if directory.exists():
+        with os.scandir(directory) as entries:
+            if any(item.name not in allowed for item in entries):
+                raise GovernanceError("skill_bundle_conflict", "Unexpected sibling in skill directory")
+    # Only inspect the two levels allowed in a selected skill. Never descend
+    # into a preexisting script directory or interpret a path from a receipt.
+    for name, (_, texts) in selected.items():
+        root = destination / _skills_root(target) / name
+        for directory in (root, root / "references"):
+            if not directory.exists():
+                continue
+            if _redirected(directory) or not directory.is_dir():
+                raise GovernanceError("skill_bundle_conflict", "Unexpected skill directory")
+            with os.scandir(directory) as entries:
+                for item in entries:
+                    relative = Path(item.path).relative_to(root).as_posix()
+                    if relative == "references" and any(k.startswith("references/") for k in texts):
+                        continue
+                    if relative not in texts:
+                        raise GovernanceError("skill_bundle_conflict", "Undeclared skill file")
+
+
+def verify_external(destination: Path, selected: dict, read_document) -> dict:
+    """Trust the supplied selectors, not the installed file list or its digests."""
+    path = destination / "bundle-manifest.json"
+    if any(_redirected(p) for p in path.parents):
+        raise GovernanceError("skill_bundle_conflict", "Indirect bundle directory")
+    receipt = read_document(path)
+    target = receipt.get("target")
+    compatibility_report(target)
+    records, files = _external(target, selected)
+    hashes = receipt.get("generated_file_sha256")
+    if (receipt.get("schema_version") != "1" or receipt.get("generator") != "aag"
+            or receipt.get("external_skills") != records or not isinstance(hashes, dict)):
+        raise GovernanceError("skill_bundle_mismatch", "Bundle does not match the requested versions")
+    for name, content in files.items():
+        data = content.encode()
+        if (hashes.get(name) != hashlib.sha256(data).hexdigest()
+                or _conflict(destination / name, data) or not (destination / name).is_file()):
+            raise GovernanceError("skill_bundle_mismatch", f"Missing or modified resource: {name}")
+    _check_extras(destination, target, selected)
+    return {"status": "verified", "target": target, "external_skills": records}
+
+
+def _stage(destination: Path, report: dict[str, Any], files: dict[str, str],
+           external: dict | None = None) -> dict[str, Any]:
     encoded = {name: value.encode("utf-8") for name, value in sorted(files.items())}
     conflicts = [name for name, content in encoded.items()
                  if _conflict(destination / name, content)]
@@ -251,6 +331,7 @@ def _stage(destination: Path, report: dict[str, Any], files: dict[str, str]) -> 
     }
     if conflicts:
         return result
+    _check_extras(destination, report["target"], external or {})
     for name, content in encoded.items():
         path = destination / name
         if _conflict(path, content):

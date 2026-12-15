@@ -121,6 +121,16 @@ provedor traduz o pedido delimitado e normaliza a resposta. Os dois são
 substituíveis de forma independente conforme o
 [ADR 0008](../architecture/decisions/0008-governed-knowledge-runtime.md).
 
+## Orientação externa
+
+A CLI compõe `SkillImports` somente nas operações de biblioteca ou na seleção
+explícita para renderização. `SkillSource` resolve uma seleção e entrega dados.
+As decisões ficam no índice local. O mesmo gerador de projeto ou ecossistema
+recebe os textos selecionados depois de uma nova conferência, mantendo o lock
+até a publicação. O carregador de políticas e workflows continua lendo o pack
+interno. O [ADR 0011](../architecture/decisions/0011-governed-skill-imports.md)
+delimita essa fronteira e o risco residual de instruções externas.
+
 ## Dependências
 
 O pacote usa Python para a base, com contratos JSON incluídos na distribuição.

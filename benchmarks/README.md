@@ -66,8 +66,9 @@ do checkout. Não há warmup explícito. As amostras podem compartilhar caches
 de processo ou SO. A CLI instrumentada chama a entrada Python com captura
 em memória. O tempo de parede inclui a finalização, e o flush não mede a
 leitura por uma IDE. Os tempos da fachada e da CLI são de chamadas distintas.
-Uma divergência na retomada encerra o instrumento com erro. O CI executa um
-smoke de cada benchmark, sem limiar de latência ou conta de serviço.
+Uma divergência na retomada encerra o instrumento com erro. O CI executa
+smoke dos benchmarks de política e colaboração, sem limiar de latência ou
+conta de serviço.
 
 ### Um projeto em ecossistemas de tamanhos diferentes
 
@@ -100,6 +101,39 @@ distintos, ambos do alvo. A descoberta pode abrir os manifestos. A conferência
 cobre os eventos Python de abertura de arquivos, conexão SQLite e enumeração
 de diretórios. Consultas de metadados e acessos nativos sem esses eventos ficam
 fora da medição. As amostras não estabelecem limites de latência para as IDEs.
+
+## Importação e projeção de skills
+
+Instale o wheel da revisão e execute o instrumento com o acervo nele incluído.
+Use `--temp-dir DIRETÓRIO` para escolher uma raiz temporária fora do checkout.
+Para gravar o relatório, indique um arquivo novo com `--output ARQUIVO`.
+
+```console
+python benchmarks/skills.py --samples 3 --revision SHA
+```
+
+Cada amostra cria uma biblioteca descartável, importa os seis candidatos
+offline e confere seus digests e o estado de revisão. As aprovações são
+sintéticas, restritas ao diretório temporário da amostra. O instrumento
+projeta bundles Codex com zero skills externas, apenas `mattpocock-tdd`
+e todas as seis. Confere os arquivos selecionados byte a byte e a ausência
+das outras versões do acervo. Uma divergência interrompe o ensaio.
+
+| Campo | Medição |
+|---|---|
+| `corpus` | Digest e bytes UTF-8 por versão. O snapshot inclui os textos obtidos, sem bytes de recursos excluídos. O conteúdo curado inclui licença e atribuição. A descrição é medida após decodificação. |
+| `import_us` | Importação local das seis versões, incluindo leitura dos recursos empacotados, validações e persistência. |
+| `validation_us` | Validação em memória dos seis manifestos, admissão dos textos finais e conferência dos findings. |
+| `integrity_us` | Seleção isolada, com lock, verificação das aprovações, leitura e reconstrução das versões. Vale `null` quando não há seleção externa. |
+| `selection_and_projection_us` | Renderização completa em um destino novo, incluindo seleção e verificação quando aplicáveis. |
+| `guide_bytes`, `external_description_bytes` | Volume de `AGENTS.md` projetado e soma das descrições externas disponíveis para descoberta. |
+| `guide_and_external_skills_bytes`, `with_references_bytes` | Guia mais os `SKILL.md` externos selecionados, já com descrições. A segunda medida inclui também suas referências Markdown. |
+
+Os tempos são de chamadas separadas, em microssegundos. Há sobreposição
+de etapas e os valores não devem ser somados. O processo e o sistema
+operacional podem reutilizar caches entre chamadas. As hipóteses de carga
+excluem corpos das skills internas e avisos de licença. As medições não
+representam tokens, custos de rede ou contexto observado na IDE.
 
 ## Avaliação comportamental
 

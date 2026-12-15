@@ -48,7 +48,8 @@ presença de uma resposta não significa que o efeito terminou com sucesso.
 | `consultation status` | `RUN_ID` | Preserva histórico e observa a validade atual de fontes e citações armazenadas. |
 | `consultation reconcile` | `RUN_ID` | Tenta observar o mesmo envio identificado, conforme capacidades, prazo e orçamento. |
 | `consultation verify` | `RUN_ID --file PATH` | Confere coordenadas propostas de referências observadas em uma leitura suplementar. |
-| `render` | `--host HOST --output PATH`, `--host-version VERSION` opcional | Gera a projeção declarada para um host, preservando arquivos existentes conforme seu contrato. |
+| `render` | `--host HOST --output PATH [--host-version VERSION] [--skill ID@DIGEST]...` | Gera uma projeção preservando arquivos divergentes. Cada seleção externa exige aprovação. |
+| `skills` | Subcomandos abaixo | Gerencia o acervo do operador sem abrir o SQLite dos projetos. |
 | `mcp` | Sem argumentos próprios | Inicia o transporte stdio opcional. |
 
 Os nomes disponíveis de host e os limites de cada projeção estão na
@@ -57,9 +58,28 @@ incluem `request`, `operation_request`, `policy`, `host`, `host_capabilities`,
 `authorization`, `decision`, `pack_manifest`, `workflow`, `run`,
 `operation_result`, `task_request`, `input_manifest`, `task`, `plan`, `plan_record`, `ecosystem_plan`,
 `consultation_request`, `consultation_report`, `citation_proposals` e
-`citation_report`. Os schemas disponíveis são a fonte exata desses
+`citation_report`, além de `skill_manifest`. Os schemas disponíveis são a fonte exata desses
 contratos. O diagnóstico de `doctor` é local e não autentica nem consulta
 um provedor externo.
+
+## Biblioteca local
+
+Após as opções globais use `skills` e um subcomando. Não passe `--project`.
+Use o SHA-256 hexadecimal minúsculo completo, sem prefixo.
+
+| Subcomando | Argumentos | Resultado |
+|---|---|---|
+| `import` | `--source seed` com `--all` ou `--id ID` | Reconstrói as candidatas do wheel. |
+| `import` | `--source filesystem --id ID --path DIR` | Snapshot local em quarentena. |
+| `import` | `--source github --id ID --repository OWNER/REPO --ref SHA --path DIR` | Snapshot público em quarentena. |
+| `list` | `[--id ID] [--offset N]` | Até 20 versões por página, sem corpos. |
+| `inspect` | `ID --digest HASH [--compare ANTERIOR]` | Textos completos como dados JSON, fatos e diferenças. |
+| `curate` | `ID --digest SNAPSHOT --license NOME --attribution TEXTO --review JSON [--adapted DIR]` | Valida e produz versão revisada. |
+| `approve` | `ID --digest HASH --reviewed --accept-risks` | Registra decisão sobre a versão final. |
+| `revoke` | `ID --digest HASH --reason TEXTO` | Registra retirada irreversível dessa versão. |
+| `verify-bundle` | `--bundle DIR --skill ID@DIGEST [--skill ID@DIGEST]...` | Confere a seleção externa esperada e as cópias. |
+
+Consulte o [formato de revisão e o tratamento de falhas](../how-to/skill-imports.md).
 
 ## Seleção em ecossistemas
 

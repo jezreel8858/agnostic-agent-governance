@@ -31,6 +31,7 @@ e modelos deve favorecer a produtividade e o uso eficiente de IA.
 | Fontes canônicas | Contratos e pack empacotados, com projeções de host identificadas. |
 | Colaboração entre sessões | Plano JSON exportável, progresso por tarefa e pareceres vinculados aos arquivos examinados. |
 | Integração opcional | MCP stdio e bundles para Codex, Claude, Copilot CLI, VS Code e JetBrains. |
+| Skills externas opcionais | Quarentena, curadoria textual e seleção por digest com aprovação e revogação locais. |
 | Consulta governada | Pergunta, destino e fontes congelados, aprovação exata e provedor opcional. |
 | Proveniência de código | Catálogo independente com revisões, cobertura e conferência focal de referências. |
 
@@ -60,6 +61,15 @@ compartilhado liga tarefas de repositórios distintos, mantendo aprovações,
 checks e evidências em cada workspace. O [tutorial com dois serviços e um
 frontend](docs/tutorials/ecosystem.md) mostra como retomar a mudança e
 identificar uma revisão que perdeu a validade.
+
+## Avaliar uma skill externa
+
+O wheel inclui seis [candidatas para revisão](docs/tutorials/skill-library.md)
+de Matt Pocock e Superpowers. Com o runtime fora dos projetos, execute
+`aag skills import --source seed --all` para examiná-las offline.
+O comando não aprova, instala nem ativa o conteúdo. O
+[guia de curadoria](docs/how-to/skill-imports.md) mostra como importar de
+um diretório ou commit público, comparar versões e retirar uma distribuição.
 
 ## Começar
 

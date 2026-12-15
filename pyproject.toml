@@ -35,7 +35,7 @@ Issues = "https://github.com/jezreel8858/agnostic-agent-governance/issues"
 where = ["src"]
 
 [tool.setuptools.package-data]
-aag = ["contracts/**/*.json", "packs/**/*.json", "packs/**/*.yaml", "packs/**/*.md"]
+aag = ["contracts/**/*.json", "packs/**/*.json", "packs/**/*.yaml", "packs/**/*.md", "adapters/skills/seeds/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
