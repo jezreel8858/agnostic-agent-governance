@@ -141,18 +141,35 @@ que o cliente pode iniciar no ambiente de execução do agente.
 aag --workspace WORKSPACE --runtime-dir RUNTIME mcp
 ```
 
-Na configuração do host, use paths absolutos e argumentos separados.
-O transporte é stdio: stdout transporta mensagens do protocolo, não texto
-de interface. Não adicione wrappers que imprimam banners em stdout.
+Na configuração do host, use caminhos absolutos e argumentos separados.
+Reserve stdout para o protocolo stdio. Não adicione wrappers que imprimam
+banners em stdout.
+
+Em **IntelliJ**, **Copilot CLI**, **Claude Code** e **Codex**, a projeção
+individual conserva o caminho absoluto do TOML usado e a raiz do runtime
+quando selecionada por argumento ou variável de ambiente. Por exemplo,
+com `AAG_CONFIG_FILE` e `AAG_RUNTIME_DIR` no PowerShell, a entrada MCP inclui
+`--config` e `--runtime-dir`. Assim a IDE pode recuperar os mesmos planos sem
+herdar essas variáveis do terminal. Opções explícitas prevalecem. O conteúdo
+do TOML permanece fora do bundle. Mantenha os caminhos locais privados.
+
+Quando a raiz vem do TOML, basta o caminho da configuração. Os caminhos
+relativos continuam sendo resolvidos a partir dela. Os diretórios padrão
+da plataforma permanecem implícitos. Confira se o processo do host usa o
+mesmo perfil e se há variáveis `AAG_*` que possam mudar uma opção omitida.
+Repita a seleção original em `host verify`, `host diff` e `doctor --host TARGET
+--bundle DIR`. Após mudar a configuração, prepare e verifique outro bundle
+e reinicie o servidor MCP.
 
 No **Copilot do VS Code**, revise a entrada `aag` de `.mcp.json` antes de
 integrá-la na raiz do workspace. Defina `AAG_WORKSPACE` no ambiente que
-inicia o Copilot. Se informou `--runtime-dir` ou `--config` ao gerar o
-bundle, defina também `AAG_RUNTIME_DIR` ou `AAG_CONFIG_FILE`, conforme as
-referências presentes nos argumentos. Confira a expansão e o workspace
-efetivo antes de autorizar qualquer efeito. No **Copilot do IntelliJ**,
+inicia o Copilot. A projeção individual portátil usa referências a
+`AAG_RUNTIME_DIR` e `AAG_CONFIG_FILE` quando os respectivos argumentos
+são necessários. Defina cada variável referenciada com o caminho absoluto
+efetivo nessa sessão. A verificação do bundle valida as referências, mas
+a expansão e os valores dependem do cliente. Confira o workspace e os
+planos visíveis antes de autorizar qualquer efeito. No **Copilot do IntelliJ**,
 use o editor **Add MCP Tools** para integrar o trecho `jetbrains-mcp.json`.
-Evite publicar configurações com caminhos locais.
 
 Para colaboração, use `plan_register`, `plan_status` e `plan_record`.
 As ferramentas de operação são `prepare`, `run_status`, `execute` e

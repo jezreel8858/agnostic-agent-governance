@@ -34,6 +34,14 @@ class RuntimePaths:
     logs: Path
     source: str
     config_file: Path
+    config_selected: bool
+
+    def launch_options(self) -> dict[str, Path | None]:
+        """Carry overrides to a fresh process. Leave TOML-relative paths and platform defaults intact."""
+        return {
+            "runtime_dir": self.state.parent if self.source in {"argument", "environment"} else None,
+            "config_file": self.config_file if self.config_selected else None,
+        }
 
     def to_dict(self) -> dict:
         return {
@@ -83,8 +91,9 @@ def resolve_paths(
     env = os.environ if environment is None else environment
     explicit_config = config_file is not None or bool(env.get("AAG_CONFIG_FILE"))
     config = config_location(config_file, env).resolve()
-    values = read_settings(config) if config.exists() or explicit_config else {}
-    return runtime_paths(runtime_dir, config, values.get("runtime_dir"), env)
+    selected = explicit_config or config.exists()
+    values = read_settings(config) if selected else {}
+    return runtime_paths(runtime_dir, config, values.get("runtime_dir"), env, config_selected=selected)
 
 
 def config_location(config_file: Path | None, env: Mapping[str, str]) -> Path:
@@ -127,7 +136,7 @@ def read_settings(config: Path) -> dict:
 
 
 def runtime_paths(runtime_dir: Path | None, config: Path, configured: str | None,
-                  env: Mapping[str, str]) -> RuntimePaths:
+                  env: Mapping[str, str], *, config_selected: bool = True) -> RuntimePaths:
     if runtime_dir is not None:
         base, source = runtime_dir.expanduser().resolve(), "argument"
     elif env.get("AAG_RUNTIME_DIR"):
@@ -142,5 +151,6 @@ def runtime_paths(runtime_dir: Path | None, config: Path, configured: str | None
     else:
         state = user_state_path("agnostic-agent-governance", appauthor=False)
         cache = user_cache_path("agnostic-agent-governance", appauthor=False)
-        return RuntimePaths(state, cache, cache / "tmp", state / "logs", "platform", config)
-    return RuntimePaths(base / "state", base / "cache", base / "tmp", base / "logs", source, config)
+        return RuntimePaths(state, cache, cache / "tmp", state / "logs", "platform", config, config_selected)
+    return RuntimePaths(base / "state", base / "cache", base / "tmp", base / "logs",
+                        source, config, config_selected)

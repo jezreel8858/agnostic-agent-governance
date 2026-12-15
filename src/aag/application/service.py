@@ -180,7 +180,7 @@ def manage_installation(**options) -> dict:
 
 
 def operator_settings(paths: RuntimePaths, workspace: Path | None = None) -> dict:
-    settings = read_settings(paths.config_file) if paths.config_file.exists() else {}
+    settings = read_settings(paths.config_file) if paths.config_selected else {}
     if workspace is not None and {"mcp", "observability"} & settings.keys():
         _require_operator_file(paths, workspace)
     return settings
@@ -270,7 +270,7 @@ def render_bundle(workspace: Path, target: str, output: Path, *, host_version: s
     with selection as selected:
         return project_bundle(root, target, output, host_version=host_version, external=selected,
                               executable=executable, verify=verify, destination=destination,
-                              tools=tool_names(settings=settings), runtime_dir=runtime_dir, config_file=config_file)
+                              tools=tool_names(settings=settings), **paths.launch_options())
 
 
 def _provider(settings: dict, base: Path) -> KnowledgeProvider:
@@ -547,8 +547,7 @@ class Ecosystem:
         selection = _selected_skills(paths, output, skills, snapshot=verify) if skills else nullcontext()
         with selection as selected:
             return ecosystem_bundle(
-                self.ecosystem_id, target, output, host_version=host_version, config_file=paths.config_file,
-                runtime_dir=paths.state.parent if paths.source in {"environment", "argument"} else None,
+                self.ecosystem_id, target, output, host_version=host_version, **paths.launch_options(),
                 external=selected, executable=executable, verify=verify, destination=destination,
                 tools=tool_names(True, self.registry.settings),
             )

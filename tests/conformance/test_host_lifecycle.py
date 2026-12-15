@@ -1,18 +1,29 @@
 """An inspected directory supplies bytes, never trust anchors or commands."""
 
+import asyncio
 import hashlib
 import json
 import os
 import shutil
 import sys
+import sysconfig
 import tomllib
 from pathlib import Path
 
 import pytest
 
 from aag.adapters.hosts import ecosystem_bundle, project_bundle
+from aag.application.service import GovernanceService, initialize_project, render_bundle
 from aag.domain.errors import GovernanceError
 from aag.interfaces.cli import main
+
+HOST_LAUNCH = [
+    ("codex", ".codex/config.toml", "mcp_servers"),
+    ("claude", ".mcp.json", "mcpServers"),
+    ("copilot-jetbrains", "jetbrains-mcp.json", "servers"),
+    ("copilot-cli", ".github/mcp.json", "mcpServers"),
+    ("copilot-vscode", ".mcp.json", "mcpServers"),
+]
 
 
 @pytest.fixture
@@ -31,6 +42,123 @@ def executable(tmp_path):
     return program
 
 
+@pytest.fixture
+def operator_environment(tmp_path, monkeypatch):
+    config = tmp_path / "configuração local.toml"
+    runtime = tmp_path / "estado selecionado"
+    config.write_text('runtime_dir = "unused"\n[mcp]\ncapabilities = ["collaboration"]\n'
+                      '# private-synthetic-secret\n', encoding="utf-8")
+    monkeypatch.setenv("AAG_CONFIG_FILE", str(config))
+    monkeypatch.setenv("AAG_RUNTIME_DIR", str(runtime))
+    return runtime, config
+
+
+@pytest.mark.parametrize("host,location,section", HOST_LAUNCH)
+def test_individual_environment_survives_projection(
+    workspace, tmp_path, operator_environment, capsys, host, location, section,
+):
+    runtime, config = operator_environment
+    initialize_project(workspace, "test")
+    output = tmp_path / "out"
+    scope = ["--workspace", str(workspace)]
+    options = ["--host", host, "--bundle", str(output)]
+    assert main([*scope, "render", "--host", host, "--output", str(output)]) == 0
+    capsys.readouterr()
+    text = (output / location).read_text(encoding="utf-8")
+    entry = (tomllib.loads(text) if host == "codex" else json.loads(text))[section]["aag"]
+    paths = (str(workspace.resolve()), str(runtime.resolve()), str(config.resolve()))
+    contents = b"".join(p.read_bytes() for p in output.rglob("*") if p.is_file())
+    assert b"private-synthetic-secret" not in contents
+    if host == "copilot-vscode":
+        assert tmp_path.name.encode() not in contents
+        paths = ("${AAG_WORKSPACE}", "${AAG_RUNTIME_DIR}", "${AAG_CONFIG_FILE}")
+    assert entry["args"] == ["--workspace", paths[0], "--runtime-dir", paths[1], "--config", paths[2], "mcp"]
+    if host in ("copilot-vscode", "copilot-cli"):
+        assert set(entry["tools"]) == {"plan_register", "plan_status", "plan_list", "plan_record"}
+    assert main([*scope, "host", "verify", *options]) == 0
+    assert json.loads(capsys.readouterr().out)["status"] == "verified"
+    assert main([*scope, "host", "diff", *options, "--destination", str(workspace)]) == 0
+    assert json.loads(capsys.readouterr().out)["status"] == "differences"
+    assert main([*scope, "doctor", *options]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert any(item["code"] == "bundle_verified" and item["status"] == "passed" for item in report["items"])
+    assert not runtime.exists() and not (tmp_path / "unused").exists()
+
+
+def test_launch_options_preserve_precedence_without_freezing_platform_defaults(
+    tmp_path, workspace, operator_environment, monkeypatch,
+):
+    runtime, config = operator_environment
+
+    def args(name, *, runtime_dir=None, config_file=None):
+        output = tmp_path / name
+        render_bundle(workspace, "claude", output, host_version="unknown",
+                      runtime_dir=runtime_dir, config_file=config_file)
+        return json.loads((output / ".mcp.json").read_bytes())["mcpServers"]["aag"]["args"]
+
+    prefix = ["--workspace", str(workspace.resolve())]
+    chosen = tmp_path / "chosen"
+    explicit = tmp_path / "chosen.toml"
+    explicit.write_bytes(b"")
+    assert args("explicit", runtime_dir=chosen, config_file=explicit) == [
+        *prefix, "--runtime-dir", str(chosen.resolve()), "--config", str(explicit.resolve()), "mcp",
+    ]
+    monkeypatch.delenv("AAG_RUNTIME_DIR")
+    assert args("toml") == [*prefix, "--config", str(config.resolve()), "mcp"]
+    monkeypatch.delenv("AAG_CONFIG_FILE")
+    monkeypatch.setattr("aag.adapters.storage.paths.user_config_path", lambda *a, **kw: tmp_path / "empty")
+    assert args("defaults") == [*prefix, "mcp"]
+    monkeypatch.setenv("AAG_RUNTIME_DIR", str(runtime))
+    assert args("runtime-only") == [*prefix, "--runtime-dir", str(runtime.resolve()), "mcp"]
+
+
+def test_projected_mcp_uses_same_plan_without_generator_environment(
+    tmp_path, workspace, operator_environment, monkeypatch,
+):
+    pytest.importorskip("mcp")
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
+    runtime, config = operator_environment
+    initialize_project(workspace, "test")
+    service = GovernanceService(workspace)
+    work = {"objective": "Synthetic", "scope": ["one.txt"],
+            "acceptance_criteria": ["done"], "validation": ["local"]}
+    receipt = service.register_plan({
+        "schema_version": "1", "plan_id": "sample", "plan_revision": 1,
+        "baseline": {"repository": "test", "revision": "initial"}, "decisions": [],
+        **work, "tasks": [{**work, "task_id": "one", "review_required": True}],
+    })
+    output = tmp_path / "out"
+    executable = Path(sysconfig.get_path("scripts")) / ("aag.exe" if os.name == "nt" else "aag")
+    render_bundle(workspace, "copilot-jetbrains", output, host_version="unknown",
+                  executable=executable, runtime_dir=None, config_file=None)
+    entry = json.loads((output / "jetbrains-mcp.json").read_bytes())["servers"]["aag"]
+    for key in list(os.environ):
+        if key.startswith("AAG_"):
+            monkeypatch.delenv(key)
+    # Keep even an unintended fallback inside the fixture. Never open a personal runtime.
+    fallback = tmp_path / "fallback"
+    env = dict.fromkeys(("HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME",
+                         "WIN_PD_OVERRIDE_LOCAL_APPDATA", "LOCALAPPDATA"), str(fallback))
+    assert str(config.resolve()) in entry["args"] and str(runtime.resolve()) in entry["args"]
+    params = StdioServerParameters(command=entry["command"], args=entry["args"], cwd=str(tmp_path), env=env)
+
+    async def inspect():
+        async with stdio_client(params, errlog=sys.stderr) as (read, write), ClientSession(read, write) as client:
+            await client.initialize()
+            assert {t.name for t in (await client.list_tools()).tools} == {
+                "plan_list", "plan_status", "plan_record", "plan_register",
+            }
+            listing = await client.call_tool("plan_list", {})
+            assert not listing.isError
+            plans = listing.structuredContent["plans"]
+            assert [(p["plan_id"], p["plan_digest"]) for p in plans] == [("sample", receipt["plan_digest"])]
+
+    asyncio.run(inspect())
+    assert list(tmp_path.rglob("runs.sqlite3")) == [service.store.database]
+
+
 def test_staging_must_be_disjoint_even_before_creating_parents(workspace, tmp_path):
     for output in (workspace, workspace / ".config" / "bundle", tmp_path):
         with pytest.raises(GovernanceError) as exc:
@@ -41,13 +169,7 @@ def test_staging_must_be_disjoint_even_before_creating_parents(workspace, tmp_pa
 
 
 @pytest.mark.parametrize("ecosystem", [False, True])
-@pytest.mark.parametrize("host,location,section", [
-    ("codex", ".codex/config.toml", "mcp_servers"),
-    ("claude", ".mcp.json", "mcpServers"),
-    ("copilot-jetbrains", "jetbrains-mcp.json", "servers"),
-    ("copilot-cli", ".github/mcp.json", "mcpServers"),
-    ("copilot-vscode", ".mcp.json", "mcpServers"),
-])
+@pytest.mark.parametrize("host,location,section", HOST_LAUNCH)
 def test_expected_host_and_unicode_command(workspace, tmp_path, executable, ecosystem, host, location, section):
     output = tmp_path / "projeção"
     options = {"executable": executable, "host_version": "fixture"}

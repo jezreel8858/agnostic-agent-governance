@@ -208,6 +208,12 @@ def _project(output: Path, report: dict, files: dict[str, str], verify: bool,
     return _stage(output, report, files)
 
 
+def _launch_path(path: Path) -> str:
+    if not path.is_absolute() or "${" in str(path):
+        raise GovernanceError("invalid_launch_path", "Use absolute paths without variable expansion.")
+    return str(path)
+
+
 def project_bundle(
     workspace: Path,
     target: str,
@@ -238,21 +244,24 @@ def project_bundle(
         raise GovernanceError("staging_output_required", "Choose an explicit staging directory outside the workspace root.")
     report = compatibility_report(target, host_version, os_name)
     portable = target == "copilot-vscode"
-    args = ["--workspace", "${AAG_WORKSPACE}" if portable else str(workspace)]
+    args = ["--workspace", "${AAG_WORKSPACE}" if portable else _launch_path(workspace)]
     if runtime_dir is not None:
         args += ["--runtime-dir", "${AAG_RUNTIME_DIR}" if portable
-                 else str(Path(runtime_dir).expanduser().resolve())]
+                 else _launch_path(Path(runtime_dir).expanduser().resolve())]
     if config_file is not None:
         args += ["--config", "${AAG_CONFIG_FILE}" if portable
-                 else str(Path(config_file).expanduser().resolve())]
+                 else _launch_path(Path(config_file).expanduser().resolve())]
     notes = (
         "For VS Code with the Copilot harness, review the root `.mcp.json`. "
         "Set AAG_WORKSPACE and any referenced AAG_RUNTIME_DIR or AAG_CONFIG_FILE "
-        "to absolute paths in the execution environment. Check expansion before use."
+        "to the same absolute paths in the execution environment. Check expansion before use."
         if portable else
         f"Workspace: `{workspace}`. The MCP launch uses this absolute workspace and any "
-        "supplied runtime/config paths. Regenerate after moving them. Keep these paths private."
+        "selected runtime/config paths. Regenerate after moving them. Keep these paths private."
     )
+    if runtime_dir is None or config_file is None:
+        notes += (" For omitted options, preserve the same TOML and platform defaults. "
+                  "Check for conflicting AAG environment overrides before starting MCP.")
     files = _render(target, report, [*args, "mcp"], notes, external=external,
                     executable=executable, tools=tools)
     return _project(output, report, files, verify, destination)
@@ -266,12 +275,9 @@ def ecosystem_bundle(
 ) -> dict[str, Any]:
     """Project one trusted launch without reading or enumerating consumer workspaces."""
     report = compatibility_report(target, host_version)
-    args = ["--config", str(config_file), "--ecosystem", ecosystem_id]
+    args = ["--config", _launch_path(config_file), "--ecosystem", ecosystem_id]
     if runtime_dir is not None:
-        args += ["--runtime-dir", str(runtime_dir)]
-    for path in (config_file, runtime_dir):
-        if path is not None and (not path.is_absolute() or "${" in str(path)):
-            raise GovernanceError("invalid_launch_path", "Use absolute paths without variable expansion.")
+        args += ["--runtime-dir", _launch_path(runtime_dir)]
     notes = (
         f"Ecosystem `{ecosystem_id}` uses one MCP entry. Keep its operator paths private. "
         "Review the executable and absolute arguments in the host's execution environment. "
