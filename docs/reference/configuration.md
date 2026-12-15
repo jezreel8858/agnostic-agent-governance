@@ -108,7 +108,8 @@ O processo confere identidade, tamanho e datas do arquivo de configuração,
 caminhos de runtime e o destino selecionado antes de encaminhar chamadas.
 Uma mudança detectada no TOML exige reinício do servidor e nova consulta
 das referências. Reinicie também se uma raiz ausente voltar a existir ou
-se o diretório for substituído. Após remapear o alias ou mudar de runtime,
+se o diretório for substituído. A nova referência não libera o
+[estado do diretório anterior](#estado-de-workspace). Após remapear o alias ou mudar de runtime,
 revise também o plano compartilhado. Uma referência identifica o destino, sem conceder
 autorização. Não há proteção contra um processo hostil que consiga trocar
 arquivos durante a operação ou forjar metadados. Preserve a propriedade e
@@ -161,10 +162,35 @@ extra de autor. A consulta de paths informa a origem como `argument`,
 
 ## Estado de workspace
 
-Cada raiz física de workspace recebe um namespace próprio em
-`state/workspaces/<digest>/runs.sqlite3`. Clones e worktrees em raízes distintas
-não compartilham automaticamente tentativas. Mover o diretório produz outra
-identidade local; não há migração automática de estado nesta entrega.
+O SHA-256 do caminho canônico localiza `state/workspaces/<digest>/runs.sqlite3`.
+O modo individual e todos os aliases da mesma raiz no mesmo runtime usam
+esse arquivo e seu lock. Mover a raiz muda o endereço do estado. Não há
+migração automática entre caminhos.
+
+O schema v4 do SQLite registra a identidade física da raiz ao criar o banco,
+sem exigir confirmação no uso rotineiro. A cada conexão, inclusive em
+serviços já abertos, o AAG compara o diretório atual
+com a identidade da sessão e do banco. Uma divergência gera
+`workspace_identity_mismatch` antes de usar aprovações, conclusões ou pareceres.
+O banco permanece intacto. A descoberta de projetos não abre bancos, por isso
+a recusa pode surgir no primeiro uso. Outros projetos continuam disponíveis.
+
+Pare os clientes antes de investigar uma troca. Para retomar, restaure o
+diretório original no caminho original e reinicie o servidor. Para trabalhar
+em outro checkout, use um caminho distinto e preserve o estado anterior.
+Não edite o vínculo nem copie o banco para transferir autorizações.
+Se houver efeitos incertos, [investigue a recuperação](../how-to/recovery.md)
+no contexto de origem antes de repetir qualquer ação.
+
+O identificador combina `st_dev` e `st_ino` (inode em Linux e macOS, índice
+de arquivo no Windows) e inclui `st_birthtime_ns` quando disponível. Um índice
+zero ou uma raiz impossível de identificar gera `workspace_identity_unavailable`.
+Esses [metadados](https://docs.python.org/3.12/library/os.html#os.stat_result)
+dependem do sistema de arquivos. Uma remontagem pode alterar identificadores,
+e a reutilização de todos os campos após exclusão pode ocultar uma troca.
+Alterar arquivos ou trocar a branch dentro da mesma raiz não troca sua
+identidade. O controle pressupõe diretórios locais confiáveis e não autentica
+o operador nem isola processos concorrentes.
 
 Consultas usam o mesmo SQLite. Cada checkpoint confirma progresso,
 revisão e evento juntos. A durabilidade local não se estende ao serviço remoto.
@@ -172,13 +198,7 @@ revisão e evento juntos. A durabilidade local não se estende ao serviço remot
 Tarefas e seus runs compartilham esse estado. Um lock local entre processos
 serializa operações e observações governadas no workspace. Todos os clientes
 precisam usar a mesma configuração de runtime para compartilhar essa
-coordenação; apontar outra raiz de estado não cria coordenação entre bancos.
-
-Ao abrir o `RunStore`, a migração aditiva v1 → v2 → v3 conserva eventos,
-runs, tarefas, autorizações e checkpoints. A v3 acrescenta planos, fatos e
-vínculos de colaboração. Versões antigas recusam schemas mais novos.
-Não há downgrade automático. Preserve uma cópia anterior antes de testar retorno
-à versão antiga, sem substituir estado em uso por outro processo.
+coordenação. Apontar outra raiz de estado não cria coordenação entre bancos.
 
 O serviço de execução rejeita runtime dentro do workspace consumidor.
 Staging de uma atualização autorizada pode usar um arquivo temporário no diretório
@@ -186,5 +206,31 @@ do alvo para realizar sua substituição. Esse staging não é o banco, cache ne
 um temporário geral da aplicação.
 
 Não use o SQLite como armazenamento compartilhado entre máquinas por uma
-pasta de rede. A base coordena processos locais; não oferece locking
+pasta de rede. A base coordena processos locais e não oferece locking
 distribuído.
+
+### Adoção de estado v1 a v3
+
+Essas versões não registravam a identidade física. A abertura normal devolve
+`workspace_identity_required`. O operador deve parar os clientes, guardar uma
+cópia do estado e verificar por meios independentes a continuidade do checkout
+e do runtime. Manifesto e arquivos idênticos são insuficientes. Se a origem
+for incerta, mantenha o banco arquivado e use outro caminho para o projeto.
+
+Confirmada a continuidade, execute uma vez por banco na CLI, inclusive para
+um projeto cadastrado em ecossistema. Use a configuração de runtime original.
+
+```console
+aag --workspace WORKSPACE --runtime-dir RUNTIME bind-legacy-state
+```
+
+O comando exige `--workspace` explícito e não é exposto no MCP. Sob o lock
+local, a migração aditiva grava o vínculo e a versão de origem em uma única
+transação, preservando runs, eventos, autorizações, checkpoints, tarefas,
+planos e pareceres. Bancos adotados da v3 conservam o cálculo original do
+vínculo dos pareceres. Bancos novos incluem a identidade física nesse cálculo.
+
+A confirmação representa a declaração do operador e não comprova
+retrospectivamente a identidade. Um banco já vinculado não aceita nova
+adoção. Clientes antigos recusam a v4 ao reabrir o banco. Não há downgrade
+automático.

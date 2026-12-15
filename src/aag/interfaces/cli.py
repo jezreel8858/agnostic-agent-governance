@@ -11,6 +11,7 @@ from aag.application.service import (
     HOST_TARGETS,
     Ecosystem,
     GovernanceService,
+    bind_legacy_state,
     doctor,
     initialize_project,
     render_bundle,
@@ -47,6 +48,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     init = commands.add_parser("init", help="Initialize project metadata without overwriting it")
     init.add_argument("--project-id")
+    commands.add_parser("bind-legacy-state", help="Operator only: confirm --workspace owns the v1-v3 state")
     diagnostic = commands.add_parser("doctor", help="Inspect effective runtime paths and capabilities")
     diagnostic.add_argument("--probe", action="store_true", help="Probe runtime paths with temporary files")
     contract = commands.add_parser("validate", help="Validate a public JSON contract")
@@ -130,6 +132,10 @@ def _dispatch(args: argparse.Namespace) -> dict | None:
     if args.command == "validate":
         validate(args.kind, _load(args.file))
         return {"status": "valid", "kind": args.kind}
+    if args.command == "bind-legacy-state":
+        if args.workspace is None:
+            raise GovernanceError("workspace_required", "Explicitly select the original --workspace")
+        return bind_legacy_state(args.workspace, args.runtime_dir, args.config)
     eco = Ecosystem(args.ecosystem, args.runtime_dir, args.config) if args.ecosystem is not None else None
     if eco is not None:
         if args.command == "projects":

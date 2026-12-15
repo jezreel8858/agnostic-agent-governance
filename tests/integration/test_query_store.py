@@ -21,7 +21,7 @@ from aag.packs import load_default_policy
 
 @pytest.fixture
 def active_query(tmp_path):
-    store = RunStore(tmp_path / "runs.sqlite3")
+    store = RunStore(tmp_path / "runs.sqlite3", workspace=tmp_path)
     return store, start_query(store)
 
 
@@ -71,12 +71,13 @@ def test_checkpoint_preserves_state_authority_and_snapshots(active_query):
     assert updated["result"] == progress(polls=1)
     assert store.events(original["run_id"])[-1]["kind"] == "checkpoint"
     assert store.events(original["run_id"])[-1]["payload"] == evidence
-    assert RunStore(store.database).get(original["run_id"])["result"] == progress(polls=1)
+    reopened = RunStore(store.database, workspace=store.workspace)
+    assert reopened.get(original["run_id"])["result"] == progress(polls=1)
     with closing(sqlite3.connect(store.database)) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 3
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 4
         assert conn.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").fetchall() == [
             ("events",), ("plan_bindings",), ("plan_records",), ("plans",),
-            ("runs",), ("task_runs",), ("tasks",),
+            ("runs",), ("task_runs",), ("tasks",), ("workspace_binding",),
         ]
 
 
@@ -88,7 +89,7 @@ def test_callback_commits_before_next_effect_while_owner_holds_workspace_lock(ac
             store.checkpoint, run_id, row["revision"],
             result=progress(), evidence={"phase": "send_reserved"},
         ).result(timeout=5)
-        observer = RunStore(store.database)
+        observer = RunStore(store.database, workspace=store.workspace)
         assert observer.get(run_id) == reserved
         assert observer.events(run_id)[-1] == {
             "revision": reserved["revision"], "kind": "checkpoint",
@@ -115,7 +116,7 @@ def test_event_failure_rolls_back_progress_and_revision(active_query):
 
 
 def test_query_checkpoint_preserves_completed_task_child_authorization_and_events(tmp_path):
-    store = RunStore(tmp_path / "runs.sqlite3")
+    store = RunStore(tmp_path / "runs.sqlite3", workspace=tmp_path)
     proposal = {"task_id": "existing", "proposal_revision": 1, "checks": ["focused"]}
     digest = canonical_digest(proposal)
     policy = load_default_policy().to_dict()
@@ -141,7 +142,7 @@ def test_query_checkpoint_preserves_completed_task_child_authorization_and_event
     query = start_query(store)
     store.checkpoint(query["run_id"], query["revision"], result=progress(),
                      evidence={"phase": "handle_observed"})
-    reopened = RunStore(store.database)
+    reopened = RunStore(store.database, workspace=store.workspace)
     assert reopened.get_task("existing", 1) == completed
     assert reopened.task_runs("existing", 1) == children
     assert reopened.events(child["run_id"]) == events
@@ -169,7 +170,7 @@ def test_uncertain_remote_effect_only_blocks_new_remote_execution(active_query):
     uncertain = store.advance(query["run_id"], query["revision"], "needs_reconciliation",
                               result={"schema_version": "1", "outcome": "unknown"})
     history = store.events(query["run_id"])
-    reopened = RunStore(store.database)
+    reopened = RunStore(store.database, workspace=store.workspace)
     assert reopened.local_blocker() is None
     assert reopened.active_runs() == [uncertain]
     with pytest.raises(GovernanceError) as caught:
@@ -186,7 +187,7 @@ def test_uncertain_remote_effect_only_blocks_new_remote_execution(active_query):
 
 
 def test_local_uncertainty_still_blocks_every_effect(tmp_path):
-    store = RunStore(tmp_path / "runs.sqlite3")
+    store = RunStore(tmp_path / "runs.sqlite3", workspace=tmp_path)
     local = ready_local(store, "uncertain")
     running = store.advance(local["run_id"], local["revision"], "running")
     uncertain = store.advance(local["run_id"], running["revision"], "needs_reconciliation")
@@ -272,7 +273,9 @@ from pathlib import Path
 from aag.adapters.storage.sqlite import RunStore
 from aag.domain.errors import GovernanceError
 try:
-    row=RunStore(Path(sys.argv[1])).checkpoint(sys.argv[2],int(sys.argv[3]),
+    database = Path(sys.argv[1])
+    store = RunStore(database, workspace=database.parent)
+    row=store.checkpoint(sys.argv[2],int(sys.argv[3]),
         result={'schema_version':'1','outcome':'unknown','reason':'send_reserved'},
         evidence={'phase':'send_reserved'})
     with Path(sys.argv[4]).open('a',encoding='utf-8') as output: output.write('reserved\\n')

@@ -14,6 +14,11 @@ from platformdirs import user_cache_path, user_config_path, user_state_path
 from aag.domain.errors import GovernanceError
 
 
+def directory_id(info: os.stat_result) -> str | None:
+    # Keep the full file index, which can exceed SQLite's signed 64-bit integers.
+    return f"{info.st_dev}:{info.st_ino}" if info.st_ino else None
+
+
 @dataclass(frozen=True)
 class RuntimePaths:
     state: Path

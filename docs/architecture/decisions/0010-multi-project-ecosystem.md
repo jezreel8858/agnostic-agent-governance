@@ -17,9 +17,17 @@ ecossistema, raiz física e banco efetivo. A composição confere o vínculo ant
 de reutilizar ou abrir o serviço daquele workspace. Mudanças no cadastro exigem
 reiniciar o servidor. O modo individual conserva seus argumentos e seu estado.
 
-Cada serviço mantém o mesmo SQLite v3, lock e casos de uso da
-[composição modular](0007-modular-composition.md). Selecionar o projeto não
-autoriza efeitos. A CLI conserva as decisões do operador, com os digests
+Os dois modos e os aliases da mesma raiz usam o mesmo SQLite, lock e casos
+de uso da [composição modular](0007-modular-composition.md). O caminho
+canônico localiza o banco. Uma linha na v4 vincula o estado à identidade
+física da raiz, conferida ao abrir o banco e a cada leitura ou escrita.
+Assim, uma referência recém-emitida não transfere o histórico para outro
+checkout no mesmo caminho. A v4 também impede que clientes v3 abram o banco
+ignorando o vínculo. A [adoção de estado anterior](../../reference/configuration.md#estado-de-workspace)
+depende de confirmação explícita do operador.
+
+Selecionar o projeto não autoriza efeitos. A CLI conserva as decisões
+do operador, com os digests
 originais. A consulta externa preserva [conexão, fontes e aprovação
 próprias](0008-governed-knowledge-runtime.md).
 

@@ -25,6 +25,7 @@ presença de uma resposta não significa que o efeito terminou com sucesso.
 | Comando | Argumentos | Resultado e efeito |
 |---|---|---|
 | `init` | `--project-id ID` opcional | Cria o manifesto; preserva um manifesto existente. |
+| `bind-legacy-state` | Exige a opção global `--workspace PATH` | O operador confirma a continuidade do [estado v1 a v3](configuration.md#adoção-de-estado-v1-a-v3) uma única vez. |
 | `doctor` | `--probe` opcional | Mostra configuração/capacidades; probe exercita escrita e limpeza nos destinos locais. |
 | `validate` | `--kind KIND --file PATH` | Valida um documento contra o schema empacotado. |
 | `evaluate` | `--file PATH` | Retorna decisão diagnóstica, pedido normalizado e digests; não reserva execução. |
@@ -63,7 +64,8 @@ um provedor externo.
 ## Seleção em ecossistemas
 
 `--workspace` e `--ecosystem` são mutuamente exclusivos. Omitir ambos
-seleciona o diretório atual como workspace individual. Use o
+seleciona o diretório atual como workspace individual, exceto em
+`bind-legacy-state`, exclusivo do modo individual com raiz explícita. Use o
 [cadastro do operador](configuration.md#ecossistemas) para obter referências.
 
 ```console

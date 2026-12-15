@@ -8,7 +8,7 @@ import stat
 import unicodedata
 from pathlib import Path
 
-from aag.adapters.storage.paths import config_location, read_settings, runtime_paths
+from aag.adapters.storage.paths import config_location, directory_id, read_settings, runtime_paths
 from aag.domain.errors import GovernanceError
 
 _NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,63}")
@@ -107,8 +107,8 @@ class Registry:
             except OSError:
                 self.identities[alias] = None
             else:
-                identity = f"{info.st_dev}:{info.st_ino}"
-                if info.st_ino and identity in self.identities.values():
+                identity = directory_id(info)
+                if identity is not None and identity in self.identities.values():
                     raise GovernanceError("overlapping_projects", "Duplicate workspace identity")
                 self.identities[alias] = identity
             if any(key.is_relative_to(other) or other.is_relative_to(key) for other in self._destinations):
@@ -148,7 +148,10 @@ class Registry:
             info = _direct(root)
             if info is None or not stat.S_ISDIR(info.st_mode):
                 raise GovernanceError("workspace_unavailable", "Workspace directory unavailable")
-            if self.identities[alias] != f"{info.st_dev}:{info.st_ino}":
+            identity = directory_id(info)
+            if identity is None:
+                raise GovernanceError("workspace_identity_unavailable", "No usable workspace directory ID")
+            if self.identities[alias] != identity:
                 raise GovernanceError("project_redirected", "Workspace directory changed; restart and rediscover")
             _direct(database.parent)
             _direct(database)

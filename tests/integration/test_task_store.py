@@ -42,7 +42,7 @@ def task_arguments(task_id="task-1", proposal_revision=1):
 
 @pytest.fixture
 def store(tmp_path):
-    return RunStore(tmp_path / "runs.sqlite3")
+    return RunStore(tmp_path / "runs.sqlite3", workspace=tmp_path)
 
 
 def approve(store, task):
@@ -91,11 +91,14 @@ def test_migration_from_v1_preserves_run_and_events_then_adds_tasks(tmp_path):
                      ("legacy-run", '{"status":"pending_approval"}', "2026-12-11T00:00:00+00:00"))
         before_run = conn.execute("SELECT * FROM runs").fetchone()
         before_events = conn.execute("SELECT * FROM events").fetchall()
-    migrated = RunStore(database)
+    with pytest.raises(GovernanceError) as caught:
+        RunStore(database, workspace=tmp_path)
+    assert caught.value.code == "workspace_identity_required"
+    migrated = RunStore(database, workspace=tmp_path, bind_legacy=True)
     migrated.prepare_task(**task_arguments("new-task"))
-    RunStore(database)  # Reopening the current version is not a second migration.
+    RunStore(database, workspace=tmp_path)  # Reopening does not repeat migration.
     with sqlite3.connect(database) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 3
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 4
         assert conn.execute("SELECT * FROM runs WHERE run_id='legacy-run'").fetchone() == before_run
         assert conn.execute("SELECT * FROM events WHERE run_id='legacy-run'").fetchall() == before_events
     assert migrated.get("legacy-run")["request"] == operation["request"]
@@ -252,7 +255,9 @@ from pathlib import Path
 from aag.adapters.storage.sqlite import RunStore
 from aag.domain.errors import GovernanceError
 try:
-    result=RunStore(Path(sys.argv[1])).approve_task('task-1',1,0,sys.argv[2],'operator')
+    database = Path(sys.argv[1])
+    store = RunStore(database, workspace=database.parent)
+    result = store.approve_task('task-1',1,0,sys.argv[2],'operator')
     print(json.dumps({'approval':result['approval']['authorization_id']}))
 except GovernanceError as error:
     print(json.dumps({'error':error.code}))

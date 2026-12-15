@@ -33,13 +33,32 @@ from aag.domain.models import HostCapabilities
 from aag.domain.serialization import canonical_digest
 from aag.packs import load_default_policy, load_workflow
 
-__all__ = ["Ecosystem", "GovernanceService", "HOST_TARGETS", "doctor", "initialize_project", "render_bundle",
-           "workspace_root"]
+__all__ = ["Ecosystem", "GovernanceService", "HOST_TARGETS", "bind_legacy_state", "doctor",
+           "initialize_project", "render_bundle", "workspace_root"]
 
 
 def _database(workspace: Path, paths: RuntimePaths) -> Path:
     workspace_id = hashlib.sha256(str(workspace).encode("utf-8")).hexdigest()
     return paths.state / "workspaces" / workspace_id / "runs.sqlite3"
+
+
+def _check_runtime(workspace: Path, paths: RuntimePaths) -> None:
+    for path in (paths.state, paths.cache, paths.temporary, paths.logs):
+        if path.resolve().is_relative_to(workspace):
+            raise GovernanceError("runtime_inside_workspace", str(path))
+
+
+def bind_legacy_state(workspace: Path, runtime_dir: Path | None, config_file: Path | None) -> dict:
+    """Operator-only assertion of continuity for a database predating workspace IDs."""
+    root = workspace_root(workspace)
+    paths = resolve_paths(runtime_dir, config_file)
+    _check_runtime(root, paths)
+    database = _database(root, paths)
+    if not database.is_file():
+        raise GovernanceError("legacy_state_missing", "Expected an existing legacy workspace database")
+    with WorkspaceLock(database.with_suffix(".sqlite3.lock")):
+        store = RunStore(database, workspace=root, bind_legacy=True)
+    return {"status": "bound", "legacy_version": store.legacy_version}
 
 
 def _registered_project(root: Path) -> str:
@@ -132,11 +151,9 @@ class GovernanceService:
         if _paths is not None and self.workspace != workspace:
             raise GovernanceError("project_redirected", "Workspace binding changed")
         self.paths = _paths or resolve_paths(runtime_dir, config_file)
-        for path in (self.paths.state, self.paths.cache, self.paths.temporary, self.paths.logs):
-            if path.resolve().is_relative_to(self.workspace):
-                raise GovernanceError("runtime_inside_workspace", str(path))
+        _check_runtime(self.workspace, self.paths)
         self.paths.ensure()
-        self.store = RunStore(_database(self.workspace, self.paths))
+        self.store = RunStore(_database(self.workspace, self.paths), workspace=self.workspace)
         self.workspace_lock = WorkspaceLock(self.store.database.with_suffix(".sqlite3.lock"))
 
         observe = partial(observe_manifest, self.workspace)
@@ -155,11 +172,14 @@ class GovernanceService:
             operations=self._operations, store=self.store, lock=self.workspace_lock,
             observe=observe, now=observed_at, workflow=partial(load_workflow, "bounded-change"),
         )
+        namespace = {"workspace_id": self.store.database.parent.name, "database": str(self.store.database.resolve())}
+        # Preserve existing v3 reviews on explicit adoption. Fresh stores also
+        # distinguish a new checkout if an operator archives the old database.
+        if self.store.legacy_version != 3:
+            namespace["directory"] = self.store.workspace_identity
         self._plans = Plans(
             store=self.store, operations=self._operations, task_status=self._tasks.status,
-            namespace=canonical_digest({
-                "workspace_id": self.store.database.parent.name, "database": str(self.store.database.resolve()),
-            }),
+            namespace=canonical_digest(namespace),
         )
 
     @property

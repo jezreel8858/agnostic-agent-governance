@@ -16,7 +16,7 @@ from aag.domain.errors import GovernanceError
 
 @pytest.fixture
 def store(tmp_path):
-    return RunStore(tmp_path / "runs.sqlite3")
+    return RunStore(tmp_path / "runs.sqlite3", workspace=tmp_path)
 
 
 def plan(revision=1, **task):
@@ -45,18 +45,22 @@ def test_v2_migration_preserves_operational_rows_and_query_recovery(store):
     # Recreate v2 from the unmodified operational tables with populated snapshots.
     with closing(sqlite3.connect(store.database)) as conn:
         conn.executescript("""
+            DROP TABLE workspace_binding;
             DROP TABLE plan_records;
             DROP TABLE plan_bindings;
             DROP TABLE plans;
             PRAGMA user_version=2;
         """)
         before = snapshot(conn)
-    migrated = RunStore(store.database)
+    with pytest.raises(GovernanceError) as caught:
+        RunStore(store.database, workspace=store.workspace)
+    assert caught.value.code == "workspace_identity_required"
+    migrated = RunStore(store.database, workspace=store.workspace, bind_legacy=True)
     migrated.register_plan(plan())
     migrated.append_plan_record(record(), None)
-    reopened = RunStore(store.database)
+    reopened = RunStore(store.database, workspace=store.workspace)
     with closing(sqlite3.connect(store.database)) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 3
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 4
         assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
         assert snapshot(conn) == before
     assert reopened.get(query["run_id"]) == uncertain
@@ -66,9 +70,14 @@ def test_v2_migration_preserves_operational_rows_and_query_recovery(store):
 
 def test_schema_collision_rolls_back_additive_migration(store):
     with closing(sqlite3.connect(store.database)) as conn:
-        conn.executescript("DROP TABLE plan_bindings; DROP TABLE plans; PRAGMA user_version=2;")
+        conn.executescript("""
+            DROP TABLE workspace_binding;
+            DROP TABLE plan_bindings;
+            DROP TABLE plans;
+            PRAGMA user_version=2;
+        """)
     with pytest.raises(GovernanceError) as caught:
-        RunStore(store.database)
+        RunStore(store.database, workspace=store.workspace, bind_legacy=True)
     assert caught.value.code == "storage_conflict"
     with closing(sqlite3.connect(store.database)) as conn:
         assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
@@ -175,7 +184,8 @@ import json, sys
 from pathlib import Path
 from aag.adapters.storage.sqlite import RunStore
 from aag.domain.errors import GovernanceError
-store = RunStore(Path(sys.argv[1]))
+database = Path(sys.argv[1])
+store = RunStore(database, workspace=database.parent)
 try:
     print(store.append_plan_record(json.loads(sys.argv[2]), None))
 except GovernanceError as error:

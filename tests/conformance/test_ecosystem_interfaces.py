@@ -39,6 +39,9 @@ def test_cli_selection_never_depends_on_cwd_or_last_project(command, tmp_path, c
     response = json.loads(capsys.readouterr().out)
     assert response["result"]["status"] == "unchanged" and response["project_ref"] == first
     for args, code in [
+        (["bind-legacy-state"], "workspace_required"),
+        ([*command, "--project", first, "bind-legacy-state"], "workspace_required"),
+        ([*command[:2], "--workspace", str(tmp_path / "service"), "bind-legacy-state"], "legacy_state_missing"),
         (["projects"], "ecosystem_required"),
         (["--project", first, "init"], "ecosystem_required"),
         ([*command, "--project", first, "mcp"], "unexpected_project"),
@@ -78,7 +81,7 @@ def test_stdio_requires_explicit_routing_including_consultations(command, tmp_pa
             assert tools.pop("ecosystem_projects")["properties"] == {}
             assert tools.pop("ecosystem_plan_status")["required"] == ["plan"]
             assert len(tools) == 16 and all("project_ref" in s["required"] for s in tools.values())
-            assert not any("approve" in name or "resolve" in name for name in tools)
+            assert not any("approve" in name or "resolve" in name or "bind" in name for name in tools)
 
             async def call(tool, **args):
                 result = await session.call_tool(tool, args)
