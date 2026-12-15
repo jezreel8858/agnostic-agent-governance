@@ -6,7 +6,8 @@ description: Plan a change or migration for implementation in this or another se
 # Planning
 
 For a trivial change, state the intended outcome and relevant check briefly.
-Skip formal sections that add no value.
+Skip formal sections that add no value. Resume a known plan directly with
+`plan_status` and `view=resume`. Use `plan_list` for discovery only.
 
 For a substantial change, confirm the objective, repository, baseline revision,
 scope, requirements and acceptance criteria. Read the applicable instructions,

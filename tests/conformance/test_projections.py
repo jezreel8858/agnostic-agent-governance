@@ -8,8 +8,16 @@ from types import SimpleNamespace
 import pytest
 
 from aag.adapters.hosts import TARGETS, compatibility_report, ecosystem_bundle, project_bundle
+from aag.contracts.capabilities import tool_names
 from aag.domain.errors import GovernanceError
 from aag.packs import read_pack_file
+
+
+@pytest.fixture
+def workspace(tmp_path):
+    project = tmp_path / "project"
+    project.mkdir()
+    return project
 
 
 @pytest.mark.parametrize("target", TARGETS)
@@ -67,7 +75,7 @@ def test_mcp_configs_use_the_documented_host_format_and_bounded_tool_interface(t
             "task_prepare", "task_status", "task_execute", "task_reconcile",
             "consultation_prepare", "consultation_status", "consultation_execute",
             "consultation_reconcile", "consultation_verify",
-            "plan_register", "plan_status", "plan_record",
+            "plan_register", "plan_status", "plan_record", "plan_list", "pending",
         }
     else:
         entry = json.loads((output / "jetbrains-mcp.json").read_text(encoding="utf-8"))["servers"]["aag"]
@@ -175,9 +183,9 @@ def test_render_requires_staging_and_honest_surface_claims(tmp_path):
 
 
 @pytest.mark.parametrize("target", TARGETS)
-def test_projected_skills_are_self_contained_and_references_stay_progressive(tmp_path, target):
+def test_projected_skills_are_self_contained_and_references_stay_progressive(tmp_path, target, workspace):
     output = tmp_path / target
-    project_bundle(tmp_path, target, output)
+    project_bundle(workspace, target, output)
     manifest = json.loads((output / "bundle-manifest.json").read_text(encoding="utf-8"))
     folder = {"codex": ".agents", "claude": ".claude"}.get(target, ".github")
     entry = "AGENTS.md" if folder != ".github" else ".github/copilot-instructions.md"
@@ -198,9 +206,9 @@ def test_projected_skills_are_self_contained_and_references_stay_progressive(tmp
     assert digest == manifest["canonical_source_sha256"][reference]
 
 
-def test_vscode_projection_uses_the_copilot_harness_without_hook_claims(tmp_path):
+def test_vscode_projection_uses_the_copilot_harness_without_hook_claims(tmp_path, workspace):
     output = tmp_path / "vscode"
-    report = project_bundle(tmp_path, "copilot-vscode", output)["compatibility"]
+    report = project_bundle(workspace, "copilot-vscode", output)["compatibility"]
     assert report["surface"] == "vscode"
     assert not (output / ".vscode/mcp.json").exists()
     assert not (output / "jetbrains-mcp.json").exists()
@@ -213,25 +221,25 @@ def test_vscode_projection_uses_the_copilot_harness_without_hook_claims(tmp_path
 
 
 @pytest.mark.parametrize("conflict", [".mcp.json", ".github/skills/planning/references/plan-contract.md"])
-def test_vscode_conflicts_prevent_partial_updates(tmp_path, conflict):
+def test_vscode_conflicts_prevent_partial_updates(tmp_path, conflict, workspace):
     output = tmp_path / "vscode"
     saved = output / conflict
     saved.parent.mkdir(parents=True)
     saved.write_bytes(b"operator changes")
-    result = project_bundle(tmp_path, "copilot-vscode", output)
+    result = project_bundle(workspace, "copilot-vscode", output)
     assert result["status"] == "conflict"
     assert result["conflicts"] == [conflict]
     assert saved.read_bytes() == b"operator changes"
     assert not result["written"]
 
 
-def test_vscode_rejects_a_redirected_skill_reference_directory(tmp_path, monkeypatch):
+def test_vscode_rejects_a_redirected_skill_reference_directory(tmp_path, monkeypatch, workspace):
     output = tmp_path / "vscode"
     redirected = output / ".github/skills/planning/references"
     redirected.mkdir(parents=True)
     original = Path.is_junction
     monkeypatch.setattr(Path, "is_junction", lambda self: self == redirected or original(self))
-    result = project_bundle(tmp_path, "copilot-vscode", output)
+    result = project_bundle(workspace, "copilot-vscode", output)
     assert result["conflicts"] == [".github/skills/planning/references/plan-contract.md"]
     assert not result["written"]
 
@@ -266,8 +274,10 @@ def test_ecosystem_bundle_projects_one_server_and_only_pack_content(tmp_path, ta
         assert entry["type"] == ("stdio" if target == "copilot-vscode" else "local")
         assert {"ecosystem_projects", "ecosystem_plan_status", "plan_status",
                 "consultation_verify", "task_prepare"} <= set(entry["tools"])
-        assert len(set(entry["tools"])) == 18
-        assert not any("approve" in name or "resolve" in name for name in entry["tools"])
+        assert set(entry["tools"]) == set(tool_names(ecosystem=True))
+        assert {"project_resolve", "plan_list", "pending"} <= set(entry["tools"])
+        assert not any("approve" in name or ("resolve" in name and name != "project_resolve")
+                       for name in entry["tools"])
     manifest = json.loads((output / "bundle-manifest.json").read_text(encoding="utf-8"))
     generated = manifest["generated_file_sha256"]
     assert [name for name in generated if "mcp" in name or name.endswith("config.toml")] == [filename]
