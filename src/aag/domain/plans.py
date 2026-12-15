@@ -63,10 +63,25 @@ def latest(records: list[dict], kind: str) -> dict | None:
     return next((item for item in reversed(records) if item["kind"] == kind), None)
 
 
-def review_target(record: dict, implementation: dict | None) -> None:
-    if (not implementation or record["implementation_id"] != implementation["record_id"]
-            or record["binding_digest"] != implementation["observation"]["binding_digest"]):
-        raise GovernanceError("review_binding_mismatch", "Review the latest exact task implementation")
+def implementation_binding(namespace: str, reference: dict, record: dict, manifest: dict) -> str:
+    return canonical_digest({
+        **reference, "namespace": namespace, "task_id": record["task_id"], "record_id": record["record_id"],
+        "manifest_digest": canonical_digest(manifest),
+    })
+
+
+def check_local_binding(namespace: str, reference: dict, implementation: dict) -> None:
+    """Legacy and copied observations stay readable but cannot establish local evidence."""
+    observed = implementation["observation"]
+    expected = implementation_binding(namespace, reference, implementation, observed["manifest"])
+    if observed["binding_digest"] != expected:
+        raise GovernanceError("review_binding_mismatch",
+                              "Register a new implementation in this workspace and runtime")
+
+
+def matches_implementation(review: dict, implementation: dict) -> bool:
+    return (review["implementation_id"] == implementation["record_id"]
+            and review["binding_digest"] == implementation["observation"]["binding_digest"])
 
 
 def progress(task: dict, records: list[dict], *, current: bool, verified: dict) -> dict:
@@ -77,7 +92,7 @@ def progress(task: dict, records: list[dict], *, current: bool, verified: dict) 
     pending = note.get("pending", []) if note and (
         not implementation or note["expected_version"] > implementation["expected_version"]
     ) else []
-    reviewed = bool(review and implementation and review["implementation_id"] == implementation["record_id"])
+    reviewed = bool(review and implementation and matches_implementation(review, implementation))
     needs_review = task.get("review_required", False) or bool(review)
     if pending:
         state = "pending"

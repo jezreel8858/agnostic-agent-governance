@@ -79,16 +79,29 @@ ID e conteúdo devolve a posição original, sem renovar a evidência.
 | `kind` | Dados e significado |
 |---|---|
 | `progress` | Resumo e lista opcional `pending`. A atualização mais recente substitui a lista e uma nova implementação encerra a pendência anterior. |
-| `implementation` | O serviço observa o escopo da tarefa. Devolve `binding_digest` ligado a plano, revisão, tarefa, fato e manifesto. No modo governado exige conclusão válida. |
+| `implementation` | O serviço observa o escopo da tarefa. Devolve `binding_digest` ligado a plano, revisão, tarefa, fato, manifesto e estado local. No modo governado exige conclusão válida. |
 | `review` | Informe `implementation_id` e `binding_digest` da última implementação, `verdict`, `origin`, `findings`, `limitations` e `declared_tests`. O serviço reconfere os arquivos antes de aceitar o parecer. |
 
 Use `PASS`, `CHANGES_REQUESTED` (com achado) ou `INCONCLUSIVE`. As origens
 declaradas são `self_review`, `other_session`, `native_subagent`, `external`
 ou `unspecified`. A independência permanece `unverified`. Quando disponível,
 informe o hash Git completo em `git_revision` (40 ou 64 dígitos hexadecimais
-minúsculos). A origem é declarada. O vínculo observado é o manifesto.
+minúsculos). A origem é declarada.
 Testes recebidos em `declared_tests` permanecem relatos. Só o percurso
 governado pode fornecer IDs em `observed_check_runs`.
+
+O serviço deriva a identidade local da raiz física do workspace e do caminho
+resolvido do [banco de estado](configuration.md#estado-de-workspace).
+Sessões no mesmo workspace e banco compartilham o vínculo. Os caminhos
+absolutos ficam fora do recibo e o digest do plano continua portátil.
+O vínculo não autentica o autor.
+
+Pareceres de outro workspace ou banco são recusados com
+`review_binding_mismatch`. Ao copiar o banco para outro local ou abrir
+registros experimentais sem vínculo local, a implementação e os pareceres
+continuam no histórico, sem validade atual. Uma repetição idêntica preserva
+a observação original. Para renovar a evidência, registre a implementação
+com outro `record_id` e solicite novo parecer.
 
 ### Como ler o resultado
 
@@ -104,6 +117,14 @@ Uma revisão solicitada ou já iniciada exige novo parecer favorável para
 prosseguir após correções. `reported` indica progresso registrado.
 A conclusão governada continua em `task status`. A primeira pendência com
 pré-requisitos satisfeitos orienta a retomada, sem disparar trabalho.
+
+Ao consultar a revisão vigente, o serviço mantém o lock do workspace durante
+as observações e reconfere a revisão e a versão global dos fatos na mesma
+leitura do banco. Se alguma delas mudou, a consulta devolve `revision_conflict`
+sem sugerir próxima tarefa. Releia o estado, mesmo em consultas por tarefa
+ou registro. Revisões anteriores continuam disponíveis como histórico.
+O lock coordena clientes que usam o mesmo estado. Edições externas podem
+ocorrer durante a leitura dos arquivos.
 
 ## Pedido de leitura
 

@@ -28,6 +28,7 @@ from aag.application.tasks import BoundedChange
 from aag.domain.errors import GovernanceError
 from aag.domain.knowledge import KNOWLEDGE_CAPABILITY, KNOWLEDGE_CONTROLS, KNOWLEDGE_EFFECT
 from aag.domain.models import HostCapabilities
+from aag.domain.serialization import canonical_digest
 from aag.packs import load_default_policy, load_workflow
 
 __all__ = ["GovernanceService", "HOST_TARGETS", "doctor", "initialize_project", "render_bundle",
@@ -134,7 +135,12 @@ class GovernanceService:
             operations=self._operations, store=self.store, lock=self.workspace_lock,
             observe=observe, now=observed_at, workflow=partial(load_workflow, "bounded-change"),
         )
-        self._plans = Plans(store=self.store, operations=self._operations, task_status=self._tasks.status)
+        self._plans = Plans(
+            store=self.store, operations=self._operations, task_status=self._tasks.status,
+            namespace=canonical_digest({
+                "workspace_id": workspace_id, "database": str(self.store.database.resolve()),
+            }),
+        )
 
     @property
     def host(self) -> HostCapabilities:

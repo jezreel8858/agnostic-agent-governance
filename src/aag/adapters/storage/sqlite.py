@@ -584,6 +584,14 @@ class RunStore:
             "SELECT COUNT(*) FROM plan_records WHERE plan_id=? AND plan_revision=?", identity,
         ).fetchone()[0]
 
+    def check_plan_version(self, plan_id: str, plan_revision: int, version: int) -> None:
+        """Recheck both append-only counters in one read snapshot after observation."""
+        with self._read_connection() as conn, conn:
+            conn.execute("BEGIN")
+            if (self._latest_plan_revision(conn, plan_id) != plan_revision
+                    or self._plan_version(conn, (plan_id, plan_revision)) != version):
+                raise GovernanceError("revision_conflict", "Plan revision or progress changed during observation")
+
     def plan_history(self, plan_id: str, plan_revision: int, task_id: str | None = None,
                      record_id: str | None = None) -> tuple[int, list[dict]]:
         """Read the global CAS version and only the requested task's facts in one snapshot."""

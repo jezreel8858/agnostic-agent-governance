@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 from dataclasses import replace
 
 import pytest
@@ -169,6 +170,65 @@ def test_references_are_scoped_even_for_identical_files_and_reused_ids(project):
             project.record_plan(review(original, **identity))
 
 
+@pytest.mark.parametrize("separate", ["workspace", "runtime"])
+def test_identical_plans_and_bytes_do_not_share_review_bindings(project, tmp_path, separate):
+    workspace, runtime = project.workspace, tmp_path / "runtime"
+    if separate == "workspace":
+        workspace = shutil.copytree(workspace, tmp_path / "clone")
+    else:
+        runtime = tmp_path / "another-runtime"
+    other = GovernanceService(workspace, runtime_dir=runtime)
+    assert project.register_plan(plan()) == other.register_plan(plan())
+    portable = project.plan_status("answer", export="json")
+    assert other.plan_status("answer", export="json") == portable == plan()
+    original = project.record_plan(fact())
+    local = other.record_plan(fact())
+    assert original["position"] == local["position"] == 1
+    assert original["plan_digest"] == local["plan_digest"] == canonical_digest(plan())
+    observation = other.plan_status("answer", record_id="fact-0")["record"]["observation"]
+    original_record = project.plan_status("answer", record_id="fact-0")["record"]
+    assert observation["manifest"] == original_record["observation"]["manifest"]
+    assert original["binding_digest"] != local["binding_digest"]
+    with pytest.raises(GovernanceError) as mismatch:
+        other.record_plan(review(original))
+    assert mismatch.value.code == "review_binding_mismatch"
+
+    resumed = GovernanceService(workspace, runtime_dir=runtime)
+    assert resumed.record_plan(review(local))["position"] == 2
+    assert other.plan_status("answer")["tasks"][0]["review"]["current"]
+    (workspace / "answer.txt").write_bytes(b"later")
+    assert resumed.record_plan(fact()) == local
+    status = resumed.plan_status("answer", record_id="fact-0")
+    assert not status["record_current"] and status["record"]["observation"] == observation
+
+
+def test_unscoped_experimental_binding_remains_history_until_a_new_implementation(project):
+    reference = project.register_plan(plan())
+    receipt = {**reference, "record_id": "fact-0", "task_id": "fix"}
+    manifest = project._operations.observe(["answer.txt"])
+    old = canonical_digest({**receipt, "manifest_digest": canonical_digest(manifest)})
+    receipt.update(binding_digest=old, position=1)
+    project.store.append_plan_record(fact(), {
+        "manifest": manifest, "binding_digest": old, "observed_check_runs": [],
+    })
+    project.store.append_plan_record(review(receipt), {"binding_digest": old, "independence": "unverified"})
+    assert project.record_plan(fact()) == receipt
+    assert project.record_plan(review(receipt))["position"] == 2
+    history = project.plan_status("answer", record_id="fact-1")
+    assert history["record"]["binding_digest"] == old and not history["record_current"]
+    summary = history["tasks"][0]
+    assert summary["state"] == "stale" and not summary["implementation_current"]
+    assert summary["unavailable"] == "review_binding_mismatch"
+    with pytest.raises(GovernanceError) as mismatch:
+        project.record_plan(review(receipt, 2))
+    assert mismatch.value.code == "review_binding_mismatch"
+    fresh = project.record_plan(fact(2))
+    assert project.plan_status("answer")["tasks"][0]["state"] == "review_pending"
+    project.record_plan(review(fresh, 3))
+    assert project.plan_status("answer")["tasks"][0]["review"]["current"]
+    assert not project.plan_status("answer", record_id="fact-1")["record_current"]
+
+
 def test_dependencies_progress_and_focal_retrieval(project, monkeypatch):
     first = dict(plan()["tasks"][0], review_required=False)
     second = dict(first, task_id="other", scope=["dependency.txt"], depends_on=["fix"])
@@ -308,6 +368,17 @@ def test_bounded_change_keeps_approval_checks_and_completion_authoritative(proje
     assert current["record_current"]
     assert current["record"]["observation"]["manifest"] == completed["current_verification"]["manifest"]
     assert current["tasks"][0]["observed_check_runs"] == completed["completion"]["run_ids"][1:]
+    # Copy the idle v3 store to another namespace for the same physical workspace.
+    copied = GovernanceService(project.workspace, runtime_dir=project.workspace.parent / "copy")
+    shutil.copyfile(project.store.database, copied.store.database)
+    historical = copied.task_status("fix-answer", 1)
+    for key in ("proposal_digest", "approval", "runs", "completion"):
+        assert historical[key] == completed[key]
+    assert not copied.plan_status("answer", record_id="fact-1")["record_current"]
+    with pytest.raises(GovernanceError) as mismatch:
+        copied.record_plan(review(receipt, 2))
+    assert mismatch.value.code == "review_binding_mismatch"
+    assert project.plan_status("answer", record_id="fact-1")["record_current"]
     (project.workspace / "dependency.txt").write_text("different", encoding="utf-8")
     stale = project.plan_status("answer")["tasks"][0]
     assert stale["bounded_status"] == "stale" and stale["observed_check_runs"] == []
@@ -332,3 +403,78 @@ def test_superseded_bounded_proposal_invalidates_pass_even_on_unchanged_files(pr
     assert result["bounded_status"] == "superseded"
     assert not result["review"]["current"]
     assert (project.workspace / "answer.txt").read_bytes() == b"after"
+
+
+@pytest.mark.parametrize(("change", "selection"), [
+    ("revision", {}),
+    ("implementation", {}),
+    ("review", {"record_id": "fact-1"}),
+    ("other_task", {"task_id": "fix"}),
+])
+def test_plan_status_rejects_changes_between_history_and_observation(project, monkeypatch, change, selection):
+    from contextlib import contextmanager
+
+    first = plan()["tasks"][0]
+    second = dict(first, task_id="other", depends_on=["fix"])
+    data = plan(tasks=[first, second])
+    project.register_plan(data)
+    implementation = project.record_plan(fact())
+    project.record_plan(review(implementation))
+    stable = project.plan_status("answer")
+    assert stable["tasks"][0]["review"]["current"]
+    assert stable["next_task_id"] == "other"
+
+    writer = GovernanceService(project.workspace, runtime_dir=project.workspace.parent / "runtime")
+    source = project.workspace / "answer.txt"
+    if change == "revision":
+        source.write_bytes(b"intermediate")
+
+    @contextmanager
+    def delayed_lock():
+        if change == "revision":
+            writer.register_plan(dict(data, plan_revision=2))
+            # The bytes match the old PASS again only after its revision was superseded.
+            source.write_bytes(b"before")
+        elif change == "review":
+            writer.record_plan(review(implementation, 2, verdict="CHANGES_REQUESTED", findings=["Bug"]))
+        else:
+            writer.record_plan(fact(2, task_id="other" if change == "other_task" else "fix"))
+        with project.workspace_lock:
+            yield
+
+    with monkeypatch.context() as patch:
+        patch.setattr(project._operations, "lock", delayed_lock())
+        with pytest.raises(GovernanceError) as conflict:
+            project.plan_status("answer", **selection)
+        assert conflict.value.code == "revision_conflict"
+
+    original = project.plan_status("answer", 1, record_id="fact-1")
+    assert original["record"]["verdict"] == "PASS"
+    assert original["record_current"] is (change == "other_task")
+    if change == "revision":
+        history = project.plan_status("answer", 1)
+        assert not history["is_current"] and not history["tasks"][0]["review"]["current"]
+        assert history["next_task_id"] is None
+    assert project.plan_status("answer")["next_task_id"] == ("other" if change == "other_task" else "fix")
+
+
+def test_progress_committed_during_file_observation_invalidates_explicit_revision(project, monkeypatch):
+    project.register_plan(plan())
+    project.record_plan(review(project.record_plan(fact())))
+    writer = GovernanceService(project.workspace, runtime_dir=project.workspace.parent / "runtime")
+    observe = project._operations.observe
+
+    def observe_and_append(paths):
+        manifest = observe(paths)
+        writer.record_plan(fact(2, "progress", pending=["Check the inputs again"]))
+        return manifest
+
+    with monkeypatch.context() as patch:
+        patch.setattr(project._operations, "observe", observe_and_append)
+        with pytest.raises(GovernanceError) as conflict:
+            project.plan_status("answer", 1)
+        assert conflict.value.code == "revision_conflict"
+
+    current = project.plan_status("answer", 1)
+    assert current["version"] == 3 and current["next_task_id"] == "fix"
+    assert current["tasks"][0]["state"] == "pending"
