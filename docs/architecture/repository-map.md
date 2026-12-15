@@ -2,12 +2,15 @@
 
 ## Critério de organização
 
-Um pacote Python, com contextos separados por responsabilidade e dependências voltadas ao domínio. A estrutura foi criada antes da implementação funcional; a fundação mantém o mesmo mapa durante a entrega vertical.
+O AAG é um monólito modular em um pacote Python. Altere o componente responsável pelo comportamento e preserve os contratos dos demais. A [decisão de composição](decisions/0007-modular-composition.md) explica as fronteiras.
 
 | Caminho | Responsabilidade |
 |---|---|
 | `src/aag/domain/` | Regras puras, tipos e decisões de governança. Sem filesystem, rede, SDKs ou dependências de interfaces. |
-| `src/aag/application/` | Casos de uso que coordenam política, autorização, execução, persistência e recuperação. |
+| `src/aag/application/service.py` | Composição manual, fachada compatível e entradas locais de diagnóstico, inicialização e projeção. |
+| `src/aag/application/operations.py` | Contexto de configuração, admissão, autorização, execução e recuperação de runs. |
+| `src/aag/application/tasks.py` | Proposta, aprovação conjunta, coordenação dos filhos e coleta de evidências atuais. |
+| `src/aag/application/project.py` | Leitura e inicialização do YAML local, validação e resolução de checks nomeados. |
 | `src/aag/interfaces/` | Interfaces de entrada CLI e MCP. Traduzem entradas e saídas sem duplicar regras. |
 | `src/aag/adapters/hosts/` | Projeções e tradução de eventos por host. Compatibilidade declarada por operação e controle. |
 | `src/aag/adapters/evidence/` | Coleta delimitada de evidências, com revisão, origem e limitações identificadas. |
@@ -26,7 +29,24 @@ Um pacote Python, com contextos separados por responsabilidade e dependências v
 
 ## Direção das dependências
 
-`interfaces → application → domain`. Adaptadores implementam as operações usadas pela aplicação. Contratos são dados públicos versionados; packs descrevem regras do domínio consumidor. O núcleo não importa interfaces nem fornecedores.
+Esta matriz descreve imports diretos. Cada linha inclui os módulos do próprio pacote quando aplicável. Uma seta no fluxo de execução pode representar uma chamada a um colaborador recebido pela composição.
+
+| Origem | Dependências permitidas |
+|---|---|
+| `__main__` | CLI. |
+| `interfaces` | Fachada em `application.service`, contratos, erros, modelos e limite da revisão de tarefa. O transporte MCP carrega seus extras sob demanda. |
+| `application.service` | Aplicação, adaptadores, packs, contratos e domínio. É o ponto de escolha das implementações. |
+| `application.project` | Domínio, YAML e acesso delimitado a arquivos em `adapters.evidence.filesystem`. |
+| `application.tasks` e novos coordenadores | Operações compartilhadas, domínio e contratos. Sem dependência da fachada ou de outro coordenador. |
+| `application.operations` | Domínio e contratos. |
+| `adapters` | Adaptadores, domínio, contratos e packs. `platformdirs` pertence à resolução de caminhos. |
+| `packs` | Contratos e domínio. |
+| `contracts` | Domínio e bibliotecas de validação de schemas locais. |
+| `domain` | Domínio e biblioteca padrão para cálculo puro, sem I/O. |
+
+Operações e tarefas podem anotar `RunStore` sob `TYPE_CHECKING`. A composição fornece a instância real. Essa permissão de tipagem é específica e não se estende a SDKs ou à fachada.
+
+[O teste de arquitetura](../../tests/unit/test_architecture.py) resolve imports estáticos locais, relativos e de pacotes, confere a matriz também nas anotações e procura ciclos de execução. A biblioteca padrão é permitida fora do domínio. A análise de imports não demonstra ausência de I/O dinâmico nem isolamento de processos.
 
 ## Fontes canônicas
 

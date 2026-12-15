@@ -1,6 +1,7 @@
 """Official SDK transport checks; these do not launch any vendor agent host."""
 
 import asyncio
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -8,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from aag.application.project import initialize
+from aag.interfaces import cli
 from aag.interfaces.mcp import create_server
 
 
@@ -49,6 +51,12 @@ class RecordingService:
         self.calls.append(("reconcile_task", task_id, proposal_revision))
         return {"operation": "reconcile_task", "task_id": task_id,
                 "proposal_revision": proposal_revision}
+
+
+def test_cli_rejects_missing_workspace_before_loading_optional_sdk(tmp_path, monkeypatch, capsys):
+    monkeypatch.setitem(sys.modules, "mcp.server.fastmcp", None)
+    assert cli.main(["--workspace", str(tmp_path / "missing"), "mcp"]) == 2
+    assert json.loads(capsys.readouterr().err)["error"]["code"] == "workspace_unavailable"
 
 
 def test_mcp_dependency_is_optional_on_import():

@@ -10,7 +10,9 @@ Crie novas branches de trabalho sempre a partir de `origin/develop`, após atual
 
 ## Arquitetura
 
-- Domínio puro; integrações dependem do núcleo.
+- Preserve o monólito modular. Mantenha mudanças locais e prefira a solução mais simples que preserve os controles.
+- Domínio puro. Integrações dependem do núcleo. Componha adaptadores em `application/service.py`.
+- Coordenadores usam operações compartilhadas. Evite dependências entre coordenadores, acesso a membros privados alheios e abstrações sem consumidor.
 - Uma implementação das decisões e do lifecycle para CLI, MCP e hosts.
 - Configuração canônica e projeções identificadas.
 - Cada alegação de controle precisa de evidência e limite documentados.

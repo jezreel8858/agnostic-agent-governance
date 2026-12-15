@@ -52,15 +52,25 @@ def expected_manifest(before: dict, changes: list[dict]) -> dict:
     return {"schema_version": "1", "files": [after[path] for path in sorted(after)]}
 
 
+def verification_binding(task: dict) -> dict:
+    """Identify the exact proposal and content a check or completion attests to."""
+    return {
+        "task_id": task["task_id"], "proposal_revision": task["proposal_revision"],
+        "proposal_digest": task["proposal_digest"],
+        "manifest_digest": canonical_digest(task["proposal"]["expected_manifest"]),
+    }
+
+
+def write_observed(run: dict) -> bool:
+    verification = (run.get("result") or {}).get("verification") or {}
+    return verification.get("kind") in {"content_sha256", "reconciled_content_sha256"}
+
+
 def completion_reasons(task: dict, operations: list[dict]) -> list[str]:
     """Require observed effects and checks bound to this proposal and its exact inputs."""
     proposal = task["proposal"]
     expected = proposal["expected_manifest"]
-    binding = {
-        "task_id": task["task_id"], "proposal_revision": task["proposal_revision"],
-        "proposal_digest": task["proposal_digest"],
-        "manifest_digest": canonical_digest(expected),
-    }
+    binding = verification_binding(task)
     reasons = []
     planned = proposal["operations"]
     if len(operations) != len(planned):
@@ -80,7 +90,7 @@ def completion_reasons(task: dict, operations: list[dict]) -> list[str]:
         result = run.get("result") or {}
         verification = result.get("verification") or {}
         if entry["role"] == "apply":
-            if verification.get("kind") not in {"content_sha256", "reconciled_content_sha256"}:
+            if not write_observed(run):
                 reasons.append("write_not_observed:" + prefix)
         else:
             evidence = result.get("evidence") or []
@@ -95,3 +105,47 @@ def completion_reasons(task: dict, operations: list[dict]) -> list[str]:
                     or observation.get("after") != expected):
                 reasons.append("check_input_mismatch:" + prefix)
     return reasons
+
+
+def current_verification(task: dict, entries: list[dict], manifest: dict | None,
+                         context_reasons: list[str], *, unresolved: bool) -> tuple[str, list[str]]:
+    """Derive current status without changing the historical completion or any run."""
+    reasons = completion_reasons(task, entries) + context_reasons
+    proposal = task["proposal"]
+    states = [entry["run"]["status"] for entry in entries]
+    applied = states and states[0] == "succeeded"
+    expected_now = proposal["expected_manifest"] if applied else proposal["input_manifest"]
+    if manifest != proposal["expected_manifest"]:
+        reasons.append("task_inputs_changed")
+    if not task["is_current"]:
+        reasons.append("task_superseded")
+    if task["approval"] is None:
+        reasons.append("task_not_approved")
+    completion = task["completion"]
+    if completion is None:
+        reasons.append("completion_not_recorded")
+    elif (any(completion[key] != value for key, value in verification_binding(task).items())
+          or completion["run_ids"] != [entry["run"]["run_id"] for entry in entries]):
+        reasons.append("completion_binding_mismatch")
+    if unresolved:
+        reasons.append("workspace_has_unresolved_effects")
+
+    if not task["is_current"]:
+        status = "superseded"
+    elif "running" in states:
+        status = "running"
+    elif "needs_reconciliation" in states:
+        status = "needs_reconciliation"
+    elif "failed" in states:
+        status = "failed"
+    elif context_reasons or manifest != expected_now:
+        status = "stale"
+    elif task["approval"] is None:
+        status = "pending_approval"
+    elif not reasons:
+        status = "completed"
+    elif states and all(state == "ready" for state in states):
+        status = "ready"
+    else:
+        status = "incomplete"
+    return status, sorted(set(reasons))

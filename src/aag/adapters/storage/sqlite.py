@@ -6,7 +6,7 @@ import json
 import re
 import sqlite3
 import uuid
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -112,6 +112,15 @@ class RunStore:
             if conn is not None:
                 conn.close()
 
+    @contextmanager
+    def _read_connection(self):
+        try:
+            with closing(sqlite3.connect(self.database, timeout=5)) as conn:
+                conn.row_factory = sqlite3.Row
+                yield conn
+        except sqlite3.Error as exc:
+            raise GovernanceError("storage_unavailable", str(exc)) from exc
+
     @staticmethod
     def _decode(row: sqlite3.Row) -> dict:
         result = {"schema_version": "1", **dict(row)}
@@ -159,12 +168,8 @@ class RunStore:
         return run_id
 
     def get(self, run_id: str) -> dict:
-        try:
-            with sqlite3.connect(self.database, timeout=5) as conn:
-                conn.row_factory = sqlite3.Row
-                row = conn.execute("SELECT * FROM runs WHERE run_id = ?", (run_id,)).fetchone()
-        except sqlite3.Error as exc:
-            raise GovernanceError("storage_unavailable", str(exc)) from exc
+        with self._read_connection() as conn:
+            row = conn.execute("SELECT * FROM runs WHERE run_id = ?", (run_id,)).fetchone()
         if row is None:
             raise GovernanceError("run_not_found", run_id)
         return self._decode(row)
@@ -232,8 +237,7 @@ class RunStore:
 
     def events(self, run_id: str) -> list[dict]:
         self.get(run_id)
-        with sqlite3.connect(self.database, timeout=5) as conn:
-            conn.row_factory = sqlite3.Row
+        with self._read_connection() as conn:
             rows = conn.execute(
                 "SELECT revision,kind,payload_json,created_at FROM events "
                 "WHERE run_id=? ORDER BY revision", (run_id,),
@@ -320,27 +324,19 @@ class RunStore:
 
     def get_task(self, task_id: str, proposal_revision: int) -> dict:
         _task_identity(task_id, proposal_revision)
-        try:
-            with sqlite3.connect(self.database, timeout=5) as conn:
-                conn.row_factory = sqlite3.Row
-                return self._decode_task(self._task_row(conn, task_id, proposal_revision))
-        except sqlite3.Error as exc:
-            raise GovernanceError("storage_unavailable", str(exc)) from exc
+        with self._read_connection() as conn:
+            return self._decode_task(self._task_row(conn, task_id, proposal_revision))
 
     def task_runs(self, task_id: str, proposal_revision: int) -> list[dict]:
         _task_identity(task_id, proposal_revision)
-        try:
-            with sqlite3.connect(self.database, timeout=5) as conn:
-                conn.row_factory = sqlite3.Row
-                self._task_row(conn, task_id, proposal_revision)
-                rows = conn.execute(
-                    """SELECT runs.*, task_runs.position, task_runs.role
-                    FROM task_runs JOIN runs USING(run_id)
-                    WHERE task_id=? AND proposal_revision=? ORDER BY position""",
-                    (task_id, proposal_revision),
-                ).fetchall()
-        except sqlite3.Error as exc:
-            raise GovernanceError("storage_unavailable", str(exc)) from exc
+        with self._read_connection() as conn:
+            self._task_row(conn, task_id, proposal_revision)
+            rows = conn.execute(
+                """SELECT runs.*, task_runs.position, task_runs.role
+                FROM task_runs JOIN runs USING(run_id)
+                WHERE task_id=? AND proposal_revision=? ORDER BY position""",
+                (task_id, proposal_revision),
+            ).fetchall()
         result = []
         for row in rows:
             run = dict(row)
@@ -349,18 +345,14 @@ class RunStore:
         return result
 
     def task_for_run(self, run_id: str) -> dict | None:
-        try:
-            with sqlite3.connect(self.database, timeout=5) as conn:
-                conn.row_factory = sqlite3.Row
-                row = conn.execute(
-                    """SELECT task_id,proposal_revision,position,role,
-                    proposal_revision = (
-                        SELECT MAX(tasks.proposal_revision) FROM tasks
-                        WHERE tasks.task_id=task_runs.task_id
-                    ) AS is_current FROM task_runs WHERE run_id=?""", (run_id,),
-                ).fetchone()
-        except sqlite3.Error as exc:
-            raise GovernanceError("storage_unavailable", str(exc)) from exc
+        with self._read_connection() as conn:
+            row = conn.execute(
+                """SELECT task_id,proposal_revision,position,role,
+                proposal_revision = (
+                    SELECT MAX(tasks.proposal_revision) FROM tasks
+                    WHERE tasks.task_id=task_runs.task_id
+                ) AS is_current FROM task_runs WHERE run_id=?""", (run_id,),
+            ).fetchone()
         if row is None:
             return None
         return {**dict(row), "is_current": bool(row["is_current"])}
@@ -441,13 +433,9 @@ class RunStore:
             return self._decode_task(self._task_row(conn, task_id, proposal_revision))
 
     def active_runs(self) -> list[dict]:
-        try:
-            with sqlite3.connect(self.database, timeout=5) as conn:
-                conn.row_factory = sqlite3.Row
-                rows = conn.execute(
-                    "SELECT * FROM runs WHERE status IN ('running','needs_reconciliation') "
-                    "ORDER BY created_at,run_id",
-                ).fetchall()
-        except sqlite3.Error as exc:
-            raise GovernanceError("storage_unavailable", str(exc)) from exc
+        with self._read_connection() as conn:
+            rows = conn.execute(
+                "SELECT * FROM runs WHERE status IN ('running','needs_reconciliation') "
+                "ORDER BY created_at,run_id",
+            ).fetchall()
         return [self._decode(row) for row in rows]

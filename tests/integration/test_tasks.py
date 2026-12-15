@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+from dataclasses import replace
 
 import pytest
 import yaml
@@ -52,6 +53,19 @@ def approved(project, payload=None):
     prepared = project.prepare_task(payload or task_payload())
     return project.approve_task(prepared["task_id"], prepared["proposal_revision"],
                                 prepared["proposal_digest"])
+
+
+def test_lost_control_invalidates_all_children_before_group_approval(project):
+    task = project.prepare_task(task_payload())
+    controls = tuple(c for c in project.host.controls if c != "command_allowlist")
+    project.host = replace(project.host, controls=controls)
+    with pytest.raises(GovernanceError) as denied:
+        project.approve_task("fix-answer", 1, task["proposal_digest"])
+    assert denied.value.code == "operation_denied"
+    current = project.task_status("fix-answer", 1)
+    assert current["approval"] is None
+    assert all(entry["run"]["authorization"] is None for entry in current["runs"])
+    assert all(entry["run"]["status"] == "pending_approval" for entry in current["runs"])
 
 
 def completed(project):
