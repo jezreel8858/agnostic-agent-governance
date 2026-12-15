@@ -1,7 +1,18 @@
 # Software engineering pack
 
 `manifest.json` identifies the policy, common instructions, two workflow definitions
-and their Agent Skills. These files are the canonical sources for host projections.
+and four independent Agent Skills. These files are the canonical sources for host projections.
+
+Pack 1.3.0 adds `planning` with a [plan reference](skills/planning/references/plan-contract.md)
+and `implementation`. Use `code-review` in any authorized session. These roles
+require no custom agent, server or active workflow. Skills are guidance for
+consumer projects. The repository root's contributor instructions stay private
+to AAG development. Runtime controls remain in the policy and application.
+
+Declare each skill's exact `skills/<id>/SKILL.md` and any optional `references`
+as pack-relative `skills/<id>/references/<name>.md` paths in distribution order.
+Use the existing two-line metadata format and relative Markdown links. Each
+file is limited to 64 KiB. A skill can declare up to 16 references.
 
 - `review`: inspect explicit file targets and return findings with evidence.
 - `bounded-change`: prepare one frozen task, obtain its exact approval, apply the
@@ -12,7 +23,7 @@ for bounded-change. Completion strings remain descriptive; they are not evaluate
 as code. Other workflows guide participants. Skills supply semantic guidance and
 do not grant capabilities or authorization. Individual operations remain available.
 
-The default policy protects Git metadata and governance/host configuration. It
+The default policy protects Git metadata and its listed governance paths. It
 requires scoped structured reads, preimage checks for writes, and an exact command
 allowlist for process execution. Process execution remains outside an OS sandbox.
 

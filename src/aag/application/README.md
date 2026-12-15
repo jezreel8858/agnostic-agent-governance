@@ -7,6 +7,10 @@ Casos de uso que coordenam política, autorização, execução, persistência e
 proposta, agrupa as aprovações e usa essas operações sob o mesmo lock.
 As regras de conclusão e validade ficam em `domain/tasks.py`.
 
+`Plans` registra [planos e fatos](../../../docs/reference/contracts.md#colaboração)
+por revisão. Recebe a consulta de estado de tarefa pela composição e
+mantém as regras de progresso em `domain/plans.py`.
+
 `Consultations` prepara `knowledge.query` com fontes e revisões explícitas.
 O `SourceCatalog` fornece proveniência e conferência de referências.
 O `KnowledgeProvider` consulta o escopo aprovado. A aplicação revalida os

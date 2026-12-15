@@ -11,6 +11,7 @@ O AAG é um monólito modular em um pacote Python. Altere o componente responsá
 | `src/aag/application/operations.py` | Contexto de configuração, admissão, autorização, execução e recuperação de runs. |
 | `src/aag/application/consultations.py` | Fronteiras `KnowledgeProvider` e `SourceCatalog`, vínculo da consulta, orçamento e evidências consultivas. |
 | `src/aag/application/tasks.py` | Proposta, aprovação conjunta, coordenação dos filhos e coleta de evidências atuais. |
+| `src/aag/application/plans.py` | Registro, observação e recuperação focal dos artefatos de colaboração. Regras puras em `domain/plans.py`. |
 | `src/aag/application/project.py` | Leitura e inicialização do YAML local, validação e resolução de checks nomeados. |
 | `src/aag/interfaces/` | Interfaces de entrada CLI e MCP. Traduzem entradas e saídas sem duplicar regras. |
 | `src/aag/adapters/hosts/` | Projeções e tradução de eventos por host. Compatibilidade declarada por operação e controle. |
@@ -39,14 +40,14 @@ Esta matriz descreve imports diretos. Cada linha inclui os módulos do próprio 
 | `interfaces` | Fachada em `application.service`, contratos, erros, modelos e limite da revisão de tarefa. O transporte MCP carrega seus extras sob demanda. |
 | `application.service` | Aplicação, adaptadores, packs, contratos e domínio. É o ponto de escolha das implementações. |
 | `application.project` | Domínio, YAML e acesso delimitado a arquivos em `adapters.evidence.filesystem`. |
-| `application.tasks`, `application.consultations` e novos coordenadores | Operações compartilhadas, domínio e contratos. Sem dependência da fachada ou de outro coordenador. |
+| `application.tasks`, `application.consultations`, `application.plans` e novos coordenadores | Operações compartilhadas, domínio e contratos. Sem dependência da fachada ou de outro coordenador. |
 | `application.operations` | Domínio e contratos. Recebe o efeito de consulta por protocolo estrutural. |
 | `adapters` | Adaptadores, domínio, contratos e packs. `platformdirs` pertence à resolução de caminhos. Só o cliente NotebookLM importa MCP e HTTPX sob demanda nos adaptadores. |
 | `packs` | Contratos e domínio. |
 | `contracts` | Domínio e bibliotecas de validação de schemas locais. |
 | `domain` | Domínio e biblioteca padrão para cálculo puro, sem I/O. |
 
-Operações e tarefas podem anotar `RunStore` sob `TYPE_CHECKING`. A composição fornece a instância real. Essa permissão de tipagem é específica e não se estende a SDKs ou à fachada.
+Operações, tarefas e planos podem anotar `RunStore` sob `TYPE_CHECKING`. A composição fornece a instância real. Essa permissão de tipagem é específica e não se estende a SDKs ou à fachada.
 
 [O teste de arquitetura](../../tests/unit/test_architecture.py) resolve imports estáticos locais, relativos e de pacotes, confere a matriz também nas anotações e procura ciclos de execução. A biblioteca padrão é permitida fora do domínio. A análise de imports não demonstra ausência de I/O dinâmico nem isolamento de processos.
 

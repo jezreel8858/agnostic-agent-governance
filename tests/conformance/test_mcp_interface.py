@@ -13,6 +13,7 @@ from aag.interfaces import cli
 from aag.interfaces.mcp import create_server
 
 EXPECTED_TOOLS = {
+    "plan_register", "plan_status", "plan_record",
     "prepare", "run_status", "execute", "reconcile",
     "task_prepare", "task_status", "task_execute", "task_reconcile",
     "consultation_prepare", "consultation_status", "consultation_execute",

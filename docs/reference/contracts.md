@@ -23,6 +23,8 @@ na rede.
 | `task_request` | Objetivo, revisão da proposta, alterações e checks declarados de uma tarefa. |
 | `input_manifest` | Identidade e hashes dos arquivos abrangidos por uma observação de entradas. |
 | `task` | Proposta preparada, aprovação, runs, conclusão histórica e verificação atual. |
+| `plan` | Plano portátil por revisão, decisões e tarefas com escopo explícito. |
+| `plan_record` | Acréscimo de progresso, implementação ou revisão ao plano registrado. |
 
 Todos os contratos públicos exigem `schema_version` com a string `"1"`,
 inclusive os envelopes `run` e `operation_result`. Essa versão é distinta
@@ -31,6 +33,77 @@ de seus respectivos contratos. Campos desconhecidos são rejeitados.
 Referências entre schemas são resolvidas
 por um registro local empacotado, sem recuperação de schemas na rede. O domínio
 aplica invariantes adicionais; validação de schema não concede permissão.
+
+## Colaboração
+
+O manifesto do pack aceita `skills[].references` opcional, com até 16 caminhos
+distintos em `skills/<id>/references/<nome>.md`. O limite de leitura é
+64 KiB por recurso. A [referência de planejamento](../../src/aag/packs/software-engineering/skills/planning/references/plan-contract.md)
+traz um JSON mínimo. O [schema do plano](../../src/aag/contracts/v1/plan.schema.json)
+fecha a estrutura em campos conhecidos, sem objetos recursivos.
+
+### Identidade e escopo
+
+Use `plan_id`, `task_id` e `record_id` de até 64 caracteres ASCII, iniciados
+por letra ou dígito, permitindo também ponto, hífen e sublinhado depois.
+`plan_revision` começa em 1 e avança um inteiro por alteração material.
+O digest SHA-256 cobre o JSON canônico completo, inclusive a ordem das listas.
+Uma revisão nova começa sem fatos herdados. A revisão antiga aceita leitura
+e repetição idêntica de um registro já persistido.
+
+O limite é 256 KiB de JSON canônico UTF-8, 64 tarefas e 128 arquivos no plano.
+Cada tarefa declara até 32 arquivos do plano, com até 256 entradas somadas.
+Use caminhos relativos portáteis e explícitos de até 512 caracteres.
+As dependências em `depends_on` apontam para tarefas do plano e não podem
+formar ciclos. `baseline` identifica a base declarada pelo autor. Confira
+repositório, versão e permissões no host ao retomar.
+
+No modo orientado, o runtime verifica a permissão de leitura e observa arquivos
+regulares existentes de até 1 MiB cada, sem links nem caminhos protegidos.
+Registre arquivos novos depois de criá-los. Para associar uma proposta
+governada, use `bounded_change` com a identidade, revisão e digest exatos da
+proposta já preparada. Inclua no escopo seus arquivos e entradas de checks.
+O runtime acrescenta `.aag/project.yaml` ao manifesto governado.
+A mesma proposta só pode ser referenciada pela mesma tarefa do mesmo plano.
+
+### Fatos e continuidade
+
+Cada [fato](../../src/aag/contracts/v1/plan_record.schema.json) contém
+`schema_version`, `plan_id`, `plan_revision`, `task_id`, `record_id`,
+`expected_version`, `kind` e `summary`. Limites de 16 KiB por fato, até 256
+por revisão, 32 itens por lista de notas e 2.048 caracteres por texto.
+Use a `version` global daquela revisão como `expected_version`, inicialmente
+zero. Em conflito, releia o estado e confira o que mudou. Repetir o mesmo
+ID e conteúdo devolve a posição original, sem renovar a evidência.
+
+| `kind` | Dados e significado |
+|---|---|
+| `progress` | Resumo e lista opcional `pending`. A atualização mais recente substitui a lista e uma nova implementação encerra a pendência anterior. |
+| `implementation` | O serviço observa o escopo da tarefa. Devolve `binding_digest` ligado a plano, revisão, tarefa, fato e manifesto. No modo governado exige conclusão válida. |
+| `review` | Informe `implementation_id` e `binding_digest` da última implementação, `verdict`, `origin`, `findings`, `limitations` e `declared_tests`. O serviço reconfere os arquivos antes de aceitar o parecer. |
+
+Use `PASS`, `CHANGES_REQUESTED` (com achado) ou `INCONCLUSIVE`. As origens
+declaradas são `self_review`, `other_session`, `native_subagent`, `external`
+ou `unspecified`. A independência permanece `unverified`. Quando disponível,
+informe o hash Git completo em `git_revision` (40 ou 64 dígitos hexadecimais
+minúsculos). A origem é declarada. O vínculo observado é o manifesto.
+Testes recebidos em `declared_tests` permanecem relatos. Só o percurso
+governado pode fornecer IDs em `observed_check_runs`.
+
+### Como ler o resultado
+
+`implementation_current` indica correspondência com a última implementação.
+`review.favorable` descreve o parecer, e `review.current` exige revisão do
+plano vigente, implementação correspondente e observação atual compatível.
+A alteração de conteúdo, uma implementação posterior ou uma verificação
+indisponível impede reutilizar o parecer. O histórico mantém achados e vínculos.
+
+O resumo distingue `implementation_pending`, `pending`, `stale`,
+`review_pending`, `changes_requested`, `inconclusive` e `reported`.
+Uma revisão solicitada ou já iniciada exige novo parecer favorável para
+prosseguir após correções. `reported` indica progresso registrado.
+A conclusão governada continua em `task status`. A primeira pendência com
+pré-requisitos satisfeitos orienta a retomada, sem disparar trabalho.
 
 ## Pedido de leitura
 

@@ -2,6 +2,7 @@
 
 - [Instalar e escolher os caminhos locais](installation.md).
 - [Preparar um bundle de host e iniciar o MCP](host-bundles.md).
+- [Avaliar a colaboração no Copilot para VS Code e IntelliJ](collaboration-pilots.md).
 - [Executar um piloto de tarefa em Codex ou Copilot JetBrains](bounded-change-host-pilot.md).
 - [Recuperar uma tarefa ou operação interrompida](recovery.md).
 - [Usar o NotebookLM como apoio consultivo](notebooklm-consultation.md).

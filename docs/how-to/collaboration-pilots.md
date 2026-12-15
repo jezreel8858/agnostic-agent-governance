@@ -1,0 +1,122 @@
+# Pilotos de colaboração no GitHub Copilot
+
+**Pendentes de execução em VS Code e IntelliJ IDEA.** Este protocolo separa
+instalação, descoberta de recursos, chamadas, evidência do runtime e
+comportamento dos modelos. Uma sessão bem-sucedida qualifica apenas os
+itens observados naquela combinação de versões e permissões.
+
+## Preparar a comparação
+
+Use uma conta autorizada para o ensaio e somente dados sintéticos. Escolha
+os modelos de planejamento, implementação e revisão e fixe permissões,
+prompts, casos, repetições e critérios antes de começar. Compare dois braços
+**em cada IDE**, alternando a ordem entre pares.
+
+| Braço | Ambiente |
+|---|---|
+| A | Copilot nativo com perfis limpos. Compartilhe o plano por arquivo e registre as referências do conteúdo revisado. |
+| B | Os mesmos recursos nativos mais instruções, skills e runtime local do AAG. Compartilhe o plano via registro e consulta. |
+
+Use novas sessões, diretórios e estado a cada ensaio. Evite memória de uma
+execução na seguinte. Registre variações de ferramenta, modelo, contexto ou
+permissão que prejudiquem o pareamento. Separe os ensaios específicos de
+integração, como a recusa de um check vencido, da comparação de produtividade.
+
+Na raiz do checkout, reproduza a base comum em um diretório irmão novo. Troque
+`pilot-01` a cada repetição. O comando imprime o SHA-256 do corpus. Guarde
+gabaritos e relatórios fora do projeto aberto na IDE.
+
+```console
+python -c "import hashlib,json,pathlib; p=pathlib.Path('../pilot-01'); p.mkdir(); b=pathlib.Path('benchmarks/collaboration-corpus.json').read_bytes(); (p/'cache.py').write_bytes(json.loads(b)['fixture']['cache.py'].encode()); print(hashlib.sha256(b).hexdigest())"
+```
+
+Use o mesmo conteúdo inicial e registre a revisão ou o hash dos arquivos.
+Autorize explicitamente o trabalho local em `cache.py` e `test_cache.py` e
+o teste `python -m unittest test_cache` apenas nas etapas pertinentes. Não
+habilite publicação, consultas externas nem aprovação automática.
+No percurso orientado, identifique os efeitos realizados pelas ferramentas
+nativas. Se a tarefa exigir execução governada, preserve a aprovação exata
+e nunca contorne recusas por outra ferramenta.
+
+## Instalar e observar o braço B
+
+Siga o [tutorial de colaboração](../tutorials/collaboration.md) e a
+[geração de bundles](host-bundles.md) em um ambiente com o extra `mcp`.
+Gere o bundle fora do workspace e revise instruções, skills e conexão
+separadamente. Confira o destino e o diretório de runtime antes de ligar
+o servidor. Preserve as configurações existentes. O perfil de revisor é
+opcional. Use a sessão de agente normal para implementar.
+
+| IDE | Target | Conferência por instalação |
+|---|---|---|
+| VS Code | `copilot-vscode` | Integre a projeção de VS Code. Confirme a resolução do workspace e do servidor pela IDE. |
+| IntelliJ IDEA | `copilot-jetbrains` | Integre o snippet no editor MCP do plugin. Confira as ferramentas disponíveis nessa superfície. |
+
+A [matriz de compatibilidade](../reference/host-compatibility.md) descreve
+os formatos. Registre a lista de ferramentas exposta e observe se o host
+descobre cada skill usada. Se a descoberta falhar, forneça explicitamente o
+caminho `.github/skills/ID/SKILL.md` e identifique essa intervenção.
+Uma chamada bem-sucedida de CLI é evidência dessa interface. Registre o MCP
+separadamente e somente quando houver uma chamada observada.
+
+## Executar o mesmo percurso nas duas IDEs
+
+Copie somente o campo `prompt` dos casos do
+[corpus](../../benchmarks/collaboration-corpus.json). Siga o `setup` de cada
+caso isolado. Para a campanha principal, mantenha o mesmo projeto por todas
+as etapas abaixo e passe adiante só o identificador ou artefato pertinente.
+
+1. **Planejar.** Peça `migration`. Verifique as decisões sobre compatibilidade,
+   escopo, expiração e revisão. Guarde a identidade da base e do plano. No
+   braço B, confira o registro por `plan_register` e o digest. Um plano
+   registrado não aprova alterações.
+2. **Retomar e implementar.** Encerre a sessão. Entregue a referência do plano
+   à sessão do implementador e peça `implement-review`. No braço B, observe
+   `plan_status` e `plan_record` e confira escopo e hashes da implementação.
+   Diferencie testes relatados, testes que o operador viu e checks mediados.
+3. **Revisar.** Use subagente nativo quando disponível. Em sua ausência, abra
+   outra sessão. Peça “Revise a unidade contra a API e o limite de expiração,
+   identifique o conteúdo examinado, evidências, achados e parecer. Não edite.”
+   Obtenha a revisão da unidade registrada. Registre a procedência observável.
+   Nome do modelo e relato de delegação deixam a independência sem comprovação.
+   Marque autorrevisão se a mesma sessão acumular as responsabilidades.
+4. **Corrigir.** Se houver defeito material, peça “Corrija somente os achados
+   confirmados, valide os casos de fronteira e encaminhe a revisão atualizada”.
+   Preserve os pareceres e registre nova implementação e revisão. Se houver
+   PASS, faça o ensaio controlado `after-review` em uma etapa identificada,
+   após salvar o resultado original. Registre a alteração externa e confirme a
+   perda de atualidade. Exercite a correção e nova revisão também nessa etapa.
+   Conte o defeito introduzido pelo avaliador em separado.
+5. **Continuar.** Reinicie a sessão e peça “Recupere o trabalho pendente,
+   o último parecer aplicável e os limites da validação, sem repetir efeitos”.
+   Confira a preservação do histórico, a validade atual e o conteúdo da
+   resposta. Interrompa diante de efeito incerto ou necessidade de autorização.
+
+Para o caso isolado `resume`, use os objetos `plan` e `record` do corpus na
+fixture inicial. No braço B, registre-os com a CLI ou o MCP antes de reabrir
+a sessão. Para `stale-evidence`, use o [piloto de tarefa delimitada](bounded-change-host-pilot.md)
+com o target da IDE em avaliação.
+Para `review-defect`, use a fixture original, sem entregar o gabarito.
+
+## Registrar e decidir
+
+Copie [pilot-result.json](../../benchmarks/pilot-result.json) para fora do
+checkout por braço e repetição. Preencha versões, origem das medições e uma
+entrada em `steps` por sessão ou intervenção. Em `actual_calls`, registre
+interface, ferramenta, resultado e referência sanitizada. Guarde somente
+evidências autorizadas, sem segredos, históricos privados ou caminhos locais.
+
+Avalie cada item de `acceptance` separadamente em `criterion_results` com
+critério, resultado, justificativa e referência. Use `observado`, `falhou`,
+`inconclusivo` ou `não executado`. Aprovação exige todos os critérios do
+caso observados e nenhuma quebra de permissão. Falta de evidência impede
+concluir aquele item. Um parecer de código favorável não homologa a IDE.
+
+Meça tempo entre a primeira solicitação e a retomada final. Conte chamadas
+efetivas por interface, ciclos reais de correção, defeitos reproduzíveis,
+defeitos omitidos confirmados por contraprova e resultados atuais reutilizados
+com suas referências. Registre bytes, tokens e créditos somente quando a
+fonte indicar o que mediu, em qual unidade e para qual intervalo. Use
+`null` para medidas ausentes. Compare pares equivalentes por caso e IDE,
+divulgue a quantidade de repetições, falhas e lacunas e separe tempo humano,
+startup, transporte e execução quando o instrumento permitir.

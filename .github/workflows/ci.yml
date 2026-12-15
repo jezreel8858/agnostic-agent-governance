@@ -60,6 +60,8 @@ jobs:
         run: python -m pytest -q
       - name: Smoke pure policy benchmark
         run: python benchmarks/policy.py --samples 10 --warmup 1
+      - name: Smoke offline collaboration and process handoff
+        run: python benchmarks/collaboration.py --samples 1 --revision "${{ github.sha }}"
       - name: Smoke installed package outside checkout
         shell: python
         run: |

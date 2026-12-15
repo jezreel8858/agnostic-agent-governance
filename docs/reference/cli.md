@@ -9,7 +9,8 @@ consumidora; para um percurso reproduzível, passe esse valor explicitamente.
 `--runtime-dir` e `--config` seguem a
 [precedência de configuração](configuration.md).
 
-As operações retornam JSON em stdout. Erros de aplicação retornam JSON em
+As operações retornam JSON em stdout, salvo a exportação Markdown.
+Erros de aplicação retornam JSON em
 stderr. A ajuda e os erros de sintaxe de argumentos são texto do parser.
 Um JSON de estado deve ser interpretado pelo seu `status` e `result`; a
 presença de uma resposta não significa que o efeito terminou com sucesso.
@@ -37,6 +38,9 @@ presença de uma resposta não significa que o efeito terminou com sucesso.
 | `task execute` | `TASK_ID --revision N` | Executa ou retoma operações elegíveis da proposta autorizada. |
 | `task status` | `TASK_ID --revision N` | Retorna histórico e validade atual da conclusão. |
 | `task reconcile` | `TASK_ID --revision N` | Reavalia efeitos incertos sem repetir operações. |
+| `plan register` | `--file PATH` | Registra uma revisão imutável. Retorna ID, revisão e digest. |
+| `plan status` | `PLAN_ID [--plan-revision N] [--task-id ID] [--record-id ID] [--export json\|markdown]` | Consulta progresso, detalhe ou exporta o plano. |
+| `plan record` | `--file PATH` | Acrescenta um fato, retornando posição e referência. |
 | `consultation prepare` | `--file PATH` | Resolve fontes e prepara a consulta sem transmitir a pergunta. |
 | `consultation execute` | `RUN_ID` | Revalida e envia a consulta aprovada, dentro do orçamento congelado. |
 | `consultation status` | `RUN_ID` | Preserva histórico e observa a validade atual de fontes e citações armazenadas. |
@@ -49,11 +53,30 @@ Os nomes disponíveis de host e os limites de cada projeção estão na
 [matriz de compatibilidade](host-compatibility.md). Para `validate`, os kinds
 incluem `request`, `operation_request`, `policy`, `host`, `host_capabilities`,
 `authorization`, `decision`, `pack_manifest`, `workflow`, `run`,
-`operation_result`, `task_request`, `input_manifest`, `task`,
+`operation_result`, `task_request`, `input_manifest`, `task`, `plan`, `plan_record`,
 `consultation_request`, `consultation_report`, `citation_proposals` e
 `citation_report`. Os schemas disponíveis são a fonte exata desses
 contratos. O diagnóstico de `doctor` é local e não autentica nem consulta
 um provedor externo.
+
+## Retomada entre sessões
+
+O [tutorial](../tutorials/collaboration.md) usa os [contratos de colaboração](contracts.md#colaboração).
+No MCP, passe o objeto JSON em `plan_register(plan)` ou `plan_record(record)`.
+Use `plan_status(plan_id, plan_revision?, task_id?, record_id?, export?)`
+para a mesma consulta da CLI. Mantenha workspace e runtime iguais.
+
+Por padrão, a consulta usa a revisão mais recente. O resumo informa
+`version`, `tasks` e `next_task_id`. Confirme `is_current` antes de retomar.
+A seleção por tarefa inclui a definição e `record_ids`. Por ID de fato,
+retorna o registro, a tarefa e seu resumo atual. Combine os dois filtros
+para conferir o vínculo. Uma seleção focal dispensa o histórico de outras
+tarefas e omite o cálculo global da próxima pendência.
+
+Para exportar, omita os filtros de tarefa e fato. `json` devolve o próprio
+plano, pronto para compartilhar. `markdown` escreve a apresentação em
+stdout ou no campo `markdown` do MCP. O histórico e as autorizações
+permanecem locais. Nenhum comando de plano aprova, altera código ou executa checks.
 
 ## Preparação e aprovação
 

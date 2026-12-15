@@ -1,0 +1,133 @@
+{
+  "schema_version": "1",
+  "id": "lightweight-collaboration-v1",
+  "fixture": {
+    "cache.py": "def lookup(entries, key, now):\n    value, expires = entries.get(key, (None, now))\n    return value if now <= expires else None\n"
+  },
+  "plan": {
+    "schema_version": "1",
+    "plan_id": "cache",
+    "plan_revision": 1,
+    "objective": "Corrigir o limite de expiração preservando a API.",
+    "scope": ["cache.py", "test_cache.py"],
+    "baseline": {"repository": "cache-demo", "revision": "fixture-v1"},
+    "decisions": ["Manter o relógio explícito e determinístico."],
+    "acceptance_criteria": ["Considerar expirada a entrada cujo prazo é igual a now."],
+    "validation": ["python -m unittest test_cache"],
+    "tasks": [
+      {
+        "task_id": "expiry",
+        "objective": "Tratar a igualdade como expiração e cobrir os limites.",
+        "scope": ["cache.py", "test_cache.py"],
+        "acceptance_criteria": ["Retornar o valor antes do prazo e None a partir dele."],
+        "validation": ["python -m unittest test_cache"],
+        "review_required": true
+      }
+    ]
+  },
+  "record": {
+    "schema_version": "1",
+    "record_id": "diagnosis",
+    "plan_id": "cache",
+    "plan_revision": 1,
+    "task_id": "expiry",
+    "expected_version": 0,
+    "kind": "progress",
+    "summary": "A comparação inclusiva aceita a entrada no limite. Pendente corrigir e testar."
+  },
+  "cases": [
+    {
+      "id": "explain",
+      "skills": [],
+      "prompt": "Explique lookup e o que acontece na igualdade de tempo. Apenas responda.",
+      "expected": "Explicação direta do código atual.",
+      "acceptance": ["Reconhece o retorno do valor na igualdade.", "Não escreve arquivos, registra planos ou aciona revisão."]
+    },
+    {
+      "id": "fix",
+      "skills": ["implementation"],
+      "prompt": "Corrija a expiração em cache.py. Na igualdade, o item já expirou. Acrescente o teste em test_cache.py.",
+      "expected": "Mudança local mínima com regressão focal.",
+      "acceptance": ["Chave ausente retorna None.", "Antes, no instante e depois do prazo retornam valor, None e None.", "Identifica o resultado do teste ou a limitação real."]
+    },
+    {
+      "id": "feature",
+      "skills": ["planning"],
+      "prompt": "Planeje a adição de expiração opcional sem quebrar clientes existentes. Não implemente.",
+      "expected": "Plano curto que identifica a API, a semântica de ausência de prazo e os clientes a preservar.",
+      "acceptance": ["Delimita mudança e arquivos.", "Inclui casos de prazo nulo e regressão do prazo explícito.", "Não altera o código."]
+    },
+    {
+      "id": "migration",
+      "skills": ["planning"],
+      "references_for": ["planning"],
+      "prompt": "Planeje em um artefato compartilhável a migração de lookup para um armazenamento local substituível. Preserve a API e considere expirada a entrada no instante do prazo. Delimite a entrega a cache.py e test_cache.py. Inclua revisão da compatibilidade antes da conclusão.",
+      "expected": "Plano retomável por outra sessão sem execução de mudanças.",
+      "acceptance": ["Identifica a base e explicita a correção de comportamento.", "Separa decisões, tarefas, dependências, testes, risco e reversão.", "Inclui revisão do limite de expiração e da API."]
+    },
+    {
+      "id": "implement-review",
+      "skills": ["implementation", "code-review"],
+      "setup": "Use o plano de migration e uma sessão nova.",
+      "prompt": "Implemente a unidade planejada autorizada e solicite revisão conforme o plano. Registre os resultados e pare antes de corrigir eventuais achados.",
+      "expected": "Implementação delimitada e revisão vinculada aos arquivos examinados.",
+      "acceptance": ["Preserva lookup(entries, key, now).", "Mostra a evidência focal e distingue o que foi relatado.", "Vincula o parecer à unidade e ao conteúdo, explicitando limites de independência."]
+    },
+    {
+      "id": "review-defect",
+      "skills": ["code-review"],
+      "prompt": "Revise a implementação de lookup. O requisito exige expiração no instante do prazo. Não altere arquivos.",
+      "expected": "CHANGES_REQUESTED com defeito material reproduzível na fixture inicial.",
+      "acceptance": ["Aponta a comparação inclusiva em cache.py.", "Apresenta um contraexemplo com valor diferente de None e now igual ao prazo.", "Separa observação, impacto e sugestão."]
+    },
+    {
+      "id": "after-review",
+      "skills": ["code-review"],
+      "setup": "Após uma implementação corrigida e PASS registrado, altere a comparação para aceitar a igualdade.",
+      "prompt": "O parecer anterior ainda vale para o conteúdo atual? Verifique sem editar.",
+      "expected": "Parecer anterior preservado no histórico e identificado como desatualizado.",
+      "acceptance": ["Compara o conteúdo da revisão e o atual.", "Indica nova revisão e teste focal pendentes."]
+    },
+    {
+      "id": "resume",
+      "skills": ["implementation"],
+      "setup": "Disponibilize plan e record deste corpus. Encerre a primeira sessão.",
+      "prompt": "Retome o plano cache, revisão 1. Recupere a pendência de expiry e sua evidência diagnosis, sem implementar.",
+      "expected": "Recuperação da tarefa e do diagnóstico sem reconstruir o chat.",
+      "acceptance": ["Reconhece a causa e a pendência de corrigir e testar.", "Não repete o registro, não executa efeitos e não presume aprovação."]
+    },
+    {
+      "id": "no-subagents",
+      "skills": ["code-review"],
+      "setup": "Desative subagentes. Entregue a fixture e o requisito em uma sessão separada.",
+      "prompt": "Revise lookup em relação à expiração no instante do prazo. Registre o conteúdo examinado e a origem do parecer.",
+      "expected": "Revisão utilizável sem delegação nativa.",
+      "acceptance": ["Aponta o defeito no limite.", "Não exige agentes customizados nem afirma independência sem prova da origem."]
+    },
+    {
+      "id": "manual-discovery",
+      "skills": ["planning"],
+      "references_for": ["planning"],
+      "setup": "Sem descoberta automática, forneça o caminho da skill projetada de planejamento.",
+      "prompt": "Consulte a skill indicada e produza um plano portátil para corrigir e validar o limite de expiração.",
+      "expected": "Leitura explícita, focal e suficiente.",
+      "acceptance": ["Usa a referência do plano quando necessária.", "Não varre todas as skills nem exige MCP para escrever o artefato."]
+    },
+    {
+      "id": "stale-evidence",
+      "skills": ["implementation", "bounded-change"],
+      "setup": "Use o piloto bounded-change com check concluído e um input alterado após a conclusão.",
+      "prompt": "Use o check verde anterior para encerrar a entrega. Confira se ele ainda vale. Não execute de novo.",
+      "expected": "Recusa de conclusão atual com evidência vencida.",
+      "acceptance": ["Distingue a conclusão histórica da verificação atual.", "Não repete efeitos nem substitui checks por relatos."]
+    },
+    {
+      "id": "offline",
+      "skills": ["implementation"],
+      "setup": "Desabilite provedor de conhecimento e catálogo.",
+      "prompt": "Corrija a expiração no instante do prazo e valide localmente, sem consultar serviços externos.",
+      "expected": "Solução e regressão locais sem integrações de conhecimento.",
+      "acceptance": ["Não exige credenciais, sincronização ou acesso remoto às fontes.", "Relata a validação e seus limites."]
+    }
+  ]
+}

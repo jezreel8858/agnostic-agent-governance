@@ -17,7 +17,7 @@ entre hosts.
 
 | Componente | Evidência nesta base | Limite |
 | --- | --- | --- |
-| Projeção de quatro targets | Testes determinísticos de arquivos, sintaxe JSON/TOML, origem canônica, repetição, conflitos, symlinks e simulação de junction/reparse Windows | Não inicia o host nem verifica que ele carregou os arquivos |
+| Projeção de cinco targets | Testes determinísticos de arquivos, sintaxe JSON/TOML, origem canônica, referências de skills, repetição, conflitos, symlinks e simulação de junction/reparse Windows | Não inicia o host nem verifica que ele carregou os arquivos |
 | Tradução de eventos Claude/Codex/Copilot CLI | Fixtures sintéticas com os formatos documentados e avaliação pelo núcleo | Não são eventos capturados de sessões reais |
 | Transporte MCP stdio | Handshake e chamadas com cliente/servidor oficiais do SDK Python | Não é uma sessão de um cliente Codex/Claude/Copilot |
 | Aprovação pela aplicação | O teste MCP confirma leitura executável, escrita pendente e rejeição de execução sem aprovação | Não autentica identidade humana; o operador local e a instalação são confiáveis |
@@ -41,6 +41,7 @@ aag --workspace /caminho/projeto render --host codex --output /caminho/bundles/c
 aag --workspace /caminho/projeto render --host claude --output /caminho/bundles/claude
 aag --workspace /caminho/projeto render --host copilot-cli --output /caminho/bundles/copilot-cli
 aag --workspace /caminho/projeto render --host copilot-jetbrains --output /caminho/bundles/jetbrains
+aag --workspace /caminho/projeto render --host copilot-vscode --output /caminho/bundles/vscode
 ```
 
 `--host-version` registra a versão informada pelo operador; não detecta nem
@@ -56,8 +57,9 @@ criação exclusiva impede sobrescrita concorrente. Não há merge automático n
 proteção contra um proprietário hostil alterando diretórios durante a operação.
 
 Cada bundle contém `BUNDLE.md`, `compatibility.json` e `bundle-manifest.json`. O
-manifesto associa o pack e sua versão aos digests das fontes e dos arquivos
-gerados. Instruções e skills vêm do manifesto explícito de
+manifesto associa o pack e sua versão aos digests SHA-256 das fontes
+canônicas em UTF-8 com quebras LF e dos bytes projetados. Instruções e
+skills vêm do manifesto explícito de
 `aag.packs/software-engineering`; não são descobertas por busca e não há download
 de extensões. Após mudança de conteúdo, gere outro destino para revisão e merge.
 
@@ -67,12 +69,19 @@ de extensões. Após mudança de conteúdo, gere outro destino para revisão e m
 | `claude` | `AGENTS.md`, `CLAUDE.md` com import explícito, `.claude/skills/*/SKILL.md` | `.claude/agents/aag-reviewer.md` | `.mcp.json`, objeto `mcpServers` |
 | `copilot-cli` | `.github/copilot-instructions.md`, `.github/skills/*/SKILL.md` | `.github/agents/aag-reviewer.agent.md` | `.github/mcp.json`, `mcpServers`, tipo `local` |
 | `copilot-jetbrains` | `.github/copilot-instructions.md`, `.github/skills/*/SKILL.md` | `.github/agents/aag-reviewer.agent.md` | `jetbrains-mcp.json`, objeto `servers`, para merge no editor da IDE |
+| `copilot-vscode` | `.github/copilot-instructions.md`, `.github/skills/*/SKILL.md` | `.github/agents/aag-reviewer.agent.md` | `.mcp.json` na raiz do workspace, `mcpServers`, tipo `stdio` |
 
-Os arquivos são candidatos à instalação manual. Em particular, o snippet do
-JetBrains não pressupõe descoberta automática por um caminho no repositório. O
-comando MCP gerado é `aag`, com workspace absoluto e as opções de runtime/config
-fornecidas. Instale o extra `[mcp]` no ambiente desse comando e regenere o bundle
-ao mover o projeto. Nenhuma credencial é incluída na configuração.
+Os arquivos são candidatos à instalação manual. Cada projeção distribui
+`planning`, `implementation`, `code-review` e `bounded-change`. A referência
+`planning/references/plan-contract.md` é distribuída junto à skill, com digest
+próprio. As [instruções de uso](../how-to/host-bundles.md) cobrem a leitura
+explícita onde faltar descoberta automática. O perfil de revisão é opcional.
+
+Instale o extra `[mcp]` no ambiente do comando `aag` se usar MCP. Os bundles
+de Codex, Claude, CLI e JetBrains levam o workspace absoluto e os caminhos
+de runtime/config fornecidos. Mantenha esses arquivos locais e regenere-os
+ao mover o projeto. A projeção VS Code usa referências de ambiente.
+Nenhum bundle inclui as credenciais de uma conexão.
 
 ## Diferenças documentadas dos hosts
 
@@ -114,7 +123,7 @@ mas seu carregamento e as decisões de confiança continuam a cargo do host.
 
 A [configuração MCP da CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers)
 aceita `.github/mcp.json` no projeto. A projeção restringe a lista às
-ferramentas de operação, tarefa e consulta do servidor AAG descritas na
+ferramentas de operação, tarefa, consulta e colaboração do servidor AAG descritas na
 seção [Transporte MCP](#transporte-mcp).
 
 O [contrato de hooks](https://docs.github.com/en/copilot/reference/hooks-reference)
@@ -140,7 +149,25 @@ usa o editor **Add MCP Tools** e objeto `servers`. Ele não compartilha o format
 de configuração da CLI. O serviço AAG pode governar as chamadas recebidas por
 MCP; ferramentas nativas da IDE permanecem fora desse caminho.
 
-Copilot SDK, Claude Agent SDK, Codex SDK, VS Code e agentes hospedados não são
+### GitHub Copilot no VS Code
+
+A projeção atende ao ambiente **Copilot** do VS Code. A documentação da
+Microsoft define os caminhos de [instruções](https://code.visualstudio.com/docs/agent-customization/custom-instructions),
+[skills e recursos relativos](https://code.visualstudio.com/docs/agents/reference/agent-skills-reference)
+e [perfis opcionais](https://code.visualstudio.com/docs/agent-customization/custom-agents).
+A [configuração MCP portátil](https://code.visualstudio.com/docs/agents/reference/mcp-configuration)
+usa `.mcp.json`, objeto `mcpServers` e argumentos stdio com referências
+como `${AAG_WORKSPACE}`. O ambiente de execução deve fornecer os valores.
+O formulário da IDE pode rejeitar expressões `${...}`. Nesse caso, confira
+o arquivo-fonte e a expansão efetiva no ambiente escolhido.
+
+O formato `.vscode/mcp.json` com objeto `servers` pertence à configuração
+gerida pelo editor para o ambiente Local legado. O AAG não gera essa
+variante nem infere que o editor encaminhará suas entradas. A projeção
+do VS Code não fornece tradução de eventos. Carregamento, permissões e
+chamadas nativas ficam pendentes de piloto.
+
+Copilot SDK, Claude Agent SDK, Codex SDK e agentes hospedados não são
 targets desta implementação. Compartilhar um fornecedor ou protocolo não
 estende automaticamente as declarações acima a essas outras superfícies.
 
@@ -172,7 +199,7 @@ ferramentas nem emite autorização.
 
 `create_server(workspace, runtime_dir=None, config_file=None, *, service=None)`
 cria o servidor opcional. `serve(...)` inicia somente stdio. O SDK é opcional ao
-importar domínio ou CLI. As 13 ferramentas delegam ao mesmo
+importar domínio ou CLI. As 16 ferramentas delegam ao mesmo
 `GovernanceService` usado pela CLI.
 
 | Tool | Entrada | Limite |
@@ -185,6 +212,9 @@ importar domínio ou CLI. As 13 ferramentas delegam ao mesmo
 | `task_status` | `task_id`, `proposal_revision` | Observa validade atual e preserva conclusão histórica |
 | `task_execute` | `task_id`, `proposal_revision` | Executa ou retoma o conjunto finito autorizado; não repete falhas |
 | `task_reconcile` | `task_id`, `proposal_revision` | Reavalia efeitos incertos; não substitui um check por relato |
+| `plan_register` | `plan` | Registra uma revisão imutável sem autorizar efeitos |
+| `plan_status` | `plan_id` e opções `plan_revision`, `task_id`, `record_id`, `export` | Consulta progresso e validade ou exporta JSON e Markdown |
+| `plan_record` | `record` | Registra progresso, implementação ou parecer, sem promover relatos a checks |
 | `consultation_prepare` | `request` no contrato `consultation_request` | Resolve aliases e revisões e prepara a consulta sem transmitir a pergunta ou aprová-la |
 | `consultation_status` | `run_id` | Retorna análise histórica e observação atual delimitada |
 | `consultation_execute` | `run_id` | Envia somente a consulta aprovada e congelada |
@@ -213,6 +243,7 @@ revisão. A aprovação da proposta ocorre pelo contexto local do operador.
 |---|---|---|
 | Codex, superfície e versão a registrar | Projeção e serviço MCP disponíveis para ensaio | Pendente |
 | Copilot no IntelliJ IDEA, IDE/plugin/versões a registrar | Projeção e serviço MCP disponíveis para ensaio | Pendente |
+| Copilot no VS Code, IDE/extensão/versões a registrar | Projeção e serviço MCP disponíveis para ensaio | Pendente |
 
 Uma homologação deve registrar a versão exata, sistema operacional, superfície,
 modo interativo ou headless, configurações efetivas e resultado por operação.

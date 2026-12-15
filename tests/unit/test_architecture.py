@@ -37,7 +37,7 @@ def _allowed(source, target, type_only):
     root = target.split(".")[0]
     if root in sys.stdlib_module_names:
         return layer != "aag.domain" or root in _DOMAIN_STDLIB
-    if (type_only and source in {"aag.application.operations", "aag.application.tasks"}
+    if (type_only and source in {"aag.application.operations", "aag.application.tasks", "aag.application.plans"}
             and target == "aag.adapters.storage.sqlite.RunStore"):
         return True
     allowed = _ALLOWED.get(source, _ALLOWED.get(layer, ()))
@@ -124,6 +124,11 @@ def test_production_import_boundaries_and_runtime_cycles():
     ("application.operations", "from . import tasks"),
     ("application.operations", "from .project import load_project"),
     ("application.tasks", "import aag.application.consultations as other"),
+    ("application.plans", "from .tasks import BoundedChange"),
+    ("application.plans", "from .service import GovernanceService"),
+    ("application.plans", "from aag.adapters.storage.sqlite import RunStore"),
+    ("application.tasks", "from .plans import Plans"),
+    ("domain.plans", "from ..adapters.evidence.manifest import observe_manifest"),
     ("application.tasks", "from aag.adapters.storage.sqlite import RunStore"),
     ("application.tasks", "from typing import TYPE_CHECKING\n"
                           "if TYPE_CHECKING:\n    from .service import GovernanceService"),

@@ -117,7 +117,7 @@ Cada raiz física de workspace recebe um namespace próprio em
 não compartilham automaticamente tentativas. Mover o diretório produz outra
 identidade local; não há migração automática de estado nesta entrega.
 
-Consultas usam o mesmo SQLite v2. Cada checkpoint confirma progresso,
+Consultas usam o mesmo SQLite. Cada checkpoint confirma progresso,
 revisão e evento juntos. A durabilidade local não se estende ao serviço remoto.
 
 Tarefas e seus runs compartilham esse estado. Um lock local entre processos
@@ -125,11 +125,10 @@ serializa operações e observações governadas no workspace. Todos os clientes
 precisam usar a mesma configuração de runtime para compartilhar essa
 coordenação; apontar outra raiz de estado não cria coordenação entre bancos.
 
-O schema do banco é migrado automaticamente de v1 para v2 ao abrir o
-`RunStore`, de forma aditiva e preservando runs e eventos. Isso é diferente
-de mover o estado entre identidades de workspace. O runtime antigo da
-fundação aceita somente v1 e recusará um banco já migrado para v2; não há
-downgrade automático. Preserve uma cópia anterior antes de testar retorno
+Ao abrir o `RunStore`, a migração aditiva v1 → v2 → v3 conserva eventos,
+runs, tarefas, autorizações e checkpoints. A v3 acrescenta planos, fatos e
+vínculos de colaboração. Versões antigas recusam schemas mais novos.
+Não há downgrade automático. Preserve uma cópia anterior antes de testar retorno
 à versão antiga, sem substituir estado em uso por outro processo.
 
 O serviço de execução rejeita runtime dentro do workspace consumidor.

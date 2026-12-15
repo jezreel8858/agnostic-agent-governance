@@ -29,7 +29,8 @@ e modelos deve favorecer a produtividade e o uso eficiente de IA.
 | Estado recuperável | SQLite por workspace, revisão, idempotência e reconciliação explícita de efeitos incertos. |
 | Runtime portátil | Paths resolvidos centralmente, defaults da plataforma e raiz configurável fora do consumidor. |
 | Fontes canônicas | Contratos e pack empacotados, com projeções de host identificadas. |
-| Integração opcional | MCP stdio e bundles para Codex, Claude, Copilot CLI e Copilot no JetBrains. |
+| Colaboração entre sessões | Plano JSON exportável, progresso por tarefa e pareceres vinculados aos arquivos examinados. |
+| Integração opcional | MCP stdio e bundles para Codex, Claude, Copilot CLI, VS Code e JetBrains. |
 | Consulta governada | Pergunta, destino e fontes congelados, aprovação exata e provedor opcional. |
 | Proveniência de código | Catálogo independente com revisões, cobertura e conferência focal de referências. |
 
@@ -38,13 +39,17 @@ o percurso local. A matriz de CI verifica Linux, Windows e macOS com Python
 3.12 e 3.13. A configuração dessa matriz não substitui a consulta do resultado
 do commit que você pretende utilizar.
 
-## Direção futura
+## Trabalhar entre sessões
 
-Queremos facilitar a passagem de trabalho entre quem planeja, implementa
-e revisa. A ideia é que outra sessão possa retomar uma tarefa a partir de
-um plano curto e de evidências, sem reconstruir toda a conversa. O
-[roadmap](docs/roadmap.md#colaboração-leve) descreve essa direção.
-Hoje o AAG não distribui tarefas entre agentes nem seleciona modelos.
+Peça ao modelo que investiga a mudança para registrar o plano. Na próxima
+sessão, escolha quem vai implementar e peça para retomar o próximo item.
+Quando for útil, outra sessão pode revisar a unidade entregue. O AAG confere
+se os arquivos continuam iguais aos da implementação examinada. O host
+cuida da escolha de modelos e da delegação.
+
+Experimente o [tutorial de colaboração](docs/tutorials/collaboration.md)
+sem credenciais ou agentes customizados. Para uma mudança simples, use
+diretamente a skill pertinente. As instruções também funcionam sem servidor.
 
 ## Começar
 
@@ -135,9 +140,9 @@ permitidas e recusas. O Actions executa a suíte ampla, valida documentação e
 instala o wheel fora do checkout. Na implementação local, use somente as
 verificações focais relacionadas à mudança.
 
-O [benchmark inicial](benchmarks/README.md) mede sete casos sintéticos de
-política pura, com amostras, latência e bytes JSON. Não mede comportamento
-de LLM nem atribui uma nota global à arquitetura.
+Os [benchmarks locais](benchmarks/README.md) medem política pura, bytes de
+contexto e retomada entre processos. Os [pilotos de IDE](docs/how-to/collaboration-pilots.md)
+avaliam separadamente descoberta, comportamento e consumo real e estão pendentes.
 
 O [roadmap](docs/roadmap.md) distingue recursos implementados de evidências
 operacionais ainda não obtidas. O [changelog](CHANGELOG.md) registra a

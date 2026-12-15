@@ -5,13 +5,18 @@ module does not implement the wire protocol or any independent policy decision.
 """
 
 from pathlib import Path
-from typing import Annotated, Any, Protocol
+from typing import Annotated, Any, Literal, Protocol
 
 from aag.domain.errors import GovernanceError
 from aag.domain.tasks import MAX_PROPOSAL_REVISION
 
 
 class Service(Protocol):
+    def register_plan(self, plan: dict) -> dict: ...
+    def record_plan(self, record: dict) -> dict: ...
+    def plan_status(self, plan_id: str, plan_revision: int | None = None,
+                    task_id: str | None = None, record_id: str | None = None,
+                    export: str | None = None) -> dict: ...
     def prepare(self, request: dict[str, Any]) -> dict[str, Any]: ...
     def status(self, run_id: str) -> dict[str, Any]: ...
     def execute(self, run_id: str) -> dict[str, Any]: ...
@@ -145,6 +150,38 @@ def create_server(
     ) -> dict[str, Any]:
         """Reconcile observed task evidence without repeating uncertain effects or approving them."""
         return service.reconcile_task(task_id, proposal_revision)
+
+    @server.tool(structured_output=True)
+    def plan_register(plan: dict[str, Any]) -> dict[str, Any]:
+        """Register an immutable v1 plan from the planning skill's plan-contract.md.
+
+        Start at plan_revision 1. A plan never approves or executes effects.
+        """
+        return service.register_plan(plan)
+
+    @server.tool(structured_output=True)
+    def plan_status(
+        plan_id: str, plan_revision: Annotated[int, Field(strict=True, ge=1)] | None = None,
+        task_id: str | None = None, record_id: str | None = None,
+        export: Literal["json", "markdown"] | None = None,
+    ) -> dict[str, Any]:
+        """Resume a plan. Check is_current, version and next_task_id before continuing.
+
+        Filter by task_id or record_id for detail, or export the plan without filters.
+        """
+        return service.plan_status(plan_id, plan_revision, task_id, record_id, export)
+
+    @server.tool(structured_output=True)
+    def plan_record(record: dict[str, Any]) -> dict[str, Any]:
+        """Append a fact without approving effects. Use schema_version "1", plan_id,
+        plan_revision, task_id, new record_id, expected_version from plan_status, kind
+        and summary. Use kind progress with optional pending notes, or implementation
+        to bind current files. For review supply implementation_id, binding_digest,
+        verdict (PASS, CHANGES_REQUESTED or INCONCLUSIVE), origin (self_review,
+        other_session, native_subagent, external or unspecified) and text arrays
+        findings, limitations and declared_tests. Reports never prove independence.
+        """
+        return service.record_plan(record)
 
     return server
 
