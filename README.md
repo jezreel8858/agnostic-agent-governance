@@ -73,6 +73,30 @@ um diretório ou commit público, comparar versões e retirar uma distribuição
 
 ## Começar
 
+### Windows corporativo
+
+Na raiz do checkout aprovado, escolha Python 3.12 ou 3.13 e uma pasta gravável
+fora dos projetos. O instalador prepara a entrada estável e o TOML local.
+Os comandos seguintes também funcionam fora do checkout.
+
+~~~powershell
+.\scripts\install.ps1 -Home D:\aag -WithMcp
+$aag = 'D:\aag\entry\Scripts\aag.exe'
+$config = 'D:\aag\config\config.toml'
+& $aag --version
+& $aag setup --home D:\aag --check
+& $aag --config $config doctor --mcp --probe
+& $aag self-test --offline
+~~~
+
+Se a política bloquear scripts, use o [bootstrap Python ou o wheel offline](docs/how-to/installation.md).
+Depois da [verificação local](docs/how-to/operational-readiness.md), registre
+as raízes no TOML, gere o bundle do IntelliJ e teste a
+[retomada em outra sessão](docs/how-to/session-continuity.md).
+Os pilotos nativos continuam pendentes.
+
+### Demonstração no checkout
+
 Use Python 3.12 ou posterior em um ambiente dedicado. Na raiz do checkout:
 
 ```console

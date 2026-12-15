@@ -234,7 +234,7 @@ truncamento e incerteza. Esta consulta não autoriza alterar código ou fontes.
 Em cada combinação, registre os seguintes cenários com dados autorizados
 e um escopo pequeno.
 
-1. Descoberta das 16 ferramentas AAG, ausência de `approve`/`resolve` no MCP
+1. Descoberta das ferramentas AAG habilitadas, ausência de `approve`/`resolve` no MCP
    e execução recusada antes da aprovação local.
 2. Preparação com projetos/revisões explícitos, aprovação exata e uma
    resposta com proveniência, lacunas e orçamento observado.

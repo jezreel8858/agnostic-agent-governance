@@ -33,6 +33,16 @@ O AAG é um monólito modular em um pacote Python. Altere o componente responsá
 | `benchmarks/` | Medições reproduzíveis do núcleo, separadas de avaliações comportamentais de modelos. |
 | `scripts/` | Ferramentas de manutenção do repositório. Nenhuma lógica de runtime indispensável deve ficar aqui. |
 
+O [percurso de operação local](../how-to/operational-readiness.md) parte de
+`scripts/install.ps1` e `install.py`. O adaptador `adapters/installation.py`
+prepara ambientes, valida candidatos e ativa versões. Em `adapters/storage/`,
+`preflight.py` inspeciona recursos, `observability.py` mantém métricas opcionais
+e `discovery.py` consulta referências de trabalho. `adapters/hosts/inspection.py`
+compara projeções. `application/views.py` concentra resumos de consultas.
+O inventário de ferramentas em `contracts/capabilities.py` serve ao transporte,
+ao diagnóstico e à projeção. `interfaces/self_test.py` exercita a distribuição
+com dados descartáveis. `benchmarks/experience.py` mede a operação offline.
+
 ## Direção das dependências
 
 Esta matriz descreve imports diretos. Cada linha inclui os módulos do próprio pacote quando aplicável. Uma seta no fluxo de execução pode representar uma chamada a um colaborador recebido pela composição.

@@ -10,9 +10,11 @@ consumidora; para um percurso reproduzível, passe esse valor explicitamente.
 `--runtime-dir` e `--config` seguem a
 [precedência de configuração](configuration.md).
 
-As operações retornam JSON em stdout, salvo a exportação Markdown individual.
-Erros de aplicação retornam JSON em
-stderr. A ajuda e os erros de sintaxe de argumentos são texto do parser.
+Por padrão as operações retornam JSON em stdout, salvo a exportação Markdown
+individual. Erros de aplicação seguem para stderr. Use `--format human` ou
+`--format table` no fim de doctor, self-test, projects, project resolve,
+pending, plan list, diagnósticos, task inspect ou consultas de status.
+A tabela é mais útil para listas. A opção de formato preserva os fatos. A ajuda e os erros de sintaxe de argumentos são texto do parser.
 Um JSON de estado deve ser interpretado pelo seu `status` e `result`; a
 presença de uma resposta não significa que o efeito terminou com sucesso.
 
@@ -26,7 +28,17 @@ presença de uma resposta não significa que o efeito terminou com sucesso.
 |---|---|---|
 | `init` | `--project-id ID` opcional | Cria o manifesto; preserva um manifesto existente. |
 | `bind-legacy-state` | Exige a opção global `--workspace PATH` | O operador confirma a continuidade do [estado v1 a v3](configuration.md#adoção-de-estado-v1-a-v3) uma única vez. |
-| `doctor` | `--probe` opcional | Mostra configuração/capacidades; probe exercita escrita e limpeza nos destinos locais. |
+| `setup` | `--home DIR` e opcionalmente `--check` ou `--dry-run` | Prepara ou inspeciona a configuração mínima. |
+| `upgrade` | `--check` ou `--from WHEEL [--wheelhouse DIR]` | Inspeciona ou ativa uma instalação candidata. |
+| `rollback` | `--home DIR` opcional | Reativa a versão anterior compatível sem restaurar bancos. |
+| `doctor` | `[--probe] [--mcp] [--host HOST] [--bundle DIR] [--host-version VERSION] [--executable PATH] [--skill ID@DIGEST]` | [Inspeciona o contexto](../how-to/operational-readiness.md). O probe testa os destinos e opcionalmente stdio. |
+| `diagnostics summary` e `diagnostics export` | Export exige `--output FILE` | Resume as métricas locais ou cria pacote JSON sanitizado. |
+| `self-test` | `--offline` | Exercita o pacote em fixtures temporárias. |
+| `project resolve` | `--path ROOT` | Em ecossistema, resolve uma única raiz absoluta registrada. |
+| `pending` | `[--limit N]` | Consulta pendências históricas do projeto. |
+| `plan list` | `[--query TEXTO] [--limit N] [--after ID]` | Lista as revisões mais recentes em ordem de ID. |
+| `task inspect` | `TASK_ID --revision N` | Exibe proposta, comandos efetivos, aprovação e diferenças disponíveis. |
+| `host verify` e `host diff` | `--host HOST --bundle DIR` e opções da projeção. Diff exige `--destination DIR` | Confere o staging e compara a instalação sem atualizá-la. |
 | `validate` | `--kind KIND --file PATH` | Valida um documento contra o schema empacotado. |
 | `evaluate` | `--file PATH` | Retorna decisão diagnóstica, pedido normalizado e digests; não reserva execução. |
 | `prepare` | `--file PATH` | Persiste uma tentativa, pronta ou aguardando aprovação. |
@@ -48,7 +60,7 @@ presença de uma resposta não significa que o efeito terminou com sucesso.
 | `consultation status` | `RUN_ID` | Preserva histórico e observa a validade atual de fontes e citações armazenadas. |
 | `consultation reconcile` | `RUN_ID` | Tenta observar o mesmo envio identificado, conforme capacidades, prazo e orçamento. |
 | `consultation verify` | `RUN_ID --file PATH` | Confere coordenadas propostas de referências observadas em uma leitura suplementar. |
-| `render` | `--host HOST --output PATH [--host-version VERSION] [--skill ID@DIGEST]...` | Gera uma projeção preservando arquivos divergentes. Cada seleção externa exige aprovação. |
+| `render` | `--host HOST --output PATH [--executable PATH] [--host-version VERSION] [--skill ID@DIGEST]...` | Gera uma projeção preservando arquivos divergentes. Cada seleção externa exige aprovação. |
 | `skills` | Subcomandos abaixo | Gerencia o acervo do operador sem abrir o SQLite dos projetos. |
 | `mcp` | Sem argumentos próprios | Inicia o transporte stdio opcional. |
 
@@ -58,9 +70,20 @@ incluem `request`, `operation_request`, `policy`, `host`, `host_capabilities`,
 `authorization`, `decision`, `pack_manifest`, `workflow`, `run`,
 `operation_result`, `task_request`, `input_manifest`, `task`, `plan`, `plan_record`, `ecosystem_plan`,
 `consultation_request`, `consultation_report`, `citation_proposals` e
-`citation_report`, além de `skill_manifest`. Os schemas disponíveis são a fonte exata desses
+`citation_report`, além de `skill_manifest`, `doctor`, `project_resolution`,
+`plan_list`, `plan_resume` e `pending`. Os schemas disponíveis são a fonte exata desses
 contratos. O diagnóstico de `doctor` é local e não autentica nem consulta
 um provedor externo.
+
+Para gerar ou conferir projeções com caminho absoluto, passe
+`--executable PATH` em `render`, `host verify` ou `host diff`.
+`skills verify-bundle` aceita `--host HOST` opcional. Confira a seleção completa
+no [guia dos bundles](../how-to/host-bundles.md).
+
+Em `plan status`, use `--view resume` para retomar uma revisão. Em `status`,
+`task status` e `consultation status`, use `--view compact` para reduzir o
+volume. Sem a opção, a resposta continua completa. Veja
+[como trocar de sessão ou modelo](../how-to/session-continuity.md).
 
 ## Biblioteca local
 
@@ -77,7 +100,7 @@ Use o SHA-256 hexadecimal minúsculo completo, sem prefixo.
 | `curate` | `ID --digest SNAPSHOT --license NOME --attribution TEXTO --review JSON [--adapted DIR]` | Valida e produz versão revisada. |
 | `approve` | `ID --digest HASH --reviewed --accept-risks` | Registra decisão sobre a versão final. |
 | `revoke` | `ID --digest HASH --reason TEXTO` | Registra retirada irreversível dessa versão. |
-| `verify-bundle` | `--bundle DIR --skill ID@DIGEST [--skill ID@DIGEST]...` | Confere a seleção externa esperada e as cópias. |
+| `verify-bundle` | `--bundle DIR [--host HOST] --skill ID@DIGEST [--skill ID@DIGEST]...` | Confere a seleção externa esperada e as cópias. |
 
 Consulte o [formato de revisão e o tratamento de falhas](../how-to/skill-imports.md).
 
@@ -104,8 +127,8 @@ identifica `ecosystem_id` e `project_ref` e conserva o registro em `result`.
 A exportação Markdown fica em `result.markdown`. Confira o destino e o digest
 antes de aprovar. A CLI recusa um alias isolado, caminho ou referência antiga.
 
-Omita `--project` em `projects`, `ecosystem-plan status`, `render`, `mcp`,
-`doctor` e `validate`. O último valida somente o schema. A CLI lê o
+Omita `--project` em `projects`, `project resolve`, `ecosystem-plan status`,
+`render`, `host`, `mcp`, `skills`, `doctor`, `diagnostics` e `validate`. O último valida somente o schema. A CLI lê o
 [plano comum](contracts.md#plano-de-ecossistema) pelo caminho indicado
 pelo operador. O MCP recebe apenas o conteúdo. A consulta devolve JSON
 também quando `partial` é verdadeiro e o código de saída é 1.

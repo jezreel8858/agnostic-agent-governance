@@ -1,5 +1,146 @@
 # Instalar e escolher os caminhos locais
 
+## Início rápido no Windows
+
+Escolha uma pasta local gravável pela sua conta, fora dos projetos, com espaço
+para dois ambientes completos. Use Python 3.12 ou 3.13 com venv e pip. Na raiz
+do checkout aprovado, execute no PowerShell, ajustando o interpretador.
+
+~~~powershell
+$python = (Get-Command python.exe).Source
+.\scripts\install.ps1 -Home D:\aag -Python $python -WithMcp
+$aag = 'D:\aag\entry\Scripts\aag.exe'
+$config = 'D:\aag\config\config.toml'
+& $aag --version
+& $aag setup --home D:\aag --check
+& $aag --config $config doctor --probe
+& $aag self-test --offline
+& $aag upgrade --check
+~~~
+
+Omitir `-WithMcp` instala o perfil mínimo. O bootstrap constrói o wheel a
+partir de uma cópia temporária e usa o índice do pip para obter dependências.
+Se a política local impedir scripts PowerShell, use diretamente o mesmo
+bootstrap Python. O exemplo também funciona com um interpretador absoluto
+sem entrada no PATH.
+
+~~~powershell
+& 'D:\Ferramentas Python\python.exe' -I -B .\scripts\install.py --home D:\aag --with-mcp
+~~~
+
+O bootstrap não altera PATH, registro, políticas da máquina nem a instalação
+Python global. Use a instalação gerenciada para testes e operação em uma
+máquina sem elevação. Proteja a raiz e a origem dos wheels com permissões
+da conta operadora. Um wheel contém código executável. Confirme procedência
+e integridade antes de instalá-lo.
+
+| Relativo à raiz | Finalidade |
+| --- | --- |
+| `entry/Scripts/aag.exe` | Entrada estável no Windows. Em Linux e macOS use `entry/bin/aag`. |
+| `versions/` | Ambientes isolados com o pacote e suas dependências. |
+| `config/config.toml` | Configuração mínima do operador com `runtime_dir` relativo ao TOML. |
+| `runtime/` | Estado, cache, temporários e logs criados sob demanda. |
+| `bundles/` | Destino disponível para preparar projeções antes da instalação manual. |
+| `backups/` | Espaço reservado a cópias explícitas. Nenhum banco é copiado automaticamente. |
+
+Informe `--config` em cada comando ou defina `$env:AAG_CONFIG_FILE = $config`
+na sessão. O instalador conserva a [precedência existente](../reference/configuration.md).
+O executável isolado não muda o default global. O [guia de bundles](host-bundles.md)
+mostra como configurar um servidor MCP para vários projetos no IntelliJ.
+O teste offline não homologa o cliente nativo.
+
+## Instalar de um wheel offline
+
+Em uma máquina conectada com a mesma plataforma, arquitetura e versão
+menor do Python, prepare os artefatos. Use um diretório de saída limpo.
+
+~~~powershell
+python -m venv 'D:\AAG build'
+$buildPython = 'D:\AAG build\Scripts\python.exe'
+& $buildPython -m pip install build
+& $buildPython -m build --wheel
+$wheel = (Get-ChildItem .\dist\agnostic_agent_governance-*.whl).FullName
+& $buildPython -m pip download --only-binary=:all: --dest '.\Pacote offline' "$wheel[mcp]"
+Copy-Item .\scripts\install.py, .\scripts\install.ps1 '.\Pacote offline'
+~~~
+
+Transfira os artefatos aprovados. No destino, abra a pasta transferida.
+Não é necessário copiar o checkout. O parâmetro `-Wheelhouse` exige um wheel
+local, desativa o índice e a cache do pip e restringe a resolução a uma
+cópia temporária de wheels locais validados. Reservar espaço para essa cópia
+evita seguir links de catálogos HTML. Dependências ausentes ou com referência
+direta falham.
+
+~~~powershell
+$wheel = (Get-ChildItem .\agnostic_agent_governance-*.whl).FullName
+$python = (Get-Command python.exe).Source
+.\install.ps1 -Home D:\aag -Python $python -Wheel $wheel -Wheelhouse $PWD.Path -WithMcp
+~~~
+
+Equivalente portátil, inclusive sob restrição de scripts PowerShell, usando
+a mesma pasta de artefatos.
+
+~~~powershell
+& $python -I -B .\install.py --home D:\aag --wheel $wheel --wheelhouse $PWD.Path --with-mcp
+~~~
+
+Usar apenas `--wheel` permite ao pip buscar as dependências. Repetir com o
+mesmo artefato e perfil valida a instalação sem trocar de ambiente. Selecione
+outra raiz para trocar de perfil ou versão menor de Python. A troca de wheel
+na mesma instalação exige `upgrade`.
+
+## Preparar e verificar a configuração
+
+O bootstrap prepara a configuração inicial. Também é possível usar qualquer
+CLI AAG instalada para criar a estrutura de dados. Execute, conforme necessário,
+`aag setup --home D:\aag --dry-run` para prever caminhos ausentes,
+`aag setup --home D:\aag` para criá-los e `aag setup --home D:\aag --check`
+para verificar sem escrita. A verificação retorna 1 se faltarem arquivos ou
+pastas. O setup não instala o executável, não cadastra projetos nem altera
+a IDE. TOML existente permanece intacto, inclusive comentários e seções
+adicionais. Em `installation_conflict`, confira manualmente a sintaxe, o
+`runtime_dir` e a existência de links. O doctor verifica a configuração efetiva.
+
+## Atualizar e reverter o executável
+
+Pare os servidores MCP e escritores antes da troca. Garanta que não há
+operações em curso. Passe a configuração e os overrides de runtime usados
+na operação. O exemplo usa um novo wheel previamente verificado.
+
+~~~powershell
+$aag = 'D:\aag\entry\Scripts\aag.exe'
+$config = 'D:\aag\config\config.toml'
+$pacote = 'D:\Próxima versão'
+$wheel = (Get-ChildItem "$pacote\agnostic_agent_governance-*.whl").FullName
+& $aag --config $config upgrade --check
+& $aag --config $config upgrade --from $wheel --wheelhouse $pacote
+& $aag self-test --offline
+~~~
+
+`upgrade --check` informa versão, SHA-256 do wheel selecionado, perfil e
+ambiente anterior, sem consultar um catálogo remoto. `upgrade --from` instala
+um candidato limpo, verifica dependências e identidade e troca atomicamente
+um arquivo de seleção `.pth` no ambiente de entrada. Uma instrução fixa
+`site.addsitedir` usa o ID hexadecimal do ambiente para carregar o diretório
+da distribuição e seus arquivos de inicialização Python, inclusive os de
+pywin32 no Windows. A instalação verifica o executável e a compatibilidade
+binária do Python. O executável gerado pelo pip permanece estável, inclusive
+quando está aberto no Windows. Se a validação ou a substituição falhar,
+a seleção atual permanece válida. O lock do sistema exclui trocas concorrentes.
+
+Para voltar à seleção imediatamente anterior, execute
+`& $aag --config $config rollback`. A troca requer contrato de estado
+compatível e bancos SQLite v4 legíveis, sem journal ou WAL pendente, nos
+runtimes gerenciado e selecionado. A verificação de estado é repetida antes
+da ativação. O lock da instalação não impede escritas de outros processos
+no runtime entre a última leitura e a troca. Mantenha os escritores parados.
+O comando não conhece runtimes adicionais usados por outras sessões.
+Verifique-os separadamente antes da troca.
+Não apague locks, não adote estado legado nem restaure bancos para contornar
+uma recusa. Nenhuma troca migra dados ou concede autorizações. Ambientes
+publicados anteriormente são conservados em `versions/` e ocupam espaço.
+Reinicie os servidores MCP após qualquer troca e confira o doctor.
+
 ## Instalação a partir do repositório
 
 A base requer Python 3.12 ou posterior; a matriz inicial verifica 3.12 e 3.13.
