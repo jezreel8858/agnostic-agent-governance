@@ -25,6 +25,7 @@ na rede.
 | `task` | Proposta preparada, aprovação, runs, conclusão histórica e verificação atual. |
 | `plan` | Plano portátil por revisão, decisões e tarefas com escopo explícito. |
 | `plan_record` | Acréscimo de progresso, implementação ou revisão ao plano registrado. |
+| `ecosystem_plan` | Composição de planos locais exatos e dependências entre suas tarefas. |
 
 Todos os contratos públicos exigem `schema_version` com a string `"1"`,
 inclusive os envelopes `run` e `operation_result`. Essa versão é distinta
@@ -125,6 +126,51 @@ sem sugerir próxima tarefa. Releia o estado, mesmo em consultas por tarefa
 ou registro. Revisões anteriores continuam disponíveis como histórico.
 O lock coordena clientes que usam o mesmo estado. Edições externas podem
 ocorrer durante a leitura dos arquivos.
+
+## Plano de ecossistema
+
+O host mantém o [documento JSON](../../src/aag/contracts/v1/ecosystem_plan.schema.json)
+em local autorizado. A consulta recebe o conteúdo e devolve o SHA-256 canônico
+em `plan_digest`. Guarde o digest junto à referência da revisão para conferir
+a retomada. A cada mudança material, avance `plan_revision` e recalcule o
+digest. Sem um histórico central, a comparação com versões anteriores cabe
+ao host.
+
+| Campo | Regra |
+|---|---|
+| `schema_version`, `ecosystem_id` | Use `"1"` e o identificador do ecossistema selecionado. |
+| `plan_id`, `plan_revision`, `objective` | Identidade, revisão positiva e objetivo transversal, com os limites do plano local. |
+| `projects` | De 1 a 32 projetos distintos. Cada entrada associa `project_ref` ao recibo local exato com `plan_id`, `plan_revision` e `plan_digest`. |
+| `dependencies` | Lista opcional de até 256 relações entre projetos distintos. Cada relação contém `task` e seu pré-requisito `depends_on`. Cada ponta informa `project_ref`, `plan_id` e `task_id`. |
+
+O limite é 256 KiB de JSON canônico e 128 tarefas somando os planos.
+A consulta confere as referências e os limites antes de observar evidências.
+Recusa relações duplicadas, tarefas inexistentes em planos acessíveis e
+ciclos que combinem dependências locais e transversais. As referências
+qualificadas são locais à instalação e ao runtime. Para mudar de máquina,
+registre os planos JSON portáteis e vincule os novos recibos e referências
+em outra revisão. As aprovações e evidências permanecem no estado local.
+
+### Interpretação da consulta
+
+`projects` preserva o vínculo solicitado, a versão observada dos fatos e
+os resumos das tarefas disponíveis, com a mesma procedência da consulta
+local. Uma referência inválida, um plano ausente ou um digest divergente
+deixa o projeto com `unavailable` e sem evidência atribuída. Uma revisão
+substituída fica marcada como `plan_superseded` e só fornece histórico.
+
+`partial` indica observação incompleta ou desatualizada, inclusive evidência
+`stale`. Mesmo com `partial: false` pode haver trabalho pendente. A leitura
+é sequencial por projeto (`atomic: false`), sem conclusão global.
+
+Cada tarefa lista em `blocked_by` os pré-requisitos diretos ainda
+insatisfeitos. Para liberar uma dependência, a tarefa precisa estar
+`reported` no plano vigente, com os próprios pré-requisitos satisfeitos.
+Uma revisão favorável obsoleta impede a continuidade em toda a cadeia,
+preservando os relatos locais. `ready_tasks` sugere pendências acessíveis
+sem esses bloqueios, inclusive em projetos independentes de uma falha.
+Confira cada destino ao retomar. Nenhuma sugestão autoriza efeitos ou
+substitui a verificação de conclusão governada.
 
 ## Pedido de leitura
 

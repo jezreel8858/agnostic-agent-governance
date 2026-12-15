@@ -43,15 +43,21 @@ def check_plan(plan: dict) -> None:
         if link := task.get("bounded_change"):
             task_identity(link["task_id"], link["proposal_revision"])
         dependencies[key] = task.get("depends_on", [])
-    # Check references only. Tasks need not be listed in dependency order.
+    check_dependencies(dependencies)
+
+
+def satisfied_tasks(dependencies: dict, reported: set) -> set:
+    """Only current reports with all transitive prerequisites count for continuity."""
     resolved = set()
-    while dependencies:
-        ready = {key for key, refs in dependencies.items() if resolved.issuperset(refs)}
-        if not ready:
-            raise GovernanceError("invalid_plan_dependencies", "Missing or cyclic task references")
-        for key in ready:
-            del dependencies[key]
+    while ready := {key for key in reported - resolved if resolved.issuperset(dependencies[key])}:
         resolved.update(ready)
+    return resolved
+
+
+def check_dependencies(dependencies: dict) -> None:
+    keys = set(dependencies)
+    if satisfied_tasks(dependencies, keys) != keys:
+        raise GovernanceError("invalid_plan_dependencies", "Missing or cyclic task references")
 
 
 def plan_reference(plan: dict) -> dict:
@@ -129,15 +135,8 @@ def progress(task: dict, records: list[dict], *, current: bool, verified: dict) 
 
 def next_task(tasks: list[dict], summaries: list[dict]) -> str | None:
     """Identify the first pending unit whose prerequisites have current evidence."""
-    complete = set()
-    changed = True
-    while changed:
-        changed = False
-        for task, summary in zip(tasks, summaries, strict=True):
-            if (summary["state"] == "reported" and task["task_id"] not in complete
-                    and complete.issuperset(task.get("depends_on", []))):
-                complete.add(task["task_id"])
-                changed = True
+    dependencies = {task["task_id"]: task.get("depends_on", []) for task in tasks}
+    complete = satisfied_tasks(dependencies, {s["task_id"] for s in summaries if s["state"] == "reported"})
     for task in tasks:
         if task["task_id"] not in complete and complete.issuperset(task.get("depends_on", [])):
             return task["task_id"]

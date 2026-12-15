@@ -60,7 +60,7 @@ def _absolute_environment(value: str, variable: str) -> Path:
     path = Path(value).expanduser()
     if not path.is_absolute():
         raise GovernanceError("relative_environment_path", f"{variable} must be absolute")
-    return path.resolve()
+    return path
 
 
 def resolve_paths(
@@ -70,31 +70,44 @@ def resolve_paths(
 ) -> RuntimePaths:
     env = os.environ if environment is None else environment
     explicit_config = config_file is not None or bool(env.get("AAG_CONFIG_FILE"))
+    config = config_location(config_file, env).resolve()
+    values = read_settings(config) if config.exists() or explicit_config else {}
+    return runtime_paths(runtime_dir, config, values.get("runtime_dir"), env)
+
+
+def config_location(config_file: Path | None, env: Mapping[str, str]) -> Path:
     if config_file is not None:
-        config = config_file.expanduser().resolve()
-    elif env.get("AAG_CONFIG_FILE"):
-        config = _absolute_environment(env["AAG_CONFIG_FILE"], "AAG_CONFIG_FILE")
-    else:
-        config = user_config_path("agnostic-agent-governance", appauthor=False) / "config.toml"
-    values: dict = {}
-    if config.exists() or explicit_config:
-        try:
-            values = tomllib.loads(config.read_text(encoding="utf-8"))
-        except (OSError, tomllib.TOMLDecodeError) as exc:
-            raise GovernanceError("invalid_local_config", f"{config}: {exc}") from exc
-        if set(values) - {"runtime_dir", "knowledge"}:
-            raise GovernanceError("invalid_local_config", "Only runtime_dir and knowledge are supported")
-        if "runtime_dir" in values and (
-            not isinstance(values["runtime_dir"], str) or not values["runtime_dir"].strip()
-        ):
-            raise GovernanceError("invalid_local_config", "runtime_dir must be a nonempty path")
+        return config_file.expanduser().absolute()
+    if env.get("AAG_CONFIG_FILE"):
+        return _absolute_environment(env["AAG_CONFIG_FILE"], "AAG_CONFIG_FILE")
+    return user_config_path("agnostic-agent-governance", appauthor=False) / "config.toml"
+
+
+def read_settings(config: Path) -> dict:
+    try:
+        values = tomllib.loads(config.read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError) as exc:
+        raise GovernanceError("invalid_local_config", "Cannot read local TOML configuration") from exc
+    if set(values) - {"runtime_dir", "knowledge", "ecosystems"}:
+        raise GovernanceError("invalid_local_config", "Unknown local configuration field")
+    if "runtime_dir" in values and (
+        not isinstance(values["runtime_dir"], str) or not values["runtime_dir"].strip()
+    ):
+        raise GovernanceError("invalid_local_config", "runtime_dir must be a nonempty path")
+    return values
+
+
+def runtime_paths(runtime_dir: Path | None, config: Path, configured: str | None,
+                  env: Mapping[str, str]) -> RuntimePaths:
     if runtime_dir is not None:
         base, source = runtime_dir.expanduser().resolve(), "argument"
     elif env.get("AAG_RUNTIME_DIR"):
-        base = _absolute_environment(env["AAG_RUNTIME_DIR"], "AAG_RUNTIME_DIR")
+        base = _absolute_environment(env["AAG_RUNTIME_DIR"], "AAG_RUNTIME_DIR").resolve()
         source = "environment"
-    elif values.get("runtime_dir"):
-        selected = Path(values["runtime_dir"]).expanduser()
+    elif configured:
+        selected = Path(configured).expanduser()
+        if not selected.is_absolute() and (selected.drive or selected.root):
+            raise GovernanceError("invalid_local_config", "Ambiguous drive-relative runtime_dir")
         base = (selected if selected.is_absolute() else config.parent / selected).resolve()
         source = "local_config"
     else:

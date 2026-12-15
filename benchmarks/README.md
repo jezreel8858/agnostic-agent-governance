@@ -69,6 +69,38 @@ leitura por uma IDE. Os tempos da fachada e da CLI são de chamadas distintas.
 Uma divergência na retomada encerra o instrumento com erro. O CI executa um
 smoke de cada benchmark, sem limiar de latência ou conta de serviço.
 
+### Um projeto em ecossistemas de tamanhos diferentes
+
+O mesmo comando mede `ecosystems.samples` para 1, 10 e 32 projetos. Cada
+repetição cria três cadastros independentes, com a mesma fixture `cache.py`
+e um manifesto por projeto. A preparação dos diretórios e a conferência das
+respostas ficam fora dos intervalos. A operação lê o arquivo no último projeto
+cadastrado e confere o conteúdo recebido. `listing_bytes` mede a listagem
+serializada em JSON canônico UTF-8.
+
+Compare os campos de `service_us` em microssegundos, por tamanho do cadastro.
+
+| Campo | Intervalo medido |
+|---|---|
+| `initialize` | Construção do ecossistema a partir do TOML no processo já iniciado. |
+| `discover` | Listagem dos projetos com informações dos manifestos. |
+| `resolve` | Validação isolada da referência emitida para o alvo. |
+| `first_service` | Seleção pela referência, incluindo nova validação e primeira abertura do SQLite. |
+| `prepare` | Preparação da operação local `workspace.read`. |
+| `select_again` | Seleção explícita pelo mesmo vínculo para a chamada seguinte. |
+| `execute` | Execução da leitura governada pelo serviço selecionado. |
+
+Após os tempos, uma repetição adicional por tamanho confere
+`ecosystems.access_checks` com eventos de auditoria do CPython. O smoke falha
+se algum banco for aberto antes da seleção do serviço ou se algum código for
+aberto antes do preparo da leitura. Também rejeita listagens de diretórios sob
+as raízes sintéticas e abertura de arquivos de outros projetos após a descoberta.
+Exige exatamente um banco e um arquivo de código
+distintos, ambos do alvo. A descoberta pode abrir os manifestos. A conferência
+cobre os eventos Python de abertura de arquivos, conexão SQLite e enumeração
+de diretórios. Consultas de metadados e acessos nativos sem esses eventos ficam
+fora da medição. As amostras não estabelecem limites de latência para as IDEs.
+
 ## Avaliação comportamental
 
 O conjunto de recursos escolhido por caso é uma hipótese de carga. A conferência

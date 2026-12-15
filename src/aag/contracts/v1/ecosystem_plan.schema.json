@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:ecosystem-plan",
+  "title": "Ecosystem plan by exact local references",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "ecosystem_id", "plan_id", "plan_revision", "objective", "projects"],
+  "properties": {
+    "schema_version": {"const": "1"},
+    "ecosystem_id": {"type": "string", "maxLength": 64, "pattern": "^[A-Za-z][A-Za-z0-9_-]*$", "not": {"pattern": "\\s"}},
+    "plan_id": {"$ref": "urn:aag:contracts:v1:plan#/$defs/id"},
+    "plan_revision": {"$ref": "urn:aag:contracts:v1:plan#/$defs/revision"},
+    "objective": {"$ref": "urn:aag:contracts:v1:plan#/$defs/text"},
+    "projects": {"type": "array", "minItems": 1, "maxItems": 32, "items": {"$ref": "#/$defs/project"}},
+    "dependencies": {"type": "array", "maxItems": 256, "items": {"$ref": "#/$defs/dependency"}}
+  },
+  "$defs": {
+    "project_ref": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}@[0-9a-f]{64}$", "not": {"pattern": "\\s"}},
+    "project": {
+      "type": "object", "additionalProperties": false,
+      "required": ["project_ref", "plan_id", "plan_revision", "plan_digest"],
+      "properties": {
+        "project_ref": {"$ref": "#/$defs/project_ref"},
+        "plan_id": {"$ref": "urn:aag:contracts:v1:plan#/$defs/id"},
+        "plan_revision": {"$ref": "urn:aag:contracts:v1:plan#/$defs/revision"},
+        "plan_digest": {"$ref": "urn:aag:contracts:v1:plan#/$defs/digest"}
+      }
+    },
+    "task": {
+      "type": "object", "additionalProperties": false,
+      "required": ["project_ref", "plan_id", "task_id"],
+      "properties": {
+        "project_ref": {"$ref": "#/$defs/project_ref"},
+        "plan_id": {"$ref": "urn:aag:contracts:v1:plan#/$defs/id"},
+        "task_id": {"$ref": "urn:aag:contracts:v1:plan#/$defs/id"}
+      }
+    },
+    "dependency": {
+      "type": "object", "additionalProperties": false,
+      "required": ["task", "depends_on"],
+      "properties": {
+        "task": {"$ref": "#/$defs/task"},
+        "depends_on": {"$ref": "#/$defs/task"}
+      }
+    }
+  }
+}

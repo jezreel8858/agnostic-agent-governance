@@ -15,3 +15,4 @@ Mudanças futuras devem atualizar o status ou indicar o registro que as substitu
 | [0007](0007-modular-composition.md) | Composição explícita e operações compartilhadas no monólito modular. |
 | [0008](0008-governed-knowledge-runtime.md) | Consulta governada com provedor e catálogo independentes, recuperação e conferência de referências. |
 | [0009](0009-lightweight-collaboration.md) | Planos portáteis, progresso derivado e validade da revisão. |
+| [0010](0010-multi-project-ecosystem.md) | Resolução explícita de projetos e consulta de planos transversais. |

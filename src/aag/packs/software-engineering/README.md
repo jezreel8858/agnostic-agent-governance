@@ -9,6 +9,9 @@ require no custom agent, server or active workflow. Skills are guidance for
 consumer projects. The repository root's contributor instructions stay private
 to AAG development. Runtime controls remain in the policy and application.
 
+Pack 1.4.0 guides these roles across projects. Select the authorized project
+explicitly, load its guidance on demand and keep evidence bound to its local plan.
+
 Declare each skill's exact `skills/<id>/SKILL.md` and any optional `references`
 as pack-relative `skills/<id>/references/<name>.md` paths in distribution order.
 Use the existing two-line metadata format and relative Markdown links. Each

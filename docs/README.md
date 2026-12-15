@@ -7,6 +7,7 @@ testes disponíveis e homologação operacional.
 | Preciso de… | Começar por |
 |---|---|
 | Um percurso completo executável | [Tutorial de alteração local](tutorials/local-change.md). |
+| Coordenar projetos com um servidor MCP | [Tutorial de ecossistemas](tutorials/ecosystem.md). |
 | Retomar um plano em outra sessão | [Colaboração por artefatos](tutorials/collaboration.md) e [pilotos em VS Code e IntelliJ](how-to/collaboration-pilots.md). |
 | Instalar sem depender da unidade do sistema | [Instalação e paths](how-to/installation.md). |
 | Preparar uma integração de IDE/CLI | [Bundles de host](how-to/host-bundles.md). |

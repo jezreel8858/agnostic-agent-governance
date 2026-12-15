@@ -87,6 +87,18 @@ resolve o workspace e as raízes locais, constrói o banco e o lock e injeta
 o executor, a observação do manifesto e os leitores de configuração.
 Inicialização, diagnóstico e geração de bundles não exigem abrir o banco.
 
+No [modo ecossistema](../architecture/decisions/0010-multi-project-ecosystem.md),
+`Ecosystem` resolve a referência explícita antes de cada chamada. O mesmo
+`GovernanceService` continua atendendo uma única raiz. O cadastro local
+não participa da seleção de fontes de conhecimento. Incluir um serviço no
+TOML não permite enviar seu código a terceiros.
+
+A consulta transversal primeiro confere os planos exatos e as dependências.
+Depois consulta a atualidade de cada plano pelo mesmo percurso local.
+Um parecer obsoleto no produtor pode bloquear a sugestão de continuar no
+consumidor, preservando o que já foi registrado em ambos. O host decide
+como retomar e só carrega as instruções dos projetos necessários.
+
 `Operations` usa a política do domínio tanto no diagnóstico quanto na
 preparação. Uma leitura de configuração fornece o digest do projeto, os
 checks resolvidos e a política de uma proposta. Os filhos compartilham

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from aag.application.service import (
     HOST_TARGETS,
+    Ecosystem,
     GovernanceService,
     doctor,
     initialize_project,
@@ -32,10 +33,18 @@ def _positive_revision(value: str) -> int:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="aag", description="Agnostic Agent Governance")
     parser.add_argument("--version", action="version", version='{"version": "0.1.0"}')
-    parser.add_argument("--workspace", type=Path, default=Path.cwd())
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--workspace", type=Path)
+    mode.add_argument("--ecosystem", help="Select a registered ecosystem instead of a single workspace")
+    parser.add_argument("--project", help="Qualified reference from projects (ecosystem mode only)")
     parser.add_argument("--runtime-dir", type=Path)
     parser.add_argument("--config", type=Path)
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("projects", help="List registered projects and qualified references")
+    shared = commands.add_parser("ecosystem-plan", help="Inspect a host-owned composition of local plans")
+    shared.add_subparsers(dest="action", required=True).add_parser("status").add_argument(
+        "--file", type=Path, required=True,
+    )
     init = commands.add_parser("init", help="Initialize project metadata without overwriting it")
     init.add_argument("--project-id")
     diagnostic = commands.add_parser("doctor", help="Inspect effective runtime paths and capabilities")
@@ -112,32 +121,64 @@ def _load(path: Path) -> dict:
 
 
 def _dispatch(args: argparse.Namespace) -> dict | None:
+    if args.ecosystem is None and (args.project is not None or args.command in {"projects", "ecosystem-plan"}):
+        raise GovernanceError("ecosystem_required", "Select --ecosystem explicitly")
+    if args.project is not None and args.command in {
+        "validate", "doctor", "projects", "ecosystem-plan", "render", "mcp",
+    }:
+        raise GovernanceError("unexpected_project", "This command does not select a project")
     if args.command == "validate":
         validate(args.kind, _load(args.file))
         return {"status": "valid", "kind": args.kind}
+    eco = Ecosystem(args.ecosystem, args.runtime_dir, args.config) if args.ecosystem is not None else None
+    if eco is not None:
+        if args.command == "projects":
+            return eco.projects()
+        if args.command == "ecosystem-plan":
+            return eco.plan_status(_load(args.file))
+        if args.command == "render":
+            return eco.render(args.host, args.output, args.host_version)
+        if args.command == "mcp":
+            from aag.interfaces.mcp import serve
+
+            serve(ecosystem=eco)
+            return None
+        if args.command != "doctor":
+            if args.project is None:
+                raise GovernanceError("project_required", "Use --project with a reference from projects")
+            if args.command == "init":
+                result = initialize_project(eco.resolve(args.project), args.project_id)
+            else:
+                result = _project_command(args, eco.service(args.project))
+            return eco.envelope(args.project, result)
     if args.command == "doctor":
         return doctor(args.runtime_dir, args.config, probe=args.probe)
+    workspace = args.workspace or Path.cwd()
     if args.command == "init":
-        return initialize_project(args.workspace, args.project_id)
+        return initialize_project(workspace, args.project_id)
     if args.command == "render":
-        return render_bundle(args.workspace, args.host, args.output, host_version=args.host_version,
+        return render_bundle(workspace, args.host, args.output, host_version=args.host_version,
                              runtime_dir=args.runtime_dir, config_file=args.config)
     if args.command == "mcp":
         from aag.interfaces.mcp import serve
 
-        serve(workspace_root(args.workspace), runtime_dir=args.runtime_dir, config_file=args.config)
+        serve(workspace_root(workspace), runtime_dir=args.runtime_dir, config_file=args.config)
         return None
-    service = GovernanceService(args.workspace, runtime_dir=args.runtime_dir, config_file=args.config)
+    service = GovernanceService(workspace, runtime_dir=args.runtime_dir, config_file=args.config)
+    result = _project_command(args, service)
+    if args.command == "plan" and args.plan_action == "status" and args.export == "markdown":
+        print(result["markdown"])
+        return None
+    return result
+
+
+def _project_command(args: argparse.Namespace, service: GovernanceService) -> dict:
     if args.command == "plan":
         if args.plan_action == "register":
             return service.register_plan(_load(args.file))
         if args.plan_action == "record":
             return service.record_plan(_load(args.file))
-        result = service.plan_status(args.plan_id, args.plan_revision, args.task_id, args.record_id, args.export)
-        if args.export == "markdown":
-            print(result["markdown"])
-            return None
-        return result
+        return service.plan_status(args.plan_id, args.plan_revision, args.task_id, args.record_id, args.export)
     if args.command == "consultation":
         if args.consultation_action == "prepare":
             return service.prepare_consultation(_load(args.file))
@@ -178,9 +219,11 @@ def main(argv: list[str] | None = None) -> int:
         result = _dispatch(args)
         if result is not None:
             print(json.dumps(result, ensure_ascii=False, sort_keys=True, allow_nan=False))
+            if args.project is not None:
+                result = result["result"]
             if result.get("status") in {
                 "failed", "needs_reconciliation", "stale", "incomplete", "superseded",
-            } or result.get("conflicts"):
+            } or result.get("conflicts") or (args.command == "ecosystem-plan" and result["partial"]):
                 return 1
         return 0
     except GovernanceError as exc:

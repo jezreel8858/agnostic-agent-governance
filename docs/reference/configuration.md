@@ -2,7 +2,7 @@
 
 Existem duas configurações com responsabilidades distintas: o manifesto do
 projeto, que pode ser versionado, e a configuração local da máquina, que
-define paths e conexões opcionais de conhecimento.
+define caminhos, ecossistemas e conexões opcionais de conhecimento.
 
 ## Manifesto do projeto
 
@@ -48,7 +48,7 @@ O AAG não sobrescreve um manifesto existente ao repetir `init`.
 
 ## Configuração local
 
-O arquivo local é TOML e aceita `runtime_dir` e `knowledge`:
+O arquivo local é TOML e aceita `runtime_dir`, `ecosystems` e `knowledge`.
 
 ```toml
 runtime_dir = "D:/aag-runtime"
@@ -64,6 +64,55 @@ A localização desse arquivo segue a ordem:
 Uma configuração explícita ausente ou inválida produz erro. Campos não
 reconhecidos também são rejeitados. A precedência de valores não torna válido
 um arquivo de configuração malformado.
+
+## Ecossistemas
+
+O operador mantém o TOML fora dos workspaces, em arquivo regular sem hardlinks.
+Selecione explicitamente um cadastro com `--ecosystem seguros`. O modo
+individual continua disponível sem essa seção.
+
+```toml
+runtime_dir = "D:/aag/runtime"
+
+[ecosystems.seguros.projects]
+orcamento = "D:/workspace/orcamento-service"
+sinistro = "D:/workspace/sinistro-service"
+frontend = "D:/workspace/frontend-angular"
+```
+
+Nomes de ecossistema e aliases começam com letra ASCII e aceitam também
+dígitos, hífen e sublinhado até 64 caracteres. Use a grafia exata.
+Colisões de caixa são inválidas. Cada cadastro selecionado contém de 1 a 64
+raízes físicas explícitas. Caminhos relativos de projeto partem da pasta do
+TOML. Use caminhos diretos, sem links, junctions, curingas ou expansão de
+variáveis. Pastas vizinhas não são descobertas. Raízes iguais ou aninhadas
+são recusadas, inclusive variantes de caixa e normalização Unicode.
+Mantenha estado, logs, cache e temporários separados das raízes cadastradas.
+
+`projects` e `ecosystem_projects()` leem o cadastro e os manifestos
+`.aag/project.yaml`. Não abrem os bancos ou leem código. Cada entrada traz
+`alias`, `project_ref`, `project_id`, `available` e `initialized`. Um diretório
+acessível sem manifesto tem `available: true`, `initialized: false` e
+`reason.code` igual a `project_not_initialized`. Um diretório ausente ou
+manifesto inválido aparece indisponível. A listagem não testa gravabilidade,
+integridade de cada banco ou disponibilidade dos provedores.
+
+A referência `alias@<64 dígitos hexadecimais>` vincula o ecossistema, o
+alias, o SHA-256 do caminho canônico, a identidade do diretório fornecida
+pelo sistema de arquivos e o caminho do SQLite naquele runtime.
+O alias pode diferir do `project_id` local e dos nomes do catálogo de
+conhecimento. Uma mesma raiz no mesmo runtime usa o mesmo banco sob aliases
+de ecossistemas diferentes. Use sempre a mesma grafia canônica da raiz.
+
+O processo confere identidade, tamanho e datas do arquivo de configuração,
+caminhos de runtime e o destino selecionado antes de encaminhar chamadas.
+Uma mudança detectada no TOML exige reinício do servidor e nova consulta
+das referências. Reinicie também se uma raiz ausente voltar a existir ou
+se o diretório for substituído. Após remapear o alias ou mudar de runtime,
+revise também o plano compartilhado. Uma referência identifica o destino, sem conceder
+autorização. Não há proteção contra um processo hostil que consiga trocar
+arquivos durante a operação ou forjar metadados. Preserve a propriedade e
+as permissões dos diretórios locais.
 
 ## Conexões de conhecimento
 

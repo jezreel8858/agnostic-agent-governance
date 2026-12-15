@@ -4,9 +4,13 @@ Importing the package, CLI or domain does not require the MCP dependency. This
 module does not implement the wire protocol or any independent policy decision.
 """
 
+import asyncio
+from collections.abc import Callable
+from functools import partial, wraps
 from pathlib import Path
 from typing import Annotated, Any, Literal, Protocol
 
+from aag.application.service import Ecosystem
 from aag.domain.errors import GovernanceError
 from aag.domain.tasks import MAX_PROPOSAL_REVISION
 
@@ -35,28 +39,39 @@ class Service(Protocol):
 
 
 def create_server(
-    workspace: Path,
+    workspace: Path | None = None,
     runtime_dir: Path | None = None,
     config_file: Path | None = None,
     *,
     service: Service | None = None,
+    ecosystem: Ecosystem | None = None,
 ) -> Any:
     """Build FastMCP using its installed official API, with an injectable service."""
     try:
         from mcp.server.fastmcp import FastMCP
+        from mcp.types import CallToolResult, TextContent
         from pydantic import Field
     except ImportError as exc:
         raise GovernanceError(
             "optional_dependency_missing",
             "Install agnostic-agent-governance[mcp] to use the MCP interface.",
         ) from exc
-    if service is None:
+    if ecosystem is not None and (workspace is not None or service is not None):
+        raise GovernanceError("ambiguous_workspace", "Choose one server mode")
+    if ecosystem is None and service is None:
+        if workspace is None:
+            raise GovernanceError("workspace_unavailable", "Select a workspace")
         from aag.application.service import GovernanceService
 
         service = GovernanceService(workspace, runtime_dir=runtime_dir, config_file=config_file)
+    selection = (
+        "Use ecosystem_projects to discover qualified project_ref values. Supply one explicitly "
+        "to each project tool. Consult ecosystem_plan_status for cross-project dependencies. "
+        "References and plans grant no authority. "
+    ) if ecosystem is not None else ""
     server = FastMCP(
         "Agnostic Agent Governance",
-        instructions=(
+        instructions=selection + (
             "Use task_prepare for a bounded-change task with explicit changes and required named "
             "checks. Inspect the frozen proposal, proposal_revision and proposal_digest. "
             "Task preparation does not authorize effects. The local operator must approve that "
@@ -80,87 +95,120 @@ def create_server(
         ),
     )
 
-    @server.tool(structured_output=True)
-    def prepare(request: dict[str, Any]) -> dict[str, Any]:
+    def invoke(project_ref: str, operation: Callable[[Service], dict]) -> dict:
+        if ecosystem is None:
+            return operation(service)
+        result = operation(ecosystem.service(project_ref))
+        return ecosystem.envelope(project_ref, result)
+
+    def ecosystem_tool(handler):
+        # Keep independent workspaces responsive during checks and remote observations.
+        @wraps(handler)
+        async def routed(**inputs):
+            try:
+                return await asyncio.to_thread(handler, **inputs)
+            except GovernanceError as exc:
+                return CallToolResult(
+                    isError=True, structuredContent={"error": exc.to_dict()},
+                    content=[TextContent(type="text", text=f"{exc.code}: {exc}")],
+                )
+
+        server.add_tool(routed, structured_output=True)
+
+    def project_tool(handler):
+        if ecosystem is not None:
+            ecosystem_tool(handler)
+        else:
+            # Bind away the routing argument before the SDK derives the individual schema.
+            bound = partial(handler, "")
+            bound.__name__ = handler.__name__
+            server.add_tool(bound, description=handler.__doc__, structured_output=True)
+
+    @project_tool
+    def prepare(project_ref: str, request: dict[str, Any]) -> dict[str, Any]:
         """Prepare an explicit operation; a prepared run does not imply authorization."""
-        return service.prepare(request)
+        return invoke(project_ref, lambda svc: svc.prepare(request))
 
-    @server.tool(structured_output=True)
-    def run_status(run_id: str) -> dict[str, Any]:
+    @project_tool
+    def run_status(project_ref: str, run_id: str) -> dict[str, Any]:
         """Inspect a service-owned run and its observed lifecycle and evidence."""
-        return service.status(run_id)
+        return invoke(project_ref, lambda svc: svc.status(run_id))
 
-    @server.tool(structured_output=True)
-    def execute(run_id: str) -> dict[str, Any]:
+    @project_tool
+    def execute(project_ref: str, run_id: str) -> dict[str, Any]:
         """Execute an existing governed run; the shared service rechecks authorization."""
-        return service.execute(run_id)
+        return invoke(project_ref, lambda svc: svc.execute(run_id))
 
-    @server.tool(structured_output=True)
-    def reconcile(run_id: str) -> dict[str, Any]:
+    @project_tool
+    def reconcile(project_ref: str, run_id: str) -> dict[str, Any]:
         """Ask the shared service to reconcile using observed evidence, without re-execution."""
-        return service.reconcile(run_id)
+        return invoke(project_ref, lambda svc: svc.reconcile(run_id))
 
-    @server.tool(structured_output=True)
-    def consultation_prepare(request: dict[str, Any]) -> dict[str, Any]:
+    @project_tool
+    def consultation_prepare(project_ref: str, request: dict[str, Any]) -> dict[str, Any]:
         """Prepare a question and external source scope; this does not grant authorization."""
-        return service.prepare_consultation(request)
+        return invoke(project_ref, lambda svc: svc.prepare_consultation(request))
 
-    @server.tool(structured_output=True)
-    def consultation_status(run_id: str) -> dict[str, Any]:
+    @project_tool
+    def consultation_status(project_ref: str, run_id: str) -> dict[str, Any]:
         """Inspect a consultation run and its explicitly limited, consultative result."""
-        return service.consultation_status(run_id)
+        return invoke(project_ref, lambda svc: svc.consultation_status(run_id))
 
-    @server.tool(structured_output=True)
-    def consultation_execute(run_id: str) -> dict[str, Any]:
+    @project_tool
+    def consultation_execute(project_ref: str, run_id: str) -> dict[str, Any]:
         """Execute an existing consultation with the required exact operator authorization."""
-        return service.execute_consultation(run_id)
+        return invoke(project_ref, lambda svc: svc.execute_consultation(run_id))
 
-    @server.tool(structured_output=True)
-    def consultation_reconcile(run_id: str) -> dict[str, Any]:
+    @project_tool
+    def consultation_reconcile(project_ref: str, run_id: str) -> dict[str, Any]:
         """Reconcile known consultation progress without issuing a new question."""
-        return service.reconcile_consultation(run_id)
+        return invoke(project_ref, lambda svc: svc.reconcile_consultation(run_id))
 
-    @server.tool(structured_output=True)
-    def consultation_verify(run_id: str, proposals: dict[str, Any]) -> dict[str, Any]:
+    @project_tool
+    def consultation_verify(project_ref: str, run_id: str, proposals: dict[str, Any]) -> dict[str, Any]:
         """Verify proposed citation coordinates locally; the report remains consultative only."""
-        return service.verify_consultation_citations(run_id, proposals)
+        return invoke(project_ref, lambda svc: svc.verify_consultation_citations(run_id, proposals))
 
-    @server.tool(structured_output=True)
-    def task_prepare(request: dict[str, Any]) -> dict[str, Any]:
+    @project_tool
+    def task_prepare(project_ref: str, request: dict[str, Any]) -> dict[str, Any]:
         """Freeze a bounded-change proposal; authorization is available only to the local operator."""
-        return service.prepare_task(request)
+        return invoke(project_ref, lambda svc: svc.prepare_task(request))
 
-    @server.tool(structured_output=True)
+    @project_tool
     def task_status(
+        project_ref: str,
         task_id: str, proposal_revision: Annotated[int, Field(strict=True, ge=1, le=MAX_PROPOSAL_REVISION)],
     ) -> dict[str, Any]:
         """Inspect the exact task revision, runs, completion and current verification."""
-        return service.task_status(task_id, proposal_revision)
+        return invoke(project_ref, lambda svc: svc.task_status(task_id, proposal_revision))
 
-    @server.tool(structured_output=True)
+    @project_tool
     def task_execute(
+        project_ref: str,
         task_id: str, proposal_revision: Annotated[int, Field(strict=True, ge=1, le=MAX_PROPOSAL_REVISION)],
     ) -> dict[str, Any]:
         """Execute a frozen task revision only after the shared service verifies operator approval."""
-        return service.execute_task(task_id, proposal_revision)
+        return invoke(project_ref, lambda svc: svc.execute_task(task_id, proposal_revision))
 
-    @server.tool(structured_output=True)
+    @project_tool
     def task_reconcile(
+        project_ref: str,
         task_id: str, proposal_revision: Annotated[int, Field(strict=True, ge=1, le=MAX_PROPOSAL_REVISION)],
     ) -> dict[str, Any]:
         """Reconcile observed task evidence without repeating uncertain effects or approving them."""
-        return service.reconcile_task(task_id, proposal_revision)
+        return invoke(project_ref, lambda svc: svc.reconcile_task(task_id, proposal_revision))
 
-    @server.tool(structured_output=True)
-    def plan_register(plan: dict[str, Any]) -> dict[str, Any]:
+    @project_tool
+    def plan_register(project_ref: str, plan: dict[str, Any]) -> dict[str, Any]:
         """Register an immutable v1 plan from the planning skill's plan-contract.md.
 
         Start at plan_revision 1. A plan never approves or executes effects.
         """
-        return service.register_plan(plan)
+        return invoke(project_ref, lambda svc: svc.register_plan(plan))
 
-    @server.tool(structured_output=True)
+    @project_tool
     def plan_status(
+        project_ref: str,
         plan_id: str, plan_revision: Annotated[int, Field(strict=True, ge=1)] | None = None,
         task_id: str | None = None, record_id: str | None = None,
         export: Literal["json", "markdown"] | None = None,
@@ -169,10 +217,10 @@ def create_server(
 
         Filter by task_id or record_id for detail, or export the plan without filters.
         """
-        return service.plan_status(plan_id, plan_revision, task_id, record_id, export)
+        return invoke(project_ref, lambda svc: svc.plan_status(plan_id, plan_revision, task_id, record_id, export))
 
-    @server.tool(structured_output=True)
-    def plan_record(record: dict[str, Any]) -> dict[str, Any]:
+    @project_tool
+    def plan_record(project_ref: str, record: dict[str, Any]) -> dict[str, Any]:
         """Append a fact without approving effects. Use schema_version "1", plan_id,
         plan_revision, task_id, new record_id, expected_version from plan_status, kind
         and summary. Use kind progress with optional pending notes, or implementation
@@ -181,13 +229,30 @@ def create_server(
         other_session, native_subagent, external or unspecified) and text arrays
         findings, limitations and declared_tests. Reports never prove independence.
         """
-        return service.record_plan(record)
+        return invoke(project_ref, lambda svc: svc.record_plan(record))
+
+    if ecosystem is not None:
+        @ecosystem_tool
+        def ecosystem_projects() -> dict[str, Any]:
+            """Discover projects, availability and qualified references in this ecosystem."""
+            return ecosystem.projects()
+
+        @ecosystem_tool
+        def ecosystem_plan_status(plan: dict[str, Any]) -> dict[str, Any]:
+            """Inspect a shared JSON plan without execution or approval. Supply schema_version
+            "1", ecosystem_id, plan_id, plan_revision, objective and projects (1-32 entries
+            with project_ref, plan_id, plan_revision and plan_digest; 128 tasks total).
+            Optional dependencies are pairs of task and depends_on, each identifying a
+            project_ref, plan_id and task_id. Observations are independent per workspace.
+            """
+            return ecosystem.plan_status(plan)
 
     return server
 
 
 def serve(
-    workspace: Path, runtime_dir: Path | None = None, config_file: Path | None = None,
+    workspace: Path | None = None, runtime_dir: Path | None = None, config_file: Path | None = None,
+    *, ecosystem: Ecosystem | None = None,
 ) -> None:
     """Serve using the official FastMCP stdio implementation."""
-    create_server(workspace, runtime_dir, config_file).run(transport="stdio")
+    create_server(workspace, runtime_dir, config_file, ecosystem=ecosystem).run(transport="stdio")

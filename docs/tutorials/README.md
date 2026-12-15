@@ -1,5 +1,6 @@
 # Tutoriais
 
+- [Trabalhar em vários projetos](ecosystem.md) com um servidor MCP, dependências e retomada entre processos.
 - [Planejar, implementar e revisar entre sessões](collaboration.md) com um plano portátil e uma alteração sintética.
 
 - [Uma tarefa com alteração e verificação](local-change.md) com fixture descartável,

@@ -11,9 +11,10 @@ from aag.adapters.evidence.filesystem import workspace_root
 from aag.adapters.evidence.manifest import observe_manifest, observed_at
 from aag.adapters.execution import local
 from aag.adapters.hosts import TARGETS as HOST_TARGETS
-from aag.adapters.hosts import project_bundle
+from aag.adapters.hosts import ecosystem_bundle, project_bundle
+from aag.adapters.storage.ecosystems import Registry
 from aag.adapters.storage.locking import WorkspaceLock
-from aag.adapters.storage.paths import resolve_paths
+from aag.adapters.storage.paths import RuntimePaths, resolve_paths
 from aag.adapters.storage.sqlite import RunStore
 from aag.application.consultations import (
     Connection,
@@ -21,6 +22,7 @@ from aag.application.consultations import (
     KnowledgeProvider,
     SourceCatalog,
 )
+from aag.application.ecosystem_plans import ecosystem_plan_status
 from aag.application.operations import OperationContext, Operations
 from aag.application.plans import Plans
 from aag.application.project import PROJECT_FILE, check_parameters, initialize, load_project
@@ -31,8 +33,25 @@ from aag.domain.models import HostCapabilities
 from aag.domain.serialization import canonical_digest
 from aag.packs import load_default_policy, load_workflow
 
-__all__ = ["GovernanceService", "HOST_TARGETS", "doctor", "initialize_project", "render_bundle",
+__all__ = ["Ecosystem", "GovernanceService", "HOST_TARGETS", "doctor", "initialize_project", "render_bundle",
            "workspace_root"]
+
+
+def _database(workspace: Path, paths: RuntimePaths) -> Path:
+    workspace_id = hashlib.sha256(str(workspace).encode("utf-8")).hexdigest()
+    return paths.state / "workspaces" / workspace_id / "runs.sqlite3"
+
+
+def _registered_project(root: Path) -> str:
+    try:
+        project, _ = load_project(root)
+    except GovernanceError as exc:
+        if exc.code == "target_missing":
+            raise GovernanceError("project_not_initialized", "Initialize this project first") from exc
+        raise
+    except (ValueError, RecursionError, OSError) as exc:
+        raise GovernanceError("invalid_project_config", "Cannot read project manifest") from exc
+    return project["project_id"]
 
 
 def doctor(runtime_dir: Path | None, config_file: Path | None, *, probe: bool) -> dict:
@@ -108,15 +127,16 @@ class GovernanceService:
     """
 
     def __init__(self, workspace: Path, runtime_dir: Path | None = None,
-                 config_file: Path | None = None):
+                 config_file: Path | None = None, *, _paths: RuntimePaths | None = None):
         self.workspace = workspace_root(Path(workspace))
-        self.paths = resolve_paths(runtime_dir, config_file)
+        if _paths is not None and self.workspace != workspace:
+            raise GovernanceError("project_redirected", "Workspace binding changed")
+        self.paths = _paths or resolve_paths(runtime_dir, config_file)
         for path in (self.paths.state, self.paths.cache, self.paths.temporary, self.paths.logs):
             if path.resolve().is_relative_to(self.workspace):
                 raise GovernanceError("runtime_inside_workspace", str(path))
         self.paths.ensure()
-        workspace_id = hashlib.sha256(str(self.workspace).encode("utf-8")).hexdigest()
-        self.store = RunStore(self.paths.state / "workspaces" / workspace_id / "runs.sqlite3")
+        self.store = RunStore(_database(self.workspace, self.paths))
         self.workspace_lock = WorkspaceLock(self.store.database.with_suffix(".sqlite3.lock"))
 
         observe = partial(observe_manifest, self.workspace)
@@ -138,7 +158,7 @@ class GovernanceService:
         self._plans = Plans(
             store=self.store, operations=self._operations, task_status=self._tasks.status,
             namespace=canonical_digest({
-                "workspace_id": workspace_id, "database": str(self.store.database.resolve()),
+                "workspace_id": self.store.database.parent.name, "database": str(self.store.database.resolve()),
             }),
         )
 
@@ -214,3 +234,80 @@ class GovernanceService:
     def plan_status(self, plan_id: str, plan_revision: int | None = None, task_id: str | None = None,
                     record_id: str | None = None, export: str | None = None) -> dict:
         return self._plans.status(plan_id, plan_revision, task_id, record_id, export)
+
+
+class Ecosystem:
+    """Resolve one explicit local destination per call, never an active project."""
+
+    def __init__(self, ecosystem_id: str, runtime_dir: Path | None = None,
+                 config_file: Path | None = None):
+        self.ecosystem_id = ecosystem_id
+        self.registry = Registry(ecosystem_id, runtime_dir, config_file)
+        self._services: dict[str, GovernanceService] = {}
+
+    def _reference(self, alias: str) -> str:
+        database = _database(self.registry.roots[alias], self.registry.paths)
+        digest = canonical_digest({"ecosystem_id": self.ecosystem_id, "alias": alias,
+                                   "directory": self.registry.identities[alias],
+                                   "workspace_id": database.parent.name, "database": str(database)})
+        return f"{alias}@{digest}"
+
+    def resolve(self, project_ref: str) -> Path:
+        if not isinstance(project_ref, str) or len(project_ref) > 129:
+            raise GovernanceError("invalid_project_ref", "Supply a qualified project reference")
+        alias, _, _ = project_ref.partition("@")
+        root = self.registry.roots.get(alias)
+        if root is None or self._reference(alias) != project_ref:
+            raise GovernanceError("invalid_project_ref", "Unknown or stale reference; inspect projects")
+        self.registry.check()
+        self.registry.check_project(alias, _database(root, self.registry.paths))
+        return root
+
+    def projects(self) -> dict:
+        self.registry.check()
+        projects = []
+        for alias in sorted(self.registry.roots):
+            ref = self._reference(alias)
+            item = {"alias": alias, "project_ref": ref, "project_id": None,
+                    "available": False, "initialized": False}
+            try:
+                root = self.registry.roots[alias]
+                self.registry.check_project(alias, _database(root, self.registry.paths))
+                item.update(available=True, initialized=True, project_id=_registered_project(root))
+            except GovernanceError as exc:
+                item.update(available=exc.code == "project_not_initialized", reason={"code": exc.code})
+            projects.append(item)
+        return {"ecosystem_id": self.ecosystem_id, "projects": projects}
+
+    def service(self, project_ref: str) -> GovernanceService:
+        root = self.resolve(project_ref)
+        if project_ref not in self._services:
+            # Concurrent first use may construct two equivalent facades. SQLite serializes
+            # opening the same store. Never hold an ecosystem lock across project I/O.
+            try:
+                instance = GovernanceService(root, _paths=self.registry.paths)
+            except OSError as exc:
+                raise GovernanceError("workspace_unavailable", "Cannot open project state") from exc
+            self._services.setdefault(project_ref, instance)
+        return self._services[project_ref]
+
+    def envelope(self, project_ref: str, result: dict) -> dict:
+        return {"ecosystem_id": self.ecosystem_id, "project_ref": project_ref, "result": result}
+
+    def plan_status(self, plan: dict) -> dict:
+        def initialized(project_ref: str) -> GovernanceService:
+            service = self.service(project_ref)
+            _registered_project(service.workspace)
+            return service
+
+        return ecosystem_plan_status(self.ecosystem_id, plan, initialized)
+
+    def render(self, target: str, output: Path, host_version: str) -> dict:
+        self.registry.check()
+        output = output.expanduser().absolute()
+        self.registry.require_external(output)
+        paths = self.registry.paths
+        return ecosystem_bundle(
+            self.ecosystem_id, target, output, host_version=host_version, config_file=paths.config_file,
+            runtime_dir=paths.state.parent if paths.source in {"environment", "argument"} else None,
+        )
