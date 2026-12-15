@@ -7,5 +7,12 @@ Casos de uso que coordenam política, autorização, execução, persistência e
 proposta, agrupa as aprovações e usa essas operações sob o mesmo lock.
 As regras de conclusão e validade ficam em `domain/tasks.py`.
 
-Consulte a [matriz de dependências](../../../docs/architecture/repository-map.md)
-e o [ADR 0007](../../../docs/architecture/decisions/0007-modular-composition.md).
+`Consultations` prepara `knowledge.query` com fontes e revisões explícitas.
+O `SourceCatalog` fornece proveniência e conferência de referências.
+O `KnowledgeProvider` consulta o escopo aprovado. A aplicação revalida os
+vínculos, limita chamadas e respostas e registra checkpoints. A observação
+atual preserva o histórico. Conferir coordenadas não altera o run.
+
+Consulte a [matriz de dependências](../../../docs/architecture/repository-map.md),
+o [ADR 0007](../../../docs/architecture/decisions/0007-modular-composition.md)
+e o [ADR 0008](../../../docs/architecture/decisions/0008-governed-knowledge-runtime.md).

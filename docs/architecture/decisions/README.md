@@ -10,6 +10,7 @@ Mudanças futuras devem atualizar o status ou indicar o registro que as substitu
 | [0002](0002-local-state-and-paths.md) | Estado SQLite local e paths explícitos. |
 | [0003](0003-versioned-contracts.md) | Contratos versionados e fontes canônicas. |
 | [0004](0004-evidence-and-proportionality.md) | Proporcionalidade e alegações limitadas à evidência. |
-| [0005](0005-external-knowledge-consultation.md) | Consulta externa opcional, proveniência e separação entre análise e autoridade; adaptador planejado. |
+| [0005](0005-external-knowledge-consultation.md) | Consulta externa opcional, proveniência e separação entre análise e autoridade. |
 | [0006](0006-bounded-change-tasks.md) | Proposta de tarefa, aprovação finita, inputs e conclusão vinculada ao conteúdo. |
 | [0007](0007-modular-composition.md) | Composição explícita e operações compartilhadas no monólito modular. |
+| [0008](0008-governed-knowledge-runtime.md) | Consulta governada com provedor e catálogo independentes, recuperação e conferência de referências. |

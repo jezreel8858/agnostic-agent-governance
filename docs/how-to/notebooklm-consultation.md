@@ -2,16 +2,16 @@
 
 Use este percurso para investigar um bug ou uma integração com fontes de código
 já publicadas. A consulta acontece diretamente no MCP do NotebookLM conectado ao
-Copilot no IntelliJ ou ao Codex. **Ela ainda não passa pelo serviço AAG** e este
+Copilot no IntelliJ ou ao Codex. **Ela não passa pelo serviço AAG** e este
 guia não declara homologação dessas sessões.
 
 A resposta ajuda a localizar evidências. Depois, confirme os pontos relevantes
 no código atual, formule a proposta e utilize as operações AAG existentes. A
 [ADR 0005](../architecture/decisions/0005-external-knowledge-consultation.md)
-registra a direção arquitetural. A integração futura está na
-[issue #4](https://github.com/jezreel8858/agnostic-agent-governance/issues/4),
-posterior ao fechamento verificável de tarefas da
-[issue #2](https://github.com/jezreel8858/agnostic-agent-governance/issues/2).
+registra a separação arquitetural. Para passar pela integração governada
+implementada na issue #4, use o
+[tutorial de consulta AAG](../tutorials/knowledge-consultation.md).
+Os dois percursos não compartilham automaticamente autorização ou histórico.
 
 ## 1. Fixar o escopo e a geração consultada
 
@@ -146,12 +146,12 @@ orienta esse trabalho. Então siga o
 exato e executar a alteração e os checks nomeados configurados. O serviço
 coordena as operações e vincula a conclusão ao conteúdo verificado.
 
-A consulta externa não cria automaticamente uma tarefa ou run AAG, não fornece
-evidência de execução e não concede aprovação. As ferramentas MCP de tarefa são
-`task_prepare`, `task_status`, `task_execute` e `task_reconcile`; as operações
-avulsas continuam disponíveis por `prepare`, `run_status`, `execute` e
-`reconcile`. A aprovação permanece na CLI do operador. A integração governada
-da consulta externa continua pendente na issue #4. Consulte as
+A consulta **direta deste guia** não gera run AAG, evidência de execução ou
+aprovação. O percurso governado registra um run consultivo próprio. Nenhum
+dos percursos cria ou conclui automaticamente uma tarefa. O
+[contrato MCP](../reference/host-compatibility.md) distingue as ferramentas
+de operação, tarefa e consulta. A aprovação permanece na CLI do operador.
+Consulte as
 [fronteiras de confiança](../explanation/trust-boundaries.md), inclusive o limite
 de um agente com shell irrestrito na mesma conta.
 

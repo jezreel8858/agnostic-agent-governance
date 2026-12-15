@@ -100,9 +100,10 @@ def test_missing_effect_control_policy_is_denied(host):
     assert evaluate(request(), policy, host).reasons == ("policy_controls_undefined",)
 
 
-def test_external_operations_are_not_part_of_the_default_pack(host):
+def test_external_mutations_other_than_knowledge_query_remain_unsupported(host):
     operation = replace(request(), effect="external_write", capability="external.publish")
-    assert evaluate(operation, load_default_policy(), host).reasons == ("effect_not_allowed",)
+    host = replace(host, capabilities=(*host.capabilities, "external.publish"))
+    assert evaluate(operation, load_default_policy(), host).reasons == ("external_capability_unsupported",)
 
 
 @pytest.mark.parametrize("changes", [

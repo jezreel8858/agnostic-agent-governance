@@ -33,3 +33,19 @@ applies to the current declared files. Changes need a new reviewed proposal.
 Only bounded-change has a dedicated application coordinator. Other workflow
 definitions guide participants and are not executable authorization. Native host
 projections are integration guidance, not proof of live host conformance.
+
+## Governed knowledge consultations
+
+When an operator has configured a compatible provider and source catalog, use
+`consultation_prepare` with the explicit question, source selection and limits.
+The local operator approves the exact run with `aag approve RUN_ID --digest DIGEST`.
+Use `consultation_execute` only for the authorized question, destination and scope.
+For uncertain progress, use `consultation_status` and `consultation_reconcile`.
+Never resend an uncertain query or widen the scope on failure. Query permission
+excludes upload, deletion and sharing of sources.
+
+Results have `authority: consultative_only`. Use `consultation_verify` with file
+coordinates and literal excerpts from the response to check local evidence
+without sending another question. Confirm decisive claims against the cited
+revision and check coverage. Neither the answer nor a citation match grants
+approval, proves a write or satisfies a required software check.

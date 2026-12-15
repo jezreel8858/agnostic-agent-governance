@@ -9,11 +9,13 @@ O AAG é um monólito modular em um pacote Python. Altere o componente responsá
 | `src/aag/domain/` | Regras puras, tipos e decisões de governança. Sem filesystem, rede, SDKs ou dependências de interfaces. |
 | `src/aag/application/service.py` | Composição manual, fachada compatível e entradas locais de diagnóstico, inicialização e projeção. |
 | `src/aag/application/operations.py` | Contexto de configuração, admissão, autorização, execução e recuperação de runs. |
+| `src/aag/application/consultations.py` | Fronteiras `KnowledgeProvider` e `SourceCatalog`, vínculo da consulta, orçamento e evidências consultivas. |
 | `src/aag/application/tasks.py` | Proposta, aprovação conjunta, coordenação dos filhos e coleta de evidências atuais. |
 | `src/aag/application/project.py` | Leitura e inicialização do YAML local, validação e resolução de checks nomeados. |
 | `src/aag/interfaces/` | Interfaces de entrada CLI e MCP. Traduzem entradas e saídas sem duplicar regras. |
 | `src/aag/adapters/hosts/` | Projeções e tradução de eventos por host. Compatibilidade declarada por operação e controle. |
-| `src/aag/adapters/evidence/` | Coleta delimitada de evidências, com revisão, origem e limitações identificadas. |
+| `src/aag/adapters/evidence/` | Observação de arquivos e manifestos locais. Catálogo opcional do sincronizador e verificação mecânica de referências. |
+| `src/aag/adapters/knowledge/` | Configuração confiável e cliente MCP opcional do provider, com orçamento, checkpoints e resultados consultivos. |
 | `src/aag/adapters/execution/` | Execução de referência e limites efetivamente aplicados às operações. |
 | `src/aag/adapters/storage/` | Persistência SQLite e resolução centralizada dos caminhos locais. |
 | `src/aag/contracts/` | Contratos públicos JSON Schema versionados, incluídos no pacote distribuído. |
@@ -37,9 +39,9 @@ Esta matriz descreve imports diretos. Cada linha inclui os módulos do próprio 
 | `interfaces` | Fachada em `application.service`, contratos, erros, modelos e limite da revisão de tarefa. O transporte MCP carrega seus extras sob demanda. |
 | `application.service` | Aplicação, adaptadores, packs, contratos e domínio. É o ponto de escolha das implementações. |
 | `application.project` | Domínio, YAML e acesso delimitado a arquivos em `adapters.evidence.filesystem`. |
-| `application.tasks` e novos coordenadores | Operações compartilhadas, domínio e contratos. Sem dependência da fachada ou de outro coordenador. |
-| `application.operations` | Domínio e contratos. |
-| `adapters` | Adaptadores, domínio, contratos e packs. `platformdirs` pertence à resolução de caminhos. |
+| `application.tasks`, `application.consultations` e novos coordenadores | Operações compartilhadas, domínio e contratos. Sem dependência da fachada ou de outro coordenador. |
+| `application.operations` | Domínio e contratos. Recebe o efeito de consulta por protocolo estrutural. |
+| `adapters` | Adaptadores, domínio, contratos e packs. `platformdirs` pertence à resolução de caminhos. Só o cliente NotebookLM importa MCP e HTTPX sob demanda nos adaptadores. |
 | `packs` | Contratos e domínio. |
 | `contracts` | Domínio e bibliotecas de validação de schemas locais. |
 | `domain` | Domínio e biblioteca padrão para cálculo puro, sem I/O. |

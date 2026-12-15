@@ -1,7 +1,8 @@
 # Referência de configuração
 
 Existem duas configurações com responsabilidades distintas: o manifesto do
-projeto, que pode ser versionado, e a configuração local de paths da máquina.
+projeto, que pode ser versionado, e a configuração local da máquina, que
+define paths e conexões opcionais de conhecimento.
 
 ## Manifesto do projeto
 
@@ -47,7 +48,7 @@ O AAG não sobrescreve um manifesto existente ao repetir `init`.
 
 ## Configuração local
 
-O arquivo local é TOML e aceita `runtime_dir`:
+O arquivo local é TOML e aceita `runtime_dir` e `knowledge`:
 
 ```toml
 runtime_dir = "D:/aag-runtime"
@@ -63,6 +64,30 @@ A localização desse arquivo segue a ordem:
 Uma configuração explícita ausente ou inválida produz erro. Campos não
 reconhecidos também são rejeitados. A precedência de valores não torna válido
 um arquivo de configuração malformado.
+
+## Conexões de conhecimento
+
+A seção opcional `knowledge.connections.<alias>` identifica um destino
+confiável por `destination_id`. A conexão aceita `enabled = false` sem
+configurar adaptadores. O padrão é habilitada. A seleção ocorre somente
+no uso da consulta. O operador configura de forma independente
+`provider.adapter`, `catalog.adapter` e os tetos em `limits`.
+Os aliases de conexão, destino e projeto começam por letra ou dígito ASCII
+e admitem ainda `_`, `-` e `.` até 128 caracteres. Há até 32 conexões.
+
+O [exemplo completo](knowledge-sources.md) usa o provedor opcional
+`notebooklm-mcp` e o catálogo opcional `notebooklm-codebase-sync`.
+Uma conexão ausente, desabilitada, inválida ou incompatível não seleciona
+substitutos nem afeta tarefas locais. O TOML de runtime precisa ser válido.
+O arquivo usado para consulta deve ficar **fora do workspace consumidor**.
+A consulta recusa `knowledge_config_inside_workspace`. Não inclua opções
+de adaptador ou credenciais em `.aag/project.yaml`.
+
+A composição em `application/service.py` seleciona os adaptadores de
+produção conhecidos. Substitua cada implementação nesse ponto e teste seu
+contrato conforme o [ADR 0008](../architecture/decisions/0008-governed-knowledge-runtime.md).
+O modelo não escolhe comandos ou endpoints. Veja
+[transporte, orçamento e transição do formato experimental](../how-to/governed-knowledge.md).
 
 ## Precedência da raiz de runtime
 
@@ -91,6 +116,9 @@ Cada raiz física de workspace recebe um namespace próprio em
 `state/workspaces/<digest>/runs.sqlite3`. Clones e worktrees em raízes distintas
 não compartilham automaticamente tentativas. Mover o diretório produz outra
 identidade local; não há migração automática de estado nesta entrega.
+
+Consultas usam o mesmo SQLite v2. Cada checkpoint confirma progresso,
+revisão e evento juntos. A durabilidade local não se estende ao serviço remoto.
 
 Tarefas e seus runs compartilham esse estado. Um lock local entre processos
 serializa operações e observações governadas no workspace. Todos os clientes

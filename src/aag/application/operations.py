@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
+from aag.domain.knowledge import KNOWLEDGE_CAPABILITY
 from aag.domain.lifecycle import TERMINAL_STATES
 from aag.domain.models import Authorization, Decision, HostCapabilities, OperationRequest, Policy
 from aag.domain.policy import evaluate
@@ -30,6 +31,13 @@ class Executor(Protocol):
                            prospective_targets: frozenset[str]) -> None: ...
     def execute(self, root: Path, request: OperationRequest, temporary: Path) -> dict: ...
     def reconcile(self, root: Path, request: OperationRequest) -> dict: ...
+
+
+class QueryEffect(Protocol):
+    """A remote operation can checkpoint between reservation and final observation."""
+
+    def bind(self, request: OperationRequest) -> OperationRequest: ...
+    def perform(self, row: dict, checkpoint: Callable[[dict, dict], None], *, resume: bool) -> dict: ...
 
 
 @dataclass(frozen=True)
@@ -82,28 +90,50 @@ class Operations:
     temporary: Path
     host: HostCapabilities
     executor: Executor
-    context: Callable[[], OperationContext]
+    context: Callable[..., OperationContext]
     observe: Callable[[list[str]], dict]
+    query: QueryEffect | None = None
+    query_host: HostCapabilities | None = None
+
+    def _host(self, request: OperationRequest) -> HostCapabilities:
+        # A local command allowlist cannot attest to a remote control, or vice versa.
+        if request.capability == KNOWLEDGE_CAPABILITY and self.query_host is not None:
+            return self.query_host
+        return self.host
+
+    def _query(self) -> QueryEffect:
+        if self.query is None:
+            raise GovernanceError("knowledge_unavailable", "No consultation support")
+        return self.query
+
+    def _context(self, payload: dict) -> OperationContext:
+        if payload["capability"] == KNOWLEDGE_CAPABILITY:
+            return self.context(KNOWLEDGE_CAPABILITY)
+        return self.context()
 
     def _request(self, payload: dict, context: OperationContext | None,
                  prospective_targets: frozenset[str] = frozenset()) -> tuple[OperationRequest, OperationContext]:
         validate("request", payload)
         if context is None:
-            context = self.context()
+            context = self._context(payload)
         request = context.bind(OperationRequest.from_dict(payload))
+        if request.capability == KNOWLEDGE_CAPABILITY:
+            request = self._query().bind(request)
         if len(json.dumps(request.to_dict(), ensure_ascii=False).encode("utf-8")) > 4_194_304:
             raise GovernanceError("request_too_large", "Maximum normalized request size is 4 MiB")
-        self.executor.validate_operation(self.workspace, request, prospective_targets=prospective_targets)
+        if request.capability != KNOWLEDGE_CAPABILITY:
+            self.executor.validate_operation(self.workspace, request, prospective_targets=prospective_targets)
         return request, context
 
     def _assess(self, payload: dict, context: OperationContext | None,
                 prospective_targets: frozenset[str]) -> tuple[dict, Decision]:
         request, context = self._request(payload, context, prospective_targets)
-        decision = evaluate(request, context.policy, self.host)
+        host = self._host(request)
+        decision = evaluate(request, context.policy, host)
         normalized = request.to_dict()
         return {"request": normalized, "request_digest": canonical_digest(normalized),
                 "policy_digest": context.policy_digest, "project_digest": context.project_digest,
-                "policy": context.policy.to_dict(), "host": self.host.to_dict()}, decision
+                "policy": context.policy.to_dict(), "host": host.to_dict()}, decision
 
     def evaluate_request(self, payload: dict) -> dict:
         snapshot, decision = self._assess(payload, None, frozenset())
@@ -126,7 +156,7 @@ class Operations:
         return {**self.store.get(run_id), "events": self.store.events(run_id)}
 
     def _current(self, row: dict) -> OperationContext:
-        context = self.context()
+        context = self._context(row["request"])
         changes = context.changes(row)
         if "project_changed" in changes:
             raise GovernanceError("project_changed", "Prepare a new request after reviewing project changes")
@@ -138,11 +168,17 @@ class Operations:
             raise GovernanceError("stored_request_mismatch", "Stored request digest differs")
         return context
 
+    def _review(self, row: dict, *, bind: bool = True) -> tuple[OperationRequest, OperationContext]:
+        context = self._current(row)
+        request = OperationRequest.from_dict(row["request"])
+        if bind and request.capability == KNOWLEDGE_CAPABILITY:
+            request = self._query().bind(request)
+        return request, context
+
     def check_approval(self, row: dict, authorization: Authorization | None = None) -> None:
         """Revalidate a prepared run before an individual or atomic group approval."""
-        context = self._current(row)
-        decision = evaluate(OperationRequest.from_dict(row["request"]),
-                            context.policy, self.host, authorization)
+        request, context = self._review(row)
+        decision = evaluate(request, context.policy, self._host(request), authorization)
         _require_decision(decision, pending_allowed=authorization is None)
 
     def approve(self, run_id: str, expected_digest: str) -> dict:
@@ -153,7 +189,7 @@ class Operations:
             if row["request_digest"] != expected_digest:
                 raise GovernanceError("approval_digest_mismatch", "Review the exact prepared request")
             if row["status"] != "pending_approval":
-                self._current(row)
+                self._review(row)
                 if row["status"] == "ready":
                     return row
                 raise GovernanceError("approval_not_pending", row["status"])
@@ -177,9 +213,12 @@ class Operations:
             if row["status"] != "ready":
                 raise GovernanceError("run_not_ready", row["status"])
             request, context = self._request(row["request"], self._current(row))
-            auth = Authorization.from_dict(row["authorization"]) if row["authorization"] else None
-            _require_decision(evaluate(request, context.policy, self.host, auth))
+            self._authorize_effect(row, request, context)
             return self._perform(row, request, task_inputs)
+
+    def _authorize_effect(self, row: dict, request: OperationRequest, context: OperationContext) -> None:
+        auth = Authorization.from_dict(row["authorization"]) if row["authorization"] else None
+        _require_decision(evaluate(request, context.policy, self._host(request), auth))
 
     def _perform(self, row: dict, request: OperationRequest, task_inputs: dict | None) -> dict:
         if task_inputs is not None:
@@ -188,6 +227,8 @@ class Operations:
                 raise GovernanceError("task_inputs_changed", "Check inputs differ from the approved proposal")
         run_id = row["run_id"]
         running = self.store.advance(run_id, row["revision"], "running")
+        if request.capability == KNOWLEDGE_CAPABILITY:
+            return self._observe_query(running, resume=False)
         try:
             result = self.executor.execute(self.workspace, request, self.temporary)
             if task_inputs is not None:
@@ -205,6 +246,29 @@ class Operations:
         return self.store.advance(run_id, running["revision"], result["outcome"],
                                   result=result, evidence=evidence)
 
+    def _observe_query(self, row: dict, *, resume: bool) -> dict:
+        # The worker may be on a different thread. The caller already owns the workspace
+        # lock. Only acquire a short SQLite transaction in the synchronous callback.
+        run_id = row["run_id"]
+
+        def checkpoint(result: dict, evidence: dict) -> None:
+            nonlocal row
+            row = self.store.checkpoint(run_id, row["revision"], result=result, evidence=evidence)
+
+        try:
+            result = self._query().perform(row, checkpoint, resume=resume)
+        except GovernanceError as exc:
+            if resume:
+                raise
+            result = {**(row["result"] or {}), "schema_version": "1", "outcome": "unknown",
+                      "error": {"code": exc.code, "message": "Observation interrupted"}}
+        evidence = {"source": "knowledge_adapter", "verification": result.get("verification", {})}
+        if resume and result["outcome"] == "unknown":
+            checkpoint(result, evidence)
+            return {**row, "reconciliation": result}
+        state = "needs_reconciliation" if result["outcome"] == "unknown" else result["outcome"]
+        return self.store.advance(run_id, row["revision"], state, result=result, evidence=evidence)
+
     def reconcile(self, run_id: str) -> dict:
         with self.lock:
             row = self.store.get(run_id)
@@ -214,6 +278,10 @@ class Operations:
                 raise GovernanceError("execution_may_be_active", "Use operator resolve after stopping the executor")
             if row["status"] != "needs_reconciliation":
                 raise GovernanceError("reconciliation_not_required", row["status"])
+            if row["request"]["capability"] == KNOWLEDGE_CAPABILITY:
+                request, context = self._review(row, bind=False)
+                self._authorize_effect(row, request, context)
+                return self._observe_query(row, resume=True)
             result = self.executor.reconcile(self.workspace, OperationRequest.from_dict(row["request"]))
             if result["outcome"] == "unknown":
                 return {**row, "reconciliation": result}

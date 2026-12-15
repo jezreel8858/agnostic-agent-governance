@@ -1,9 +1,9 @@
-# Estado da fundação e evolução
+# Estado e evolução
 
-Este documento registra a fundação `0.1.0`, a evolução de tarefas no código
-e as evidências que ainda precisam ser obtidas. A presença de código ou de
-um workflow de CI não equivale, por si só, a um resultado aprovado. A feature
-de tarefas não implica publicação de uma nova versão do pacote Python.
+Este documento registra as tarefas e consultas disponíveis e as evidências
+pendentes. A presença de código ou de um workflow de CI não comprova seu
+resultado. O pacote Python permanece em `0.1.0`. Use o commit para identificar
+a revisão avaliada.
 
 ## Disponível na base
 
@@ -16,11 +16,13 @@ de tarefas não implica publicação de uma nova versão do pacote Python.
 | Autorização | Aprovação de digest pela CLI do operador. | Confiança local, sem autenticação de identidade humana. |
 | Persistência | SQLite por workspace, revisão, lock entre processos e recuperação explícita. | Coordenação cooperativa local; efeitos externos podem ficar incertos. |
 | Paths | Defaults da plataforma e override explícito de runtime. | Permissões do ambiente continuam necessárias. |
-| Pack | Engenharia de software 1.1.0; bounded-change tem execução vinculada `bounded_change_v1`. | Outros workflows não se tornam executáveis por declaração; não é um orquestrador de modelos. |
+| Pack | Engenharia de software 1.2.0 com execução `bounded_change_v1` e capacidade `knowledge.query`. | Outros workflows não se tornam executáveis por declaração. |
 | MCP | Transporte stdio opcional dos casos de uso permitidos. | Não concede ao AAG controle sobre ferramentas externas ao transporte. |
 | Hosts | Bundles revisáveis e normalização delimitada de eventos. | Sessões nativas reais permanecem sem homologação geral. |
 | Qualidade | Corpus de contratos, integração local, testes e matriz de CI. | Resultados devem ser consultados no commit correspondente. |
 | Benchmark | Sete casos sintéticos de decisão de política. | Não mede comportamento de LLM, startup ou integração completa. |
+| Consulta externa | Provedor opcional, aprovação exata, checkpoints e relatório consultivo. | Não instala ou autentica o provedor, publica fontes ou comprova qualidade semântica. |
+| Fontes e citações | Catálogo independente para resolver fontes, vincular revisões e conferir referências. | Confirmação mecânica e atualidade delimitada, sem analisar todo o HEAD ou corpus ausente. |
 
 ## Evidência registrada da fundação
 
@@ -60,25 +62,87 @@ fixture e teste de transporte não satisfazem esse aceite nativo. Registre
 o resultado por combinação e cenário; não marque a homologação como feita
 apenas porque o fluxo local terminou.
 
-## Sequência de evolução
+## Estado da issue #4
 
-| Ordem | Entrega | Situação |
-|---|---|---|
-| 1 | [Tarefas governadas com conclusão verificável — issue #2](https://github.com/jezreel8858/agnostic-agent-governance/issues/2). | Implementada nesta revisão; pilotos nativos Codex e Copilot JetBrains pendentes. |
-| 2 | [Consulta governada de conhecimento externo — issue #4](https://github.com/jezreel8858/agnostic-agent-governance/issues/4). | Planejada; primeiro adaptador opcional para NotebookLM, com fontes e revisões explícitas. |
+A [consulta governada](https://github.com/jezreel8858/agnostic-agent-governance/issues/4)
+usa as operações compartilhadas do [ADR 0007](architecture/decisions/0007-modular-composition.md).
+O [tutorial](tutorials/knowledge-consultation.md) mostra o fluxo e o
+[ADR 0008](architecture/decisions/0008-governed-knowledge-runtime.md) detalha
+a implementação do [ADR 0005](architecture/decisions/0005-external-knowledge-consultation.md).
+Os campos `task_id` e `task_revision` permitem correlacionar a análise com
+uma tarefa. A consulta não a cria, concede aprovação ou comprova escrita
+e execução de checks. O [uso direto pelo host](how-to/notebooklm-consultation.md)
+continua fora do runtime AAG.
 
-A ordem é uma decisão de produto. Experimentos consultivos podem ocorrer desde
-já pelo MCP do host, fora do runtime AAG. O
-[guia de uso](how-to/notebooklm-consultation.md) descreve esse percurso e o
-[ADR 0005](architecture/decisions/0005-external-knowledge-consultation.md) registra
-as decisões para a integração futura. Nenhum desses documentos implementa uma
-nova capability, cliente MCP ou schema executável.
+NotebookLM e o catálogo do `notebooklm-codebase-sync` são adaptadores
+opcionais. Testes focais usam doubles para substituir cada um separadamente.
+Os testes determinísticos cobrem autorização, fontes e revisões, publicação
+parcial, arquivos locais, orçamento, histórico e recuperação. Servidores
+controlados exercitam as chamadas MCP sem usar uma conta Google.
 
-Na issue #2, material consultivo pode orientar a alteração, mas não satisfaz
-automaticamente autorização, escrita observada ou checks de conclusão. O
-adaptador da issue #4 permanece uma entrega própria.
+O [roteiro operacional](how-to/governed-knowledge.md) deixa explícitos os
+pilotos pendentes em Codex e Copilot no IntelliJ. A entrega não possui medição
+real de créditos, tokens faturados, qualidade semântica ou redução de
+retrabalho. A evidência de CI da fundação acima não aprova automaticamente
+o commit desta feature.
+
+## Como priorizar propostas
+
+Toda proposta com impacto arquitetural deve considerar as perguntas abaixo.
+Elas orientam a escolha da menor solução completa, sem exigir formulário,
+etapa de aprovação ou documento adicional.
+
+| Aspecto | Perguntas para decidir |
+|---|---|
+| Necessidade | Qual problema concreto a mudança resolve? Como facilita o trabalho do desenvolvedor na IDE e com o agente que ele já usa? |
+| Recursos disponíveis | Que capacidades nativas do host podemos aproveitar? Instruções, uma skill especializada ou um artefato compartilhado seriam suficientes? |
+| Reuso | Que mecanismos do AAG podemos reutilizar? A solução preserva a modularidade e o baixo acoplamento? |
+| Portabilidade | As integrações continuam substituíveis? É possível dispensar novas dependências obrigatórias? |
+| Custo e simplicidade | A proposta reduz o custo operacional ou demonstra um benefício que o justifique? Há solução mais simples que atenda a toda a necessidade? |
+
+Considere tokens e contexto, créditos de IA, latência, chamadas MCP, volume
+transmitido, operações de leitura e escrita, retrabalho e manutenção.
+Carregue apenas o contexto e as skills pertinentes e reutilize resultados
+ainda válidos. Alegações de economia, desempenho ou qualidade exigem medições
+compatíveis com o cenário.
+
+## Colaboração leve
+
+Uma direção futura é facilitar a continuidade entre planejamento,
+implementação e revisão. Em uma experiência com GitHub Copilot, o mantenedor
+escolheu um modelo com maior capacidade de raciocínio para investigar a
+demanda e registrar um plano. Em outra sessão, um modelo mais econômico
+executou o plano. Subagentes nativos revisaram as tarefas e os defeitos
+foram corrigidos antes de prosseguir. Essa experiência ilustra o fluxo,
+sem medir ganhos de qualidade, custo ou produtividade.
+
+Um único agente pode assumir as três responsabilidades. A revisão também
+pode ocorrer em outra sessão ou com outro fornecedor.
+
+| Responsabilidade | O que permite continuar o trabalho |
+|---|---|
+| Planejar | A partir da demanda, registrar um plano proporcional com escopo, decisões, tarefas e critérios de aceite quando isso ajudar a execução. |
+| Implementar | Executar o escopo autorizado, validar a mudança e registrar a revisão do código, o estado da tarefa e as evidências. |
+| Revisar e concluir | Quando o risco justificar, revisar a unidade funcional, registrar achados, corrigir e revalidar o que mudou. Sustentar a conclusão com evidências e limites explícitos. |
+
+O desenvolvedor pode escolher modelos conforme a dificuldade, o custo e as
+capacidades disponíveis. A coordenação cabe ao host. Subagentes são opcionais
+e dependem do suporte nativo. Essa direção dispensa hierarquias fixas,
+especialistas obrigatórios e roteadores próprios de agentes ou modelos.
+
+Para afirmar que houve revisão independente, é preciso evidência da origem
+da revisão, do que foi examinado e do parecer. O relato do implementador
+de que chamou outro agente, por si só, é insuficiente.
+
+Para explicar um trecho de código, uma resposta direta pode bastar. Uma
+migração pode exigir plano e revisão por unidade funcional. Evite impor a
+cada pequena edição novos planos, aprovações, chamadas ou checkpoints.
+Preserve sempre as autorizações e os controles aplicáveis ao efeito.
 
 ## Evoluir por demanda
+
+As possibilidades abaixo dependem de demanda comprovada, sem compromisso
+de entrega ou prazo.
 
 | Possível feature | Condição para priorizar |
 |---|---|
@@ -90,6 +154,6 @@ adaptador da issue #4 permanece uma entrega própria.
 | Serviço compartilhado | Necessidade real de coordenação entre máquinas ou identidades. |
 
 UI, marketplace, broker, banco remoto e autenticação distribuída não fazem
-parte da primeira entrega. Cada nova feature deve chegar completa, com seu
-caso de uso, documentação e evidência proporcional; não é necessário criar
+parte da primeira entrega. Cada nova funcionalidade deve chegar completa,
+com seu caso de uso, documentação e evidência proporcional. Evite criar
 camadas vazias para antecipá-la.

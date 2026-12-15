@@ -16,6 +16,9 @@ flowchart TD
     OPS --> DOMAIN
     TASK --> STORE["RunStore e lock do workspace"]
     OPS --> STORE
+    OPS --> QUERY["Consultations"]
+    QUERY --> PROVIDER["KnowledgeProvider"]
+    QUERY --> CATALOG["SourceCatalog"]
     OPS --> EXEC["Executor local"]
     EXEC --> FILES["Arquivos e processos autorizados"]
     APP --> PACK["Pack e configuração local"]
@@ -23,7 +26,49 @@ flowchart TD
     PROJ --> PACK
 ```
 
-## Responsabilidades
+## Papéis e limites
+
+O AAG deve complementar as capacidades do ambiente de desenvolvimento.
+O host já conhece a sessão, as ferramentas disponíveis e as opções de
+delegação. Duplicar essa coordenação no AAG exigiria sincronizar estados
+e acompanhar mudanças de cada host. Isso aumentaria a manutenção sem
+garantir controle sobre ações realizadas fora do runtime. O desenvolvedor
+deve poder trabalhar na IDE habitual sem conhecer os componentes internos,
+selecionar manualmente vários agentes ou administrar fluxos complexos.
+
+| Participante | Responsabilidade |
+|---|---|
+| Desenvolvedor | Define o objetivo, o escopo e os critérios de aceite. Escolhe IDE, agente e modelos. O operador concede as autorizações exigidas. |
+| Host | Gerencia a interação e coordena sessões, modelos e subagentes conforme suas capacidades nativas. |
+| Modelos e agentes | Investigam, interpretam a demanda, propõem soluções, implementam o escopo autorizado e exercem julgamento semântico na revisão. |
+| Runtime AAG | Aplica política, escopo, autorização e pré-condições. Persiste o estado, verifica a integridade das evidências e conduz a recuperação e a conclusão segundo critérios objetivos. |
+| Integrações opcionais | Traduzem contratos para ferramentas externas e informam capacidades, resultados e limites. Podem ser substituídas conforme o [ADR 0007](../architecture/decisions/0007-modular-composition.md). |
+
+### Orientação e portabilidade
+
+Prefira instruções curtas, skills especializadas, contratos explícitos e
+critérios de aceite que o agente possa conferir. O [AGENTS.md](../../AGENTS.md)
+orienta quem desenvolve o próprio AAG. Nos projetos consumidores, o pack de
+engenharia fornece definições reutilizáveis e o manifesto seleciona o contexto
+aplicável. As instruções geradas para cada host são projeções identificadas
+dessas fontes. Edite a política na fonte canônica.
+
+Quando o host não oferece delegação, o agente principal ou outra sessão
+pode assumir o trabalho com os mesmos artefatos. Por exemplo, para retomar
+uma alteração, compartilhe o objetivo, a decisão tomada e a revisão da
+tarefa. Consulte `task status` para distinguir os checks já executados da
+validade atual dos resultados. Reutilize os contratos e o estado existentes
+sem tornar o histórico do chat ou uma API específica do host indispensáveis.
+
+Só acrescente coordenação em código quando uma necessidade concreta justificar
+o custo. A aprovação conjunta de uma tarefa, por exemplo, permite verificar
+que cada operação pertence à revisão autorizada. Já decidir se a alteração
+resolve o problema exige julgamento. Um parecer pode apontar um defeito,
+mas não comprova que um check foi executado. O
+[ADR 0004](../architecture/decisions/0004-evidence-and-proportionality.md)
+delimita o que cada evidência sustenta.
+
+## Responsabilidades do runtime
 
 As interfaces traduzem argumentos, contratos e respostas. A composição
 resolve o workspace e as raízes locais, constrói o banco e o lock e injeta
@@ -44,10 +89,13 @@ atômica. Cada execução confere a tarefa e a revisão proprietárias. A tarefa
 observa os inputs e o domínio calcula a conclusão e a validade atual.
 Veja [tarefas delimitadas](bounded-change.md).
 
-O pack de engenharia de software fornece definições reutilizáveis. O
-manifesto do projeto seleciona o contexto aplicável. Instruções para hosts
-são projeções identificadas dessas fontes; não se tornam uma segunda fonte
-editável da política.
+A fachada compõe `Consultations` com um leitor de runs e uma função
+que resolve a conexão do operador. `Operations` recebe esse colaborador
+para vincular e executar a consulta. A aprovação e as transições ficam em
+`Operations`. O catálogo resolve a seleção e confere referências. O
+provedor traduz o pedido delimitado e normaliza a resposta. Os dois são
+substituíveis de forma independente conforme o
+[ADR 0008](../architecture/decisions/0008-governed-knowledge-runtime.md).
 
 ## Dependências
 
@@ -58,10 +106,9 @@ decisão determinística local.
 
 Uma mudança no formato de um host pertence ao adaptador. A lista de opções
 de projeção da CLI vem do próprio adaptador. Uma nova integração deve
-declarar suas capacidades e preservar as decisões comuns. A consulta de
-conhecimento externo continua planejada. O
+declarar suas capacidades e preservar as decisões comuns. O
 [ADR 0007](../architecture/decisions/0007-modular-composition.md) descreve
-os pontos de integração identificados.
+a composição e a direção dessas dependências.
 
 ## Estado e portabilidade
 
@@ -79,3 +126,8 @@ e não promete isolamento físico universal. Veja os
 [limites de confiança](trust-boundaries.md), as
 [decisões arquiteturais](../architecture/decisions/README.md) e o
 [mapa físico](../architecture/repository-map.md).
+
+Checkpoints de consulta guardam o progresso local, não a fila remota.
+O resultado original é histórico; a observação atual de fontes e arquivos
+citados é recalculada. Coordenadas propostas produzem uma leitura suplementar,
+sem uma segunda máquina de estados ou conclusão de tarefa implícita.

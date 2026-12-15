@@ -1,18 +1,23 @@
 # Agnostic Agent Governance
 
-**Governança local, verificável e independente de fornecedor para operações
-de agentes de engenharia de software.**
+**Uma camada leve, modular e agnóstica de orientação, colaboração e
+governança para agentes de engenharia de software.**
 
-O AAG conecta políticas, capacidades, autorização e evidências em um único
-percurso. Um núcleo Python decide; a aplicação coordena tentativas; adapters
-aplicam os efeitos que realmente suportam. CLI e MCP usam as mesmas regras.
+Você escolhe a IDE, o agente e o modelo. O AAG complementa os recursos do
+host com instruções portáveis e controles determinísticos sobre as operações
+que passam pelo runtime. CLI e MCP usam as mesmas regras para decidir o que
+pode ser feito, vincular a autorização ao pedido e registrar o resultado.
+
+O objetivo é facilitar entregas de qualidade e operações confiáveis, com
+decisões rastreáveis e software fácil de manter. A continuidade entre sessões
+e modelos deve favorecer a produtividade e o uso eficiente de IA.
 
 [Começar](#começar) · [Documentação](docs/README.md) ·
 [Arquitetura](docs/explanation/architecture.md) ·
 [Hosts e limites](docs/reference/host-compatibility.md) ·
 [Contribuir](CONTRIBUTING.md)
 
-## O que a base oferece
+## O que está disponível hoje
 
 | Capacidade | Comportamento |
 |---|---|
@@ -25,11 +30,21 @@ aplicam os efeitos que realmente suportam. CLI e MCP usam as mesmas regras.
 | Runtime portátil | Paths resolvidos centralmente, defaults da plataforma e raiz configurável fora do consumidor. |
 | Fontes canônicas | Contratos e pack empacotados, com projeções de host identificadas. |
 | Integração opcional | MCP stdio e bundles para Codex, Claude, Copilot CLI e Copilot no JetBrains. |
+| Consulta governada | Pergunta, destino e fontes congelados, aprovação exata e provedor opcional. |
+| Proveniência de código | Catálogo independente com revisões, cobertura e conferência focal de referências. |
 
 A base não exige SDK de IA, credenciais de modelo, IDE ou Docker para executar
 o percurso local. A matriz de CI verifica Linux, Windows e macOS com Python
 3.12 e 3.13. A configuração dessa matriz não substitui a consulta do resultado
 do commit que você pretende utilizar.
+
+## Direção futura
+
+Queremos facilitar a passagem de trabalho entre quem planeja, implementa
+e revisa. A ideia é que outra sessão possa retomar uma tarefa a partir de
+um plano curto e de evidências, sem reconstruir toda a conversa. O
+[roadmap](docs/roadmap.md#colaboração-leve) descreve essa direção.
+Hoje o AAG não distribui tarefas entre agentes nem seleciona modelos.
 
 ## Começar
 
@@ -126,11 +141,31 @@ de LLM nem atribui uma nota global à arquitetura.
 
 O [roadmap](docs/roadmap.md) distingue recursos implementados de evidências
 operacionais ainda não obtidas. O [changelog](CHANGELOG.md) registra a
-fundação. O repositório não publica pacotes automaticamente em PyPI.
+evolução. O repositório não publica pacotes automaticamente em PyPI.
 
-Para apoiar investigações entre projetos, consulte o
-[guia de uso consultivo do NotebookLM](docs/how-to/notebooklm-consultation.md).
-Ele descreve a consulta direta pelo host e a conferência focal no código atual.
-O adaptador governado do AAG está planejado; sua separação de responsabilidades
-está registrada no
-[ADR 0005](docs/architecture/decisions/0005-external-knowledge-consultation.md).
+## Investigar com fontes externas
+
+O [tutorial de consulta governada](docs/tutorials/knowledge-consultation.md)
+mostra como selecionar projetos e revisões, preparar a pergunta, aprovar
+seu digest, executar e conferir referências. O operador escolhe provedor
+e catálogo de forma independente na [configuração](docs/reference/configuration.md)
+fora do checkout consumidor. O AAG recusa combinações incompatíveis antes do
+envio. O pedido do modelo não fornece destinos remotos arbitrários.
+
+O exemplo usa NotebookLM com o extra `[mcp]` e um servidor instalado e
+autenticado separadamente. O catálogo do exemplo lê os
+[arquivos do notebooklm-codebase-sync](docs/reference/knowledge-sources.md).
+Ambos os adaptadores são opcionais e substituíveis. Operações e tarefas
+locais dispensam esses serviços, credenciais e artefatos.
+
+A resposta é consultiva. `consultation verify` confere coordenadas propostas
+de referências observadas, sem transformar essa correspondência em aprovação,
+teste executado ou prova da hipótese. A validade atual distingue fontes e
+arquivos citados do resultado histórico; não representa uma análise de todo
+o HEAD. Consulte o [ADR 0008](docs/architecture/decisions/0008-governed-knowledge-runtime.md).
+
+Os testes de protocolo e aplicação usam fixtures determinísticas. Pilotos com
+conta real, Codex ou IntelliJ e economia de créditos permanecem
+[pendentes de medição](docs/how-to/governed-knowledge.md). O
+[uso direto do NotebookLM pelo host](docs/how-to/notebooklm-consultation.md)
+continua sendo um percurso separado, fora da governança AAG.

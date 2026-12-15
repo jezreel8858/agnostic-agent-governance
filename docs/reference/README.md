@@ -1,7 +1,8 @@
 # Referência
 
-- [CLI](cli.md): comandos de operações e tarefas, saídas e estados.
-- [Configuração](configuration.md): manifesto, checks e resolução de paths.
-- [Contratos](contracts.md): pedidos, propostas, manifestos e interpretação da evidência.
-- [Compatibilidade de hosts](host-compatibility.md): superfícies e controles
+- [CLI](cli.md) para comandos de operações, tarefas e consultas, saídas e estados.
+- [Configuração](configuration.md) para manifesto, checks, caminhos e integrações opcionais.
+- [Contratos](contracts.md) para schemas, pedidos, propostas, manifestos e evidências.
+- [Fontes de conhecimento](knowledge-sources.md) para proveniência, citações e limites.
+- [Compatibilidade de hosts](host-compatibility.md) para superfícies e controles
   declarados por integração.

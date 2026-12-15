@@ -28,6 +28,7 @@ _ALLOWED = {
     "aag.application.service": _CORE + ("aag.application", "aag.adapters", "aag.packs"),
 }
 _ALLOWED["aag.interfaces.mcp"] = _ALLOWED["aag.interfaces"] + ("mcp", "pydantic")
+_ALLOWED["aag.adapters.knowledge.notebooklm"] = _ALLOWED["aag.adapters"] + ("mcp", "httpx")
 _ALLOWED["aag.adapters.storage.paths"] = _ALLOWED["aag.adapters"] + ("platformdirs",)
 
 
@@ -111,6 +112,15 @@ def test_production_import_boundaries_and_runtime_cycles():
     ("adapters.execution.local", "import aag.application.operations"),
     ("interfaces.cli", "def doctor():\n    from ..adapters.execution import local"),
     ("interfaces.mcp", "from ..application.tasks import BoundedChange"),
+    ("application.consultations", "from ..adapters.knowledge.notebooklm import NotebookLMClient"),
+    ("application.consultations", "from ..adapters.evidence.sync import resolve_sources"),
+    ("application.consultations", "from ..adapters.knowledge.config import load_connection"),
+    ("application.consultations", "from .service import GovernanceService"),
+    ("application.consultations", "from .tasks import BoundedChange"),
+    ("application.operations", "from .consultations import Consultations"),
+    ("application.operations", "import aag.adapters.knowledge.notebooklm"),
+    ("domain.knowledge", "from ..adapters.evidence.sync import verify_citations"),
+    ("adapters.knowledge.notebooklm", "import aag.application.consultations"),
     ("application.operations", "from . import tasks"),
     ("application.operations", "from .project import load_project"),
     ("application.tasks", "import aag.application.consultations as other"),

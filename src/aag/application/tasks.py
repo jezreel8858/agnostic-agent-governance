@@ -116,9 +116,9 @@ class BoundedChange:
             return self._report(task)
 
     def _require_idle(self) -> None:
-        active = self.store.active_runs()
-        if active:
-            raise GovernanceError("workspace_busy", active[0]["run_id"])
+        blocker = self.store.local_blocker()
+        if blocker is not None:
+            raise GovernanceError("workspace_busy", blocker)
 
     def _environment_reasons(self, task: dict) -> list[str]:
         proposal = task["proposal"]
@@ -166,7 +166,7 @@ class BoundedChange:
         except (GovernanceError, OSError) as exc:
             context_reasons.append(getattr(exc, "code", "inputs_unavailable"))
         status, reasons = current_verification(
-            task, entries, manifest, context_reasons, unresolved=bool(self.store.active_runs()),
+            task, entries, manifest, context_reasons, unresolved=self.store.local_blocker() is not None,
         )
         return validate("task", {
             **task, "status": status, "runs": entries,

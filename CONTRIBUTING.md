@@ -44,6 +44,11 @@ Antes de editar, consulte [AGENTS.md](AGENTS.md) e o
 [mapa do repositório](docs/architecture/repository-map.md). Os identificadores de
 código e contratos são em inglês; a documentação principal é em português.
 
+Após o merge confirmado em `develop`, remova a branch da demanda, local e
+remota quando ainda existir. Preserve trabalho não integrado e verifique
+worktrees associados antes de removê-la. Não use exclusão forçada para
+contornar conteúdo pendente.
+
 ## Validar proporcionalmente
 
 Execute localmente os testes dos comportamentos que você modificou, usando
@@ -59,6 +64,13 @@ A suíte completa pertence à matriz do GitHub Actions. Ela exercita Python 3.12
 e 3.13 em Linux, Windows e macOS, instala o wheel produzido e verifica o uso da
 CLI fora do checkout. Não declare testes executados quando apenas inspecionou
 seu código ou consultou um resultado de CI.
+
+Os testes de consulta usam fontes sintéticas, doubles de provedor ou catálogo
+e servidores MCP controlados. Demonstre a troca de cada integração de forma
+independente e preserve os percursos locais na ausência de ambas. Esses testes
+dispensam login e conta NotebookLM. Um piloto autorizado deve registrar host,
+versões, commit, escopo, observações e limites conforme o
+[guia operacional](docs/how-to/governed-knowledge.md).
 
 ## Regras de compatibilidade
 

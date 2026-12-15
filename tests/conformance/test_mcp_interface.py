@@ -12,6 +12,13 @@ from aag.application.project import initialize
 from aag.interfaces import cli
 from aag.interfaces.mcp import create_server
 
+EXPECTED_TOOLS = {
+    "prepare", "run_status", "execute", "reconcile",
+    "task_prepare", "task_status", "task_execute", "task_reconcile",
+    "consultation_prepare", "consultation_status", "consultation_execute",
+    "consultation_reconcile", "consultation_verify",
+}
+
 
 class RecordingService:
     def __init__(self):
@@ -67,15 +74,14 @@ def test_mcp_dependency_is_optional_on_import():
     assert result.returncode == 0, result.stderr
 
 
-def test_only_operation_and_task_tools_delegate_to_the_application_service(tmp_path):
+def test_closed_tool_set_preserves_operation_and_task_delegation(tmp_path):
     pytest.importorskip("mcp")
     service = RecordingService()
     server = create_server(tmp_path, service=service)
 
     async def scenario():
         listed = {tool.name: tool for tool in await server.list_tools()}
-        assert set(listed) == {"prepare", "run_status", "execute", "reconcile",
-                               "task_prepare", "task_status", "task_execute", "task_reconcile"}
+        assert set(listed) == EXPECTED_TOOLS
         assert set(listed["execute"].inputSchema["properties"]) == {"run_id"}
         assert set(listed["prepare"].inputSchema["properties"]) == {"request"}
         request = {"schema_version": "1", "request_id": "fixture"}
@@ -145,8 +151,7 @@ def test_official_stdio_client_preserves_read_execution_and_write_approval_bound
             async with ClientSession(read, write) as client:
                 await client.initialize()
                 tools = {tool.name for tool in (await client.list_tools()).tools}
-                assert tools == {"prepare", "run_status", "execute", "reconcile",
-                                 "task_prepare", "task_status", "task_execute", "task_reconcile"}
+                assert tools == EXPECTED_TOOLS
                 read_request = {
                     "schema_version": "1", "request_id": "stdio-read",
                     "capability": "workspace.read", "effect": "read",

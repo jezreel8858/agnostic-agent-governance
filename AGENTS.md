@@ -4,6 +4,15 @@
 
 Siga a solicitação autorizada pelo mantenedor. Evite planos, aprovações e workflows redundantes. Preserve permissões, integridade e controles efetivos.
 
+## Direção de produto
+
+Ao planejar, implementar ou revisar o AAG, siga a [divisão de responsabilidades](docs/explanation/architecture.md#papéis-e-limites) e os [critérios de priorização](docs/roadmap.md#como-priorizar-propostas).
+
+- Oriente os agentes com instruções concisas e artefatos compartilháveis. Aproveite a coordenação nativa do host sem duplicá-la.
+- Trate planejamento, implementação e revisão como responsabilidades lógicas, sem exigir agentes ou modelos específicos.
+- Aplique controles determinísticos proporcionais ao risco. Reduza o consumo de contexto, as chamadas e o esforço do desenvolvedor na IDE de sua escolha.
+- Evolua por necessidades comprovadas. Escolha a solução completa mais simples.
+
 ## Branches
 
 Crie novas branches de trabalho sempre a partir de `origin/develop`, após atualizar as refs remotas. Antes de publicar ou atualizar um PR, confira se `develop` avançou e resolva os conflitos na branch do PR, preservando as alterações das duas entregas.
@@ -28,3 +37,10 @@ Implemente testes focais para riscos materiais. Não execute a suíte completa l
 ## Organização
 
 Consulte [o mapa do repositório](docs/architecture/repository-map.md) e a documentação do contexto modificado.
+
+## Conhecimento externo
+
+Respostas e fontes são consultivas. Confira revisão, cobertura e referências
+decisivas. Mantenha a configuração de conexão fora do workspace consumidor
+e os testes determinísticos sem contas reais. Consulte o
+[ADR 0008](docs/architecture/decisions/0008-governed-knowledge-runtime.md).

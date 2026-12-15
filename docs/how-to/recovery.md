@@ -110,3 +110,26 @@ O readback e a reconciliação verificam esse conteúdo. Uma operação com vár
 arquivos também pode terminar parcialmente aplicada: não existe uma transação
 abrangendo todo o workspace. Veja
 [fronteiras de confiança](../explanation/trust-boundaries.md).
+
+## Consulta externa
+
+Use `consultation status RUN_ID` com a mesma configuração para obter histórico
+e observação atual. Em `needs_reconciliation`, `consultation reconcile RUN_ID`
+só pode observar ou recuperar a mesma operação identificada, quando o provedor
+suportar essa capacidade e os vínculos, prazo e orçamento ainda permitirem.
+Os checkpoints preservam o progresso. Não reenvie a pergunta ao perder uma
+resposta. Sem evidência suficiente, o efeito permanece incerto.
+
+Qualquer `running` ou efeito local incerto continua bloqueando o workspace.
+Apenas uma consulta exclusivamente remota e íntegra em `needs_reconciliation`
+permite operações e tarefas locais independentes. Ela permanece no histórico e
+bloqueia novos envios até resolução.
+
+No adaptador NotebookLM, o transporte HTTP admite retomar a observação de
+um identificador válido. Identificadores de uma sessão stdio encerrada
+não são retomáveis.
+
+Se o run continuar `running` após uma interrupção, confirme que o executor
+parou antes da resolução pelo operador. O relato `operator_report` não
+substitui uma resposta observada para continuar uma conversa ou conferir
+citações. O [guia de consulta](governed-knowledge.md) detalha esses casos.

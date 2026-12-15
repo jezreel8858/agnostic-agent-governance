@@ -10,6 +10,12 @@ origem canônica, idempotência e preservação de arquivos existentes.
 verificar delegação e realizar handshake stdio com o serviço real. O teste de
 transporte executa leitura e confirma que escrita sem aprovação não ocorre.
 
+`test_consultation_interfaces.py` confere delegação da CLI e das cinco tools
+de consulta, inclusive conferência suplementar sem aprovação MCP.
+`test_consultation_stdio_flow.py` exercita o serviço por stdio com fonte e
+provider controlados. São evidências do contrato e transporte do AAG, não
+de uma conta real ou comportamento de um modelo no host.
+
 Execução focal: `python -m pytest tests/conformance -q`. A matriz ampla pertence
 ao GitHub Actions. Estes testes não qualificam um host/version/SO para produção;
 os limites estão em `docs/reference/host-compatibility.md`.

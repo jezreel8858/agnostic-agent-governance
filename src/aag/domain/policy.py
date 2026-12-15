@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from .errors import GovernanceError
+from .knowledge import KNOWLEDGE_CAPABILITY, KNOWLEDGE_EFFECT, normalize_remote_scope
 from .models import Authorization, Decision, HostCapabilities, OperationRequest, Policy
 from .scope import is_protected_target, validate_relative_target
 from .serialization import canonical_digest
@@ -23,13 +24,26 @@ def evaluate(request: OperationRequest, policy: Policy, host: HostCapabilities,
         return Decision("deny", ("effect_not_allowed",))
     if request.capability not in host.capabilities:
         return Decision("deny", ("capability_unavailable",))
-    if not request.targets:
-        return Decision("deny", ("scope_required",))
     try:
-        for target in request.targets:
-            validate_relative_target(target)
-            if request.effect != "read" and is_protected_target(target, policy.protected_paths):
-                return Decision("deny", ("protected_target",))
+        if request.capability == KNOWLEDGE_CAPABILITY:
+            if request.effect != KNOWLEDGE_EFFECT:
+                return Decision("deny", ("capability_effect_mismatch",))
+            if request.targets:
+                return Decision("deny", ("mixed_target_scope",))
+            if request.remote is None:
+                return Decision("deny", ("remote_scope_required",))
+            normalize_remote_scope(request.remote)
+        else:
+            if request.remote is not None:
+                return Decision("deny", ("unexpected_remote_scope",))
+            if request.effect == KNOWLEDGE_EFFECT:
+                return Decision("deny", ("external_capability_unsupported",))
+            if not request.targets:
+                return Decision("deny", ("scope_required",))
+            for target in request.targets:
+                validate_relative_target(target)
+                if request.effect != "read" and is_protected_target(target, policy.protected_paths):
+                    return Decision("deny", ("protected_target",))
     except GovernanceError as exc:
         return Decision("deny", (exc.code,))
     if request.effect not in policy.required_controls:

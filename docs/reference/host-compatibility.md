@@ -22,6 +22,9 @@ entre hosts.
 | Transporte MCP stdio | Handshake e chamadas com cliente/servidor oficiais do SDK Python | Não é uma sessão de um cliente Codex/Claude/Copilot |
 | Aprovação pela aplicação | O teste MCP confirma leitura executável, escrita pendente e rejeição de execução sem aprovação | Não autentica identidade humana; o operador local e a instalação são confiáveis |
 | Tarefa bounded-change | Casos de uso compartilhados de preparação, execução, consulta e reconciliação, com contrato de inputs e conclusão | Não comprova execução de uma sessão nativa de Codex ou Copilot JetBrains |
+| Consulta governada via MCP AAG | Fixtures de aplicação e protocolo exercitam preparação, recusa sem aprovação, execução, relatório e conferência suplementar | Não usam uma conta NotebookLM nem uma sessão nativa de IDE |
+| Cliente MCP para NotebookLM | Fixtures controladas de stdio e HTTP exercitam start/polling, checkpoints, limites e falhas | Não provam login, quota disponível ou qualidade semântica do provider real |
+| Fontes do sincronizador | Arquivos sintéticos no formato real exercitam joins, publicação, revisão, hashes e spans | Não representam nova publicação remota observada |
 | Hooks nativos ativos | Não implementado nesta versão | Não há comando `aag hook` nem configuração de hooks gerada |
 | Homologação por host, versão e SO | Pendente | Nenhum host recebe selo de produção com base nestas fixtures |
 
@@ -110,9 +113,9 @@ mas seu carregamento e as decisões de confiança continuam a cargo do host.
 ### GitHub Copilot CLI
 
 A [configuração MCP da CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers)
-aceita `.github/mcp.json` no projeto. A projeção restringe a lista ao conjunto
-`prepare`, `run_status`, `execute`, `reconcile`, `task_prepare`, `task_status`,
-`task_execute` e `task_reconcile` do servidor AAG.
+aceita `.github/mcp.json` no projeto. A projeção restringe a lista às
+ferramentas de operação, tarefa e consulta do servidor AAG descritas na
+seção [Transporte MCP](#transporte-mcp).
 
 O [contrato de hooks](https://docs.github.com/en/copilot/reference/hooks-reference)
 documenta formatos camelCase e PascalCase distintos. O adaptador cobre apenas
@@ -167,10 +170,10 @@ ferramentas nem emite autorização.
 
 ## Transporte MCP
 
-`create_server(workspace, runtime_dir=None, config_file=None)` cria o servidor
-opcional; `serve(...)` inicia somente stdio. A dependência não é carregada ao
-importar domínio ou CLI. As oito tools delegam diretamente ao mesmo
-`GovernanceService` usado pela CLI:
+`create_server(workspace, runtime_dir=None, config_file=None, *, service=None)`
+cria o servidor opcional. `serve(...)` inicia somente stdio. O SDK é opcional ao
+importar domínio ou CLI. As 13 ferramentas delegam ao mesmo
+`GovernanceService` usado pela CLI.
 
 | Tool | Entrada | Limite |
 | --- | --- | --- |
@@ -182,11 +185,22 @@ importar domínio ou CLI. As oito tools delegam diretamente ao mesmo
 | `task_status` | `task_id`, `proposal_revision` | Observa validade atual e preserva conclusão histórica |
 | `task_execute` | `task_id`, `proposal_revision` | Executa ou retoma o conjunto finito autorizado; não repete falhas |
 | `task_reconcile` | `task_id`, `proposal_revision` | Reavalia efeitos incertos; não substitui um check por relato |
+| `consultation_prepare` | `request` no contrato `consultation_request` | Resolve aliases e revisões e prepara a consulta sem transmitir a pergunta ou aprová-la |
+| `consultation_status` | `run_id` | Retorna análise histórica e observação atual delimitada |
+| `consultation_execute` | `run_id` | Envia somente a consulta aprovada e congelada |
+| `consultation_reconcile` | `run_id` | Tenta observar o mesmo envio, sem repetir a pergunta |
+| `consultation_verify` | `run_id`, `proposals` | Confere coordenadas propostas de referências observadas em uma leitura suplementar |
 
 Não existem tools `approve`, `task_approve`, `resolve` ou equivalente. A reconciliação pode
 continuar inconclusiva; ausência de erro ou intenção do modelo não é prova de
 efeito. Identidade e permissões do operador local são pressupostos da instalação,
 não um mecanismo de autenticação humana oferecido pelo protocolo.
+
+O MCP de entrada do AAG continua sendo stdio. `streamable-http` é uma opção
+do **cliente de saída AAG → NotebookLM**. A exposição das ferramentas de
+consulta não habilita uma conexão externa. O operador escolhe provedor e
+catálogo na [configuração](configuration.md) fora do checkout consumidor.
+As operações e tarefas locais independem de ambos.
 
 ## Escopo da próxima homologação
 
@@ -206,3 +220,9 @@ Precisa observar descoberta de instruções/skills, conexão MCP, permissão nat
 negação de escrita sem autorização, comportamento em timeout e limitações das
 ferramentas que não passam pelo serviço. Fixtures existentes continuam úteis
 para regressões de tradução, mas não substituem essas observações.
+
+O [roteiro de consulta governada](../how-to/governed-knowledge.md) cobre
+Codex e Copilot no IntelliJ, incluindo revisão exata do AAG, preparação,
+recusa sem aprovação, fontes divergentes, conferência de citações e
+recuperação. Use modo Agent com o MCP habilitado; `aag-reviewer` continua
+sendo perfil de revisão. Os dois pilotos permanecem pendentes nesta entrega.

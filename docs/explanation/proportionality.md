@@ -18,6 +18,8 @@ o texto do pedido conter palavras como “rápido” ou “urgente”.
 | Executar uma verificação | Pedido próprio, comando configurado e autorização para seu efeito. |
 | Concluir uma alteração delimitada | Uma aprovação para a proposta finita, checks vinculados aos inputs e distinção entre conclusão histórica e validade atual. |
 | Recuperar uma tentativa | Inspeção do estado e reconciliação; não repetição automática de efeito incerto. |
+| Consultar conhecimento externo | Aprovação da pergunta, destino, fontes, revisões, configuração e orçamento congelados. A resposta é consultiva. |
+| Conferir coordenadas de referência | Leitura suplementar contra a fonte observada e a evidência local disponível, sem outra transmissão ou aprovação de escrita. |
 
 O fluxo completo não é obrigatório para uma análise conceitual fora do
 runtime. Dentro dele, a operação só dispensa uma etapa quando o contrato

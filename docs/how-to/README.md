@@ -5,6 +5,7 @@
 - [Executar um piloto de tarefa em Codex ou Copilot JetBrains](bounded-change-host-pilot.md).
 - [Recuperar uma tarefa ou operação interrompida](recovery.md).
 - [Usar o NotebookLM como apoio consultivo](notebooklm-consultation.md).
+- [Operar, recuperar e avaliar consultas governadas](governed-knowledge.md).
 
 Se for seu primeiro contato, siga o
 [tutorial de alteração local](../tutorials/local-change.md).

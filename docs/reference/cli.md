@@ -37,15 +37,23 @@ presença de uma resposta não significa que o efeito terminou com sucesso.
 | `task execute` | `TASK_ID --revision N` | Executa ou retoma operações elegíveis da proposta autorizada. |
 | `task status` | `TASK_ID --revision N` | Retorna histórico e validade atual da conclusão. |
 | `task reconcile` | `TASK_ID --revision N` | Reavalia efeitos incertos sem repetir operações. |
+| `consultation prepare` | `--file PATH` | Resolve fontes e prepara a consulta sem transmitir a pergunta. |
+| `consultation execute` | `RUN_ID` | Revalida e envia a consulta aprovada, dentro do orçamento congelado. |
+| `consultation status` | `RUN_ID` | Preserva histórico e observa a validade atual de fontes e citações armazenadas. |
+| `consultation reconcile` | `RUN_ID` | Tenta observar o mesmo envio identificado, conforme capacidades, prazo e orçamento. |
+| `consultation verify` | `RUN_ID --file PATH` | Confere coordenadas propostas de referências observadas em uma leitura suplementar. |
 | `render` | `--host HOST --output PATH`, `--host-version VERSION` opcional | Gera a projeção declarada para um host, preservando arquivos existentes conforme seu contrato. |
 | `mcp` | Sem argumentos próprios | Inicia o transporte stdio opcional. |
 
 Os nomes disponíveis de host e os limites de cada projeção estão na
 [matriz de compatibilidade](host-compatibility.md). Para `validate`, os kinds
 incluem `request`, `operation_request`, `policy`, `host`, `host_capabilities`,
-`authorization`, `decision`, `pack_manifest`, `workflow`, `run` e
-`operation_result`, `task_request`, `input_manifest` e `task`.
-Os schemas disponíveis são a fonte exata desses contratos.
+`authorization`, `decision`, `pack_manifest`, `workflow`, `run`,
+`operation_result`, `task_request`, `input_manifest`, `task`,
+`consultation_request`, `consultation_report`, `citation_proposals` e
+`citation_report`. Os schemas disponíveis são a fonte exata desses
+contratos. O diagnóstico de `doctor` é local e não autentica nem consulta
+um provedor externo.
 
 ## Preparação e aprovação
 
@@ -70,6 +78,8 @@ ferramentas MCP. Isso pressupõe um contexto local confiável, conforme o
 
 ## Estados de run
 
+Consultas externas reutilizam estes estados; não têm um lifecycle paralelo.
+
 | Estado | Significado |
 |---|---|
 | `pending_approval` | Pedido persistido que aguarda autorização. |
@@ -83,6 +93,32 @@ ferramentas MCP. Isso pressupõe um contexto local confiável, conforme o
 o resultado existente, sem repetir a operação. Uma tentativa incerta não
 volta automaticamente a `ready`. Consulte o
 [guia de recuperação](../how-to/recovery.md).
+
+## Consultas e citações
+
+`consultation prepare` retorna um envelope com `status`, `run` e
+`consultation`. Use **`run.run_id` e `run.request_digest`** na aprovação
+comum da CLI. O exemplo usa a mesma configuração confiável em cada etapa.
+
+```console
+aag --workspace WORKSPACE --runtime-dir RUNTIME --config CONFIG consultation prepare --file consultation.json
+aag --workspace WORKSPACE --runtime-dir RUNTIME --config CONFIG approve RUN_ID --digest REQUEST_DIGEST
+aag --workspace WORKSPACE --runtime-dir RUNTIME --config CONFIG consultation execute RUN_ID
+aag --workspace WORKSPACE --runtime-dir RUNTIME --config CONFIG consultation verify RUN_ID --file citations.json
+```
+
+`CONFIG` deve apontar para a configuração de conhecimento fora do consumidor.
+O operador seleciona o provedor e o catálogo independentemente. O pedido
+informa a conexão por alias. A seleção efetiva, a pergunta, as revisões,
+o destino, a coleção e as fontes integram o vínculo conferido na execução.
+O [tutorial](../tutorials/knowledge-consultation.md) contém os dois payloads.
+A conferência exige resposta observada `succeeded`; `operator_report` não a
+substitui. Ela retorna `proposal_digest`, citações com origem das coordenadas,
+`truncated` e `citations_omitted`, sem alterar o run original.
+
+Um comando válido de conferência pode retornar `unconfirmed`. Mesmo com
+saída zero, confira quais referências foram confirmadas. Para recuperação
+de transporte e medição, consulte o [guia operacional](../how-to/governed-knowledge.md).
 
 ## Preparar, aprovar e executar uma tarefa
 

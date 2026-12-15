@@ -98,7 +98,10 @@ def _render(
                 "mcpServers": {"aag": {"type": "local", **launch,
                                        "tools": ["prepare", "run_status", "execute", "reconcile",
                                                  "task_prepare", "task_status", "task_execute",
-                                                 "task_reconcile"]}},
+                                                 "task_reconcile",
+                                                 "consultation_prepare", "consultation_status",
+                                                 "consultation_execute", "consultation_reconcile",
+                                                 "consultation_verify"]}},
             })
         else:
             # JetBrains supplies its own configuration editor. This is an import
@@ -126,6 +129,8 @@ def _render(
         "review; use the host's implementation mode with the AAG MCP tools for execution. "
         "Profiles do not establish a separate sandbox. Review `compatibility.json` for the "
         "host, surface, version, OS, per-operation evidence and remaining limits.\n\n"
+        "Consultations require a compatible provider and source catalog configured by the operator. "
+        "Their results remain consultative_only and do not replace local checks or approval.\n\n"
         "Fixtures cover rendering and event translation, not a live native host session.\n"
     )
     files["bundle-manifest.json"] = _json({

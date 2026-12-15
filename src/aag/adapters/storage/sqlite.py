@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from aag.domain.errors import GovernanceError
+from aag.domain.knowledge import KNOWLEDGE_CAPABILITY, KNOWLEDGE_EFFECT
 from aag.domain.lifecycle import transition
 from aag.domain.models import Authorization
 from aag.domain.serialization import canonical_digest, json_copy
@@ -198,6 +199,29 @@ class RunStore:
             )
         return self.get(run_id)
 
+    @staticmethod
+    def _blocking_run(conn: sqlite3.Connection, *, local: bool) -> str | None:
+        """Only an uncertain, exclusively remote effect can coexist with local work."""
+        rows = conn.execute(
+            "SELECT run_id,status,request_json,request_digest FROM runs "
+            "WHERE status IN ('running','needs_reconciliation') ORDER BY created_at,run_id"
+        )
+        for row in rows:
+            if local and row["status"] == "needs_reconciliation":
+                request = json.loads(row["request_json"])
+                if (request.get("capability") == KNOWLEDGE_CAPABILITY
+                        and request.get("effect") == KNOWLEDGE_EFFECT
+                        and request.get("targets") == []
+                        and isinstance(request.get("remote"), dict) and request["remote"]
+                        and canonical_digest(request) == row["request_digest"]):
+                    continue
+            return row["run_id"]
+        return None
+
+    def local_blocker(self) -> str | None:
+        with self._read_connection() as conn:
+            return self._blocking_run(conn, local=True)
+
     def advance(self, run_id: str, expected_revision: int, next_state: str, *,
                 authorization: dict | None = None, result: dict | None = None,
                 evidence: dict | None = None) -> dict:
@@ -216,12 +240,11 @@ class RunStore:
                     task = self._task_row(conn, bound["task_id"], bound["proposal_revision"])
                     if not task["is_current"]:
                         raise GovernanceError("task_superseded", "Prepare or use the current task revision")
-                unresolved = conn.execute(
-                    "SELECT run_id FROM runs WHERE status IN ('running', 'needs_reconciliation') "
-                    "AND run_id <> ? LIMIT 1", (run_id,),
-                ).fetchone()
+                request = json.loads(row["request_json"])
+                local = request.get("effect") in ("read", "write", "execute") and "remote" not in request
+                unresolved = self._blocking_run(conn, local=local)
                 if unresolved is not None:
-                    raise GovernanceError("workspace_busy", unresolved["run_id"])
+                    raise GovernanceError("workspace_busy", unresolved)
             now, revision = _now(), expected_revision + 1
             conn.execute(
                 """UPDATE runs SET status=?, revision=?, authorization_json=?, result_json=?,
@@ -245,6 +268,36 @@ class RunStore:
         return [{"revision": row["revision"], "kind": row["kind"],
                  "payload": json.loads(row["payload_json"]), "created_at": row["created_at"]}
                 for row in rows]
+
+    def checkpoint(self, run_id: str, expected_revision: int, *,
+                   result: dict, evidence: dict) -> dict:
+        """Record progress or a reserved attempt without changing the operation state.
+
+        The caller owns the workspace lock and checks the phase and budget.
+        A callback on another thread uses only this short SQLite transaction.
+        Commit the reservation and its event before returning to the adapter.
+        """
+        if (type(expected_revision) is not int
+                or not 0 <= expected_revision < (1 << 63) - 1):
+            raise GovernanceError("invalid_revision", "Expected a supported nonnegative run revision")
+        result, evidence = json_copy(result), json_copy(evidence)
+        with self._transaction() as conn:
+            row = conn.execute("SELECT * FROM runs WHERE run_id=?", (run_id,)).fetchone()
+            if row is None:
+                raise GovernanceError("run_not_found", run_id)
+            if row["revision"] != expected_revision:
+                raise GovernanceError("revision_conflict", "Execution changed concurrently")
+            if row["status"] not in {"running", "needs_reconciliation"}:
+                raise GovernanceError("invalid_checkpoint_state", "Only active or uncertain runs accept progress")
+            revision, now = expected_revision + 1, _now()
+            conn.execute(
+                """UPDATE runs SET revision=?,result_json=?,updated_at=?
+                WHERE run_id=? AND revision=?""",
+                (revision, _json(result), now, run_id, expected_revision),
+            )
+            conn.execute("INSERT INTO events VALUES (NULL, ?, ?, 'checkpoint', ?, ?)",
+                         (run_id, revision, _json(evidence), now))
+            return self._decode(conn.execute("SELECT * FROM runs WHERE run_id=?", (run_id,)).fetchone())
 
     def prepare_task(self, *, task_id: str, proposal_revision: int, input_digest: str,
                      proposal_digest: str, proposal: dict, operations: list[dict],

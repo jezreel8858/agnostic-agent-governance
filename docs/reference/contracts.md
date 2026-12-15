@@ -16,6 +16,10 @@ na rede.
 | `workflow` | Sequência declarativa de capabilities, skills e evidências de conclusão. |
 | `run` | Pedido persistido, snapshots, estado, revisão e detalhes opcionais da resposta. |
 | `operation_result` | Resultado observado, evidências, verificação e detalhes de erro. |
+| `consultation_request` | Pergunta, conexão autorizada, aliases de projetos, revisões e orçamento. |
+| `consultation_report` | Run, proveniência, análise consultiva e validade atual delimitada. |
+| `citation_proposals` | Coordenadas explícitas propostas para referências observadas. |
+| `citation_report` | Conferência suplementar de coordenadas, com origem, digest e limites. |
 | `task_request` | Objetivo, revisão da proposta, alterações e checks declarados de uma tarefa. |
 | `input_manifest` | Identidade e hashes dos arquivos abrangidos por uma observação de entradas. |
 | `task` | Proposta preparada, aprovação, runs, conclusão histórica e verificação atual. |
@@ -41,7 +45,7 @@ aplica invariantes adicionais; validação de schema não concede permissão.
 }
 ```
 
-Os alvos são paths lógicos relativos, com `/` como separador. Precisam apontar
+Os alvos das operações locais são paths lógicos relativos, com `/` como separador. Precisam apontar
 para arquivos regulares permitidos no workspace. Caminhos absolutos, traversal
 e links que ultrapassem a fronteira suportada são rejeitados.
 
@@ -107,9 +111,92 @@ host não declara um controle exigido, a política deve negar a operação. O
 cliente não pode converter uma capability ausente em autorização adicionando
 um campo à mensagem.
 
-`external_write` existe no vocabulário público de efeitos, mas não há executor
-de mutação remota na base. A enumeração não representa suporte funcional a
-uma operação.
+`external_write` é suportado para `knowledge.query`. Representa transmissão
+da pergunta, possível histórico e consumo de quota, sem autorizar upload,
+alteração ou exclusão de fontes. Outras capabilities não recebem suporte
+remoto pela presença dessa enumeração.
+
+## Consulta governada
+
+O pedido público `consultation_request` exige `schema_version`, `request_id`,
+`task_id`, `connection_id`, `project_ids`, `target_revisions` e `question`.
+`task_revision`, `mode`, `previous_run_id` e `budget` são opcionais.
+Veja o [payload completo](../tutorials/knowledge-consultation.md).
+
+| Campo | Regra |
+| --- | --- |
+| `request_id` e `task_id` | De 1 a 128 caracteres, conteúdo não vazio e sem controles. |
+| `task_revision` | Inteiro positivo; correlação, sem criar tarefa executável. |
+| `connection_id` | Alias de conexão local confiável. |
+| `project_ids` | De 1 a 16 aliases únicos, presentes na allowlist da conexão. |
+| `target_revisions` | Exatamente uma revisão por projeto selecionado: commit completo de 40/64 hex ou snapshot local sem commit. |
+| `question` | Texto não vazio; até 65.536 caracteres no schema e teto UTF-8 adicional da conexão. |
+| `mode` | `current` por padrão; `historical` também exige correspondência exata de revisão. |
+| `previous_run_id` | Continuação de resposta observada na mesma tarefa, revisão, configuração e escopo. |
+| `budget` | `timeout_seconds`, `max_output_bytes` e `max_calls` (1 a 101, incluindo o envio) limitados pela conexão. |
+
+A aplicação transforma esse documento em uma `OperationRequest` de
+`knowledge.query`, `effect: "external_write"`, `targets: []` e
+`remote: {connection_id, destination_id, collection_ref, source_ids}`.
+O operador configura conexão e destino. O catálogo resolve a coleção e de
+1 a 256 fontes distintas. As referências são opacas, com até 512 caracteres,
+sem espaços ou controles. A entrada genérica também precisa corresponder
+a essa seleção. O modelo não escolhe referências arbitrárias.
+
+O digest cobre pergunta, orçamento, destino, identidades e capacidades dos
+adaptadores, configuração efetiva, fontes, revisões, continuação e controles. O serviço exige
+`remote_scope`, `source_provenance`, `response_budget` e
+`result_observation`, além da aprovação exata. Campos remotos não alteram
+o digest de operações locais que os omitem.
+
+Repetir `request_id` com o mesmo pedido preserva idempotência. Mudar o
+conteúdo exige outra identidade; não reutilize uma autorização para uma
+pergunta ou seleção diferente.
+
+## Resposta consultiva e atualidade
+
+`consultation_report` contém `status`, `run` e `consultation`. Este último
+informa tarefa/revisão de correlação, digests de pergunta e escopo, `provider`, `catalog`,
+proveniência, análise ou `null` e `authority: "consultative_only"`.
+O resultado histórico fica em `run.result`.
+
+`current_verification` declara `kind: "configured_sources_and_cited_files"`,
+`valid`, `reasons` e `observed_at`. O status revalida a configuração e as
+fontes, e confere novamente as citações armazenadas. Uma referência antes
+confirmada que deixou de corresponder acrescenta `cited_content_changed`.
+O histórico continua preservado; essa observação não verifica todo o HEAD
+nem garante que todas as referências tenham coordenadas confirmadas.
+
+`analysis` conserva resposta, citações, `continuation_ref` opcional, truncamento, lacunas e
+métricas. `semantic_support` é `not_evaluated`. O orçamento limita JSON UTF-8
+de resposta e citações após metadados locais; não promete limite de mensagem
+de transporte, memória do SDK ou cobrança.
+
+O progresso fica em `run.result.verification.adapter_progress`. A reserva
+vincula `request_digest`, `deadline`, `phase`, `call_count` e `handle`
+quando observado. A extensão `details` pertence ao adaptador. Estado sem
+identificador recuperável não permite novo envio. O formato experimental
+de `d153dcf` tem [tratamento explícito](../how-to/governed-knowledge.md).
+
+## Coordenadas propostas
+
+`citation_proposals` contém `schema_version: "1"` e de 1 a 64 entradas em
+`citations`. Cada entrada exige `source_id`, `quoted_text`, `path`,
+`start_line` e `end_line`; `repo_identity` e `citation_number` são opcionais.
+O documento completo é limitado a 128 KiB. Semântica de paths, spans e
+literais está na [referência de fontes](knowledge-sources.md).
+
+Só uma consulta `succeeded` com resposta observada aceita a conferência
+suplementar. O ID e, quando informado, o número precisam aparecer nas
+referências persistidas; caso contrário a citação permanece não confirmada.
+O manifesto usado é o congelado no pedido e o hash local precisa coincidir.
+
+`citation_report` associa `run_id`, `request_digest` e `proposal_digest` às
+citações conferidas, com `observed_at`, `truncated` e `citations_omitted`.
+`coordinate_origin: "caller_proposal"` distingue coordenadas propostas das
+referências brutas. O relatório não altera o run nem persiste um novo check.
+Sua autoridade continua consultiva; é necessário repetir a leitura para
+observar mudanças posteriores.
 
 ## Pedido de tarefa bounded-change
 
