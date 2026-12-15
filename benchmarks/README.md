@@ -91,16 +91,24 @@ Compare os campos de `service_us` em microssegundos, por tamanho do cadastro.
 | `select_again` | Seleção explícita pelo mesmo vínculo para a chamada seguinte. |
 | `execute` | Execução da leitura governada pelo serviço selecionado. |
 
-Após os tempos, uma repetição adicional por tamanho confere
-`ecosystems.access_checks` com eventos de auditoria do CPython. O smoke falha
-se algum banco for aberto antes da seleção do serviço ou se algum código for
-aberto antes do preparo da leitura. Também rejeita listagens de diretórios sob
-as raízes sintéticas e abertura de arquivos de outros projetos após a descoberta.
-Exige exatamente um banco e um arquivo de código
-distintos, ambos do alvo. A descoberta pode abrir os manifestos. A conferência
-cobre os eventos Python de abertura de arquivos, conexão SQLite e enumeração
-de diretórios. Consultas de metadados e acessos nativos sem esses eventos ficam
-fora da medição. As amostras não estabelecem limites de latência para as IDEs.
+Após as medições, uma repetição por tamanho registra `ecosystems.access_checks`
+com eventos de auditoria do CPython. Cada cenário começa sem bancos. Por isso,
+qualquer conexão SQLite antes de `first_service` faz o smoke falhar. A descoberta
+pode abrir os manifestos. Em ambientes com estado anterior, fora deste cenário,
+a descoberta também pode inspecionar bancos existentes para validar o vínculo
+com cada workspace.
+
+O smoke exige um único banco do projeto selecionado. Em `sqlite3.connect`,
+aceita somente o caminho nativo de `service.store.database` e a URI exata
+`service.store.database.as_uri() + "?mode=ro"`. A segunda seleção verifica
+o vínculo físico em leitura e conta como acesso ao mesmo banco. O evento
+informa o argumento da conexão, sem comprovar as flags internas do SQLite.
+
+O único arquivo-fonte aberto deve ser o `cache.py` do alvo, a partir de
+`prepare`. O smoke rejeita listagens de diretórios sob as raízes sintéticas
+e abertura de arquivos de outros projetos após a descoberta. Consultas de
+metadados e acessos nativos sem eventos de auditoria ficam fora da medição.
+As amostras não estabelecem limites de latência para as IDEs.
 
 ## Importação e projeção de skills
 
