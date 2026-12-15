@@ -1,12 +1,16 @@
-"""Durable query progress uses run revisions and preserves the existing v1 database."""
+"""Durable query checkpoints share revisions, events and the v2 task database."""
 
 import json
 import sqlite3
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 
 import pytest
 
+from aag.adapters.execution.local import capabilities
+from aag.adapters.storage.locking import WorkspaceLock
 from aag.adapters.storage.sqlite import RunStore
 from aag.domain.errors import GovernanceError
 from aag.domain.knowledge import KNOWLEDGE_CONTROLS
@@ -18,9 +22,19 @@ from aag.packs import load_default_policy
 @pytest.fixture
 def active_query(tmp_path):
     store = RunStore(tmp_path / "runs.sqlite3")
+    return store, start_query(store)
+
+
+def start_query(store):
+    row = ready_query(store, "query-1")
+    return store.advance(row["run_id"], row["revision"], "running")
+
+
+def ready_query(store, request_id):
     request = OperationRequest(
-        "query-1", "knowledge.query", "external_write", (), {"question": "A bounded question"},
-        remote={"connection_id": "configured", "notebook_id": "book-1", "source_ids": ["source-1"]},
+        request_id, "knowledge.query", "external_write", (), {"question": "A bounded question"},
+        remote={"connection_id": "configured", "destination_id": "target-1",
+                "collection_ref": "collection-1", "source_ids": ["source-1"]},
     ).to_dict()
     policy = load_default_policy().to_dict()
     host = HostCapabilities("reference", "knowledge", "test", "portable",
@@ -29,9 +43,15 @@ def active_query(tmp_path):
                         policy_digest=canonical_digest(policy), project_digest="a" * 64,
                         host=host, status="pending_approval")
     auth = Authorization("approval-1", row["request_digest"], "operator", "local_operator")
-    row = store.advance(row["run_id"], row["revision"], "ready", authorization=auth.to_dict())
-    row = store.advance(row["run_id"], row["revision"], "running")
-    return store, row
+    return store.advance(row["run_id"], row["revision"], "ready", authorization=auth.to_dict())
+
+
+def ready_local(store, request_id):
+    request = OperationRequest(request_id, "workspace.read", "read", ("file.txt",), {}).to_dict()
+    policy = load_default_policy().to_dict()
+    return store.prepare(request=request, request_digest=canonical_digest(request), policy=policy,
+                         policy_digest=canonical_digest(policy), project_digest="a" * 64,
+                         host=capabilities().to_dict(), status="ready")
 
 
 def progress(query_id="remote-query-1", polls=0):
@@ -39,7 +59,7 @@ def progress(query_id="remote-query-1", polls=0):
             "verification": {"kind": "remote_query_progress", "query_id": query_id, "polls": polls}}
 
 
-def test_checkpoint_preserves_state_authority_and_snapshots_and_needs_no_migration(active_query):
+def test_checkpoint_preserves_state_authority_and_snapshots_in_v2(active_query):
     store, original = active_query
     evidence = {"phase": "poll_reserved", "polls": 1, "query_id": "remote-query-1"}
     updated = store.checkpoint(original["run_id"], original["revision"],
@@ -52,11 +72,78 @@ def test_checkpoint_preserves_state_authority_and_snapshots_and_needs_no_migrati
     assert store.events(original["run_id"])[-1]["kind"] == "checkpoint"
     assert store.events(original["run_id"])[-1]["payload"] == evidence
     assert RunStore(store.database).get(original["run_id"])["result"] == progress(polls=1)
-    with sqlite3.connect(store.database) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 1
+    with closing(sqlite3.connect(store.database)) as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
         assert conn.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").fetchall() == [
-            ("events",), ("runs",),
+            ("events",), ("runs",), ("task_runs",), ("tasks",),
         ]
+
+
+def test_callback_commits_before_next_effect_while_owner_holds_workspace_lock(active_query):
+    store, row = active_query
+    run_id = row["run_id"]
+    with ThreadPoolExecutor(max_workers=1) as worker, WorkspaceLock(store.database.with_suffix(".lock")):
+        reserved = worker.submit(
+            store.checkpoint, run_id, row["revision"],
+            result=progress(), evidence={"phase": "send_reserved"},
+        ).result(timeout=5)
+        observer = RunStore(store.database)
+        assert observer.get(run_id) == reserved
+        assert observer.events(run_id)[-1] == {
+            "revision": reserved["revision"], "kind": "checkpoint",
+            "payload": {"phase": "send_reserved"}, "created_at": reserved["updated_at"],
+        }
+        finished = store.advance(run_id, reserved["revision"], "succeeded",
+                                 result={"schema_version": "1", "outcome": "succeeded"})
+        assert finished["revision"] == row["revision"] + 2
+
+
+def test_event_failure_rolls_back_progress_and_revision(active_query):
+    store, row = active_query
+    events = store.events(row["run_id"])
+    with closing(sqlite3.connect(store.database)) as conn:
+        conn.execute("""CREATE TRIGGER fail_event BEFORE INSERT ON events
+                        WHEN NEW.kind = 'checkpoint'
+                        BEGIN SELECT RAISE(ABORT, 'event unavailable'); END""")
+    with pytest.raises(GovernanceError) as caught:
+        store.checkpoint(row["run_id"], row["revision"], result=progress(),
+                         evidence={"phase": "send_reserved"})
+    assert caught.value.code == "storage_conflict"
+    assert store.get(row["run_id"]) == row
+    assert store.events(row["run_id"]) == events
+
+
+def test_query_checkpoint_preserves_completed_task_child_authorization_and_events(tmp_path):
+    store = RunStore(tmp_path / "runs.sqlite3")
+    proposal = {"task_id": "existing", "proposal_revision": 1, "checks": ["focused"]}
+    digest = canonical_digest(proposal)
+    policy = load_default_policy().to_dict()
+    request = OperationRequest("child", "process.execute", "execute", ("file.txt",),
+                               {"check": "focused"}).to_dict()
+    store.prepare_task(task_id="existing", proposal_revision=1,
+                       input_digest=digest, proposal_digest=digest, proposal=proposal,
+                       operations=[{
+                           "role": "verify", "request": request,
+                           "request_digest": canonical_digest(request), "policy": policy,
+                           "policy_digest": canonical_digest(policy), "project_digest": "a" * 64,
+                           "host": capabilities().to_dict(), "status": "pending_approval",
+                       }])
+    approved = store.approve_task("existing", 1, 0, digest, "operator")
+    child = store.task_runs("existing", 1)[0]["run"]
+    running = store.advance(child["run_id"], child["revision"], "running")
+    store.advance(child["run_id"], running["revision"], "succeeded",
+                  result={"schema_version": "1", "outcome": "succeeded"})
+    completed = store.record_task_completion("existing", 1, approved["revision"], {"verified": True})
+    children = store.task_runs("existing", 1)
+    events = store.events(child["run_id"])
+
+    query = start_query(store)
+    store.checkpoint(query["run_id"], query["revision"], result=progress(),
+                     evidence={"phase": "handle_observed"})
+    reopened = RunStore(store.database)
+    assert reopened.get_task("existing", 1) == completed
+    assert reopened.task_runs("existing", 1) == children
+    assert reopened.events(child["run_id"]) == events
 
 
 def test_uncertain_query_accepts_observation_but_cannot_become_ready_again(active_query):
@@ -68,6 +155,61 @@ def test_uncertain_query_accepts_observation_but_cannot_become_ready_again(activ
     with pytest.raises(GovernanceError) as caught:
         store.advance(row["run_id"], row["revision"], "ready", evidence={"retry": True})
     assert caught.value.code == "invalid_lifecycle_transition"
+
+
+def test_uncertain_remote_effect_only_blocks_new_remote_execution(active_query):
+    store, query = active_query
+    local, other = ready_local(store, "local"), ready_query(store, "query-2")
+    assert store.local_blocker() == query["run_id"]
+    with pytest.raises(GovernanceError) as caught:
+        store.advance(local["run_id"], local["revision"], "running")
+    assert caught.value.code == "workspace_busy"
+
+    uncertain = store.advance(query["run_id"], query["revision"], "needs_reconciliation",
+                              result={"schema_version": "1", "outcome": "unknown"})
+    history = store.events(query["run_id"])
+    reopened = RunStore(store.database)
+    assert reopened.local_blocker() is None
+    assert reopened.active_runs() == [uncertain]
+    with pytest.raises(GovernanceError) as caught:
+        reopened.advance(other["run_id"], other["revision"], "running")
+    assert caught.value.code == "workspace_busy"
+    assert reopened.get(other["run_id"]) == other
+
+    running = reopened.advance(local["run_id"], local["revision"], "running")
+    assert reopened.local_blocker() == local["run_id"]
+    assert {row["run_id"] for row in reopened.active_runs()} == {query["run_id"], local["run_id"]}
+    reopened.advance(local["run_id"], running["revision"], "succeeded")
+    assert reopened.active_runs() == [uncertain]
+    assert reopened.events(query["run_id"]) == history
+
+
+def test_local_uncertainty_still_blocks_every_effect(tmp_path):
+    store = RunStore(tmp_path / "runs.sqlite3")
+    local = ready_local(store, "uncertain")
+    running = store.advance(local["run_id"], local["revision"], "running")
+    uncertain = store.advance(local["run_id"], running["revision"], "needs_reconciliation")
+    assert store.local_blocker() == uncertain["run_id"]
+    for candidate in (ready_local(store, "other"), ready_query(store, "query")):
+        with pytest.raises(GovernanceError) as caught:
+            store.advance(candidate["run_id"], candidate["revision"], "running")
+        assert caught.value.code == "workspace_busy"
+        assert store.get(candidate["run_id"]) == candidate
+    assert store.active_runs() == [uncertain]
+
+
+def test_changed_request_cannot_hide_workspace_uncertainty(active_query):
+    store, query = active_query
+    uncertain = store.advance(query["run_id"], query["revision"], "needs_reconciliation")
+    changed = {**query["request"], "parameters": {"question": "Changed after approval"}}
+    with closing(sqlite3.connect(store.database)) as conn, conn:
+        conn.execute("UPDATE runs SET request_json=? WHERE run_id=?",
+                     (json.dumps(changed), uncertain["run_id"]))
+    assert store.local_blocker() == uncertain["run_id"]
+    local = ready_local(store, "local")
+    with pytest.raises(GovernanceError) as caught:
+        store.advance(local["run_id"], local["revision"], "running")
+    assert caught.value.code == "workspace_busy"
 
 
 @pytest.mark.parametrize("terminal", ["succeeded", "failed"])

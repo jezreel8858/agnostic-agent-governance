@@ -16,18 +16,21 @@ O extra `mcp` instala o transporte opcional; não instala SDKs de modelos.
 Consulte [instalação e caminhos](docs/how-to/installation.md) se a máquina tiver
 restrições de escrita. Não é necessário alterar permissões do sistema.
 
-## Implementar uma mudança
+## Criar a branch de trabalho
 
-Crie a branch da demanda a partir da referência atualizada de `develop`:
+Use sempre a `develop` remota atualizada como base. Em um checkout limpo:
 
 ```console
 git fetch origin
-git switch -c feat/nome-da-demanda origin/develop
+git switch -c feat/nome-da-feature origin/develop
 ```
 
-Use um worktree separado se necessário para preservar trabalho existente.
-Antes de publicar, confira a evolução de `develop` e resolva conflitos
-preservando os contratos e documentos de ambos os lados.
+Se houver trabalho em andamento, preserve-o e use uma worktree dedicada criada
+a partir de `origin/develop`. Antes de publicar ou atualizar o PR, confira se
+`develop` avançou e resolva os conflitos na branch de trabalho, preservando as
+mudanças de ambos os lados.
+
+## Implementar uma mudança
 
 1. Identifique o comportamento esperado, o contrato afetado e os consumidores.
 2. Implemente a menor mudança que resolva a causa. Mantenha decisões de domínio
@@ -62,10 +65,12 @@ e 3.13 em Linux, Windows e macOS, instala o wheel produzido e verifica o uso da
 CLI fora do checkout. Não declare testes executados quando apenas inspecionou
 seu código ou consultou um resultado de CI.
 
-Os testes de consulta usam fontes sintéticas no formato real e servidores
-MCP controlados. Não iniciam login, acessam conta NotebookLM ou medem créditos
-reais. Um piloto autorizado deve registrar host, versões, commit, escopo,
-observações e limites conforme o [guia operacional](docs/how-to/governed-knowledge.md).
+Os testes de consulta usam fontes sintéticas, doubles de provedor ou catálogo
+e servidores MCP controlados. Demonstre a troca de cada integração de forma
+independente e preserve os percursos locais na ausência de ambas. Esses testes
+dispensam login e conta NotebookLM. Um piloto autorizado deve registrar host,
+versões, commit, escopo, observações e limites conforme o
+[guia operacional](docs/how-to/governed-knowledge.md).
 
 ## Regras de compatibilidade
 

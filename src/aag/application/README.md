@@ -2,16 +2,17 @@
 
 Casos de uso que coordenam política, autorização, execução, persistência e recuperação.
 
-`GovernanceService` mantém uma implementação de preparação, aprovação exata
-e lifecycle para CLI e MCP. `Consultations` compila aliases e
-revisões em uma operação `knowledge.query`, usando a mesma persistência.
-O provider não escolhe política, destino ou autorização.
+`service.py` compõe os colaboradores e mantém a API de `GovernanceService`.
+`Operations` admite pedidos e coordena cada run. `BoundedChange` prepara a
+proposta, agrupa as aprovações e usa essas operações sob o mesmo lock.
+As regras de conclusão e validade ficam em `domain/tasks.py`.
 
-`consultations.py` congela a resolução do sincronizador, revalida antes do
-envio, associa conversa ao contexto e limita a análise devolvida.
-O resultado persistido é histórico; o relatório reobserva fontes e citações
-armazenadas. A conferência de coordenadas propostas é suplementar e somente
-leitura: não altera o run nem cria check de software.
+`Consultations` prepara `knowledge.query` com fontes e revisões explícitas.
+O `SourceCatalog` fornece proveniência e conferência de referências.
+O `KnowledgeProvider` consulta o escopo aprovado. A aplicação revalida os
+vínculos, limita chamadas e respostas e registra checkpoints. A observação
+atual preserva o histórico. Conferir coordenadas não altera o run.
 
-Veja [contratos públicos](../../../docs/reference/contracts.md) e
-[decisão de consulta](../../../docs/architecture/decisions/0007-governed-knowledge-runtime.md).
+Consulte a [matriz de dependências](../../../docs/architecture/repository-map.md),
+o [ADR 0007](../../../docs/architecture/decisions/0007-modular-composition.md)
+e o [ADR 0008](../../../docs/architecture/decisions/0008-governed-knowledge-runtime.md).

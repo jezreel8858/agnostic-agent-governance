@@ -1,12 +1,9 @@
 # Estado e evolução
 
-Este documento registra o escopo implementado e as evidências
-que ainda precisam ser obtidas. A presença de código ou de um workflow de CI
-não equivale, por si só, a um resultado aprovado.
-
-A versão do pacote Python permanece `0.1.0`. O pack de engenharia de software
-passa a `1.1.0` nesta revisão pela capability adicional. Use o commit para
-distinguir a fundação da entrega de consultas.
+Este documento registra as tarefas e consultas disponíveis e as evidências
+pendentes. A presença de código ou de um workflow de CI não comprova seu
+resultado. O pacote Python permanece em `0.1.0`. Use o commit para identificar
+a revisão avaliada.
 
 ## Disponível na base
 
@@ -14,16 +11,18 @@ distinguir a fundação da entrega de consultas.
 |---|---|---|
 | Núcleo | Contratos, política pura e transições compartilhadas. | Decisões objetivas, sem julgamento semântico de código. |
 | Operação local | Leitura, escrita com pré-condição e checks nomeados. | Processos herdam permissões do SO; não há sandbox universal. |
+| Tarefa bounded-change | Proposta imutável, aprovação finita, runs vinculados e retomada pelo serviço compartilhado. | Falhas não autorizam replay automático; efeitos incertos exigem reconciliação. |
+| Conclusão | Checks vinculados ao manifesto unido e verificação atual separada do histórico. | Inputs têm cobertura declarada; testes não comprovam qualidade semântica completa. |
 | Autorização | Aprovação de digest pela CLI do operador. | Confiança local, sem autenticação de identidade humana. |
-| Persistência | SQLite por workspace, revisão e recuperação explícita. | Coordenação local; efeitos externos podem ficar incertos. |
+| Persistência | SQLite por workspace, revisão, lock entre processos e recuperação explícita. | Coordenação cooperativa local; efeitos externos podem ficar incertos. |
 | Paths | Defaults da plataforma e override explícito de runtime. | Permissões do ambiente continuam necessárias. |
-| Pack | Engenharia de software, workflows e skills declarativos. | Não é um orquestrador de modelos ou scheduler distribuído. |
+| Pack | Engenharia de software 1.2.0 com execução `bounded_change_v1` e capacidade `knowledge.query`. | Outros workflows não se tornam executáveis por declaração. |
 | MCP | Transporte stdio opcional dos casos de uso permitidos. | Não concede ao AAG controle sobre ferramentas externas ao transporte. |
 | Hosts | Bundles revisáveis e normalização delimitada de eventos. | Sessões nativas reais permanecem sem homologação geral. |
 | Qualidade | Corpus de contratos, integração local, testes e matriz de CI. | Resultados devem ser consultados no commit correspondente. |
 | Benchmark | Sete casos sintéticos de decisão de política. | Não mede comportamento de LLM, startup ou integração completa. |
-| Consulta externa | Preparação, aprovação exata, NotebookLM opcional, checkpoints e relatório consultivo. | Não instala/autentica provider, publica fontes ou comprova qualidade semântica. |
-| Fontes e citações | Consome os formatos reais do sync, vincula revisões e verifica coordenadas propostas. | Confirmação mecânica e atualidade delimitada, sem analisar todo o HEAD ou corpus ausente. |
+| Consulta externa | Provedor opcional, aprovação exata, checkpoints e relatório consultivo. | Não instala ou autentica o provedor, publica fontes ou comprova qualidade semântica. |
+| Fontes e citações | Catálogo independente para resolver fontes, vincular revisões e conferir referências. | Confirmação mecânica e atualidade delimitada, sem analisar todo o HEAD ou corpus ausente. |
 
 ## Evidência registrada da fundação
 
@@ -47,31 +46,39 @@ Esses itens não são apresentados como testes já executados. A
 [matriz de hosts](reference/host-compatibility.md) deve acompanhar qualquer
 nova evidência de integração.
 
-## Features em evolução
+## Estado da issue #2
 
-| Ordem | Entrega | Situação |
-|---|---|---|
-| 1 | [Tarefas governadas com conclusão verificável — issue #2](https://github.com/jezreel8858/agnostic-agent-governance/issues/2). | Implementação separada no [PR #6](https://github.com/jezreel8858/agnostic-agent-governance/pull/6), ainda não incorporada nesta revisão; pilotos nativos têm evidência própria. |
-| 2 | [Consulta governada de conhecimento externo — issue #4](https://github.com/jezreel8858/agnostic-agent-governance/issues/4). | Implementada nesta revisão, com fixtures de fontes, aplicação e protocolo; conta real, pilotos de host e economia ainda pendentes. |
+O runtime da [issue #2](https://github.com/jezreel8858/agnostic-agent-governance/issues/2)
+implementa o percurso local de tarefa, com
+[tutorial executável](tutorials/local-change.md),
+[recuperação](how-to/recovery.md) e [contratos](reference/contracts.md).
+A [ADR 0006](architecture/decisions/0006-bounded-change-tasks.md) registra suas
+decisões. As evidências desta revisão devem ser consultadas no CI do
+commit correspondente.
 
-A ordem é uma decisão de produto, sem dependência artificial entre runtimes.
-`task_id` e `task_revision` da consulta são correlação; não criam uma tarefa.
-O [tutorial](tutorials/knowledge-consultation.md) mostra o fluxo governado e o
-[ADR 0007](architecture/decisions/0007-governed-knowledge-runtime.md) detalha a
-implementação da decisão registrada no ADR 0005. O
-[uso direto do provider pelo host](how-to/notebooklm-consultation.md) continua
-fora do runtime AAG.
+Os ensaios reais Codex e Copilot JetBrains permanecem pendentes e têm um
+[roteiro próprio](how-to/bounded-change-host-pilot.md). Preparação de bundle,
+fixture e teste de transporte não satisfazem esse aceite nativo. Registre
+o resultado por combinação e cenário; não marque a homologação como feita
+apenas porque o fluxo local terminou.
 
-Na issue #2, material consultivo pode orientar a alteração, mas não satisfaz
-automaticamente autorização, escrita observada ou checks de conclusão. O
-adaptador da issue #4 permanece uma entrega própria.
+## Estado da issue #4
 
-## O que a entrega de consulta comprova
+A [consulta governada](https://github.com/jezreel8858/agnostic-agent-governance/issues/4)
+usa as operações compartilhadas do [ADR 0007](architecture/decisions/0007-modular-composition.md).
+O [tutorial](tutorials/knowledge-consultation.md) mostra o fluxo e o
+[ADR 0008](architecture/decisions/0008-governed-knowledge-runtime.md) detalha
+a implementação do [ADR 0005](architecture/decisions/0005-external-knowledge-consultation.md).
+Os campos `task_id` e `task_revision` permitem correlacionar a análise com
+uma tarefa. A consulta não a cria, concede aprovação ou comprova escrita
+e execução de checks. O [uso direto pelo host](how-to/notebooklm-consultation.md)
+continua fora do runtime AAG.
 
-Os testes determinísticos exercitam autorização, fontes/revisões, publicação
-parcial, arquivos locais, formatos MCP, início/polling, orçamento, histórico
-e recuperação. O cliente de protocolo real usa servidores controlados nos
-testes; isso qualifica a implementação do transporte, não uma conta Google.
+NotebookLM e o catálogo do `notebooklm-codebase-sync` são adaptadores
+opcionais. Testes focais usam doubles para substituir cada um separadamente.
+Os testes determinísticos cobrem autorização, fontes e revisões, publicação
+parcial, arquivos locais, orçamento, histórico e recuperação. Servidores
+controlados exercitam as chamadas MCP sem usar uma conta Google.
 
 O [roteiro operacional](how-to/governed-knowledge.md) deixa explícitos os
 pilotos pendentes em Codex e Copilot no IntelliJ. A entrega não possui medição

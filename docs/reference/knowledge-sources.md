@@ -40,14 +40,17 @@ e a
 ## Configuração confiável do operador
 
 Use o `config.toml` local selecionado pelo AAG, **fora do workspace consumidor**.
-Uma configuração com `knowledge` dentro dele é rejeitada. Caminhos relativos são resolvidos
+A consulta recusa configurações dentro dele. Caminhos relativos são resolvidos
 a partir do diretório desse arquivo; o leitor recebe caminhos absolutos. O
 exemplo é ilustrativo: substitua executável, notebook, chaves de tarefa,
 repositórios e caminhos pelos valores reais. Ele não instala nem autentica
 o servidor NotebookLM.
 
 ```toml
-[knowledge.connections.codebase]
+[knowledge.connections.notes]
+destination_id = "nome-operador"
+
+[knowledge.connections.notes.provider]
 adapter = "notebooklm-mcp"
 transport = "stdio"
 command = "/opt/notebooklm/bin/notebooklm-mcp"
@@ -56,25 +59,26 @@ contract_version = "0.16.9"
 package_version = "0.18.2"
 poll_interval_seconds = 2
 
-[knowledge.connections.codebase.limits]
+[knowledge.connections.notes.limits]
 max_question_bytes = 16384
 max_timeout_seconds = 300
 max_output_bytes = 32768
-max_polls = 100
+max_calls = 101
 
-[knowledge.connections.codebase.sources]
+[knowledge.connections.notes.catalog]
+adapter = "notebooklm-codebase-sync"
 notebook_id = "NOTEBOOK_ID_REAL"
 state_file = "/dados/sync/.pipeline-state.json"
 catalog_file = "/dados/sync/repos/.integrations/CONJUNTO/catalog.json"
 publication_file = "/dados/sync/repos/.integrations/CONJUNTO/publication.json"
 
-[knowledge.connections.codebase.sources.projects."orders.frontend"]
+[knowledge.connections.notes.catalog.projects."orders.frontend"]
 state_key = "CHAVE_EXATA_DO_ESTADO_FRONTEND"
 manifest_file = "/dados/sync/repos/.artifacts/TAREFA_FRONTEND/GERACAO/manifest.json"
 checkout_root = "/dados/checkouts/orders-frontend"
 repo_identity = "https://github.com/exemplo/orders-frontend.git"
 
-[knowledge.connections.codebase.sources.projects."orders.backend"]
+[knowledge.connections.notes.catalog.projects."orders.backend"]
 state_key = "CHAVE_EXATA_DO_ESTADO_BACKEND"
 manifest_file = "/dados/sync/repos/.artifacts/TAREFA_BACKEND/GERACAO/manifest.json"
 checkout_root = "/dados/checkouts/orders-backend"
@@ -154,8 +158,10 @@ revalidação posterior. Não há inferência de atualidade por data de modifica
 `resolve_sources` devolve `query_allowed`, `diagnostics`, `publication`,
 `projects`, `sources` e `source_ids`. `inputs` registra paths e hashes dos
 arquivos lidos; `config_digest` identifica o mapeamento efetivo. O `digest` da
-resolução é determinístico e exclui somente `observed_at`. O serviço congela
-essa resolução no pedido e a compara novamente antes da execução.
+resolução é determinístico e exclui somente `observed_at`. O adaptador mantém
+caminhos e formatos internos no leitor. O serviço congela o digest e a
+projeção com coleção, fontes, revisão observada, cobertura e proveniência.
+Revalida essa seleção antes da execução.
 
 Arquivo ausente, versão desconhecida, fonte sem identidade suficiente,
 publicação parcial, revisão divergente, recibo incoerente e digest de artefato

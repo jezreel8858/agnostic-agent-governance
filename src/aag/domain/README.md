@@ -16,6 +16,9 @@ network, subprocess or provider-SDK operations.
   SHA-256 over UTF-8, sorted keys and compact JSON. NaN, infinities, non-string keys
   and non-JSON values are rejected. The request digest uses `request.to_dict()`.
 - `lifecycle.transition()`: validates the single operational state machine.
+- `knowledge.py` defines the remote scope rules for external consultations.
+  Provider protocols and catalog artifact formats belong to adapters.
+- `tasks.py` binds verification to task inputs and evaluates current validity.
 
 `read` can inspect explicitly selected governance files. Effects that may mutate
 cannot target the protected names and prefixes in the policy. `write`, `execute`

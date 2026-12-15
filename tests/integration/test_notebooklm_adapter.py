@@ -261,7 +261,38 @@ def test_http_resume_reuses_only_the_existing_id_and_persisted_deadline(tmp_path
 
 def test_wall_clock_timeout_is_uncertain_and_does_not_resubmit(tmp_path):
     pytest.importorskip("mcp")
-    result = NotebookLMClient(configuration(tmp_path, "slow")).run(request(timeout_seconds=1), checkpoint=lambda state: None)
+    # Start the fixture before counting the one-second observation window. A cold
+    # stdio interpreter can exceed it before any effect on Windows.
+    with http_provider(tmp_path, "slow") as config:
+        result = NotebookLMClient(config).run(request(timeout_seconds=1), checkpoint=lambda state: None)
     assert result["outcome"] == "unknown", result
     assert result["error"]["code"] == "provider_timeout", result
     assert sum(call["name"] == "notebook_query_start" for call in calls(tmp_path)) == 1
+
+
+def test_neutral_query_recovery_reserves_only_the_next_observation(tmp_path):
+    with http_provider(tmp_path) as config:
+        client = NotebookLMClient(config)
+        deadline = (datetime.now(timezone.utc) + timedelta(seconds=30)).isoformat()
+        query = {"collection_ref": "collection", "source_ids": ["source-a"], "question": "Which contract?",
+                 "max_calls": 3, "max_output_bytes": 4096, "timeout_seconds": 30,
+                 "deadline": deadline, "scope_digest": "a" * 64}
+        saved = []
+
+        def interrupt_after_observation(progress):
+            if progress["call_count"] == 2 and saved[-1]["call_count"] == 2:
+                raise OSError
+            saved.append(progress)
+
+        first = client.query(query, progress=None, checkpoint=interrupt_after_observation)
+        assert first["outcome"] == "unknown"
+        assert saved[-1]["handle"] == "fixture-query"
+        assert saved[-1]["call_count"] == 2
+        result = client.query(query, progress=saved[-1], checkpoint=saved.append)
+        assert result["outcome"] == "succeeded"
+        assert result["continuation_ref"] == "fixture-conversation"
+        assert saved[-1]["call_count"] == 3
+        assert saved[-1]["details"]["deadline"] == deadline
+        assert [item["name"] for item in calls(tmp_path)] == [
+            "notebook_query_start", "notebook_query_status", "notebook_query_status",
+        ]

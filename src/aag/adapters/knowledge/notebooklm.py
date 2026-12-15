@@ -13,13 +13,18 @@ import hashlib
 import json
 import math
 import os
+import re
 import time
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import AsyncExitStack
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
+
+from aag.domain.errors import GovernanceError
+from aag.domain.serialization import canonical_digest
 
 _TOOLS = frozenset({"notebook_query_start", "notebook_query_status"})
 _MESSAGES = {
@@ -50,6 +55,106 @@ _PROVIDER_ERRORS = {
 _PROVIDER_CODES = {3: "invalid_argument", 4: "deadline_exceeded", 5: "not_found",
                    7: "permission_denied", 8: "resource_exhausted", 13: "internal",
                    14: "unavailable", 16: "unauthenticated"}
+
+
+def _error(message: str) -> GovernanceError:
+    return GovernanceError("invalid_knowledge_config", message)
+
+
+def _mapping(value: object, name: str) -> dict:
+    if not isinstance(value, dict):
+        raise _error(f"{name} must be a mapping")
+    return value
+
+
+def _setting(value: object, name: str, maximum: int = 8192) -> str:
+    if (not isinstance(value, str) or not value.strip() or len(value) > maximum
+            or any(ord(char) < 32 or ord(char) == 127 for char in value)):
+        raise _error(f"Invalid {name}")
+    return value
+
+
+def _settings(connection: dict) -> dict:
+    connection = dict(connection)
+    allowed = {
+        "adapter", "transport", "command", "args", "env", "url", "headers",
+        "contract_version", "package_version", "poll_interval_seconds",
+    }
+    if set(connection) - allowed:
+        raise _error("Unknown connection field")
+    if connection.get("contract_version") != "0.16.9":
+        raise _error("The qualified tool contract is 0.16.9")
+    # This is an operator declaration, not proof of the remote package version.
+    package_version = connection.get("package_version")
+    if not isinstance(package_version, str) or package_version not in {"0.16.9", "0.18.2"}:
+        raise _error("Declare a source-inspected package version: 0.16.9 or 0.18.2")
+    transport = connection.get("transport")
+    if transport == "stdio":
+        if set(connection) & {"url", "headers"}:
+            raise _error("stdio does not accept HTTP settings")
+        command = Path(_setting(connection.get("command"), "command")).expanduser()
+        if not command.is_absolute():
+            raise _error("stdio command must identify an absolute installed executable")
+        connection["command"] = str(command)
+        args = connection.get("args", [])
+        if (not isinstance(args, list) or len(args) > 64
+                or any(not isinstance(arg, str) or len(arg) > 8192 or "\x00" in arg for arg in args)):
+            raise _error("Invalid stdio arguments")
+        connection["args"] = args
+        env = _mapping(connection.get("env", {}), "env")
+        if (len(env) > 64 or any(not isinstance(key, str)
+                               or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key)
+                               or not isinstance(value, str) or "\x00" in value
+                               or len(value) > 8192 for key, value in env.items())):
+            raise _error("Invalid stdio environment")
+        connection["env"] = {**env, "NOTEBOOKLM_DISABLE_HEADLESS_REFRESH": "1",
+                             "NOTEBOOKLM_RPC_TRANSPORT": "http", "NOTEBOOKLM_RATE_LIMIT_MAX_RETRIES": "0"}
+    elif transport == "streamable-http":
+        if set(connection) & {"command", "args", "env"}:
+            raise _error("HTTP does not accept process settings")
+        url = _setting(connection.get("url"), "url")
+        try:
+            parts = urlsplit(url)
+            local = parts.hostname in {"localhost", "127.0.0.1", "::1"}
+            valid = (bool(parts.hostname) and not parts.username and not parts.password
+                     and not parts.query and not parts.fragment
+                     and (parts.scheme == "https" or (parts.scheme == "http" and local)))
+            _ = parts.port
+        except ValueError as exc:
+            raise _error("Invalid HTTP endpoint") from exc
+        if not valid:
+            raise _error("Use HTTPS or local HTTP, without URL credentials, query or fragment")
+        headers = _mapping(connection.get("headers", {}), "headers")
+        if (len(headers) > 32 or any(not isinstance(key, str) or not key.strip()
+                                   or any(c in key for c in "\r\n:")
+                                   or not isinstance(value, str)
+                                   or any(c in value for c in "\r\n\x00")
+                                   or len(value) > 8192 for key, value in headers.items())):
+            raise _error("Invalid HTTP headers")
+        connection["headers"] = headers
+    else:
+        raise _error("Choose stdio or streamable-http")
+    interval = connection.get("poll_interval_seconds", 2)
+    if type(interval) not in (int, float) or not 0.1 <= interval <= 10:
+        raise _error("poll_interval_seconds must be between 0.1 and 10")
+    connection["poll_interval_seconds"] = interval
+    return connection
+
+
+def _public_connection(config: dict) -> dict:
+    """Reviewable destination without executable arguments, auth values or notices."""
+    destination = ({"url": config["url"]} if config["transport"] == "streamable-http"
+                   else {"command": config["command"], "launch_digest": canonical_digest({
+                       "command": config["command"], "args": config["args"], "env": config["env"],
+                       "cwd": config["cwd"],
+                   })})
+    return {
+        "adapter": config["adapter"],
+        "transport": config["transport"], "destination": destination,
+        "contract_version": config["contract_version"],
+        "package_version": config["package_version"],
+        "package_version_evidence": "operator_configuration", "live_qualified": False,
+    }
 
 
 class _Failure(Exception):
@@ -294,18 +399,76 @@ class NotebookLMClient:
     def __init__(self, config: Mapping[str, Any]):
         self.config = copy.deepcopy(dict(config))
 
+    reference_kind = "notebooklm-source-v1"
+
+    @classmethod
+    def from_settings(cls, settings: dict, base: Path) -> NotebookLMClient:
+        config = _settings(settings)
+        if config["transport"] == "stdio":
+            config["cwd"] = str(base.resolve())
+        return cls(config)
+
+    @property
+    def identity(self) -> dict:
+        return _public_connection(self.config)
+
+    @property
+    def config_digest(self) -> str:
+        return canonical_digest(self.config)
+
+    @property
+    def capabilities(self) -> frozenset[str]:
+        features = {"explicit_sources", "isolated", "continuation", "observe"}
+        if self.config["transport"] == "streamable-http":
+            features.add("recover")
+        return frozenset(features)
+
+    def validate_scope(self, remote: dict, budget: dict) -> None:
+        refs = [remote["collection_ref"], *remote["source_ids"]]
+        if budget["max_calls"] < 2 or any(not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,255}", ref)
+                                           for ref in refs):
+            raise GovernanceError("incompatible_knowledge_scope", "Invalid references or insufficient call budget")
+
+    def query(self, query: dict, *, progress: dict | None, checkpoint: Callable[[dict], None]) -> dict:
+        """Translate neutral references and durable reservations to the wire contract."""
+        payload = {"notebook_id": query["collection_ref"], "source_ids": query["source_ids"],
+                   "question": query["question"], "conversation_id": query.get("continuation_ref"),
+                   "timeout_seconds": query["timeout_seconds"], "max_output_bytes": query["max_output_bytes"],
+                   "max_polls": query["max_calls"] - 1, "scope_digest": query["scope_digest"]}
+        prior = None
+        if progress is not None:
+            prior = progress.get("details")
+            if (not isinstance(prior, dict) or prior.get("query_id") != progress["handle"]
+                    or prior.get("start_count") != 1 or prior.get("submitted") is not True
+                    or type(prior.get("poll_count")) is not int
+                    or not 0 <= prior["poll_count"] <= progress["call_count"] - 1
+                    or prior.get("deadline") != query["deadline"]):
+                raise GovernanceError("provider_progress_mismatch", "Invalid observation handle")
+            # Keep reservations made before a transport interruption consumed the callback.
+            prior = {**prior, "poll_count": progress["call_count"] - 1}
+
+        def save(state: dict) -> None:
+            checkpoint({"phase": state["phase"], "call_count": state["start_count"] + state["poll_count"],
+                        "handle": state["query_id"], "details": state})
+
+        response = self.run(payload, prior, save, deadline=query["deadline"])
+        response.pop("progress")
+        response["continuation_ref"] = response.pop("conversation_id")
+        return response
+
     def run(self, query: dict, progress: dict | None = None,
-            checkpoint: Callable[[dict], None] | None = None) -> dict:
+            checkpoint: Callable[[dict], None] | None = None, *, deadline: str | None = None) -> dict:
         # Official FastMCP invokes synchronous tools on its running event loop.
         # A dedicated worker keeps this sync interface usable from CLI and MCP.
         with ThreadPoolExecutor(max_workers=1, thread_name_prefix="aag-notebook-query") as worker:
-            return worker.submit(lambda: asyncio.run(self._run(query, progress, checkpoint))).result()
+            return worker.submit(lambda: asyncio.run(self._run(query, progress, checkpoint, deadline))).result()
 
-    async def _run(self, query: dict, prior: dict | None, checkpoint: Callable | None) -> dict:
+    async def _run(self, query: dict, prior: dict | None, checkpoint: Callable | None,
+                   deadline: str | None) -> dict:
         started = time.monotonic()
         config = self.config
         state: dict[str, Any] = {"schema_version": "1", "phase": "submitting", "submitted": False,
-                                 "submitted_at": None, "deadline": None, "query_id": None,
+                                 "submitted_at": None, "deadline": deadline, "query_id": None,
                                  "start_count": 0, "poll_count": 0, "request_digest": None,
                                  "transport": config.get("transport"), "server_info": None}
         metrics = {"response_bytes": 0, "output_bytes": 0, "citations_omitted": 0,
@@ -333,11 +496,11 @@ class NotebookLMClient:
             _validate(config, query)
             digest = hashlib.sha256(_json_bytes(query)).hexdigest()
             state["request_digest"] = digest
-            if prior:
+            if prior is not None:
                 if (not isinstance(prior, dict) or prior.get("request_digest") != digest
                         or prior.get("transport") != config["transport"]
                         or type(prior.get("start_count")) is not int
-                        or prior["start_count"] not in (0, 1)
+                        or prior["start_count"] != 1
                         or type(prior.get("poll_count")) is not int
                         or not 0 <= prior["poll_count"] <= query["max_polls"]
                         or type(prior.get("submitted")) is not bool
@@ -392,6 +555,7 @@ class NotebookLMClient:
                     stderr = stack.enter_context(open(os.devnull, "w", encoding="utf-8"))
                     streams = await stack.enter_async_context(stdio_client(StdioServerParameters(
                         command=config["command"], args=config.get("args", []), env=environment,
+                        cwd=config.get("cwd"),
                     ), errlog=stderr))
                 else:
                     import httpx

@@ -36,17 +36,18 @@ def test_official_stdio_consultation_requires_exact_cli_approval_and_keeps_citat
     provider_script = integration / "fixtures" / "notebooklm_server.py"
     quote = json.dumps
     settings = [
-        "[knowledge.connections.notes]", 'adapter = "notebooklm-mcp"',
+        "[knowledge.connections.notes]", 'destination_id = "restricted"',
+        "[knowledge.connections.notes.provider]", 'adapter = "notebooklm-mcp"',
         'transport = "stdio"', 'contract_version = "0.16.9"', 'package_version = "0.16.9"',
         f"command = {quote(sys.executable)}", f"args = [{quote(str(provider_script))}]",
         "poll_interval_seconds = 0.1",
         f'env = {{ AAG_NOTEBOOK_LOG = {quote(str(provider_log))}, AAG_NOTEBOOK_FIXTURE = "success" }}',
-        "[knowledge.connections.notes.sources]",
+        "[knowledge.connections.notes.catalog]", 'adapter = "notebooklm-codebase-sync"',
         *[f"{name} = {quote(value)}" for name, value in sync["config"].items()
           if name != "projects"],
     ]
     for alias, source in sync["config"]["projects"].items():
-        settings.append(f"[knowledge.connections.notes.sources.projects.{quote(alias)}]")
+        settings.append(f"[knowledge.connections.notes.catalog.projects.{quote(alias)}]")
         settings.extend(f"{name} = {quote(value)}" for name, value in source.items())
     config.write_text("\n".join(settings) + "\n", encoding="utf-8")
     assert not config.is_relative_to(workspace)
@@ -56,7 +57,7 @@ def test_official_stdio_consultation_requires_exact_cli_approval_and_keeps_citat
         "connection_id": "notes", "project_ids": ["orders"],
         "target_revisions": {"orders": sync["targets"]["orders"]},
         "question": "Which published source supports the orders contract?",
-        "budget": {"timeout_seconds": 30, "max_output_bytes": 8192, "max_polls": 2},
+        "budget": {"timeout_seconds": 30, "max_output_bytes": 8192, "max_calls": 3},
     }
     arguments = ["-m", "aag", "--workspace", str(workspace),
                  "--runtime-dir", str(runtime), "--config", str(config)]
@@ -77,7 +78,7 @@ def test_official_stdio_consultation_requires_exact_cli_approval_and_keeps_citat
         )
 
     async def scenario():
-        async with stdio_client(parameters) as (read, write):
+        async with stdio_client(parameters, errlog=sys.stderr) as (read, write):
             async with ClientSession(read, write) as client:
                 await client.initialize()
                 tools = {tool.name for tool in (await client.list_tools()).tools}
@@ -92,7 +93,8 @@ def test_official_stdio_consultation_requires_exact_cli_approval_and_keeps_citat
                 run = report["run"]
                 assert run["authorization"] is None
                 assert run["request"]["remote"] == {
-                    "connection_id": "notes", "notebook_id": sync["config"]["notebook_id"],
+                    "connection_id": "notes", "destination_id": "restricted",
+                    "collection_ref": sync["config"]["notebook_id"],
                     "source_ids": ["source-a"],
                 }
                 repeated = await client.call_tool("consultation_prepare", {"request": query})
@@ -123,7 +125,7 @@ def test_official_stdio_consultation_requires_exact_cli_approval_and_keeps_citat
                 assert consultation["provider"]["live_qualified"] is False
                 analysis = consultation["analysis"]
                 assert analysis["answer"] == "Consultative answer [1]."
-                assert analysis["conversation_id"] == "fixture-conversation"
+                assert analysis["continuation_ref"] == "fixture-conversation"
                 assert analysis["metrics"]["cost"] is None
                 citation = analysis["citations"][0]
                 assert citation["source_id"] == "source-a"
@@ -144,9 +146,9 @@ def test_official_stdio_consultation_requires_exact_cli_approval_and_keeps_citat
                 assert not status.isError
                 events = status.structuredContent["run"]["events"]
                 checkpoints = [event for event in events if event["kind"] == "checkpoint"]
-                assert checkpoints[0]["payload"]["phase"] == "submitting"
-                assert checkpoints[0]["payload"]["start_count"] == 1
-                assert checkpoints[0]["payload"]["poll_count"] == 0
+                assert checkpoints[0]["payload"]["phase"] == "reserved"
+                assert checkpoints[0]["payload"]["call_count"] == 1
+                assert checkpoints[-1]["payload"]["call_count"] == 2
                 assert events[-1]["kind"] == "succeeded"
                 replay = await client.call_tool("consultation_execute", {"run_id": run["run_id"]})
                 assert not replay.isError and replay.structuredContent["status"] == "succeeded"

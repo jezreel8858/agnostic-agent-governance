@@ -23,6 +23,29 @@ arguments. It does not provide operating-system isolation for child processes.
 Describe unavailable controls and uncertain outcomes explicitly. Never repeat a
 possibly executed operation before reconciliation with external evidence.
 
-The workflow definitions guide participants; this foundation governs individual
-operations and does not claim to schedule or complete a whole workflow. Native
-host projections are integration guidance, not proof of live host conformance.
+For a bounded change with known files and checks, use the task API described by
+the bounded-change skill: prepare the frozen proposal, obtain its exact local
+operator approval, execute it and inspect current verification. Do not execute
+its child runs individually. A terminal run is historical evidence; a task's
+`current_verification.valid` determines whether its recorded completion still
+applies to the current declared files. Changes need a new reviewed proposal.
+
+Only bounded-change has a dedicated application coordinator. Other workflow
+definitions guide participants and are not executable authorization. Native host
+projections are integration guidance, not proof of live host conformance.
+
+## Governed knowledge consultations
+
+When an operator has configured a compatible provider and source catalog, use
+`consultation_prepare` with the explicit question, source selection and limits.
+The local operator approves the exact run with `aag approve RUN_ID --digest DIGEST`.
+Use `consultation_execute` only for the authorized question, destination and scope.
+For uncertain progress, use `consultation_status` and `consultation_reconcile`.
+Never resend an uncertain query or widen the scope on failure. Query permission
+excludes upload, deletion and sharing of sources.
+
+Results have `authority: consultative_only`. Use `consultation_verify` with file
+coordinates and literal excerpts from the response to check local evidence
+without sending another question. Confirm decisive claims against the cited
+revision and check coverage. Neither the answer nor a citation match grants
+approval, proves a write or satisfies a required software check.

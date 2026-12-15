@@ -176,7 +176,7 @@ def test_mcp_consultation_tools_delegate_and_copilot_allowlist_matches_actual_se
 
     async def scenario():
         listed = {tool.name: tool for tool in await server.list_tools()}
-        assert len(listed) == 9
+        assert len(listed) == 13
         assert not {"approve", "resolve", "consultation_approve"} & listed.keys()
         assert set(listed["consultation_prepare"].inputSchema["properties"]) == {"request"}
         result = await server.call_tool("consultation_prepare", {"request": request})

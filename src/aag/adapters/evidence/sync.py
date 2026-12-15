@@ -712,3 +712,61 @@ def verify_citations(citations: list[dict], resolution: dict) -> list[dict]:
         except (GovernanceError, OSError, UnicodeError) as exc:
             check["reasons"].append(getattr(exc, "code", "citation_evidence_unavailable"))
     return outcomes
+
+
+class SyncCatalog:
+    """Translate sync evidence to a stable selection, keeping local paths private."""
+
+    reference_kind = "notebooklm-source-v1"
+    capabilities = frozenset({"revisions", "provenance", "verify"})
+    identity = {"adapter": "notebooklm-codebase-sync", "contract_version": "1"}
+
+    def __init__(self, settings: dict, base: Path):
+        config = json_copy(settings)
+        config.pop("adapter")
+
+        def absolute(value: str) -> str:
+            path = Path(_text(value, "catalog path")).expanduser()
+            return str((path if path.is_absolute() else base / path).resolve())
+
+        for name in ("state_file", "catalog_file", "publication_file"):
+            if name in config:
+                config[name] = absolute(config[name])
+        projects = _object(config.get("projects"), "catalog projects")
+        for entry in projects.values():
+            _object(entry, "catalog project")
+            for name in ("manifest_file", "checkout_root"):
+                if name in entry:
+                    entry[name] = absolute(entry[name])
+        self.config = config
+        self.config_digest = canonical_digest(config)
+        self._observed: dict | None = None
+
+    def resolve(self, project_ids: list[str], target_revisions: dict, mode: str) -> dict:
+        raw = resolve_sources(self.config, project_ids, target_revisions, mode)
+        self._observed = raw
+        return {
+            "query_allowed": raw["query_allowed"], "collection_ref": raw["notebook_id"],
+            "mode": mode, "project_ids": raw["project_ids"], "source_ids": raw["source_ids"],
+            "projects": [self._provenance(item) for item in raw["projects"]],
+            "sources": [self._provenance(item) for item in raw["sources"]],
+            "publication": raw["publication"], "diagnostics": raw["diagnostics"],
+            "digest": raw["digest"],
+        }
+
+    @staticmethod
+    def _provenance(item: dict) -> dict:
+        fields = ("source_id", "project_id", "repo_identity", "branch", "commit", "snapshot_id",
+                  "generation_id", "target_revision", "revision_match", "coverage", "cited_project_id",
+                  "cited_repo_identity", "cited_commit", "cited_snapshot_id", "path", "start_line", "end_line")
+        return {**{key: item[key] for key in fields if key in item},
+                "observed_revision": item["commit"] or item["snapshot_id"]}
+
+    def verify(self, citations: list[dict], selection: dict) -> list[dict]:
+        if self._observed is None or self._observed["digest"] != selection["digest"]:
+            raise GovernanceError("source_files_changed", "Recheck the frozen source selection")
+        checked = verify_citations(citations, self._observed)
+        for citation in checked:
+            if "provenance" in citation:
+                citation["provenance"] = self._provenance(citation["provenance"])
+        return checked

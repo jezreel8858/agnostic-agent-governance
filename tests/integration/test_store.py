@@ -1,6 +1,7 @@
 """Actual process contention and durable state/transition invariants."""
 
 import json
+import sqlite3
 import subprocess
 import sys
 
@@ -58,12 +59,26 @@ def test_prepare_replay_preserves_state_and_single_event(tmp_path):
     assert len(store.events(first["run_id"])) == 1
 
 
-def test_database_newer_than_supported_is_not_reinitialized(tmp_path):
-    import sqlite3
+@pytest.mark.parametrize("missing_schema", [False, True])
+def test_read_connection_closes_even_on_query_failure(tmp_path, monkeypatch, missing_schema):
+    store = RunStore(tmp_path / "state.sqlite3")
+    conn = sqlite3.connect(":memory:" if missing_schema else store.database)
+    monkeypatch.setattr(sqlite3, "connect", lambda *args, **kwargs: conn)
+    if missing_schema:
+        with pytest.raises(GovernanceError) as caught:
+            store.active_runs()
+        assert caught.value.code == "storage_unavailable"
+        assert isinstance(caught.value.__cause__, sqlite3.OperationalError)
+    else:
+        assert store.active_runs() == []
+    with pytest.raises(sqlite3.ProgrammingError):
+        conn.execute("SELECT 1")
 
+
+def test_database_newer_than_supported_is_not_reinitialized(tmp_path):
     database = tmp_path / "future.sqlite3"
     with sqlite3.connect(database) as conn:
-        conn.execute("PRAGMA user_version = 2")
+        conn.execute("PRAGMA user_version = 3")
     with pytest.raises(GovernanceError) as caught:
         RunStore(database)
     assert caught.value.code == "unsupported_database_version"

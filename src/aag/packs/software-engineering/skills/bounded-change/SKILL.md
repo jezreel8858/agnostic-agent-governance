@@ -1,24 +1,46 @@
 ---
 name: bounded-change
-description: Apply a local change within explicit file targets after trusted authorization, then report observed focal verification results.
+description: Prepare, apply, verify and resume a bounded software change with explicit files, named checks and one reviewed task proposal. Use for a bug fix or small feature whose exact changes and focused checks are known.
 ---
 
 # Bounded change
 
-Understand the requested behavior and inspect the exact targets. Prepare a change
-with the observed preimage digest for every existing file; a null preimage means
-create-only. Include the complete new content in the request that will be reviewed.
+Inspect the requested behavior and the exact targets. Obtain current preimage
+hashes; `before_sha256: null` means create-only. Include complete new UTF-8 content
+and explicitly identify each check's test files, configuration and dependencies.
+The application includes all changed files and project configuration in the input
+manifest; it does not discover transitive dependencies.
 
-Obtain the application decision and the trusted authorization required for the
-effect. Preserve every authorized field. If targets, contents, preimages or
-verification arguments change, re-evaluate the new request before acting.
+Prepare through `task_prepare(request)` or `aag task prepare --file REQUEST` with:
 
-Apply the change through the supported structured executor. Keep Git metadata,
-governance instructions and host configuration outside the production scope.
-Execute only explicitly authorized named checks. An approved command is not an
-operating-system sandbox and must not be described as one.
+- `schema_version: "1"`, a stable `task_id`, and `proposal_revision: 1` initially.
+- `objective` and `workflow: "bounded-change"`.
+- `changes`: objects with `path`, `before_sha256`, and `content`.
+- `checks`: objects with configured `name` and nonempty explicit `inputs` paths.
 
-Report the changed files and the observed verification result. If an interruption
-leaves the effect uncertain, stop and reconcile with external evidence; do not
-automatically repeat the write or command. Surface failed checks and remaining
-limitations without fabricating a successful completion.
+Review the returned proposal and exact digest with the operator. Approval remains
+in the trusted local CLI path, `aag task approve TASK_ID --revision N --digest D`;
+no MCP argument or native tool confirmation grants that authorization. Do not
+invoke the operator command on the operator's behalf or fall back to direct edits.
+One approval covers only that frozen set of operations. For changed content,
+commands, inputs or scope, prepare the next proposal revision for review.
+
+Execute with `task_execute(task_id, proposal_revision)`. Do not execute child run
+IDs individually. Use `task_status` to inspect progress and current validity.
+CLI equivalents use `aag task execute|status TASK_ID --revision N`.
+
+Report completion only when `status` is `completed` and
+`current_verification.valid` is true. Cite the changed files, actual check results
+and verified manifest. A historical `completion` alone is insufficient after an
+edit. Passing checks demonstrate only their declared inputs and tested behavior.
+
+For an uncertain effect, use `task_reconcile` to observe it without replay. An
+active `running` operation requires the operator to stop the executor and resolve
+it. A failed or manually resolved check does not become an observed successful
+test; a new reviewed revision is needed for another attempt. Preserve failures
+and remaining limitations. Never treat a provider answer as execution evidence.
+
+Keep Git metadata, instructions and host configuration outside production changes.
+Named checks inherit environment permissions; they are not an OS sandbox. In
+Copilot JetBrains, use Agent mode with the AAG tools enabled for implementation;
+the generated `aag-reviewer` profile is for review only.

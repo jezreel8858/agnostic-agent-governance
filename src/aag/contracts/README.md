@@ -17,6 +17,9 @@ registry. Validation does not retrieve schemas from the network.
 | `workflow` | Participant-facing sequence of capabilities, skills and completion evidence |
 | `run` | Persisted operation, snapshots, lifecycle status, revision and optional response details |
 | `operation_result` | Observed outcome, evidence, verification and error details |
+| `task_request` | Explicit bounded-change proposal inputs, concrete changes and named checks |
+| `input_manifest` | Declared paths, existence, byte lengths and SHA-256 values |
+| `task` | Immutable proposal, approval, child runs, historical completion and current verification |
 | `consultation_request` | Question, trusted connection alias, project/revision selection and budget |
 | `consultation_report` | Persisted run, provenance, consultative analysis and scoped current observation |
 | `citation_proposals` | Explicit caller-proposed coordinates for observed source references |
@@ -38,8 +41,12 @@ effect, targets, every parameter and required controls. Key order does not alter
 the digest; changed values do. A model or remote request cannot manufacture trusted
 approval by supplying an otherwise valid authorization payload.
 
-Workflow definitions describe a canonical sequence for participants. They do not
-claim that the foundation contains a general workflow compiler or scheduler.
+Workflow definitions describe a canonical sequence for participants. Only the
+explicit `execution: bounded_change_v1` has a dedicated application coordinator;
+there is no general workflow compiler or scheduler. Task approval binds the whole
+proposal, including commands and expected manifests. `proposal_revision` identifies
+immutable content; `revision` protects concurrent database updates. A historical
+completion never substitutes for `current_verification.valid`.
 
 Run envelopes reject unknown top-level fields and reuse the same nested request,
 policy, host, authorization and decision contracts. Optional events carry decoded
@@ -48,8 +55,10 @@ evidence and verification objects describe observations within their declared
 scope, not automatic proof of semantic correctness.
 
 `knowledge.query` uses `effect: "external_write"`, empty local `targets` and
-an explicit `remote` scope. The application derives notebook/source IDs from
-trusted configuration and freezes the complete operation before approval.
+an explicit `remote` scope with `connection_id`, `destination_id`, `collection_ref`
+and `source_ids`. Trusted settings and catalog evidence determine that scope.
+The application freezes the operation, including its effective configuration,
+source revisions, question and call budget, before approval.
 Local requests omit `remote` and preserve their existing digest shape.
 
 Consultation `task_id` and optional `task_revision` are correlation values,

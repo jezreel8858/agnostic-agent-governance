@@ -47,28 +47,13 @@ def _render(
         files[path] = content
         source_digests[skill["path"]] = hashlib.sha256(content.encode()).hexdigest()
         refs.append(f"- `{skill['id']}`: `{path}`")
-    consultation_guidance = (
-        "## Governed knowledge consultations\n\n"
-        "When an external knowledge connection is configured, use `consultation_prepare` for the "
-        "explicit question and source scope. The operator approves the returned run with "
-        "`aag approve RUN_ID --digest DIGEST`; `consultation_execute` transmits only the authorized "
-        "question and scope. Consult `consultation_status` or `consultation_reconcile` for known "
-        "progress instead of resending an uncertain query.\n\n"
-        "Use `consultation_verify` with proposed file coordinates and literal excerpts from an "
-        "observed response to request a local evidence check. This reads existing sources, sends "
-        "no new query and preserves consultative-only authority.\n\n"
-        "The returned analysis has `authority: consultative_only`. Confirm decisive claims against "
-        "the indicated source revision. Consultation success does not authorize a change, execute "
-        "a software check or prove that a change is correct. Query permission does not include "
-        "upload, deletion or sharing of sources.\n"
-    )
     projected_instructions = (
-        canonical_header + instructions.rstrip() + "\n\n" + consultation_guidance + "\n## Projected skills\n\n"
+        canonical_header + instructions.rstrip() + "\n\n## Projected skills\n\n"
         + "\n".join(refs) + "\n"
     )
     reviewer_instructions = (
         instructions.rstrip() + "\n\nUse the code-review skill at "
-        + f"{skills_root}/code-review/SKILL.md for the selected targets.\n\n" + consultation_guidance
+        + f"{skills_root}/code-review/SKILL.md for the selected targets.\n"
     )
     args = ["--workspace", str(workspace)]
     if runtime_dir is not None:
@@ -112,6 +97,8 @@ def _render(
             files[".github/mcp.json"] = _json({
                 "mcpServers": {"aag": {"type": "local", **launch,
                                        "tools": ["prepare", "run_status", "execute", "reconcile",
+                                                 "task_prepare", "task_status", "task_execute",
+                                                 "task_reconcile",
                                                  "consultation_prepare", "consultation_status",
                                                  "consultation_execute", "consultation_reconcile",
                                                  "consultation_verify"]}},
@@ -135,9 +122,14 @@ def _render(
         "Instructions are cooperative guidance. MCP controls only calls through the AAG service; "
         "native tools and a full shell remain outside that boundary. The service exposes no "
         "approval tool. The operator's local approval path requires the exact prepared digest. "
+        "For bounded changes, prepare the task with `task_prepare`, review the frozen proposal, "
+        "and obtain operator approval for its explicit revision and proposal digest before "
+        "`task_execute`. Inspect `task_status` for completion and current verification; use "
+        "`task_reconcile` after an uncertain outcome. The `aag-reviewer` profile remains for "
+        "review; use the host's implementation mode with the AAG MCP tools for execution. "
         "Profiles do not establish a separate sandbox. Review `compatibility.json` for the "
         "host, surface, version, OS, per-operation evidence and remaining limits.\n\n"
-        "Consultation tools require an operator-configured optional external connection. "
+        "Consultations require a compatible provider and source catalog configured by the operator. "
         "Their results remain consultative_only and do not replace local checks or approval.\n\n"
         "Fixtures cover rendering and event translation, not a live native host session.\n"
     )

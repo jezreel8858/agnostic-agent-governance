@@ -1,8 +1,8 @@
 # Tutoriais
 
-- [Da leitura à alteração verificada](local-change.md): fixture descartável,
-  preparação, aprovação do operador, escrita, teste focal e consulta de estado.
-- [Consulta governada de conhecimento](knowledge-consultation.md): fontes
+- [Uma tarefa com alteração e verificação](local-change.md) com fixture descartável,
+  proposta, aprovação única, escrita, teste focal, conclusão e validade atual.
+- [Consulta governada de conhecimento](knowledge-consultation.md) com fontes
   selecionadas, pergunta aprovada, resposta consultiva e conferência focal.
 
 Para resolver um problema operacional específico, consulte os

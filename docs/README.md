@@ -9,10 +9,12 @@ testes disponíveis e homologação operacional.
 | Um percurso completo executável | [Tutorial de alteração local](tutorials/local-change.md). |
 | Instalar sem depender da unidade do sistema | [Instalação e paths](how-to/installation.md). |
 | Preparar uma integração de IDE/CLI | [Bundles de host](how-to/host-bundles.md). |
+| Exercitar uma tarefa em Codex ou IntelliJ | [Roteiro de pilotos](how-to/bounded-change-host-pilot.md), com homologação nativa ainda pendente. |
 | Consultar fontes pelo AAG | [Tutorial de consulta governada](tutorials/knowledge-consultation.md), com aprovação e conferência focal. |
-| Configurar fontes ou recuperar uma consulta | [Fontes do sincronizador](reference/knowledge-sources.md) e [operação, recuperação e piloto](how-to/governed-knowledge.md). |
+| Configurar integrações ou recuperar uma consulta | [Configuração](reference/configuration.md), [fontes e proveniência](reference/knowledge-sources.md) e [operação, recuperação e piloto](how-to/governed-knowledge.md). |
 | Consultar NotebookLM diretamente pelo host | [Uso consultivo direto](how-to/notebooklm-consultation.md), fora do percurso AAG. |
 | Recuperar uma tentativa interrompida | [Recuperação](how-to/recovery.md). |
+| Entender conclusão e revisão de tarefa | [Tarefas bounded-change](explanation/bounded-change.md). |
 | Comandos e saídas exatos | [CLI](reference/cli.md), [configuração](reference/configuration.md) e [contratos](reference/contracts.md). |
 | Entender garantias e limitações | [Confiança](explanation/trust-boundaries.md), [proporcionalidade](explanation/proportionality.md) e [hosts](reference/host-compatibility.md). |
 | Entender organização e decisões | [Arquitetura](explanation/architecture.md), [mapa](architecture/repository-map.md) e [ADRs](architecture/decisions/README.md). |

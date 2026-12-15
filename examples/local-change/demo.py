@@ -1,11 +1,9 @@
-"""A disposable, explicitly authorized fixture demonstrating the real local adapter."""
+"""Prepare and optionally approve one bounded task in a disposable workspace."""
 
 from __future__ import annotations
 
 import argparse
 import json
-import subprocess
-import sys
 from pathlib import Path
 
 import yaml
@@ -20,7 +18,7 @@ def main() -> int:
     parser.add_argument("--workspace", type=Path, required=True)
     parser.add_argument("--runtime-dir", type=Path, required=True)
     parser.add_argument("--approve", action="store_true",
-                        help="Explicitly authorize ONLY this disposable fixture's write and test")
+                        help="Explicitly authorize ONLY this disposable fixture's bounded task")
     args = parser.parse_args()
     root = args.workspace.resolve()
     if root.exists() and any(root.iterdir()):
@@ -45,38 +43,27 @@ def main() -> int:
     }}
     config_path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8", newline="\n")
     service = GovernanceService(root, runtime_dir=args.runtime_dir.resolve())
-    read = {"schema_version": "1", "request_id": "demo-read", "capability": "workspace.read",
-            "effect": "read", "targets": ["calculator.py"], "parameters": {}}
-    read_run = service.prepare(read)
-    service.execute(read_run["run_id"])
-    write = {"schema_version": "1", "request_id": "demo-write", "capability": "workspace.write",
-             "effect": "write", "targets": ["calculator.py"], "parameters": {"changes": [{
-                 "path": "calculator.py", "before_sha256": sha256(original.encode("utf-8")),
-                 "content": corrected,
-             }]}}
-    check = {"schema_version": "1", "request_id": "demo-check", "capability": "process.execute",
-             "effect": "execute", "targets": ["test_calculator.py"],
-             "parameters": {"check": "focused-tests"}}
-    for name, payload in (("read-request.json", read), ("write-request.json", write),
-                          ("check-request.json", check)):
-        (root / name).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    pending = service.prepare(write)
+    task_id, proposal_revision = "local-change-demo", 1
+    task = {
+        "schema_version": "1", "task_id": task_id, "proposal_revision": proposal_revision,
+        "objective": "Make add(2, 3) return 5 and run the focused calculator test.",
+        "workflow": "bounded-change",
+        "changes": [{"path": "calculator.py", "before_sha256": sha256(original.encode("utf-8")),
+                     "content": corrected}],
+        "checks": [{"name": "focused-tests", "inputs": ["calculator.py", "test_calculator.py"]}],
+    }
+    request_path = root / "task-request.json"
+    request_path.write_text(json.dumps(task, indent=2) + "\n", encoding="utf-8")
+    pending = service.prepare_task(task)
     report = {"workspace": str(root), "runtime_dir": str(args.runtime_dir.resolve()),
-              "write": pending, "check_request": str(root / "check-request.json"),
+              "task": pending, "task_request": str(request_path),
               "operator_approval_required": not args.approve}
     if args.approve:
-        # Explicit flag authorizes only the known fixture; a failing RED is observed before changing it.
-        red = subprocess.run([sys.executable, "-B", "-m", "unittest", "test_calculator"], cwd=root,
-                             capture_output=True, text=True, check=False, timeout=30)
-        if red.returncode == 0:
-            raise RuntimeError("Expected the fixture's baseline test to fail")
-        report["red_exit_code"] = red.returncode
-        service.approve(pending["run_id"], pending["request_digest"])
-        report["write"] = service.execute(pending["run_id"])
-        check_run = service.prepare(check)
-        service.approve(check_run["run_id"], check_run["request_digest"])
-        report["check"] = service.execute(check_run["run_id"])
-        if report["write"]["status"] != "succeeded" or report["check"]["status"] != "succeeded":
+        # The flag authorizes this known fixture, never arbitrary task files or future revisions.
+        service.approve_task(task_id, proposal_revision, pending["proposal_digest"])
+        service.execute_task(task_id, proposal_revision)
+        report["task"] = service.task_status(task_id, proposal_revision)
+        if not report["task"]["completion"] or not report["task"]["current_verification"]["valid"]:
             print(json.dumps(report, indent=2))
             return 1
     print(json.dumps(report, ensure_ascii=False, indent=2))

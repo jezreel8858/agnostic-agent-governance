@@ -18,13 +18,15 @@ aplicam os efeitos que realmente suportam. CLI e MCP usam as mesmas regras.
 |---|---|
 | Política determinística | Avalia efeito, capability, alvos, controles e autorização com razões estruturadas. |
 | Autorização vinculada | O operador aprova o digest exato de um pedido preparado. |
+| Tarefa bounded-change | Uma proposta imutável reúne alteração e checks, com aceite único do conjunto finito de operações. |
+| Conclusão verificável | Manifestos vinculam os checks ao conteúdo; a validade atual é separada da conclusão histórica. |
 | Executor local | Lê arquivos, aplica conteúdo com pré-condição e executa checks nomeados. |
 | Estado recuperável | SQLite por workspace, revisão, idempotência e reconciliação explícita de efeitos incertos. |
 | Runtime portátil | Paths resolvidos centralmente, defaults da plataforma e raiz configurável fora do consumidor. |
 | Fontes canônicas | Contratos e pack empacotados, com projeções de host identificadas. |
 | Integração opcional | MCP stdio e bundles para Codex, Claude, Copilot CLI e Copilot no JetBrains. |
-| Consulta governada | Pergunta, destino e fontes congelados, aprovação exata e adapter NotebookLM opcional. |
-| Proveniência de código | Leitura dos arquivos reais do sincronizador e conferência focal de citações contra manifesto e bytes locais. |
+| Consulta governada | Pergunta, destino e fontes congelados, aprovação exata e provedor opcional. |
+| Proveniência de código | Catálogo independente com revisões, cobertura e conferência focal de referências. |
 
 A base não exige SDK de IA, credenciais de modelo, IDE ou Docker para executar
 o percurso local. A matriz de CI verifica Linux, Windows e macOS com Python
@@ -41,10 +43,11 @@ aag --help
 python examples/local-change/demo.py --workspace ../aag-demo-workspace --runtime-dir ../aag-demo-runtime
 ```
 
-A demonstração cria um projeto descartável, lê o arquivo e prepara uma
-correção. Ela para antes de aplicar a escrita, permitindo revisar o pedido e
-seu digest. O [tutorial completo](docs/tutorials/local-change.md) continua com
-aprovação, execução, verificação por teste focal e consulta de estado.
+A demonstração cria um projeto descartável e prepara uma tarefa de correção
+com seu check focal. Ela para antes da escrita e do teste, permitindo revisar
+a proposta, os inputs e seu digest. O
+[tutorial completo](docs/tutorials/local-change.md) continua com uma aprovação,
+execução, conclusão e consulta da validade atual.
 
 Para o transporte MCP, instale `python -m pip install ".[mcp]"`. Para máquinas
 com restrições de escrita, escolha um diretório permitido usando
@@ -75,6 +78,23 @@ flowchart TD
 O [mapa do repositório](docs/architecture/repository-map.md) mostra as
 responsabilidades e as dependências. Os
 [ADRs](docs/architecture/decisions/README.md) registram as decisões da fundação.
+
+## Concluir uma tarefa delimitada
+
+`task prepare` congela as operações e os inputs de uma revisão. `task approve`
+autoriza somente esse conjunto. `task execute` aplica a alteração e executa
+os checks elegíveis usando os mesmos casos de uso de operações. `task status`
+retorna os runs, a conclusão histórica e `current_verification`.
+
+O manifesto inclui os arquivos alterados, os inputs declarados dos checks e
+a configuração do projeto. Uma edição posterior pode tornar a evidência atual
+inválida sem apagar o que foi observado. Falhas e efeitos incertos não são
+repetidos automaticamente; uma nova proposta exige a revisão seguinte.
+
+Veja [como a tarefa é verificada](docs/explanation/bounded-change.md) e o
+[roteiro de pilotos Codex/Copilot JetBrains](docs/how-to/bounded-change-host-pilot.md).
+Os pilotos nativos continuam pendentes; o perfil `aag-reviewer` é somente de
+revisão, não o executor desse percurso.
 
 ## Garantias e limites
 
@@ -110,24 +130,26 @@ O [roadmap](docs/roadmap.md) distingue recursos implementados de evidências
 operacionais ainda não obtidas. O [changelog](CHANGELOG.md) registra a
 evolução. O repositório não publica pacotes automaticamente em PyPI.
 
-## Investigar com fontes do NotebookLM
+## Investigar com fontes externas
 
 O [tutorial de consulta governada](docs/tutorials/knowledge-consultation.md)
-mostra o percurso completo: configurar projetos e revisões, preparar a
-pergunta, revisar e aprovar seu digest, executar e conferir referências.
-O AAG resolve notebook e fontes a partir da configuração confiável; o pedido
-do modelo não fornece destinos remotos arbitrários.
+mostra como selecionar projetos e revisões, preparar a pergunta, aprovar
+seu digest, executar e conferir referências. O operador escolhe provedor
+e catálogo de forma independente na [configuração](docs/reference/configuration.md)
+fora do checkout consumidor. O AAG recusa combinações incompatíveis antes do
+envio. O pedido do modelo não fornece destinos remotos arbitrários.
 
-A integração requer `[mcp]`, um provider instalado e autenticado separadamente
-e os [arquivos reais do sincronizador](docs/reference/knowledge-sources.md).
-Configuração de conexão e runtime ficam fora do checkout consumidor.
-Nenhum provider é instalado ou autenticado automaticamente.
+O exemplo usa NotebookLM com o extra `[mcp]` e um servidor instalado e
+autenticado separadamente. O catálogo do exemplo lê os
+[arquivos do notebooklm-codebase-sync](docs/reference/knowledge-sources.md).
+Ambos os adaptadores são opcionais e substituíveis. Operações e tarefas
+locais dispensam esses serviços, credenciais e artefatos.
 
 A resposta é consultiva. `consultation verify` confere coordenadas propostas
 de referências observadas, sem transformar essa correspondência em aprovação,
 teste executado ou prova da hipótese. A validade atual distingue fontes e
 arquivos citados do resultado histórico; não representa uma análise de todo
-o HEAD. Consulte o [ADR 0007](docs/architecture/decisions/0007-governed-knowledge-runtime.md).
+o HEAD. Consulte o [ADR 0008](docs/architecture/decisions/0008-governed-knowledge-runtime.md).
 
 Os testes de protocolo e aplicação usam fixtures determinísticas. Pilotos com
 conta real, Codex ou IntelliJ e economia de créditos permanecem

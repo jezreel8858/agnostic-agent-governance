@@ -1,4 +1,14 @@
-# NotebookLM query adapter
+# Optional knowledge adapters
+
+`config.py` reads the operator's connection, destination and common budget.
+`service.py` selects the provider and catalog separately. Only the chosen
+adapter validates its own settings. `NotebookLMClient.from_settings` validates
+the MCP transport and binds the stdio working directory to the configuration
+directory. Its `query` method translates `collection_ref`, `continuation_ref`
+and `max_calls` to the private wire parameters below. The reference kind is
+`notebooklm-source-v1`. No sync files are needed by this provider.
+
+## NotebookLM query adapter
 
 `NotebookLMClient(config).run(query, progress=None, checkpoint=None)` uses the
 optional official Python MCP SDK. Imports of AAG and local operations do not
@@ -49,8 +59,7 @@ answer/citations, conversation, progress, metrics, explicit gaps, truncation and
 safe error codes. Error messages never copy provider exceptions or authentication
 hints. Selected-source citations are normalized to source ID, citation number,
 and quoted text when provided. Conflicting or out-of-scope references are omitted
-with gaps and counts. Paths/revisions are established by the application against
-the sync artifacts, not inferred from provider prose.
+with gaps and counts. The selected catalog supplies paths and revisions independently of provider prose.
 
 `max_output_bytes` bounds the UTF-8 JSON representation of **answer and citations**,
 with at most 64 citations. Metadata is outside that content budget. SDK transport

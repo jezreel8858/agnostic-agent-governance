@@ -28,8 +28,13 @@ def test_generated_bundle_is_idempotent_and_keeps_canonical_sources(tmp_path, ta
     assert not list(workspace.iterdir())
     assert not any("hooks" in path for path in before)
     instruction_file = "AGENTS.md" if target in {"codex", "claude"} else ".github/copilot-instructions.md"
-    assert read_pack_file("instructions.md") in (output / instruction_file).read_text(encoding="utf-8")
+    instructions = read_pack_file("instructions.md")
+    projected = (output / instruction_file).read_text(encoding="utf-8")
+    assert instructions in projected
+    assert "`consultation_prepare`" in instructions
+    assert projected.count("`consultation_prepare`") == 1
     manifest = json.loads((output / "bundle-manifest.json").read_text(encoding="utf-8"))
+    assert manifest["canonical_source_sha256"]["instructions.md"] == hashlib.sha256(instructions.encode()).hexdigest()
     for path, digest in manifest["generated_file_sha256"].items():
         assert hashlib.sha256(before[path]).hexdigest() == digest
     assert first["compatibility"]["host_version"] == "fixture-version"
@@ -56,14 +61,33 @@ def test_mcp_configs_use_the_documented_host_format_and_bounded_tool_interface(t
     elif target == "copilot-cli":
         entry = json.loads((output / ".github/mcp.json").read_text(encoding="utf-8"))["mcpServers"]["aag"]
         assert entry["type"] == "local"
-        assert set(entry["tools"]) == {"prepare", "run_status", "execute", "reconcile",
-                                       "consultation_prepare", "consultation_status",
-                                       "consultation_execute", "consultation_reconcile", "consultation_verify"}
+        assert set(entry["tools"]) == {
+            "prepare", "run_status", "execute", "reconcile",
+            "task_prepare", "task_status", "task_execute", "task_reconcile",
+            "consultation_prepare", "consultation_status", "consultation_execute",
+            "consultation_reconcile", "consultation_verify",
+        }
     else:
         entry = json.loads((output / "jetbrains-mcp.json").read_text(encoding="utf-8"))["servers"]["aag"]
     assert entry["command"] == "aag"
     assert entry["args"] == ["--workspace", str(workspace), "--runtime-dir", str(runtime),
                              "--config", str(config), "mcp"]
+
+
+@pytest.mark.parametrize("target", ["copilot-cli", "copilot-jetbrains"])
+def test_task_bundle_keeps_reviewer_restricted_and_operator_approval_separate(tmp_path, target):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    output = tmp_path / target
+    project_bundle(workspace, target, output)
+    profile = (output / ".github/agents/aag-reviewer.agent.md").read_text(encoding="utf-8")
+    assert 'tools: ["read", "search"]' in profile
+    bundle = (output / "BUNDLE.md").read_text(encoding="utf-8")
+    for name in ("task_prepare", "task_execute", "task_status", "task_reconcile"):
+        assert f"`{name}`" in bundle
+    assert "operator approval" in bundle
+    assert "explicit revision and proposal digest" in bundle
+    assert "native tools and a full shell remain outside that boundary" in bundle
 
 
 def test_conflicting_user_file_is_preserved_and_prevents_partial_bundle(tmp_path):

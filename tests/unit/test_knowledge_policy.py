@@ -14,7 +14,8 @@ from aag.packs import load_default_policy
 
 
 def remote_scope():
-    return {"connection_id": "operator-notebooklm", "notebook_id": "notebook:project/1",
+    return {"connection_id": "operator", "destination_id": "remote:1",
+            "collection_ref": "collection:project/1",
             "source_ids": ["source:repo/main", ".git"]}
 
 
@@ -104,7 +105,7 @@ def test_missing_provider_capability_cannot_be_enabled_by_the_request(host):
     assert evaluate(query(), load_default_policy(), unavailable).reasons == ("capability_unavailable",)
 
 
-@pytest.mark.parametrize("change", ["question", "task_id", "connection_id", "notebook_id", "source_ids"])
+@pytest.mark.parametrize("change", ["question", "task_id", "connection_id", "destination_id", "collection_ref", "source_ids"])
 def test_every_outbound_context_or_destination_change_invalidates_exact_approval(host, change):
     original = query()
     payload = original.to_dict()
@@ -123,7 +124,7 @@ def test_every_outbound_context_or_destination_change_invalidates_exact_approval
     {"source_ids": []}, {"source_ids": ["one", "one"]}, {"source_ids": "all"},
     {"source_ids": ["bad\nsource"]}, {"source_ids": ["trailing\n"]},
     {"connection_id": "with space"},
-    {"notebook_id": ""}, {"provider": "model-selected"},
+    {"destination_id": ""}, {"collection_ref": ""}, {"notebook_id": "old"}, {"provider": "model-selected"},
     {"source_ids": [str(number) for number in range(257)]},
 ])
 def test_remote_scope_shape_and_identifiers_are_rejected_consistently(change):

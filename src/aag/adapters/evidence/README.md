@@ -5,6 +5,9 @@ Coleta delimitada de evidências, com revisão, origem e limitações identifica
 `sync.py` consome os arquivos reais do `notebooklm-codebase-sync`. Não extrai
 código, sincroniza fontes ou chama NotebookLM.
 
+- `SyncCatalog` valida o mapeamento do operador, fornece referências
+  `notebooklm-source-v1` e projeta revisões e identidades sem expor os
+  caminhos de publicação no pedido. A verificação usa a mesma seleção observada.
 - `resolve_sources` associa aliases a repositório, revisão, snapshot, geração,
   artefato e ID remoto, conferindo estado e publicação conjunta quando exigida.
 - `verify_citations` confere referências explícitas contra spans publicados,

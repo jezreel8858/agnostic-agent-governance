@@ -1,7 +1,8 @@
 {
   "schema_version": "1",
   "id": "bounded-change",
-  "version": "1.0.0",
+  "version": "1.1.0",
+  "execution": "bounded_change_v1",
   "title": "Apply an authorized local change and verify its observed result",
   "steps": [
     {
@@ -23,7 +24,7 @@
       "capability": "process.execute",
       "effect": "execute",
       "skills": ["bounded-change"],
-      "completion": ["trusted_authorization_for_named_check", "observed_check_exit_and_output"]
+      "completion": ["trusted_authorization_for_named_check", "observed_check_exit_and_output", "inputs_observed_before_and_after", "current_manifest_matches_verified_content"]
     }
   ]
 }

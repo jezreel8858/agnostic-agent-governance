@@ -1,34 +1,59 @@
 # Arquitetura da base
 
-O AAG reúne uma implementação das decisões e do lifecycle. CLI, MCP e
-projeções de host são interfaces desse núcleo. As regras não são copiadas
-para cada transporte.
+O AAG é um monólito modular local. CLI e MCP usam a mesma fachada e o
+mesmo lifecycle. O diagrama acompanha as chamadas do runtime. O
+[mapa do repositório](../architecture/repository-map.md) registra quais
+módulos podem importar uns aos outros.
 
 ```mermaid
 flowchart TD
-    CLI["CLI do operador"] --> APP["Casos de uso"]
+    CLI["CLI do operador"] --> APP["Composição e fachada em service.py"]
     MCP["Interface MCP"] --> APP
-    APP --> DOMAIN["Política e contratos de domínio"]
-    APP --> STORE["Estado SQLite local"]
-    APP --> EXEC["Executor local"]
+    APP --> TASK["BoundedChange"]
+    APP --> OPS["Operations"]
+    TASK --> OPS
+    TASK --> DOMAIN["Regras puras do domínio"]
+    OPS --> DOMAIN
+    TASK --> STORE["RunStore e lock do workspace"]
+    OPS --> STORE
+    OPS --> QUERY["Consultations"]
+    QUERY --> PROVIDER["KnowledgeProvider"]
+    QUERY --> CATALOG["SourceCatalog"]
+    OPS --> EXEC["Executor local"]
     EXEC --> FILES["Arquivos e processos autorizados"]
-    PACK["Pack e manifesto canônicos"] --> DOMAIN
-    PACK --> PROJ["Projeções de host"]
+    APP --> PACK["Pack e configuração local"]
+    APP --> PROJ["Projeções de host"]
+    PROJ --> PACK
 ```
 
 ## Responsabilidades
 
-O domínio trabalha com dados explícitos e decisões verificáveis. A aplicação
-coordena autorização, persistência, execução e recuperação. Os adapters
-concentram efeitos de filesystem, processos e armazenamento. As interfaces
-traduzem entradas e saídas.
+As interfaces traduzem argumentos, contratos e respostas. A composição
+resolve o workspace e as raízes locais, constrói o banco e o lock e injeta
+o executor, a observação do manifesto e os leitores de configuração.
+Inicialização, diagnóstico e geração de bundles não exigem abrir o banco.
 
-O caso de consulta externa também usa essa aplicação, autorização e estado.
-O adapter de evidência lê os arquivos existentes do sincronizador; o cliente
-MCP opcional consulta o provider com destino e fontes congelados. O domínio
-conhece escopo remoto e controles, sem importar o provider. O
-[ADR 0007](../architecture/decisions/0007-governed-knowledge-runtime.md)
-registra essa divisão.
+`Operations` usa a política do domínio tanto no diagnóstico quanto na
+preparação. Uma leitura de configuração fornece o digest do projeto, os
+checks resolvidos e a política de uma proposta. Os filhos compartilham
+essa leitura. Aprovar e executar exigem nova conferência dos vínculos.
+Se a política armazenada divergir do digest registrado, a operação para
+com `stored_policy_mismatch`. A reavaliação usa a política atual conferida.
+O executor valida a operação concreta e informa a origem da evidência.
+
+`BoundedChange` prepara os filhos sem gravá-los isoladamente. O banco insere
+a proposta e seus runs em conjunto. A aprovação de todos os filhos também é
+atômica. Cada execução confere a tarefa e a revisão proprietárias. A tarefa
+observa os inputs e o domínio calcula a conclusão e a validade atual.
+Veja [tarefas delimitadas](bounded-change.md).
+
+A fachada compõe `Consultations` com um leitor de runs e uma função
+que resolve a conexão do operador. `Operations` recebe esse colaborador
+para vincular e executar a consulta. A aprovação e as transições ficam em
+`Operations`. O catálogo resolve a seleção e confere referências. O
+provedor traduz o pedido delimitado e normaliza a resposta. Os dois são
+substituíveis de forma independente conforme o
+[ADR 0008](../architecture/decisions/0008-governed-knowledge-runtime.md).
 
 O pack de engenharia de software fornece definições reutilizáveis. O
 manifesto do projeto seleciona o contexto aplicável. Instruções para hosts
@@ -42,15 +67,22 @@ O transporte MCP é um extra opcional. SDKs de provedores de modelos, uma IDE,
 um serviço de nuvem ou um servidor de grafos não são requisitos para a
 decisão determinística local.
 
-Uma integração futura deve depender dos contratos do AAG e declarar as
-capacidades que consegue aplicar. Não se deve introduzir dependência de um
-SDK dentro do domínio para facilitar um único host.
+Uma mudança no formato de um host pertence ao adaptador. A lista de opções
+de projeção da CLI vem do próprio adaptador. Uma nova integração deve
+declarar suas capacidades e preservar as decisões comuns. O
+[ADR 0007](../architecture/decisions/0007-modular-composition.md) descreve
+a composição e a direção dessas dependências.
 
 ## Estado e portabilidade
 
 A configuração resolve os caminhos locais na entrada. O estado operacional
 fica fora do checkout e usa SQLite local. Cache e temporários têm papéis
 distintos do estado necessário à recuperação.
+
+Um lock entre processos no mesmo runtime protege o intervalo de efeitos e
+observações do workspace. SQLite continua responsável por transações e
+revisões dos registros. A coordenação não abrange ferramentas externas nem
+transforma arquivos e banco em uma única transação.
 
 O núcleo não administra um cluster, não é um banco de auditoria distribuído
 e não promete isolamento físico universal. Veja os
