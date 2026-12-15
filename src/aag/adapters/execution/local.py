@@ -23,6 +23,9 @@ from aag.adapters.evidence.filesystem import (
 from aag.domain.errors import GovernanceError
 from aag.domain.models import HostCapabilities, OperationRequest
 
+EXECUTION_SOURCE = "reference_executor"
+RECONCILIATION_SOURCE = "filesystem_observation"
+
 
 def capabilities() -> HostCapabilities:
     return HostCapabilities.from_dict({

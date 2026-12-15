@@ -7,10 +7,14 @@ import json
 import sys
 from pathlib import Path
 
-from aag.adapters.evidence.filesystem import workspace_root
-from aag.adapters.storage.paths import resolve_paths
-from aag.application.project import initialize
-from aag.application.service import GovernanceService
+from aag.application.service import (
+    HOST_TARGETS,
+    GovernanceService,
+    doctor,
+    initialize_project,
+    render_bundle,
+    workspace_root,
+)
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
 
@@ -34,8 +38,8 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     init = commands.add_parser("init", help="Initialize project metadata without overwriting it")
     init.add_argument("--project-id")
-    doctor = commands.add_parser("doctor", help="Inspect effective runtime paths and capabilities")
-    doctor.add_argument("--probe", action="store_true", help="Probe runtime paths with temporary files")
+    diagnostic = commands.add_parser("doctor", help="Inspect effective runtime paths and capabilities")
+    diagnostic.add_argument("--probe", action="store_true", help="Probe runtime paths with temporary files")
     contract = commands.add_parser("validate", help="Validate a public JSON contract")
     contract.add_argument("--kind", required=True)
     contract.add_argument("--file", type=Path, required=True)
@@ -66,7 +70,7 @@ def _parser() -> argparse.ArgumentParser:
             item.add_argument("--digest", required=True)
     projection = commands.add_parser("render", help="Generate a reviewable host bundle")
     projection.add_argument("--host", required=True,
-                            choices=("codex", "claude", "copilot-jetbrains", "copilot-cli"))
+                            choices=HOST_TARGETS)
     projection.add_argument("--output", type=Path, required=True)
     projection.add_argument("--host-version", default="unknown")
     commands.add_parser("mcp", help="Serve the optional MCP stdio transport")
@@ -90,28 +94,18 @@ def _dispatch(args: argparse.Namespace) -> dict | None:
         validate(args.kind, _load(args.file))
         return {"status": "valid", "kind": args.kind}
     if args.command == "doctor":
-        from aag.adapters.execution.local import capabilities
-
-        paths = resolve_paths(args.runtime_dir, args.config)
-        report = {"status": "ok", "paths": paths.to_dict(),
-                  "capabilities": capabilities().to_dict(), "native_hosts_validated": False}
-        if args.probe:
-            report["probe"] = paths.probe()
-        return report
-    root = workspace_root(args.workspace)
+        return doctor(args.runtime_dir, args.config, probe=args.probe)
     if args.command == "init":
-        return initialize(root, args.project_id)
+        return initialize_project(args.workspace, args.project_id)
     if args.command == "render":
-        from aag.adapters.hosts.projections import project_bundle
-
-        return project_bundle(root, args.host, args.output, host_version=args.host_version,
-                              runtime_dir=args.runtime_dir, config_file=args.config)
+        return render_bundle(args.workspace, args.host, args.output, host_version=args.host_version,
+                             runtime_dir=args.runtime_dir, config_file=args.config)
     if args.command == "mcp":
         from aag.interfaces.mcp import serve
 
-        serve(root, runtime_dir=args.runtime_dir, config_file=args.config)
+        serve(workspace_root(args.workspace), runtime_dir=args.runtime_dir, config_file=args.config)
         return None
-    service = GovernanceService(root, runtime_dir=args.runtime_dir, config_file=args.config)
+    service = GovernanceService(args.workspace, runtime_dir=args.runtime_dir, config_file=args.config)
     if args.command == "task":
         if args.task_command == "prepare":
             return service.prepare_task(_load(args.file))

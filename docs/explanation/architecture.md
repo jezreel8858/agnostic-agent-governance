@@ -1,33 +1,48 @@
 # Arquitetura da base
 
-O AAG reúne uma implementação das decisões e do lifecycle. CLI, MCP e
-projeções de host são interfaces desse núcleo. As regras não são copiadas
-para cada transporte.
+O AAG é um monólito modular local. CLI e MCP usam a mesma fachada e o
+mesmo lifecycle. O diagrama acompanha as chamadas do runtime. O
+[mapa do repositório](../architecture/repository-map.md) registra quais
+módulos podem importar uns aos outros.
 
 ```mermaid
 flowchart TD
-    CLI["CLI do operador"] --> APP["Casos de uso"]
+    CLI["CLI do operador"] --> APP["Composição e fachada em service.py"]
     MCP["Interface MCP"] --> APP
-    APP --> DOMAIN["Política e contratos de domínio"]
-    APP --> STORE["Estado SQLite local"]
-    APP --> EXEC["Executor local"]
+    APP --> TASK["BoundedChange"]
+    APP --> OPS["Operations"]
+    TASK --> OPS
+    TASK --> DOMAIN["Regras puras do domínio"]
+    OPS --> DOMAIN
+    TASK --> STORE["RunStore e lock do workspace"]
+    OPS --> STORE
+    OPS --> EXEC["Executor local"]
     EXEC --> FILES["Arquivos e processos autorizados"]
-    PACK["Pack e manifesto canônicos"] --> DOMAIN
-    PACK --> PROJ["Projeções de host"]
+    APP --> PACK["Pack e configuração local"]
+    APP --> PROJ["Projeções de host"]
+    PROJ --> PACK
 ```
 
 ## Responsabilidades
 
-O domínio trabalha com dados explícitos e decisões verificáveis. A aplicação
-coordena autorização, persistência, execução e recuperação. Os adapters
-concentram efeitos de filesystem, processos e armazenamento. As interfaces
-traduzem entradas e saídas.
+As interfaces traduzem argumentos, contratos e respostas. A composição
+resolve o workspace e as raízes locais, constrói o banco e o lock e injeta
+o executor, a observação do manifesto e os leitores de configuração.
+Inicialização, diagnóstico e geração de bundles não exigem abrir o banco.
 
-O workflow `bounded-change` tem um caso de uso de tarefa: prepara uma proposta
-imutável, vincula o aceite aos runs e verifica os inputs necessários à
-conclusão. A tarefa reutiliza as operações existentes, sem criar um motor
-genérico de workflows. Sua conclusão histórica e sua validade atual são
-informações distintas. Veja [tarefas delimitadas](bounded-change.md).
+`Operations` usa a política do domínio tanto no diagnóstico quanto na
+preparação. Uma leitura de configuração fornece o digest do projeto, os
+checks resolvidos e a política de uma proposta. Os filhos compartilham
+essa leitura. Aprovar e executar exigem nova conferência dos vínculos.
+Se a política armazenada divergir do digest registrado, a operação para
+com `stored_policy_mismatch`. A reavaliação usa a política atual conferida.
+O executor valida a operação concreta e informa a origem da evidência.
+
+`BoundedChange` prepara os filhos sem gravá-los isoladamente. O banco insere
+a proposta e seus runs em conjunto. A aprovação de todos os filhos também é
+atômica. Cada execução confere a tarefa e a revisão proprietárias. A tarefa
+observa os inputs e o domínio calcula a conclusão e a validade atual.
+Veja [tarefas delimitadas](bounded-change.md).
 
 O pack de engenharia de software fornece definições reutilizáveis. O
 manifesto do projeto seleciona o contexto aplicável. Instruções para hosts
@@ -41,9 +56,12 @@ O transporte MCP é um extra opcional. SDKs de provedores de modelos, uma IDE,
 um serviço de nuvem ou um servidor de grafos não são requisitos para a
 decisão determinística local.
 
-Uma integração futura deve depender dos contratos do AAG e declarar as
-capacidades que consegue aplicar. Não se deve introduzir dependência de um
-SDK dentro do domínio para facilitar um único host.
+Uma mudança no formato de um host pertence ao adaptador. A lista de opções
+de projeção da CLI vem do próprio adaptador. Uma nova integração deve
+declarar suas capacidades e preservar as decisões comuns. A consulta de
+conhecimento externo continua planejada. O
+[ADR 0007](../architecture/decisions/0007-modular-composition.md) descreve
+os pontos de integração identificados.
 
 ## Estado e portabilidade
 

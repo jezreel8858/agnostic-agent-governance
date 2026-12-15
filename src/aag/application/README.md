@@ -2,8 +2,10 @@
 
 Casos de uso que coordenam política, autorização, execução, persistência e recuperação.
 
-`GovernanceService` é a entrada compartilhada por CLI e MCP. `BoundedChange`, em
-`tasks.py`, prepara propostas imutáveis e coordena as operações existentes;
-o progresso agregado é derivado dos runs, sem outro lifecycle para seus efeitos.
-A conclusão combina regras puras do domínio com observações atuais do manifesto,
-sob o mesmo lock entre processos usado pelos efeitos avulsos.
+`service.py` compõe os colaboradores e mantém a API de `GovernanceService`.
+`Operations` admite pedidos e coordena cada run. `BoundedChange` prepara a
+proposta, agrupa as aprovações e usa essas operações sob o mesmo lock.
+As regras de conclusão e validade ficam em `domain/tasks.py`.
+
+Consulte a [matriz de dependências](../../../docs/architecture/repository-map.md)
+e o [ADR 0007](../../../docs/architecture/decisions/0007-modular-composition.md).
