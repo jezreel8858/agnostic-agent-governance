@@ -2,13 +2,62 @@
 
 ## Início rápido no Windows
 
-Escolha uma pasta local gravável pela sua conta, fora dos projetos, com espaço
-para dois ambientes completos. Use Python 3.12 ou 3.13 com venv e pip. Na raiz
-do checkout aprovado, execute no PowerShell, ajustando o interpretador.
+O mesmo instalador Python aceita caminhos com espaços e acentos. No CMD,
+PowerShell 5.1 e PowerShell 7 execute na raiz do checkout aprovado, com
+Python 3.12 ou 3.13 da sua conta e venv e pip disponíveis.
+
+~~~console
+python -I -B scripts/install.py --home "D:/aag" --with-mcp
+~~~
+
+Omitir `--with-mcp` cria o perfil mínimo. Para repetir sem troca de versão,
+informe o mesmo wheel e perfil, conforme a [instalação offline](#instalar-de-um-wheel-offline).
+Use uma pasta local gravável fora de projetos, com espaço para dois ambientes.
+O comando público fica em `entry`. Não ative o venv manualmente.
+
+### CMD e Git Bash no Windows
+
+A primeira linha usa o interpretador absoluto e o perfil mínimo. No Git Bash,
+use o Python do Windows e caminhos com barras normais. A mesma sequência
+funciona no CMD, inclusive com PATH restrito.
+
+~~~console
+"D:/Python local/python.exe" -I -B scripts/install.py --home "D:/AAG ação"
+"D:/AAG ação/entry/Scripts/aag.exe" --config "D:/AAG ação/config/config.toml" doctor --probe
+"D:/AAG ação/entry/Scripts/aag.exe" self-test --offline
+~~~
+
+### Bash no Linux, Zsh no macOS e WSL
+
+No WSL, use Python Linux, um checkout local do lado Linux e instalação,
+configuração e runtime separados dos do Windows. Troque `python3` pelo
+caminho absoluto do interpretador local quando necessário.
+
+~~~sh
+python3 -I -B scripts/install.py --home "$HOME/AAG ação" --with-mcp
+aag="$HOME/AAG ação/entry/bin/aag"
+cfg="$HOME/AAG ação/config/config.toml"
+"$aag" --config "$cfg" doctor --probe
+"$aag" self-test --offline
+"$aag" --config "$cfg" upgrade --check
+~~~
+
+Para instalar offline nesses shells, acrescente
+`--wheel "$pacote/$arquivo" --wheelhouse "$pacote"` ao instalador com as
+variáveis apontando para o pacote aprovado e o nome do wheel.
+Para atualizar, use `"$aag" --config "$cfg" upgrade --from "$pacote/$arquivo" --wheelhouse "$pacote"`.
+Para reverter, use `"$aag" --config "$cfg" rollback` após conferir a
+[compatibilidade do estado](#atualizar-e-reverter-o-executável).
+
+### PowerShell 5.1 e 7
+
+Para a instalação com MCP já criada em `D:/aag`, confira o comando estável.
+O facilitador `install.ps1` continua opcional e respeita a política vigente.
 
 ~~~powershell
 $python = (Get-Command python.exe).Source
-.\scripts\install.ps1 -Home D:\aag -Python $python -WithMcp
+# Opcional, somente se a política local permitir
+# .\scripts\install.ps1 -Home D:\aag -Python $python -WithMcp
 $aag = 'D:\aag\entry\Scripts\aag.exe'
 $config = 'D:\aag\config\config.toml'
 & $aag --version
@@ -18,7 +67,7 @@ $config = 'D:\aag\config\config.toml'
 & $aag upgrade --check
 ~~~
 
-Omitir `-WithMcp` instala o perfil mínimo. O bootstrap constrói o wheel a
+Omitir `-WithMcp` no facilitador instala o perfil mínimo. O bootstrap constrói o wheel a
 partir de uma cópia temporária e usa o índice do pip para obter dependências.
 Se a política local impedir scripts PowerShell, use diretamente o mesmo
 bootstrap Python. O exemplo também funciona com um interpretador absoluto
@@ -195,6 +244,17 @@ convencionais; o AAG não exige que `uv` esteja disponível ao executar a CLI.
 Não há publicação automática em PyPI nesta entrega.
 
 ## Verificar o artefato distribuível
+
+`python scripts/install_check.py --wheel ARQUIVO --wheelhouse PASTA --shell cmd --smoke`
+valida a passagem pelo CMD com PATH restrito, repete a instalação e verifica
+o executável, o TOML, o perfil, doctor e self-test. Sem `--smoke` inclui o
+ciclo de recuperação. As opções `windows-powershell`, `pwsh`, `git-bash`,
+`bash` e `zsh` exigem o interpretador correspondente. Para testar o facilitador
+use `--powershell` no lugar de `--shell`. Cada invocação precisa produzir um
+marcador pelo próprio shell. Para Git Bash o ensaio escolhe o Bash distribuído
+com Git for Windows e exige o ambiente MSYS. O CI reparte os shells entre
+os jobs existentes. Linux nativo não cobre WSL. Os runners não comprovam
+as permissões, as políticas ou a instalação nas IDEs da empresa.
 
 O build gera um wheel com os contratos e o pack incluídos:
 

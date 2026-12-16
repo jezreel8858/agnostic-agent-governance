@@ -52,6 +52,72 @@ def _release(wheel: Path, work: Path, *, relocated: bool = False) -> Path:
     return output
 
 
+SHELLS = ("cmd", "windows-powershell", "pwsh", "git-bash", "bash", "zsh")
+
+
+def _bootstrap(args, scripts, home, env):
+    """Keep every path out of shell syntax. Require a witness emitted by the chosen interpreter."""
+    python = [sys.executable, "-I", "-B", scripts / "install.py", "--home", home,
+              "--wheel", args.wheel, "--wheelhouse", args.wheelhouse]
+    if args.with_mcp:
+        python.append("--with-mcp")
+    shell = getattr(args, "shell", None)
+    if not shell and not args.powershell:
+        return python, None
+    if args.powershell:
+        shell = "windows-powershell"
+    witness = scripts / "shell.txt"
+    env["CHECK_WITNESS"] = str(witness)
+    if shell == "cmd":
+        # ASCII source, Unicode values in the native Windows environment.
+        command = scripts / "exercise.cmd"
+        for index, value in enumerate(python):
+            env[f"CHECK_ARG_{index}"] = str(value)
+        call = " ".join(f'"%CHECK_ARG_{i}%"' for i in range(len(python)))
+        command.write_text(
+            '@echo off\nif not defined CMDEXTVERSION if "%CMDEXTVERSION%"=="" exit /b 7\n'
+            '>"%CHECK_WITNESS%" echo cmd\n' + call + '\nexit /b %ERRORLEVEL%\n', encoding="ascii")
+        cmd = Path(os.environ["SystemRoot"]) / "System32" / "cmd.exe"
+        env["PATH"] = str(cmd.parent)
+        return [cmd, "/d", "/e:on", "/v:off", "/c", "bootstrap\\exercise.cmd"], witness
+    if shell in ("windows-powershell", "pwsh"):
+        expected = "5.1" if shell == "windows-powershell" else "7"
+        executable = "powershell.exe" if shell == "windows-powershell" else "pwsh.exe"
+        if args.powershell:
+            python = [scripts / "install.ps1", "-Python", sys.executable, "-Home", home,
+                      "-Wheel", args.wheel, "-Wheelhouse", args.wheelhouse]
+            if args.with_mcp:
+                python.append("-WithMcp")
+        for index, value in enumerate(python):
+            env[f"CHECK_ARG_{index}"] = str(value)
+        # Use literal switches for the optional PowerShell script's parameter binder.
+        call = " ".join(str(v) if args.powershell and str(v).startswith("-") else
+                        f"$env:CHECK_ARG_{i}" for i, v in enumerate(python))
+        expression = (
+            "$ErrorActionPreference='Stop'; "
+            f"if ($PSVersionTable.PSVersion.ToString() -notlike '{expected}.*') {{ exit 7 }}; "
+            f"[IO.File]::WriteAllText($env:CHECK_WITNESS,'{shell}'); & {call}; exit $LASTEXITCODE"
+        )
+        return [executable, "-NoProfile", "-NonInteractive", "-Command", expression], witness
+    if shell == "git-bash":
+        git = shutil.which("git.exe")
+        if not git:
+            raise RuntimeError("Git for Windows is required")
+        executable = Path(git).resolve().parents[1] / "bin" / "bash.exe"
+        env["MSYS2_ARG_CONV_EXCL"] = "*"
+        env["CHECK_WITNESS"] = witness.as_posix()
+        check = '[[ -n "$BASH_VERSION" && "$OSTYPE" == msys* ]]'
+    elif shell == "bash":
+        executable, check = "bash", '[[ -n "$BASH_VERSION" && "$OSTYPE" == linux* ]]'
+    else:
+        executable, check = "zsh", '[[ -n "$ZSH_VERSION" && "$OSTYPE" == darwin* ]]'
+    flags = ["-f"] if shell == "zsh" else ["--noprofile", "--norc"]
+    env.pop("BASH_ENV", None)
+    env.pop("ENV", None)
+    expression = check + f' || exit 7; printf %s {shell} > "$CHECK_WITNESS" || exit 8; exec "$@"'
+    return [executable, *flags, "-c", expression, shell, *python], witness
+
+
 def exercise(args, work: Path) -> None:
     work = work.resolve(strict=True)
     scripts = work / "bootstrap"
@@ -74,18 +140,19 @@ def exercise(args, work: Path) -> None:
             assert result.returncode == 0, (result.stdout, result.stderr)
             return json.loads(result.stdout)
 
-    if args.powershell:
-        command = ["powershell.exe", "-NoProfile", "-NonInteractive", "-File", scripts / "install.ps1",
-                   "-Python", sys.executable, "-Home", home, "-Wheel", args.wheel,
-                   "-Wheelhouse", args.wheelhouse]
-        if args.with_mcp:
-            command.append("-WithMcp")
-    else:
-        command = [sys.executable, "-I", "-B", scripts / "install.py",
-                   "--home", home, "--wheel", args.wheel, "--wheelhouse", args.wheelhouse]
-        if args.with_mcp:
-            command.append("--with-mcp")
-    result = run(*command)
+    command, witness = _bootstrap(args, scripts, home, env)
+
+    def install():
+        if witness:
+            witness.unlink(missing_ok=True)
+        result = run(*command)
+        if witness:
+            name = witness.read_text(encoding="ascii").strip()
+            assert name == ("windows-powershell" if args.powershell else args.shell)
+            print(f"Verified bootstrap interpreter: {name}")
+        return result
+
+    result = install()
     assert result["changed"] and result["active"]["mcp"] == args.with_mcp
     entry = Path(result["executable"])
     first = result["active"]
@@ -98,7 +165,10 @@ def exercise(args, work: Path) -> None:
                   "from importlib.util import find_spec; import json; "
                   "print(json.dumps([find_spec(n) is not None for n in ['pytest','ruff','mcp']]))")
     assert profile == [False, False, args.with_mcp], profile
-    assert not run(*command)["changed"]
+    repeated = install()
+    assert not repeated["changed"] and repeated["executable"] == str(entry)
+    assert repeated["active"] == first and Path(repeated["config"]) == config
+    assert config.read_bytes() == before
     assert run(entry, "setup", "--home", home, "--check")["status"] == "passed"
     assert run(entry, "--config", config, "doctor", "--probe")["probe"]["status"] == "passed"
     assert run(entry, "self-test", "--offline")["status"] == "passed"
@@ -179,7 +249,9 @@ if __name__ == "__main__":
     parser.add_argument("--wheel", type=Path, required=True)
     parser.add_argument("--wheelhouse", type=Path, required=True)
     parser.add_argument("--with-mcp", action="store_true")
-    parser.add_argument("--powershell", action="store_true")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--powershell", action="store_true", help="Exercise the optional install.ps1 wrapper")
+    group.add_argument("--shell", choices=SHELLS, help="Run install.py through the selected real shell")
     parser.add_argument("--smoke", action="store_true")
     options = parser.parse_args()
     options.wheel = options.wheel.resolve(strict=True)
