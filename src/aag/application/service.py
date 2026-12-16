@@ -470,7 +470,9 @@ def parallel_runtime(window="default", runtime_dir=None, config_file=None, *,
                       identity=identity, check_binding=check_binding,
                       open_project=open_project, initialize=initialize,
                       load_project=load_project, check_config=check_config,
-                      anchor=workspace_root(workspace) if workspace else None)
+                      anchor=workspace_root(workspace) if workspace else None,
+                      check_registered=(lambda alias, path: registry.check_project(
+                          alias, _database(path, paths))) if registry else None)
     return Parallel(windows, worktrees, portability)
 
 
@@ -488,7 +490,9 @@ def onboard(options, *, probe=None):
     binding = canonical_digest({k: str(options.get(k)) for k in
                                 ("anchor", "ecosystem", "host", "scope", "window", "profile")}
                                | {"config": str(paths.config_file)})
-    files = OnboardingFiles(paths.state, binding)
+    files = OnboardingFiles(paths.state, binding,
+                            project=anchor if options["scope"] == "project" else None,
+                            private_dirs=(paths.cache, paths.logs, paths.temporary))
     runtime = paths.launch_options()["runtime_dir"]
 
     def windows(preview, inspections):
@@ -741,11 +745,17 @@ class Ecosystem:
         self.registry.check_project(alias, _database(root, self.registry.paths))
         return root
 
-    def project_resolve(self, workspace: str) -> dict:
+    def project_resolve(self, workspace: str, *, windows=None) -> dict:
         """Only compare absolute roots. Never probe an arbitrary client-supplied path."""
         if (not isinstance(workspace, str) or not 1 <= len(workspace) <= 4096
                 or "\x00" in workspace or not Path(workspace).is_absolute()):
             raise GovernanceError("invalid_project_path", "Supply one absolute registered workspace root")
+        if windows is not None:
+            for row in self.projects(windows=windows)["projects"]:
+                if self.registry.roots[row["alias"]] == Path(workspace):
+                    return validate("project_resolution", {
+                        "schema_version": "1", "ecosystem_id": self.ecosystem_id, **row})
+            raise GovernanceError("project_not_in_window", "Select a project from this window")
         matches = [alias for alias, root in self.registry.roots.items() if root == Path(workspace)]
         if len(matches) != 1:
             raise GovernanceError("unknown_project", "Select one registered root or inspect projects")
@@ -758,7 +768,12 @@ class Ecosystem:
             "project_ref": ref, "project_id": project_id, "available": True, "initialized": True,
         })
 
-    def projects(self) -> dict:
+    def projects(self, *, windows=None) -> dict:
+        if windows is not None:
+            rows = windows.inventory(windows.selected())["projects"]
+            return {"ecosystem_id": self.ecosystem_id, "projects": [
+                {**{k: row[k] for k in ("alias", "project_ref", "project_id")},
+                 "available": True, "initialized": True} for row in rows]}
         self.registry.check()
         projects = []
         for alias in sorted(self.registry.roots):
@@ -789,7 +804,32 @@ class Ecosystem:
     def envelope(self, project_ref: str, result: dict) -> dict:
         return {"ecosystem_id": self.ecosystem_id, "project_ref": project_ref, "result": result}
 
-    def plan_status(self, plan: dict) -> dict:
+    def plan_status(self, plan: dict, *, windows=None) -> dict:
+        if windows is not None:
+            current = windows.selected()
+            aliases = {p["alias"]: ref for ref, p in current["projects"].items()}
+            routes = {}
+
+            def authorize(refs):
+                for ref in refs:
+                    alias = ref.partition("@")[0]
+                    target = aliases.get(alias)
+                    require(target and alias in self.registry.roots
+                            and ref in (target, self._reference(alias)),
+                            "project_not_in_window", "Select a project from this window")
+                    try:
+                        windows.project(current, target)
+                    except (GovernanceError, OSError):
+                        raise GovernanceError("project_not_in_window", "Select an available project") from None
+                    routes[ref] = target
+                windows.confirm(current)
+
+            def local(ref):
+                windows.confirm(current)
+                return windows.local(current, routes[ref])
+
+            return ecosystem_plan_status(self.ecosystem_id, plan, local, authorize=authorize)
+
         def initialized(project_ref: str) -> GovernanceService:
             service = self.service(project_ref)
             _registered_project(service.workspace)

@@ -8,6 +8,38 @@ import tempfile
 import time
 from pathlib import Path
 
+SCOPE = """
+import asyncio, sys
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+async def main():
+    entry, config, a, b = sys.argv[1:]
+    async def open_window(anchor, window, foreign=None):
+        params = StdioServerParameters(command=entry, args=[
+            "--workspace", anchor, "--config", config, "mcp", "--window", window])
+        async with stdio_client(params) as (reader, writer), ClientSession(reader, writer) as client:
+            await client.initialize()
+            result = await client.call_tool("workspace_inventory", {})
+            assert not result.isError
+            current = result.structuredContent
+            rows = current["projects"]
+            assert not current["suspended"]
+            if not foreign:
+                assert len(rows) == 1
+                return rows[0]["project_ref"]
+            assert len(rows) == 11 and foreign not in {p["project_ref"] for p in rows}
+            for row in rows:
+                reply = await client.call_tool("plan_list", {"work_context": row["context"]})
+                assert not reply.isError, reply
+            outside = dict(rows[0]["context"], project_ref=foreign)
+            refused = await client.call_tool("plan_list", {"work_context": outside})
+            assert refused.isError and refused.structuredContent["error"]["code"] == "project_not_in_window"
+            assert (await client.call_tool("workspace_inventory", {})).structuredContent == current
+    await open_window(a, "first", await open_window(b, "second"))
+asyncio.run(main())
+"""
+
 
 def exercise(entry, root):
     root.mkdir()
@@ -82,6 +114,14 @@ def exercise(entry, root):
     other = apply(second, "--admit", second=True)
     assert run("verify", "--probe", second=True)["evidence"]["transport"] == "verified"
     assert run("verify", "--probe")["evidence"]["transport"] == "verified"
+    python = entry.with_name("python.exe" if os.name == "nt" else "python")
+    subprocess.run([python, "-I", "-B", "-c", SCOPE, entry, home / "config/config.toml",
+                    projects[0], projects[-1]], cwd=root, env=env, check=True, timeout=240)
+    calls += 17  # Two initializations, three inventories and twelve project queries.
+    for project in projects:
+        untracked = subprocess.check_output(["git", "-C", project, "ls-files", "--others"], env=env)
+        assert set(untracked.splitlines()) <= {b".aag/project.yaml", b".aag/workspace.yaml"}
+        assert not list(project.rglob("receipt.json"))
     run("rollback", "--run-id", other["run_id"], "--authorize", second=True)
     # The second profile uses the same installation. Rolling it back preserves the first.
     assert not (user / ".copilot/mcp-config.json").exists()

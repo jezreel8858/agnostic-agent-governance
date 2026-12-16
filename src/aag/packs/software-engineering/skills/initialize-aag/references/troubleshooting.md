@@ -10,6 +10,8 @@ Use only the relevant checks with the original absolute paths and selectors.
 * For invalid configuration or denied storage, inspect `doctor`, the effective
   config and approved external runtime paths. Avoid redirected destinations.
   Do not print environment values, credentials or whole config files.
+  Keep private settings, host MCP files, backups and runtime outside every
+  Git checkout and AAG workspace. Ignored files are still private.
 * For a missing or suspended project, check `workspace status` for the selected
   window, confirm the anchor, paths and visibility and preview again. Respect
   an explicit restriction. Never infer an unavailable module path.
@@ -27,3 +29,8 @@ and host options with `onboard rollback --run-id ID --authorize`. Preserve
 conflicting files for the operator. Inspect and replan any outstanding work.
 The executable's version rollback is separate. Never erase runtime databases,
 worktrees, demands, other servers or third-party skills to repair setup.
+For standalone `migration_identity_bound`, keep the original installation and
+continue its work there. Use a separate runtime for a fresh installation.
+If rollback is incomplete, preserve receipts and local edits, reconcile the
+reported conflicts and retry. For interrupted removal retry uninstall or use
+the trusted installer to repair first.

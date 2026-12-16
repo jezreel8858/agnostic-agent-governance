@@ -9,7 +9,7 @@ from aag.domain.work import require
 
 class Windows:
     def __init__(self, index, discovery, *, settings, registered, check, identity, check_binding,
-                 open_project, initialize, load_project, check_config, anchor=None):
+                 open_project, initialize, load_project, check_config, anchor=None, check_registered=None):
         self.index = index
         self.discovery = discovery
         self.settings = settings
@@ -22,11 +22,24 @@ class Windows:
         self.load_project = load_project
         self.check_config = check_config
         self.anchor = anchor
+        self.check_registered = check_registered
         self._bound_scope = None
 
     def bind_scope(self):
         """Pin the configured anchor and descriptor, while allowing new generations."""
         self._bound_scope = self.selected()["scope"]
+
+    @property
+    def bound(self):
+        return self._bound_scope is not None
+
+    def confirm(self, snapshot):
+        require(self.selected()["generation"] == snapshot["generation"], "inventory_conflict",
+                "Refresh the window before continuing")
+
+    def _in_registry(self, entry):
+        return (not self.bound or not self.check_registered
+                or self.registered.get(entry["alias"]) == Path(entry["path"]))
 
     def check_roots(self, current=None):
         if self._bound_scope is not None:
@@ -84,6 +97,8 @@ class Windows:
     def inventory(self, current):
         projects, suspended = [], []
         for ref, project in current["projects"].items():
+            if not self._in_registry(project):
+                continue
             try:
                 self.project(current, ref)
                 item = {k: project[k] for k in ("project_ref", "project_id", "alias", "linked")}
@@ -92,6 +107,8 @@ class Windows:
                 projects.append(item)
             except (OSError, GovernanceError) as exc:
                 suspended.append({"alias": project["alias"], "reason": getattr(exc, "code", "workspace_unavailable")})
+        if self.bound:
+            self.confirm(current)
         return {"schema_version": "1", "window": self.index.window, "generation": current["generation"],
                 "workspace_id": current["workspace_id"], "source": current["source"],
                 "projects": projects, "suspended": suspended}
@@ -113,6 +130,9 @@ class Windows:
         require(current["generation"] == report["generation"], "inventory_conflict",
                 "Refresh the window again")
         result = self.inventory(current)
+        if self.bound and self.check_registered:
+            # Only the operator may discover or admit other registry entries.
+            return result
         result.update(discovery_source=report["source"], complete=report["complete"], issues=report["issues"],
                       candidates=[], pending=[], outside_policy=[])
         for item in report["projects"]:
@@ -164,6 +184,9 @@ class Windows:
         for entry in known.values():
             self._registration(entry)
         admitted.update(self.registered)
+        if self.bound and self.check_registered:
+            admitted = {p["alias"]: Path(p["path"]) for p in current["projects"].values()
+                        if self._in_registry(p)}
 
         def check_root(path):
             self.check(path)
@@ -197,6 +220,8 @@ class Windows:
             if item["status"] != "ready":
                 continue
             path = Path(item["path"])
+            if self.bound and self.check_registered and admitted.get(item["alias"]) != path:
+                continue
             try:
                 alias = item["alias"]
                 old = paths.get(path)
@@ -229,9 +254,11 @@ class Windows:
 
     def project(self, snapshot, ref):
         entry = snapshot["projects"].get(ref)
-        require(entry, "project_not_in_window", "Select a project from this window")
+        require(entry and self._in_registry(entry), "project_not_in_window", "Select a project from this window")
         path = Path(entry["path"])
         self._registration(entry)
+        if self.bound and self.check_registered:
+            self.check_registered(entry["alias"], path)
         self.check(path)
         require(self.identity(path) == entry["directory"], "project_redirected", "Restore the project")
         self.check_binding(path, entry)

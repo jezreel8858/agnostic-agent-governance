@@ -425,15 +425,17 @@ def create_server(
         return invoke(project_ref, lambda svc: svc.record_plan(record))
 
     if ecosystem is not None:
+        scope = {"windows": bound.windows} if bound is not None else {}
+
         @ecosystem_tool
         def project_resolve(workspace: str) -> dict[str, Any]:
             """Resolve one exact registered absolute workspace, with no implicit selection."""
-            return ecosystem.project_resolve(workspace)
+            return ecosystem.project_resolve(workspace, **scope)
 
         @ecosystem_tool
         def ecosystem_projects() -> dict[str, Any]:
             """Discover projects, availability and qualified references in this ecosystem."""
-            return ecosystem.projects()
+            return ecosystem.projects(**scope)
 
         @ecosystem_tool
         def ecosystem_plan_status(plan: dict[str, Any]) -> dict[str, Any]:
@@ -443,7 +445,7 @@ def create_server(
             Optional dependencies are pairs of task and depends_on, each identifying a
             project_ref, plan_id and task_id. Observations are independent per workspace.
             """
-            return ecosystem.plan_status(plan)
+            return ecosystem.plan_status(plan, **scope)
 
     return server
 
@@ -476,7 +478,7 @@ def probe_window(executable: str, args: list[str], *, timeout: float = 30) -> di
         raise GovernanceError("optional_dependency_missing", "Install the MCP extra to probe stdio") from None
     except Exception:
         raise GovernanceError("mcp_probe_failed", "Check server launch, capabilities and window") from None
-    return {**evidence, "duration_ns": time.monotonic_ns() - started, "calls": 3}
+    return {**evidence, "duration_ns": time.monotonic_ns() - started}
 
 
 async def _probe_window(executable, args, timeout, errlog):
@@ -505,7 +507,18 @@ async def _probe_window(executable, args, timeout, errlog):
             if (context["window"] != window or context["inventory_generation"] != inventory["generation"]
                     or context["project_ref"] != row["project_ref"]):
                 raise ValueError
-        return {"tools": sorted(tools), "inventory": inventory}
+        calls = 3
+        if "--ecosystem" in args:
+            response = await client.call_tool("ecosystem_projects", {})
+            calls += 1
+            if response.isError or response.structuredContent["ecosystem_id"] != args[args.index("--ecosystem") + 1]:
+                raise ValueError
+            visible = response.structuredContent["projects"]
+            expected = [{**{k: row[k] for k in ("alias", "project_ref", "project_id")},
+                         "available": True, "initialized": True} for row in inventory["projects"]]
+            if visible != expected:
+                raise ValueError
+        return {"tools": sorted(tools), "inventory": inventory, "calls": calls}
 
 
 def probe_transport(report: dict, timeout: float = 30) -> None:

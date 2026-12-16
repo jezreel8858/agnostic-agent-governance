@@ -91,6 +91,36 @@ def test_first_run_is_bound_and_idempotent(session):
     assert other.exists() and config.read_bytes() == private
 
 
+def test_query_readiness_is_independent_of_worktree_configuration(session):
+    run, apply, _, project, home = session
+    plan = run("plan")
+    assert "worktree_dir_missing" in plan["remediation"]
+    suggestion = Path(plan["readiness"]["worktree_suggestion"])
+    assert not suggestion.exists() and not suggestion.is_relative_to(project)
+    apply(plan)
+    config = home / "config/config.toml"
+    original = config.read_bytes()
+    db = home / "runtime/state/coordination.sqlite3"
+    before = db.read_bytes()
+    for value, expected in ((None, "missing"), (project / "trees", "invalid"),
+                            (config, "invalid"), (suggestion, "configured")):
+        selected = original + (f"\n[parallel]\nworktree_dir='{value}'\n".encode() if value else b"")
+        config.write_bytes(selected)
+        report = run("verify", status=0 if plan["environment"]["mcp"] else 1)
+        state = report["readiness"]
+        assert state["initialization"] == state["project_selection"] == "verified"
+        assert state["mcp"] == "not_verified"
+        assert state["planning"] == state["parallel_coordination"] == "configured"
+        assert state["worktree_dir"] == expected
+        if expected == "configured":
+            assert "worktree_suggestion" not in state
+            assert state["worktree_implementation"] == ("configured" if state["git_available"] else "blocked")
+        else:
+            assert state["worktree_implementation"] == "blocked"
+            assert "worktree_dir_" + expected in report["remediation"]
+        assert db.read_bytes() == before and not suggestion.exists() and config.read_bytes() == selected
+
+
 def test_partial_recovery_and_changed_file(session, monkeypatch):
     run, apply, home, workspace, tools = session
     plan = run("plan")
@@ -171,6 +201,50 @@ def test_rejects_linked_host_file(session):
     assert source.read_bytes() == b"personal" and not tools.exists()
 
 
+@pytest.mark.parametrize("target", ["home", "mcp", "env", "toml", "gitfile", "manifest", "descriptor"])
+def test_private_destinations_outside_every_checkout(session, monkeypatch, target):
+    run, _, user, workspace, home = session
+    other = workspace.parent / "Outro café"
+    other.mkdir()
+    for folder in (workspace, other):
+        subprocess.run(["git", "init", "-q", str(folder)], check=True)
+    if target == "gitfile":
+        (other / ".git").rename(other.parent / "git-data")
+        (other / ".git").write_text("gitdir: ../git-data\n", encoding="ascii")
+    elif target in {"manifest", "descriptor"}:
+        (other / ".git").rename(other.parent / "git-data")
+        (other / ".aag").mkdir()
+        (other / ".aag" / ("project.yaml" if target == "manifest" else "workspace.yaml")).touch()
+    private = other / "private"
+    (user / "mcp.json").write_bytes(b'{"servers":{"personal":{"env":{"TOKEN":"never-log-this"}}}}')
+    flags, prefix = ["--home", private], ["--workspace", workspace]
+    if target == "mcp":
+        flags = ["--mcp-file", private / "mcp.json"]
+    elif target == "env":
+        monkeypatch.setenv("AAG_RUNTIME_DIR", str(private))
+        flags = []
+    elif target == "toml":
+        cfg = user / "config.toml"
+        cfg.write_text("runtime_dir = '../Outro café/private'\n", encoding="utf8")
+        prefix.extend(["--config", cfg])
+        flags = []
+    assert run("plan", *flags, prefix=prefix, status=2) == "private_path_in_workspace"
+    assert not private.exists() and not home.exists() and not (workspace / ".aag").exists()
+    if (other / ".git").exists():
+        assert not subprocess.check_output(["git", "-C", str(other), "ls-files", "--others"])
+
+
+def test_checkout_created_between_plan_and_apply_leaves_no_receipt_or_backup(session):
+    run, apply, user, _, home = session
+    (user / "mcp.json").write_bytes(b'{"servers":{"other":{"env":{"TOKEN":"never-log-this"}}}}')
+    preview = run("plan")
+    assert "never-log-this" not in json.dumps(preview)
+    subprocess.run(["git", "init", "-q", str(home)], check=True)
+    assert apply(preview, status=2) == "private_path_in_workspace"
+    assert list(home.iterdir()) == [home / ".git"]
+    assert not subprocess.check_output(["git", "-C", str(home), "ls-files", "--others"])
+
+
 def test_existing_config_and_registered_ecosystem(session):
     run, apply, home, workspace, tools = session
     config = home / "operator.toml"
@@ -185,6 +259,9 @@ def test_existing_config_and_registered_ecosystem(session):
     result = apply(plan, *extra, prefix=prefix)
     assert result["status"] == "applied" and b"# retained" in config.read_bytes()
     assert run("plan", *extra, prefix=prefix)["changes"] == []
+    if plan["environment"]["mcp"]:
+        verified = run("verify", *extra, "--probe", prefix=prefix)
+        assert verified["status"] == "verified" and verified["evidence"]["calls"] == 4
     run("rollback", *extra, "--run-id", result["run_id"], "--authorize", prefix=prefix)
     assert config.read_bytes() == before
 

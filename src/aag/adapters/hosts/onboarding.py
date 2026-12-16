@@ -22,7 +22,7 @@ from .mcp_config import project_mcp
 
 @dataclass
 class HostProjection:
-    targets: list[tuple[Path, bytes, str]] = field(default_factory=list)
+    targets: list[tuple[Path, bytes | None, str]] = field(default_factory=list)
     conflicts: list[str] = field(default_factory=list)
     diagnostics: list[str] = field(default_factory=list)
     assisted: dict[str, str] = field(default_factory=dict)
@@ -81,7 +81,7 @@ def _canonical(manifest: dict, names: dict) -> dict[str, dict[str, str]]:
 
 
 def _skills(result: HostProjection, scope: str, root: Path, alternatives: set[Path],
-            read, owned, external: dict) -> None:
+            read, owned, external: dict, previous=()) -> None:
     manifest = load_manifest()
     result.skills = {s["id"]: projected_name(s["id"], scope) for s in manifest["skills"]}
     resources = _canonical(manifest, result.skills)
@@ -95,6 +95,17 @@ def _skills(result: HostProjection, scope: str, root: Path, alternatives: set[Pa
             return
         check_skill_id(name)
         resources[name] = texts
+    # Only an installer receipt can nominate an obsolete resource. Unexpected
+    # files remain conflicts, even inside an otherwise managed skill.
+    retired = {}
+    for old in previous:
+        path = Path(old)
+        if path.is_relative_to(root):
+            name, *parts = path.relative_to(root).parts
+            relative = "/".join(parts)
+            validate_relative_target(relative)
+            if relative not in resources.setdefault(name, {}) and read(path) is not None:
+                retired.setdefault(name, []).append(relative)
     for name, files in resources.items():
         directory = root / name
         start, prior_conflicts = len(result.targets), len(result.conflicts)
@@ -110,10 +121,17 @@ def _skills(result: HostProjection, scope: str, root: Path, alternatives: set[Pa
                 result.conflicts.append(f"{kind}_collision")
                 continue
             result.targets.append((path, expected, kind))
+        obsolete = retired.get(name, [])
+        for relative in obsolete:
+            path = directory / relative
+            if not owned(path):
+                result.conflicts.append("skill_directory_conflict")
+                continue
+            result.targets.append((path, None, "skill" if relative == "SKILL.md" else "reference"))
         # Only enumerate known skill directories, never siblings, unrelated
         # project files or arbitrary subtrees supplied by an installed skill.
         try:
-            check_inventory(directory, files, ".")
+            check_inventory(directory, {**files, **dict.fromkeys(obsolete)}, ".")
         except GovernanceError:
             result.conflicts.append("skill_directory_conflict")
         if len(result.conflicts) != prior_conflicts:
@@ -131,7 +149,7 @@ def _skills(result: HostProjection, scope: str, root: Path, alternatives: set[Pa
                         result.diagnostics.append("skill_version_conflict")
 
 
-def personal_skills(hosts: list[str], home: Path, read, owned) -> HostProjection:
+def personal_skills(hosts: list[str], home: Path, read, owned, previous=()) -> HostProjection:
     """Bootstrap only personal skills. No anchor, external selection or server."""
     if any(host not in TARGETS for host in hosts):
         raise GovernanceError("invalid_host_profile", "Select a supported personal host")
@@ -141,7 +159,7 @@ def personal_skills(hosts: list[str], home: Path, read, owned) -> HostProjection
     for root in sorted(roots):
         if not root.is_relative_to(home) or root == home:
             raise GovernanceError("unsafe_host_path", "Use onboarding for a custom directory outside the profile")
-        _skills(result, "user", root, roots, read, owned, {})
+        _skills(result, "user", root, roots, read, owned, {}, previous)
     return result
 
 
@@ -175,6 +193,11 @@ def project_host(
                                  or instructions.suffix.lower() != ".md")
             or config and (config.is_relative_to(workspace) or config.suffix.lower() not in config_types)):
         raise GovernanceError("host_scope_mismatch", "Use private MCP settings and scoped host files.")
+    from aag.adapters.storage.paths import private_path
+
+    for path in ([root, instructions, config] if scope == "user" else [config]):
+        if path:
+            private_path(path)
     if host == "codex" and instructions_file is None:
         override = instructions.with_name("AGENTS.override.md")
         if (read(override) or b"").strip():

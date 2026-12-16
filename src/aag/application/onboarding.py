@@ -117,6 +117,10 @@ class Onboarding:
         report = windows.sync(**self.sync, dry_run=True, preview_snapshot=current, preview_inventory=preview)
         self.report = report
         self.candidates = [Path(row["path"]) for row in report["projects"] if row["status"] != "pending"]
+        if o.get("ecosystem"):
+            require(all(windows.registered.get(row["alias"]) == Path(row["path"])
+                        for row in report["projects"] if row["status"] != "pending"),
+                    "project_not_in_window", "Select only projects registered in this ecosystem")
         self.manifests = []
         for row in report["projects"]:
             if row["status"] != "pending" and not row["manifest_digest"]:
@@ -129,7 +133,7 @@ class Onboarding:
 
     def _plan(self, external):
         o = self.options
-        env, config, updated, args, tools, conflicts = self.inspect()
+        env, config, updated, args, tools, conflicts, readiness = self.inspect()
         self.command = env["executable"]
         self.args = args
         self.tools = tools
@@ -138,6 +142,10 @@ class Onboarding:
         admission = self._preview()
         report = self.report
         diagnostics = []
+        if readiness["worktree_dir"] != "configured":
+            diagnostics.append("worktree_dir_" + readiness["worktree_dir"])
+        if not readiness["git_available"]:
+            diagnostics.append("git_unavailable")
         if not env["path_matches"]:
             diagnostics.append("shell_path_differs")
         if not env["mcp"]:
@@ -172,6 +180,19 @@ class Onboarding:
             self.files.add(path, content, kind)
         self.files.track_profile()
         changes = self.files.changes()
+        basic = env["available"] and self.raw is not None and not conflicts and config == self.raw
+        inventory = bool(not admission and self.present["projects"] and not conflicts)
+        capabilities = groups(self.settings)
+        readiness.update(
+            initialization="verified" if basic else "not_verified",
+            mcp="not_verified", project_selection="verified" if inventory else "not_verified",
+            planning="configured" if basic and inventory and "collaboration" in capabilities else "not_verified",
+            worktree_implementation=("blocked" if readiness["worktree_dir"] != "configured"
+                                     or not readiness["git_available"] else
+                                     "configured" if basic and inventory else "not_verified"),
+            parallel_coordination=("configured" if inventory and readiness["coordination_index"]
+                                   and "parallel" in capabilities else "not_verified"),
+        )
         for row in changes:
             if row["kind"] in {"skill", "reference", "instructions", "mcp"}:
                 diagnostics.append(row["kind"] + ("_missing" if row["before"] is None else "_update"))
@@ -186,6 +207,7 @@ class Onboarding:
             "issues": report["issues"], "removals": report["removals"], "admission_required": admission,
             "admission_digest": report["admission_digest"], "changes": changes,
             "conflicts": sorted(set(conflicts)), "diagnostics": sorted(set(diagnostics)),
+            "readiness": readiness,
             "remediation": remediation(conflicts + diagnostics + report["issues"]),
             "inputs_digest": self.files.fingerprint(self.snapshot, self.inspections),
             "files_read": len(self.files.reads),
@@ -262,9 +284,10 @@ class Onboarding:
         complete = all((evidence["executable"], evidence["configuration"], evidence["inventory"],
                         evidence["instructions"], evidence["mcp_configured"], verified, env["mcp"],
                         not self.probe or evidence["transport"] == "verified", not conflicts))
+        readiness = {**plan["readiness"], "mcp": evidence["transport"]}
         return validate("onboarding_verification", {
             "schema_version": "1", "action": "verify", "status": "verified" if complete else "incomplete",
-            "evidence": evidence, "diagnostics": diagnostics, "conflicts": conflicts,
+            "evidence": evidence, "diagnostics": diagnostics, "conflicts": conflicts, "readiness": readiness,
             "remediation": remediation(conflicts + diagnostics + plan["issues"]),
             "changes": plan["changes"], "assisted": host.assisted,
         })

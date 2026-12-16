@@ -86,6 +86,7 @@
       ],
       "additionalProperties": false
     },
+    "readiness": {"$ref": "urn:aag:contracts:v1:onboarding-inspection#/$defs/readiness"},
     "diagnostics": {
       "type": "array",
       "items": {

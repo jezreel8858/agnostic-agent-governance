@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from test_ecosystem_plans import artifact, link
 from test_plans import plan
 from test_workspace_discovery import inventory, repository
 
@@ -106,6 +107,46 @@ def test_bound_ecosystem_requires_matching_inventory_ref(profiles):
         await call(server, "pending", "handoff_project_mismatch", project_ref=ref, work_context=second["context"])
         result = await call(server, "pending", project_ref=ref, work_context=first["context"])
         assert result["project_ref"] == ref and not result["result"]["items"]
+
+    asyncio.run(scenario())
+
+
+def test_bound_ecosystem_intersects_every_lookup_and_rechecks_admission(profiles, monkeypatch):
+    a, b, config = profiles
+    eco = Ecosystem("demo", config_file=config)
+    selected = setup(profiles, "team", ecosystem=eco)
+    legacy = create_server(ecosystem=eco)
+    server = create_server(ecosystem=eco, window="team")
+    ra, rb = [row["project_ref"] for row in eco.projects()["projects"]]
+    la, lb = [link(ref, eco.service(ref), plan(objective=key)) for ref, key in ((ra, "A"), (rb, "B"))]
+
+    async def scenario():
+        original = (await call(server, "workspace_inventory"))["projects"]
+        assert (await call(server, "ecosystem_plan_status", plan=artifact([la, lb])))["projects"][1]["tasks"]
+        inventory(selected, a)
+        only = (await call(server, "workspace_inventory", refresh=True))["projects"]
+        assert [p["alias"] for p in only] == ["A"]
+        visible = (await call(server, "ecosystem_projects"))["projects"]
+        assert [p["project_ref"] for p in visible] == [only[0]["project_ref"]]
+        assert (await call(server, "project_resolve", workspace=str(a)))["project_ref"] == only[0]["project_ref"]
+        await call(server, "project_resolve", "project_not_in_window", workspace=str(b))
+        await call(server, "pending", "inventory_conflict", project_ref=original[1]["project_ref"],
+                   work_context=original[1]["context"])
+        assert (await call(server, "ecosystem_plan_status", plan=artifact([la])))["projects"][0]["tasks"]
+        assert (await call(legacy, "project_resolve", workspace=str(b)))["project_ref"] == rb
+        assert len((await call(legacy, "ecosystem_projects"))["projects"]) == 2
+        assert (await call(legacy, "ecosystem_plan_status", plan=artifact([lb])))["projects"][0]["tasks"]
+        with monkeypatch.context() as patch:
+            patch.setattr("aag.application.service.GovernanceService.plan_status",
+                          lambda *_a, **_kw: pytest.fail("read before authorizing every project"))
+            for entries in ([lb], [la, lb], [{**lb, "project_ref": original[1]["project_ref"]}]):
+                await call(server, "ecosystem_plan_status", "project_not_in_window", plan=artifact(entries))
+        inventory(selected, a, b)
+        assert (await call(server, "workspace_inventory", refresh=True))["projects"][0]["alias"] == "A"
+        assert len((await call(server, "ecosystem_projects"))["projects"]) == 1
+        (a / ".aag/project.yaml").rename(a / "offline")
+        assert not (await call(server, "ecosystem_projects"))["projects"]
+        await call(server, "ecosystem_plan_status", "project_not_in_window", plan=artifact([la]))
 
     asyncio.run(scenario())
 

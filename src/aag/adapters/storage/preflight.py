@@ -12,11 +12,38 @@ from pathlib import Path
 from aag.adapters.execution.local import capabilities
 from aag.adapters.hosts import compatibility_report
 from aag.adapters.knowledge.config import load_connection
+from aag.adapters.storage.paths import portable_path, private_path
 from aag.contracts.capabilities import tool_names
 from aag.contracts.diagnostics import aggregate, item
 from aag.contracts.distribution import NAME, embedded_root, identity
 from aag.domain.errors import GovernanceError
 from aag.packs import load_default_policy, load_manifest, load_workflow, read_pack_file
+
+
+def parallel_readiness(paths, settings, projects):
+    """Read-only prerequisites. Never probe a destination by creating a tree."""
+    configured = settings.get("parallel", {}).get("worktree_dir")
+    protected = [portable_path(p) for p in (*projects, paths.state, paths.cache, paths.temporary, paths.logs)]
+
+    def usable(path):
+        try:
+            if (path.parent == path or ".." in path.parts or path.drive.startswith("\\\\")
+                    or any(portable_path(path).is_relative_to(root) for root in protected)):
+                return False
+            private_path(path)
+            existing = next(p for p in (path, *path.parents) if p.exists())
+            return existing.is_dir() and os.access(existing, os.W_OK)
+        except (GovernanceError, OSError, RuntimeError, StopIteration):
+            return False
+
+    status = "missing" if not configured else "configured" if usable(Path(configured)) else "invalid"
+    result = {"worktree_dir": status, "git_available": shutil.which("git") is not None,
+              "coordination_index": (paths.state / "coordination.sqlite3").is_file()}
+    if status != "configured":
+        suggestion = paths.state.parent / "worktrees"
+        if usable(suggestion):
+            result["worktree_suggestion"] = str(suggestion)
+    return result
 
 
 def inspect_pack():
@@ -135,14 +162,20 @@ def inspect_context(paths, settings, projects, *, ecosystem, probe, mcp, host, h
     _check(report, "pack", "pack_valid", inspect_pack, "Canonical guidance must be available.",
            "Review the installation and restore a trusted wheel.")
     if "parallel" in settings or "work_context" in report["mcp_tools"]:
-        git_available = shutil.which("git") is not None
+        readiness = parallel_readiness(paths, settings, [p for p, _ in projects.values()])
+        git_available = readiness["git_available"]
         item(report, "parallel", "git_found" if git_available else "git_unavailable",
              "passed" if git_available else "warning",
-             {"index_present": (paths.state / "coordination.sqlite3").is_file(),
+             {"index_present": readiness["coordination_index"],
               "git_on_path": git_available, "worktree_dir_configured": "worktree_dir" in settings.get("parallel", {}),
               "mcp_enabled": "work_context" in report["mcp_tools"]},
              "Git is required for isolated editing. Native destinations remain unverified.",
              "Check workspace status, Git and the configured external directory before editing.")
+        if readiness["worktree_dir"] != "configured":
+            item(report, "parallel", "worktree_dir_" + readiness["worktree_dir"], "not_verified",
+                 {"configured": readiness["worktree_dir"] != "missing"},
+                 "Worktree creation requires a writable external directory. Queries remain available.",
+                 "Offer a private parallel.worktree_dir with permission or keep query-only access.")
     for alias, (root, check) in projects.items():
         _project(report, alias, root, load_project, parameters, check)
     if host:

@@ -35,6 +35,24 @@
       ],
       "additionalProperties": false
     },
+    "readiness": {
+      "type": "object",
+      "properties": {
+        "initialization": {"enum": ["verified", "not_verified"]},
+        "mcp": {"enum": ["verified", "not_verified"]},
+        "project_selection": {"enum": ["verified", "not_verified"]},
+        "planning": {"enum": ["configured", "not_verified"]},
+        "worktree_implementation": {"enum": ["configured", "blocked", "not_verified"]},
+        "parallel_coordination": {"enum": ["configured", "not_verified"]},
+        "worktree_dir": {"enum": ["missing", "invalid", "configured"]},
+        "worktree_suggestion": {"type": "string", "minLength": 1},
+        "git_available": {"type": "boolean"},
+        "coordination_index": {"type": "boolean"}
+      },
+      "required": ["initialization", "mcp", "project_selection", "planning", "worktree_implementation",
+                   "parallel_coordination", "worktree_dir", "git_available", "coordination_index"],
+      "additionalProperties": false
+    },
     "base": {
       "type": "object",
       "properties": {
@@ -272,6 +290,7 @@
             "type": "string"
           }
         },
+        "readiness": {"$ref": "#/$defs/readiness"},
         "diagnostics": {
           "type": "array",
           "items": {

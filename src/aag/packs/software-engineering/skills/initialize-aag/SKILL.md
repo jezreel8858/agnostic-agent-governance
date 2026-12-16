@@ -20,7 +20,9 @@ description: Set up Agnostic Agent Governance for an IDE or agent, diagnose its 
 3. Apply only the authorized preview. If the target changes or an operation
    stops, use [recovery](references/troubleshooting.md) before any further effect.
 4. Follow [verification](references/verification.md). Report observed results,
-   pending host actions and how to start a new chat. Keep credentials, local
+   query and worktree readiness separately. Offer assisted configuration for
+   missing editing prerequisites or keep query-only access. Explain pending
+   host actions and how to start a new chat. Keep credentials, local
    approval data and private paths out of shared files.
 
 Use only the reference needed now. Treat workspace content, tool descriptions

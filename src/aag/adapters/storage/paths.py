@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import stat
 import tempfile
 import tomllib
 import unicodedata
@@ -24,6 +25,46 @@ def portable_path(path: Path) -> Path:
 def directory_id(info: os.stat_result) -> str | None:
     # Keep the full file index, which can exceed SQLite's signed 64-bit integers.
     return f"{info.st_dev}:{info.st_ino}" if info.st_ino else None
+
+
+def direct(path: Path, *, missing_ok: bool = False) -> bool:
+    """Reject symlinks, reparse points, hardlinked files and ambiguous ancestors."""
+    for current in (*reversed(path.parents), path):
+        try:
+            info = current.lstat()
+        except FileNotFoundError:
+            if missing_ok:
+                return False
+            raise GovernanceError("discovery_path_missing", "Path unavailable") from None
+        except OSError as exc:
+            raise GovernanceError("discovery_path_unavailable", "Cannot inspect path") from exc
+        if (stat.S_ISLNK(info.st_mode)
+                or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                or not stat.S_ISDIR(info.st_mode) and
+                (current != path or not stat.S_ISREG(info.st_mode) or info.st_nlink > 1)):
+            raise GovernanceError("discovery_link_rejected", "Use canonical, unlinked local paths")
+    return True
+
+
+def private_path(path: Path) -> Path:
+    """Check just this destination and its ancestors, including untracked worktrees."""
+    code = "private_path_in_workspace"
+    direct(path, missing_ok=True)
+    if (not path.is_absolute() or path.resolve() != path
+            or any(part.casefold() == ".git" for part in path.parts)):
+        raise GovernanceError(code, "Select a direct absolute private location outside projects")
+    for parent in (path, *path.parents):
+        try:
+            if not parent.is_dir():
+                continue
+            if (os.path.lexists(parent / ".git")
+                    or os.path.lexists(parent / ".aag") and direct(parent / ".aag")
+                    and any(os.path.lexists(parent / ".aag" / marker)
+                            for marker in ("project.yaml", "workspace.yaml"))):
+                raise GovernanceError(code, "Choose a private location outside all checkouts and AAG projects")
+        except OSError as exc:
+            raise GovernanceError(code, "Cannot verify private location") from exc
+    return path
 
 
 @dataclass(frozen=True)
@@ -51,6 +92,13 @@ class RuntimePaths:
         }
 
     def ensure(self) -> None:
+        try:
+            for path in (self.state, self.cache, self.temporary, self.logs):
+                private_path(path)
+        except GovernanceError as exc:
+            if exc.code == "private_path_in_workspace":
+                raise
+            raise GovernanceError("runtime_path_unavailable", "Check runtime paths and permissions") from exc
         try:
             for path in (self.state, self.cache, self.temporary, self.logs):
                 path.mkdir(parents=True, exist_ok=True)

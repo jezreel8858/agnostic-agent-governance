@@ -3,34 +3,15 @@
 from __future__ import annotations
 
 import os
-import stat
 import uuid
 from pathlib import Path
 
 import yaml
 
 from aag.adapters.evidence.filesystem import read_bounded
+from aag.adapters.storage.paths import direct
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
-
-
-def direct(path: Path, *, missing_ok: bool = False) -> bool:
-    """Reject symlinks, reparse points, hardlinked files and ambiguous ancestors."""
-    for current in (*reversed(path.parents), path):
-        try:
-            info = current.lstat()
-        except FileNotFoundError:
-            if missing_ok:
-                return False
-            raise GovernanceError("discovery_path_missing", "Path unavailable") from None
-        except OSError as exc:
-            raise GovernanceError("discovery_path_unavailable", "Cannot inspect path") from exc
-        if (stat.S_ISLNK(info.st_mode)
-                or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
-                or not stat.S_ISDIR(info.st_mode) and
-                (current != path or not stat.S_ISREG(info.st_mode) or info.st_nlink > 1)):
-            raise GovernanceError("discovery_link_rejected", "Use canonical, unlinked local paths")
-    return True
 
 
 def _location(anchor: Path, descriptor: Path | None) -> Path:

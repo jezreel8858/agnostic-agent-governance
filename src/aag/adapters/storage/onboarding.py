@@ -9,9 +9,8 @@ import tempfile
 from pathlib import Path
 from uuid import uuid4
 
-from aag.adapters.discovery.descriptor import direct
 from aag.adapters.storage.locking import WorkspaceLock
-from aag.adapters.storage.paths import directory_id, portable_path
+from aag.adapters.storage.paths import direct, directory_id, portable_path, private_path
 from aag.domain.errors import GovernanceError
 from aag.domain.serialization import canonical_digest, canonical_json
 from aag.domain.work import require
@@ -55,7 +54,9 @@ def writable(path):
     return parent.is_dir() and os.access(parent, os.W_OK)
 
 
-def _write(path, data, before, *, staged=None):
+def _write(path, data, before, *, staged=None, private=True):
+    if private:
+        private_path(path)
     checked(path).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     checked(path)
     with tempfile.NamedTemporaryFile(prefix=".aag-", dir=path.parent, delete=False) as stream:
@@ -71,6 +72,8 @@ def _write(path, data, before, *, staged=None):
     try:
         if staged:
             staged(directory_id(temp.stat()))
+        if private:
+            private_path(path)
         require(digest(read_file(path)) == before and read_file(temp) == data,
                 "onboarding_changed", "Review a new preview")
         if before is None:
@@ -90,12 +93,29 @@ def _json(data):
 
 
 class OnboardingFiles:
-    def __init__(self, state, binding):
+    def __init__(self, state, binding, *, project=None, private_dirs=()):
         self.root = checked(state / "onboarding")
+        self.project = project
+        self.private_dirs = (self.root / "runs", self.root / "owners",
+                             state / "onboarding-profiles", state / "onboarding-selections", *private_dirs)
+        self.check_destinations()
         self.binding = binding
         self.reads = {}
         self.targets = {}
         self.keys = set()
+
+    def check_destinations(self):
+        for directory in self.private_dirs:
+            private_path(checked(directory))
+
+    def _private(self, path, kind):
+        if kind in {"project", "descriptor"}:
+            return False
+        if self.project and kind in {"skill", "reference", "instructions"}:
+            require(path.is_relative_to(self.project), "invalid_project_destination", "Check project scope")
+            return False
+        private_path(path)
+        return True
 
     def read(self, path):
         if path not in self.reads:
@@ -103,6 +123,7 @@ class OnboardingFiles:
         return self.reads[path]
 
     def add(self, path, data, kind):
+        self._private(path, kind)
         key = portable_path(path)
         require(key not in self.keys and not key.is_relative_to(portable_path(self.root)),
                 "onboarding_collision", "Select separate destinations")
@@ -129,12 +150,13 @@ class OnboardingFiles:
     def track_profile(self, *, retain=False):
         # Protect shared personal files when another installation depends on them.
         profile = self.root.parent / "onboarding-profiles" / (self.binding + ".json")
-        keys = sorted(self._owner(path).name for path, (_, kind) in self.targets.items()
-                      if kind not in {"descriptor", "inventory", "project", "selection"})
+        keys = sorted(self._owner(path).name for path, (data, kind) in self.targets.items()
+                      if kind not in {"descriptor", "inventory", "project", "selection"} and data is not None)
         if retain:
             prior = self.read(profile)
             if prior:
-                keys = sorted(set(keys).union(json.loads(prior)["files"]))
+                dropped = {self._owner(path).name for path, (data, _) in self.targets.items() if data is None}
+                keys = sorted(set(keys).union(json.loads(prior)["files"]) - dropped)
         self.add(profile, _json({"files": keys}), "profile")
 
     def _shared(self):
@@ -147,6 +169,7 @@ class OnboardingFiles:
         return paths
 
     def lock(self):
+        self.check_destinations()
         return WorkspaceLock(checked(self.root / "write.lock"))
 
     def _receipt(self, run_id):
@@ -167,6 +190,9 @@ class OnboardingFiles:
         return run_id
 
     def recheck(self):
+        self.check_destinations()
+        for path, (_, kind) in self.targets.items():
+            self._private(path, kind)
         for path, raw in self.reads.items():
             require(read_file(path) == raw, "onboarding_changed", "Review a fresh plan")
 
@@ -183,6 +209,7 @@ class OnboardingFiles:
 
     def write(self, change):
         path = Path(change["path"])
+        private = self._private(path, change["kind"])
         original = self.reads[path]
         owner = read_file(self._owner(path))
         item = {**change, "previous": json.loads(owner) if owner else None,
@@ -191,12 +218,19 @@ class OnboardingFiles:
             _write(self.receipt.parent / item["backup"], original, None)
 
         def prepare(physical):
-            require(physical, "onboarding_identity_missing", "Use local storage")
+            require(physical or change["after"] is None, "onboarding_identity_missing", "Use local storage")
             item["physical"] = physical
             self.record["files"].append(item)
             self._save()
 
-        _write(path, self.targets[path][0], change["before"], staged=prepare)
+        if change["after"] is None:
+            prepare(None)
+            require(private and change["kind"] in {"skill", "reference"} and self.owned(path)
+                    and json.loads(owner)["binding"] == self.binding
+                    and digest(read_file(path)) == change["before"], "onboarding_changed", "Keep edits")
+            private_path(path).unlink()
+        else:
+            _write(path, self.targets[path][0], change["before"], staged=prepare, private=private)
         _write(self._owner(path), _json({"run": self.record["run_id"], "after": change["after"],
                                          "kind": change["kind"], "binding": self.binding,
                                          "physical": item["physical"]}),
@@ -208,7 +242,7 @@ class OnboardingFiles:
         self.record["status"] = status
         self._save()
 
-    def rollback(self, run_id):
+    def rollback(self, run_id, *, reconcile=False, preview=None):
         self.receipt = self._receipt(run_id)
         raw = read_file(self.receipt)
         require(raw, "onboarding_run_missing", "Select the original runtime and run")
@@ -226,38 +260,54 @@ class OnboardingFiles:
                 continue
             path = Path(item["path"])
             try:
-                current = digest(read_file(path))
+                private = self._private(path, item["kind"])
                 owner = self._owner(path)
                 prior = read_file(owner)
                 expected = {"run": run_id, "after": item["after"],
                             "kind": item["kind"], "binding": self.binding}
                 ownership = json.loads(prior) if prior else {}
+                current = digest(read_file(path))
+                physical = directory_id(path.lstat()) if current is not None else None
+                if preview is not None and path in preview:
+                    current, ownership = preview[path]
+                    physical = ownership.get("physical")
                 ours = expected.items() <= ownership.items()
                 previous = item["previous"]
-                restores_shared = (previous and previous["binding"] != self.binding
-                                   and previous["after"] == item["before"])
+                restores_shared = (previous and previous["after"] == item["before"]
+                                   and (previous["binding"] != self.binding or
+                                        reconcile and item["kind"] in {"skill", "reference"}
+                                        and previous["kind"] == item["kind"]))
                 # Undoing a repair can leave an originally absent file absent
                 # again. No deletion is needed, and no foreign owner is removed.
                 absent = (current is None and item["kind"] in {"skill", "reference"}
                           and owner.name not in shared and (ours or not prior))
-                if current == item["before"] and (not item["written"] or item.get("restoring") or absent):
-                    pass
+                resumed = current == item["before"] and (not item["written"] or item.get("restoring") or absent)
+                if resumed:
+                    if item.get("restoring") and "restored_physical" in item:
+                        require(physical == item["restored_physical"], "onboarding_changed", "Keep edits")
                 elif ((owner.name in shared and not restores_shared)
-                      or current != item["after"] or ours and directory_id(path.lstat()) != ownership["physical"]
-                      or not ours and (item["written"] or
-                      directory_id(path.lstat()) != item["physical"])):
+                      or current != item["after"] or ours and physical != ownership["physical"]
+                      or not ours and (item["written"] or physical != item["physical"])):
                     conflicts.append(str(path))
                     continue
-                else:
-                    item["restoring"] = True
-                    self._save()
+                if not resumed and item["before"] is not None:
+                    backup = read_file(self.receipt.parent / str(index))
+                    require(digest(backup) == item["before"], "backup_changed", "Check private backup")
+                if preview is not None:
+                    preview[path] = item["before"], previous or {}
+                    continue
+                if not resumed:
+                    def restoring(identity, item=item):
+                        item.update(restoring=True, restored_physical=identity)
+                        self._save()
+
                     if item["before"] is None:
-                        require(digest(read_file(path)) == current, "onboarding_changed", "Keep edits")
+                        restoring(None)
+                        require(digest(read_file(path)) == current and directory_id(path.lstat()) == physical,
+                                "onboarding_changed", "Keep edits")
                         path.unlink()
                     else:
-                        backup = read_file(self.receipt.parent / str(index))
-                        require(digest(backup) == item["before"], "backup_changed", "Check private backup")
-                        _write(path, backup, current)
+                        _write(path, backup, current, private=private, staged=restoring)
                     restored.append(str(path))
                 if ours:
                     if item["previous"] and item["before"] is not None:
@@ -269,5 +319,6 @@ class OnboardingFiles:
                 self._save()
             except (GovernanceError, OSError, ValueError):
                 conflicts.append(str(path))
-        self.finish("incomplete" if conflicts else "rolled_back")
+        if preview is None:
+            self.finish("incomplete" if conflicts else "rolled_back")
         return restored, conflicts

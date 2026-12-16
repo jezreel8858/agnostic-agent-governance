@@ -1,6 +1,11 @@
 """Stable actions for reported onboarding problems. No prompt grants permission."""
 
 _ACTIONS = {
+    "worktree_dir_missing": "Keep query-only access or authorize an external writable parallel.worktree_dir "
+                            "in the operator TOML. Restart the server and verify again before editing.",
+    "worktree_dir_invalid": "Check parallel.worktree_dir, permissions and checkout boundaries. Preserve "
+                            "the configured value until the operator authorizes a change.",
+    "git_unavailable": "Check Git on the host PATH before preparing worktrees. Queries do not require a tree.",
     "shell_path_differs": "Use the approved absolute launcher and compare the IDE process environment.",
     "executable_mismatch": "Launch onboard from that installation and check distribution first.",
     "executable_missing": "Locate a trusted installed executable or follow the approved installation guide.",

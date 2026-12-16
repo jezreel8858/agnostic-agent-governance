@@ -11,8 +11,8 @@ from pathlib import Path
 
 from aag.adapters.installation import installation_origin
 from aag.adapters.storage.onboarding import checked, digest, read_file, writable
-from aag.adapters.storage.paths import config_location, parse_settings, runtime_paths
-from aag.adapters.storage.preflight import inspect_pack
+from aag.adapters.storage.paths import config_location, parse_settings, private_path, runtime_paths
+from aag.adapters.storage.preflight import inspect_pack, parallel_readiness
 from aag.contracts.capabilities import groups, tool_names
 from aag.contracts.distribution import embedded_root, identity, provenance, standalone_entry
 from aag.domain.errors import GovernanceError
@@ -74,18 +74,22 @@ def _launcher(requested):
 def observe(options, anchor):
     config, home = options.get("config"), options.get("home")
     if home:
-        checked(home)
+        private_path(checked(home))
+    for key in ("mcp_file", "skills_dir", "instructions_file"):
+        if options.get(key) and (key == "mcp_file" or options["scope"] == "user"):
+            private_path(checked(options[key]))
     if config is None and home and not os.getenv("AAG_CONFIG_FILE"):
         config = home / "config" / "config.toml"
     if config:
         checked(config)
     config = checked(config_location(config, os.environ))
     require(not config.is_relative_to(anchor), "invalid_local_config", "Select an external operator file")
+    private_path(config)
     runtime = options.get("runtime_dir")
     if runtime:
-        checked(runtime)
+        private_path(checked(runtime))
     elif os.getenv("AAG_RUNTIME_DIR"):
-        checked(Path(os.environ["AAG_RUNTIME_DIR"]))
+        private_path(checked(Path(os.environ["AAG_RUNTIME_DIR"])))
     raw = read_file(config)
     previous = parse_settings(raw or b"")
     configured = previous.get("runtime_dir")
@@ -93,7 +97,7 @@ def observe(options, anchor):
         candidate = Path(configured).expanduser()
         absolute = candidate if candidate.is_absolute() else config.parent / candidate
         # setup writes ../runtime. Validate the ancestors on both sides of "..".
-        checked(Path(os.path.abspath(absolute)))
+        private_path(checked(Path(os.path.abspath(absolute))))
         require(absolute.resolve() == Path(os.path.abspath(absolute)), "unsafe_onboarding_path",
                 "Runtime resolves to another destination")
     if raw is None and not runtime and not os.getenv("AAG_RUNTIME_DIR") and home:
@@ -103,6 +107,7 @@ def observe(options, anchor):
         checked(path)
         require(not path.is_relative_to(anchor) and not anchor.is_relative_to(path),
                 "runtime_inside_workspace", "Keep settings and runtime outside the project")
+        private_path(path)
     return paths, raw, previous
 
 
@@ -139,7 +144,8 @@ def inspect_environment(options, paths, raw):
         args += ["--runtime-dir", str(runtime)]
     args += ["mcp", "--window", options["window"], "--skill-scope", options["scope"]]
     tools = tool_names(ecosystem, settings)
-    return environment, candidate, settings, args, tools, problems
+    readiness = parallel_readiness(paths, parse_settings(raw or b""), [options["anchor"]])
+    return environment, candidate, settings, args, tools, problems, readiness
 
 
 def inventory_file(roots, aliases, state, window):
