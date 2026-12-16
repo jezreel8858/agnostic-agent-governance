@@ -17,6 +17,12 @@ de versão não implica publicação automática em um registry.
   as skills dos clientes selecionados. A primeira janela continua responsável
   pelos projetos e pelo vínculo MCP. A manutenção preserva `bin/aag.exe` como
   entrada estável. A assinatura e a promoção oficial do EXE estão pendentes.
+- O MCP vinculado limita descoberta, resolução e planos agregados ao
+  inventário atual do ecossistema na janela. O onboarding impede destinos
+  privados em outros checkouts e distingue consulta de edição em `readiness`.
+- O instalador recusa migração de estado vinculado à identidade local,
+  registra o progresso da remoção e confere os recursos compartilhados das
+  skills antes de voltar à versão anterior.
 
 ## 0.2.0 — Primeira versão distribuível
 

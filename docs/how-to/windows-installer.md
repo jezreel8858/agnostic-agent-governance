@@ -69,6 +69,13 @@ retenção aos [artefatos de workflow](https://docs.github.com/en/actions/how-to
   troca. Só a seleção anterior compatível é oferecida. Uma versão com estado
   incompatível, banco em WAL ou journal pendente requer recuperação assistida.
   Não há restauração automática de banco nem conversão destrutiva.
+  A prévia simula a restauração dos recibos em ordem inversa. Arquivos
+  gerenciados compartilhados podem voltar aos bytes anteriores quando
+  identidade, proprietário e hashes conferem. Em `rollback_incomplete`,
+  preserve suas edições separadamente, confira o arquivo original e os
+  backups e repita **Reverter**. Recriar um arquivo com conteúdo idêntico
+  pode mudar a identidade. Se a reversão já começou, o launcher aguarda a
+  conclusão. **Reparar** também permite retomar essa operação.
 - **uv, pipx, venv e kit.** O assistente mostra indícios em caminhos conhecidos,
   variáveis e PATH, sem executar programas encontrados. Uma instalação portátil
   fora dessas localizações pode não ser detectada. Prefira manter pastas e dados
@@ -81,14 +88,27 @@ retenção aos [artefatos de workflow](https://docs.github.com/en/actions/how-to
   caminhos relativos e autorizações com o operador. Não use os dois ambientes
   para trabalhar em paralelo sobre o mesmo projeto. Troque cada vínculo na
   janela com a prévia autorizada. O gerenciador anterior continua instalado.
+  Em `migration_identity_bound`, mantenha a instalação anterior para retomar
+  a demanda. Mudar o caminho do TOML altera o espaço de coordenação e copiar
+  o SQLite muda a identidade física da evidência. Basta uma janela gravada,
+  demanda, sessão, vínculo, worktree, reserva ou histórico operacional de
+  projeto para impedir essa cópia. A verificação aceita bancos compatíveis
+  vazios e dados locais sem esses vínculos. Para começar em paralelo, use
+  uma instalação nova sem migração, com runtime e servidores separados.
+  Uma readmissão não recupera automaticamente o trabalho antigo.
 - **Remoção.** Revise primeiro as execuções de onboarding do projeto e use o
   rollback da janela para retirar instruções e entradas MCP quando desejado.
   Em Configurações → Aplicativos → Aplicativos instalados procure Agnostic
   Agent Governance e escolha Desinstalar. O desinstalador executa uma cópia
   temporária validada. Ele preserva edições, arquivos estranhos, dados, TOML,
   worktrees, backups e perfis compartilhados. Consulte `uninstall-*.txt`.
-  Uma versão ativa danificada exige reparo antes da remoção. O journal e os
-  locks persistentes podem permanecer na pasta. A remoção não revoga aprovações.
+  Se houver interrupção, feche os processos AAG, corrija a permissão ou o
+  bloqueio e repita a remoção. O diário `state/removing.json` identifica as
+  versões retiradas. O launcher é retirado por último. Se a versão ativa
+  estiver incompleta ou o launcher ausente, use **Reparar** no instalador
+  verificado, escolha os hosts desejados e desinstale novamente. Uma versão
+  removida externamente requer reconciliação com os arquivos originais.
+  Preserve recibos e locks. A remoção não revoga aprovações.
 - **Restrição corporativa.** O Windows ou o Inno podem falhar antes da abertura
   do assistente se TEMP ou TMP não permitirem extração ou execução. Registre
   código, versão e etapa, sem dados do projeto. Peça um ambiente permitido ou
@@ -125,7 +145,7 @@ Confira também a [verificação do runtime](../../scripts/windows_runtime_check
 | W01–W10 | PATH de sistema reduzido, perfil descartável, diretório Unicode e espaços, recusa de escrita, registro HKCU, indício uv, segunda execução. W04 exige outra unidade física disponível. O runner pode ter Python e conectividade. |
 | W11–W20 | Identidade e caminhos privados, módulos nativos, recursos, checks, SQLite, CLI, setup, doctor, self-test e cliente MCP real via stdio. |
 | W21–W28 | Projeção pessoal do pack e referências, arquivo de terceiro e MCP preservados, sem cadastrar projeto. A descoberta efetiva pela IDE depende de piloto. |
-| W29–W40 | Candidata de ensaio distinta com o mesmo wheel, recusa de divergência, journal interrompido, reversão, estado incompatível, bloqueio pelo launcher, junction, desinstalação e hashes. Versões sintéticas distintas também são exercitadas nos [testes focais](../../tests/integration/test_windows_standalone.py). |
+| W29–W40 | Cópia de ensaio com conteúdo sintético distinto em SKILL.md e referência, recusa de divergência, diário interrompido, reversão por hashes, estado incompatível, bloqueio pelo launcher, junction e retomada da remoção após falha de escrita. Os [testes focais](../../tests/integration/test_windows_standalone.py) cobrem também perfis compartilhados e bancos reais. |
 
 Em uma VM limpa, sem Python, uv, pipx e Git, com conta padrão, desconecte a
 rede após obter o EXE aprovado. Confirme ausência de UAC e de downloads,

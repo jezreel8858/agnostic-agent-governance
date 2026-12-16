@@ -9,7 +9,7 @@
 | `inspect` | Observa instalação, destinos, estado e impedimentos. Sem gravação. |
 | `plan` | Devolve o contrato da prévia e `plan_digest`. |
 | `apply --plan-digest SHA --authorize [--admit]` | Recalcula a mesma prévia. A última opção registra a decisão separada de admissão quando `admission_required`. |
-| `verify [--probe]` | Compara arquivos e inventário. O probe inicia stdio usando o executável verificado. |
+| `verify [--probe]` | Compara arquivos e inventário. O probe inicia stdio com o executável verificado e coteja a lista do ecossistema quando selecionado. Confira [readiness](contracts.md#onboarding-v1) para os requisitos de edição. |
 | `rollback --run-id ID --authorize` | Reverte apenas alterações pertencentes à execução, com conferência do conteúdo. |
 
 Use `--host copilot-jetbrains|copilot-vscode|copilot-cli|codex|claude`,

@@ -18,6 +18,15 @@ A CLI conserva o digest de admissão da prévia e o apresenta ao sincronizar.
 Nenhuma ferramenta MCP faz aprovação administrativa. O resultado local
 não atesta o carregamento nativo de uma skill nem a continuidade em outro chat.
 
+O campo opcional `readiness` é aditivo em inspeção, plano e verificação v1.
+`initialization`, `mcp` e `project_selection` distinguem `verified` de
+`not_verified`. `planning` e `parallel_coordination` informam configuração
+observada ou ausência de verificação. `worktree_implementation` também
+admite `blocked`. Consulte `git_available`, `coordination_index`,
+`worktree_dir` e a sugestão opcional `worktree_suggestion`. Nenhum desses
+campos autoriza efeitos. Um resultado geral `verified` continua descrevendo
+o onboarding e pode coexistir com edição bloqueada.
+
 ## Documentos de trabalho paralelo
 
 Os schemas fechados v1 são instalados com o pacote e aceitos por

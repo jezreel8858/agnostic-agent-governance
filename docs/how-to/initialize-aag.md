@@ -118,6 +118,14 @@ separados. No Git Bash confira a conversão para o caminho absoluto nativo.
 Em modo ecossistema selecione `--ecosystem ID` em vez de `--workspace` e passe
 `--anchor ABS`. Veja [opções completas](../reference/cli.md).
 
+Na janela de um ecossistema, use o mesmo `project_ref` e o contexto de
+`workspace_inventory()`. Só ficam acessíveis os projetos registrados,
+admitidos e disponíveis nessa janela. `ecosystem_projects` e `project_resolve`
+devolvem as referências da janela. Um plano agregado pode usar a referência
+qualificada original, sujeita à mesma validação. A presença de um projeto
+externo ou suspenso recusa a consulta inteira. Um servidor iniciado sem
+`--window` continua com o contrato do registro global.
+
 O agente pode reutilizar o inventário registrado, informar `--inventory`
 com JSON ou .code-workspace, ou consultar `--source jetbrains` com endpoint
 do operador. Limite a inspeção a caminhos conhecidos por `--allow` ou TOML.
@@ -127,6 +135,26 @@ direta das raízes, confirme aliases com `--alias nome=ABS` e repita `--root`
 para o conjunto completo, incluindo a âncora. Isso cria um inventário privado
 sem edição de JSON. Uma prévia com `needs_admission` ou `would_initialize`
 pode prosseguir após as decisões. Resolva `pending` ou divergências primeiro.
+
+## Prontidão para trabalhar
+
+Confira `readiness` na inspeção, na prévia e em `verify --probe`. Leia
+separadamente inicialização, comunicação MCP, seleção de projetos,
+planejamento, implementação em worktrees e coordenação paralela. O probe
+confere a seleção via stdio e, no ecossistema, compara também a lista de
+projetos. Uma operação ainda sem prova continua como `not_verified`.
+Uma capacidade `configured` indica pré-requisitos observados. Fazer um plano,
+obter uma reserva e autorizar um efeito continuam decisões distintas.
+
+Se aparecer `worktree_dir_missing` ou `worktree_dir_invalid`, você pode
+continuar só com consultas. Para editar, confira Git e o caminho atual no
+[TOML do operador](../reference/configuration.md#coordenação-opcional).
+O agente pode sugerir `worktree_suggestion` e apresentar a alteração de
+`worktree_dir` na seção `[parallel]`. Autorize a mudança antes de gravar.
+Prefira uma pasta externa gravável, inclusive em outra unidade local.
+Reinicie o servidor com permissão e repita a verificação. A inspeção de
+permissões é indicativa. O teste efetivo de criação fica para a demanda
+autorizada, com base Git, branch e destino próprios.
 
 ## Atualização, reparo e reversão
 
@@ -140,6 +168,7 @@ destino do host e mantenha uma configuração por escopo.
 | Executável ausente ou diferente | Compare `distribution` e o comando real do cliente. Invoque a instalação correta diretamente. |
 | Extra ausente ou falha de transporte | Confirme versão e extra com `doctor --mcp --probe` e `self-test --offline`. Corrija o ambiente aprovado e repita `verify --probe`. |
 | Configuração inválida ou sem escrita | Escolha diretórios permitidos, ajuste o TOML no editor do operador e gere nova prévia. |
+| `private_path_in_workspace` | Mova o destino privado para fora de todos os checkouts. Revise `--home`, TOML, ambiente e arquivos pessoais da IDE. Não use `.gitignore` como proteção. |
 | Janela ausente, inventário incompleto ou projeto suspenso | Confira `workspace status`, identidade física e banco original. Use a [descoberta delimitada](workspace-discovery.md). |
 | Skill ausente, alterada ou duplicada | Compare a origem e o inventário. Reponha só o que falta. Preserve edições e resolva colisões antes da atualização. |
 | Bundle antigo ou divergente | Use `host verify`, `host diff` e o inventário de `host register` conforme o [guia de bundles](host-bundles.md). |

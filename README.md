@@ -18,6 +18,13 @@ ambiente autorizado. A publicação oficial continua pendente.
 4. Confira os projetos, as mudanças e as permissões. Decida quais admitir.
 5. Reinicie o MCP se indicado e abra um chat novo para trabalhar.
 
+Em `onboard verify --probe`, confira `readiness`. A consulta pode funcionar
+com a edição em worktrees bloqueada. Se quiser editar, peça ajuda para
+configurar [um diretório externo de worktrees](docs/how-to/initialize-aag.md#prontidão-para-trabalhar).
+Em uma janela de ecossistema, a seleção fica limitada aos projetos registrados
+e admitidos nessa janela. Mantenha as configurações pessoais e o runtime
+fora de todos os repositórios.
+
 Para a distribuição **0.2.0**, siga a [instalação manual](docs/how-to/installation.md).
 O [piloto de onboarding](docs/how-to/onboarding-pilot.md) separa o teste
 local do transporte das evidências que exigem a IDE.

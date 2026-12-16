@@ -6,6 +6,9 @@ executável e a presença do extra. Use `verify --probe` depois de configurar
 a janela. O teste lança um processo novo e lê o inventário com os argumentos
 projetados. O cliente da IDE pode ter outro PATH, ambiente ou processo em cache.
 Registre a [prova de chat novo](onboarding-pilot.md) separadamente.
+Em `worktree_dir_missing` ou `worktree_dir_invalid`, a consulta pode prosseguir.
+Siga a [configuração assistida](initialize-aag.md#prontidão-para-trabalhar)
+antes de pedir uma worktree. O diagnóstico não cria branches ou reservas.
 
 Comece com a [instalação Windows](installation.md) em um diretório permitido.
 Use a conta que executará o servidor MCP. O exemplo usa o kit. Para uv,

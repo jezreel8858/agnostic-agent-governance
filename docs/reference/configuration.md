@@ -18,6 +18,14 @@ explícitas por conteúdo. `onboarding-profiles/` e `onboarding-selections/`
 em state registram uso compartilhado e versões externas selecionadas.
 Consulte [inicialização e reversão](../how-to/initialize-aag.md).
 
+Escolha locais privados fora de qualquer checkout, inclusive para
+`--mcp-file`, preferências pessoais, cache, logs, temporários, diários e
+backups. O onboarding examina o destino e seus ancestrais por `.git`
+(arquivo ou pasta), `.aag/project.yaml` e `.aag/workspace.yaml`. Isso inclui
+o runtime relativo ao TOML e as substituições por ambiente. As instruções
+e skills de escopo `project` e os descritores governados continuam nos
+destinos autorizados do projeto.
+
 O manifesto descreve o projeto. A configuração local da máquina define
 caminhos, ecossistemas e conexões opcionais. O descritor de janela identifica
 o agrupamento escolhido e não concede permissões.
@@ -36,6 +44,7 @@ O valor inicial é `runtime_dir = "../runtime"`.
 |---|---|
 | `versions/<id>/` | CPython privado 3.14.11, dependências, AAG, metadados e manifesto da versão. |
 | `state/standalone.json` | Seleção ativa e anterior, identidade da instalação e recibos de integração. |
+| `state/removing.json` | Progresso da remoção, componentes concluídos e arquivos preservados. |
 | `state/installing.json`, `state/guard`, `installation.lock` | Recuperação de manutenção e proteção durante o uso. Não apague esses arquivos manualmente. |
 | `runtime/state/` | Bancos, histórico, inventários e recibos do onboarding, inclusive os das skills pessoais instaladas pelo assistente. |
 

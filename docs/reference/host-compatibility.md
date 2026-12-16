@@ -330,6 +330,12 @@ consulta o progresso dos planos referenciados, sem executar tarefas ou
 alterar registros de colaboração. A referência identifica o destino e
 nunca concede permissão.
 
+Com `--window`, as três ferramentas ficam limitadas à interseção entre o
+cadastro e os projetos disponíveis na geração atual da janela. Use a referência
+de `workspace_inventory` com o contexto correspondente. Um plano com uma
+referência externa, removida ou suspensa é recusado antes das leituras.
+Sem esse vínculo, a descoberta continua usando o cadastro do ecossistema.
+
 Nenhuma ferramenta aprova ou resolve administrativamente um efeito incerto.
 A reconciliação pode
 continuar inconclusiva; ausência de erro ou intenção do modelo não é prova de
