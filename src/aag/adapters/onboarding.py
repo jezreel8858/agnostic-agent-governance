@@ -151,13 +151,11 @@ def inspect_environment(options, paths, raw):
 
 def inventory_file(roots, aliases, state, window, *, previous, read):
     """Keep an equivalent legacy file in place. Only recognize our content-addressed format."""
-    entries = []
-    for root in sorted(roots, key=str):
-        checked(root)
-        alias = aliases.get(str(root))
-        entries.append({"path": str(root), **({"alias": alias} if alias else {})})
-    if aliases.keys() - {str(r) for r in roots} or len(set(roots)) != len(roots):
+    selection = {root: aliases.get(root) for root in roots}
+    if aliases.keys() - selection.keys() or len(selection) != len(roots):
         raise GovernanceError("invalid_workspace_inventory", "Select each named path once")
+    entries = [{"path": str(root), **({"alias": name} if name else {})}
+               for root, name in selection.items()]
     directory = state / "inventories" / window
 
     def serialize(folders):
@@ -173,7 +171,8 @@ def inventory_file(roots, aliases, state, window, *, previous, read):
             data = validate("workspace_inventory", json.loads(prior))
             if (prior == serialize(data["folders"])
                     and all(Path(row["path"]).is_absolute() for row in data["folders"])):
-                if sorted(data["folders"], key=lambda item: item["path"]) == entries:
+                previous_selection = {Path(row["path"]): row.get("alias") for row in data["folders"]}
+                if len(data["folders"]) == len(roots) and previous_selection == selection:
                     return previous, prior, True
                 return target, raw, True
     return target, raw, False

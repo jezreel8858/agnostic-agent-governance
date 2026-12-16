@@ -84,8 +84,10 @@ class Onboarding:
         self.inspections = list(o["allow"])
         require(all(p.is_absolute() and ".." not in p.parts for p in self.inspections),
                 "invalid_discovery_source", "Choose explicit absolute inspection limits")
-        if source != "roots":
-            self.inspections.extend(sorted(roots, key=str))
+        if roots and source != "roots":
+            require(source in (None, "inventory"), "ambiguous_inventory", "Select an explicit inventory")
+            roots = self.files.inventory_roots(roots)
+            self.inspections.extend(roots)
         windows = self.windows(True, self.inspections)
         current, setup = windows.preview_setup(self.anchor)
         self.new_window = setup is not None
@@ -100,7 +102,6 @@ class Onboarding:
         preview = None
         managed = False
         if roots and source != "roots":
-            require(source in (None, "inventory"), "ambiguous_inventory", "Select an explicit inventory")
             source = "inventory"
             previous = Path(current["inventory"]) if current["source"] == "inventory" else None
             inventory, preview, managed = self.inventory(roots, o["aliases"], self.paths.state, o["window"],

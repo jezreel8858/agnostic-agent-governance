@@ -44,7 +44,8 @@ def dispatch(args):
     options = dict(vars(args), anchor=args.anchor or args.workspace or Path.cwd())
     aliases = {}
     for value in args.alias:
-        name, sep, path = value.partition("=")
+        name, sep, raw = value.partition("=")
+        path = Path(raw)
         if not sep or not name or path in aliases:
             raise GovernanceError("workspace_alias_conflict", "Use one NAME=absolute-path per root")
         aliases[path] = name

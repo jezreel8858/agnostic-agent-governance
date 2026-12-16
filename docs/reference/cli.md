@@ -22,7 +22,12 @@ ou workspace explícito usa-se a âncora informada ou o diretório atual.
 
 `--source registry|inventory|code-workspace|jetbrains|roots` seleciona
 descoberta. Use `--inventory ABS` ou repita `--root ABS` e, se necessário,
-`--alias NOME=ABS`. Com `--source roots` a cobertura é consultiva.
+`--alias NOME=ABS`. No inventário privado, use cada raiz uma única vez e
+informe no máximo um alias por raiz selecionada. A ordem, a barra final e
+os componentes `.` não mudam a associação. No Windows, também são equivalentes
+os separadores `\` e `/` e as variações de caixa da unidade e do caminho
+aceitas pelo sistema. No Linux, a caixa é significativa.
+Com `--source roots` a cobertura é consultiva.
 `--allow ABS` amplia a leitura apenas nessa execução. Repita
 `--skill ID@DIGEST` para uma seleção externa aprovada de projeto.
 Veja o [procedimento completo](../how-to/initialize-aag.md).

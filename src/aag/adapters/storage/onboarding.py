@@ -20,14 +20,15 @@ def digest(data):
     return hashlib.sha256(data).hexdigest() if data is not None else None
 
 
-def checked(path: Path):
+def checked(path: Path, *, canonical=False):
     require(path.is_absolute() and ".." not in path.parts and not path.drive.startswith("\\\\")
             and not any(p.casefold() == ".git" for p in path.parts)
             and (os.name != "nt" or not any(":" in p or p.endswith((" ", ".")) for p in path.parts[1:])),
             "unsafe_onboarding_path", "Choose a direct absolute path")
     direct(path, missing_ok=True)
-    require(path.resolve() == path, "unsafe_onboarding_path", "Choose the canonical location")
-    return path
+    resolved = path.resolve()
+    require(resolved == path, "unsafe_onboarding_path", "Choose the canonical location")
+    return resolved if canonical else path
 
 
 def read_file(path: Path):
@@ -107,6 +108,11 @@ class OnboardingFiles:
     def check_destinations(self):
         for directory in self.private_dirs:
             private_path(checked(directory))
+
+    @staticmethod
+    def inventory_roots(roots):
+        # Use the checked spelling for both the inspection digest and the private inventory.
+        return sorted((checked(root, canonical=True) for root in roots), key=str)
 
     def _private(self, path, kind):
         if kind in {"project", "descriptor"}:

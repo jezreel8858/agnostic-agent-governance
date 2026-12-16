@@ -182,6 +182,90 @@ def roots(*folders):
     return [item for path in folders for item in ("--root", path)]
 
 
+@pytest.mark.parametrize(("root_end", "alias_end"), [
+    ("", ""), ("/", ""), ("", "/"), ("/", "/"), ("/.", "/./"),
+])
+def test_cli_alias_matches_root_spelling(session, root_end, alias_end):
+    run, _, _, a, _ = session
+    plan = run("plan", "--root", f"{a}{root_end}", "--alias", f"portal={a}{alias_end}")
+    assert [(row["path"], row["alias"]) for row in plan["projects"]] == [(str(a), "portal")]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Native Windows paths")
+@pytest.mark.parametrize(("root", "alias"), [
+    ("forward", "forward"), ("native", "forward"), ("forward", "native"),
+    ("native", "drive"), ("drive", "case"), ("case", "native"),
+])
+def test_windows_alias_paths_share_the_reviewed_plan(session, root, alias):
+    run, _, _, a, _ = session
+    paths = {"native": str(a), "forward": a.as_posix(),
+             "drive": a.drive.swapcase() + str(a)[2:], "case": str(a.with_name("api CAFÉ"))}
+    plan = run("plan", "--root", a, "--alias", f"portal={a}")
+    equivalent = run("plan", "--root", paths[root], "--alias", f"portal={paths[alias]}")
+    assert equivalent["plan_digest"] == plan["plan_digest"]
+
+
+def test_cli_equivalent_roots_preserve_active_alias_contexts(session):
+    run, apply, _, a, tools = session
+    b = repository(a.parent / "Outra equipe" / a.name)
+    names = {"portal": str(a), "worker": str(b)}
+    original = [*roots(a, b), "--alias", f"portal={a}", "--alias", f"worker={b}"]
+    initial = run("plan", *original)
+    assert apply(initial, *original)["generation"] == 2
+    runtime = parallel_runtime(config_file=tools / "config/config.toml", workspace=a)
+    first = runtime.windows.selected()
+    inventory = json.loads(Path(first["inventory"]).read_bytes())
+    assert {r["alias"]: r["path"] for r in inventory["folders"]} == names
+    contexts = {r["alias"]: r["context"] for r in runtime.windows.inventory(first)["projects"]}
+    assert contexts.keys() == names.keys()
+    assert {c["project_ref"] for c in contexts.values()} == first["projects"].keys()
+    assert all(c["inventory_generation"] == 2 for c in contexts.values())
+
+    other = b.with_name("api CAFÉ") if os.name == "nt" else b
+    reordered = [*roots(f"{other.as_posix()}/", f"{a}/."), "--alias", f"worker={b}/",
+                 "--alias", f"portal={a.parent.as_posix()}/./{a.name}/"]
+    again = run("plan", *reordered)
+    assert again["plan_digest"] == run("plan", *original)["plan_digest"]
+    assert not again["changes"] and not again["admission_required"]
+    assert {r["alias"]: r["path"] for r in again["projects"]} == names
+    result = run("apply", *reordered, "--authorize", "--plan-digest", again["plan_digest"])
+    assert result["status"] == "unchanged" and result["run_id"] is None and result["generation"] == 2
+    assert runtime.windows.selected() == first
+    for alias, context in contexts.items():
+        assert str(runtime.route(context).workspace) == names[alias]
+
+
+def test_cli_rejects_duplicate_or_unselected_alias_paths(session):
+    run, _, _, a, tools = session
+    b = repository(a.parent / "Other" / a.name)
+    options = ["--root", a, "--alias", f"portal={a}"]
+    for duplicate in (f"{a}/", f"{a}/.", a.with_name("api CAFÉ") if os.name == "nt" else a):
+        assert run("plan", *options, "--root", duplicate, status=2) == "invalid_workspace_inventory"
+        assert run("plan", *options, "--alias", f"other={duplicate}", status=2) == "workspace_alias_conflict"
+    for path in (b, a.name, f"{a}/../{a.name}"):
+        assert run("plan", "--root", a, "--alias", f"portal={path}", status=2) == "invalid_workspace_inventory"
+    if os.name != "nt":
+        other_case = a.with_name("api CAFÉ")
+        assert run("plan", "--root", a, "--alias", f"portal={other_case}", status=2) == "invalid_workspace_inventory"
+    assert not tools.exists()
+
+
+def test_cli_alias_does_not_bypass_root_checks(session):
+    run, _, _, a, tools = session
+    for path in (a.name, f"{a}/../{a.name}", a / ".git"):
+        assert run("plan", "--root", path, "--alias", f"portal={path}/", status=2) == "unsafe_onboarding_path"
+    link = a.parent / "redirect"
+    if os.name == "nt":
+        import _winapi
+
+        _winapi.CreateJunction(str(a), str(link))
+    else:
+        link.symlink_to(a, target_is_directory=True)
+    assert run("plan", "--root", link, "--alias", f"portal={link}/", status=2) == "discovery_link_rejected"
+    assert run("plan", "--root", a, "--alias", f"portal={link}", status=2) == "invalid_workspace_inventory"
+    assert not tools.exists() and not list(a.iterdir())
+
+
 @pytest.mark.parametrize("count", [2, 11])
 def test_reordered_private_roots_preserve_aliases_without_writes(session, count):
     run, apply, _, a, tools = session
@@ -278,7 +362,8 @@ def test_legacy_private_inventory_is_reused_only_with_verified_content(session):
     assert apply(run("plan", *args), *args)["status"] == "applied"
     window = parallel_runtime(config_file=tools / "config/config.toml", workspace=a).windows
     canonical = Path(window.selected()["inventory"])
-    rows = [{"path": str(d), "alias": "front"}, {"path": str(a)}]
+    legacy_d = d.with_name("d") if os.name == "nt" else d
+    rows = [{"path": str(legacy_d), "alias": "front"}, {"path": str(a)}]
     raw = json.dumps({"folders": rows, "complete": True, "schema_version": "1"},
                      ensure_ascii=False, sort_keys=True).encode()
     legacy = canonical.with_name(digest(raw) + ".json")
