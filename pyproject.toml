@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agnostic-agent-governance"
-version = "0.1.0"
+version = "0.2.0"
 description = "Deterministic, provider-independent governance for software engineering agents"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -35,7 +35,7 @@ Issues = "https://github.com/jezreel8858/agnostic-agent-governance/issues"
 where = ["src"]
 
 [tool.setuptools.package-data]
-aag = ["contracts/**/*.json", "packs/**/*.json", "packs/**/*.yaml", "packs/**/*.md", "adapters/skills/seeds/*.json"]
+aag = ["contracts/build.json", "contracts/**/*.json", "packs/**/*.json", "packs/**/*.yaml", "packs/**/*.md", "adapters/skills/seeds/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

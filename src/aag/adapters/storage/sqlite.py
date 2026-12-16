@@ -14,6 +14,7 @@ from pathlib import Path
 from aag.adapters.storage.discovery import pending_items
 from aag.adapters.storage.documents import DocumentStore
 from aag.adapters.storage.paths import directory_id
+from aag.adapters.storage.schema import initialize_workspace
 from aag.domain.errors import GovernanceError
 from aag.domain.knowledge import KNOWLEDGE_CAPABILITY, KNOWLEDGE_EFFECT
 from aag.domain.lifecycle import transition
@@ -133,82 +134,7 @@ class RunStore:
                                       "Verify the original workspace before using bind-legacy-state")
             if version == 0 and bind_legacy:
                 raise GovernanceError("legacy_state_missing", "Expected a v1, v2 or v3 database")
-            if version == 0:
-                conn.execute("""CREATE TABLE runs (
-                    run_id TEXT PRIMARY KEY, request_id TEXT NOT NULL UNIQUE,
-                    request_digest TEXT NOT NULL, policy_digest TEXT NOT NULL,
-                    project_digest TEXT NOT NULL, request_json TEXT NOT NULL,
-                    policy_json TEXT NOT NULL, host_json TEXT NOT NULL,
-                    status TEXT NOT NULL, revision INTEGER NOT NULL,
-                    authorization_json TEXT, result_json TEXT,
-                    created_at TEXT NOT NULL, updated_at TEXT NOT NULL
-                )""")
-                conn.execute("""CREATE TABLE events (
-                    event_id INTEGER PRIMARY KEY, run_id TEXT NOT NULL,
-                    revision INTEGER NOT NULL, kind TEXT NOT NULL,
-                    payload_json TEXT NOT NULL, created_at TEXT NOT NULL,
-                    FOREIGN KEY(run_id) REFERENCES runs(run_id),
-                    UNIQUE(run_id, revision)
-                )""")
-                conn.execute(
-                    "CREATE UNIQUE INDEX one_running ON runs((1)) WHERE status = 'running'"
-                )
-            if version < 2:
-                # Additive migration: existing v1 rows, events and run identities survive.
-                conn.execute("""CREATE TABLE tasks (
-                    schema_version TEXT NOT NULL,
-                    task_id TEXT NOT NULL,
-                    proposal_revision INTEGER NOT NULL CHECK(proposal_revision >= 1),
-                    input_digest TEXT NOT NULL, proposal_digest TEXT NOT NULL,
-                    proposal_json TEXT NOT NULL, operations_digest TEXT NOT NULL,
-                    revision INTEGER NOT NULL CHECK(revision >= 0),
-                    approval_json TEXT, completion_json TEXT,
-                    created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
-                    PRIMARY KEY(task_id, proposal_revision)
-                )""")
-                conn.execute("""CREATE TABLE task_runs (
-                    task_id TEXT NOT NULL, proposal_revision INTEGER NOT NULL,
-                    position INTEGER NOT NULL CHECK(position >= 0), role TEXT NOT NULL,
-                    run_id TEXT NOT NULL UNIQUE,
-                    PRIMARY KEY(task_id, proposal_revision, position),
-                    FOREIGN KEY(task_id, proposal_revision)
-                        REFERENCES tasks(task_id, proposal_revision),
-                    FOREIGN KEY(run_id) REFERENCES runs(run_id)
-                )""")
-                conn.execute("PRAGMA user_version = 2")
-            if version < 3:
-                # Collaboration is append-only. No operational snapshot is rewritten.
-                conn.execute("""CREATE TABLE plans (
-                    plan_id TEXT NOT NULL, plan_revision INTEGER NOT NULL CHECK(plan_revision >= 1),
-                    plan_digest TEXT NOT NULL, plan_json TEXT NOT NULL,
-                    PRIMARY KEY(plan_id, plan_revision)
-                )""")
-                conn.execute("""CREATE TABLE plan_bindings (
-                    task_id TEXT NOT NULL, proposal_revision INTEGER NOT NULL,
-                    plan_id TEXT NOT NULL, plan_revision INTEGER NOT NULL, plan_task_id TEXT NOT NULL,
-                    PRIMARY KEY(task_id, proposal_revision),
-                    FOREIGN KEY(task_id, proposal_revision) REFERENCES tasks(task_id, proposal_revision),
-                    FOREIGN KEY(plan_id, plan_revision) REFERENCES plans(plan_id, plan_revision)
-                )""")
-                conn.execute("""CREATE TABLE plan_records (
-                    plan_id TEXT NOT NULL, plan_revision INTEGER NOT NULL,
-                    position INTEGER NOT NULL CHECK(position >= 1), record_id TEXT NOT NULL,
-                    task_id TEXT NOT NULL, record_json TEXT NOT NULL, observation_json TEXT,
-                    PRIMARY KEY(plan_id, plan_revision, position),
-                    UNIQUE(plan_id, plan_revision, record_id),
-                    FOREIGN KEY(plan_id, plan_revision) REFERENCES plans(plan_id, plan_revision)
-                )""")
-                conn.execute("""CREATE INDEX records_by_plan_task
-                    ON plan_records(plan_id, plan_revision, task_id, position)""")
-                conn.execute("PRAGMA user_version = 3")
-            if version < 4:
-                conn.execute("""CREATE TABLE workspace_binding (
-                    id INTEGER PRIMARY KEY CHECK(id = 1),
-                    directory_id TEXT NOT NULL,
-                    legacy_version INTEGER NOT NULL CHECK(legacy_version BETWEEN 0 AND 3)
-                )""")
-                conn.execute("INSERT INTO workspace_binding VALUES (1, ?, ?)", (self.workspace_identity, version))
-                conn.execute("PRAGMA user_version = 4")
+            initialize_workspace(conn, version, self.workspace_identity)
             self.legacy_version = self._check_workspace(conn)
             if version == 4 and bind_legacy:
                 raise GovernanceError("workspace_already_bound", "This database already has a workspace binding")

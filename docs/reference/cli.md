@@ -1,5 +1,22 @@
 # Referência da CLI
 
+## Distribuição local
+
+| Comando | Efeito |
+|---|---|
+| `aag --version` | JSON com o único campo `version` da distribuição Python. |
+| `aag distribution [--manager uv\|pipx\|pip]` | JSON local com `name`, `version`, `schema`, `kind`, `commit`, `tag`, interpretador, executável, prefixo e `installation` (gerenciador, evidência e orientação). A declaração opcional orienta apenas quando a origem é desconhecida. |
+| `aag setup --home PATH [--dry-run\|--check]` | Prepara ou inspeciona os dados sem reescrever o TOML existente. |
+| `aag upgrade [--home PATH] --check` | Inspeciona a seleção gerenciada local. Não consulta índices. |
+| `aag upgrade [--home PATH] --from WHEEL [--wheelhouse DIR]` | Troca gerenciada com validação de estado, candidato e entrada estável. |
+| `aag rollback [--home PATH]` | Restaura a seleção anterior compatível. Admite uma CLI de resgate independente. |
+| `aag uninstall --home PATH [--apply]` | Inspeciona os ambientes gerenciados. Exige confirmação explícita e execução externa ao alvo para removê-los. |
+
+`source_authenticated=false` indica que o comando não atesta procedência.
+Sem recurso de release, `kind=development` e commit e tag são nulos.
+Uma identidade de release inconsistente gera erro. Para verificação externa,
+atualização por kit e preservação de dados consulte o [guia](../how-to/installation.md).
+
 ## Workspace, demanda e worktree
 
 Opções globais precedem o comando. Use o mesmo `--config FILE`, runtime e

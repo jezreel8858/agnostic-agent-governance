@@ -1,0 +1,75 @@
+name: Exercise installed distributions
+description: Install the exact wheel by name, then build and test both native Windows kits.
+runs:
+  using: composite
+  steps:
+    - name: Prepare isolated-index clients
+      shell: bash
+      run: python -m pip install uv==0.13.16 pipx==1.21.5
+    - name: Exercise managers and platform artifacts
+      shell: python
+      run: |
+        import os
+        import subprocess
+        import sys
+        import tempfile
+        from pathlib import Path
+        sys.path.insert(0, str(Path.cwd()))
+        from scripts.release import PROFILES, SHELLS, candidate, digest, kit_name, proof, require, save
+
+        wheel, = Path("dist").glob("*.whl")
+        sha = digest(wheel)
+        official = "WHEEL_SHA" in os.environ
+        if official:
+            require(sha == os.environ["WHEEL_SHA"], "Unexpected input wheel")
+        system = {"win32": "windows", "darwin": "macos", "linux": "ubuntu"}[sys.platform]
+        if system == "windows":
+            from scripts.install import LocalPathError, temporary_root
+            runner = temporary_root(Path(os.environ["RUNNER_TEMP"]))
+            print(f"Windows proof and builder root: RUNNER_TEMP={runner}", flush=True)
+            # Diagnose the old tempfile choice without probing it for writes.
+            for key in ("TMPDIR", "TEMP", "TMP"):
+                if os.environ.get(key):
+                    previous = Path(os.environ[key])
+                    try:
+                        physical = temporary_root(previous)
+                    except LocalPathError as exc:
+                        print(f"Default {key}={previous} rejected: {exc}", flush=True)
+                    else:
+                        print(f"Default {key}={previous}, physical={physical}, "
+                              f"same directory, 8.3 alias={previous != physical}", flush=True)
+                    break
+        py = f"{sys.version_info.major}.{sys.version_info.minor}"
+        out = Path("proof")
+        out.mkdir()
+        check = [sys.executable, "scripts/distribution_check.py", "--wheel", str(wheel)]
+        if official:
+            with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as tmp:
+                subprocess.run([sys.executable, "-I", "-m", "pip", "download", "--only-binary=:all:",
+                                "--dest", tmp, f"{wheel}[mcp]", "pip>=23"], check=True)
+                subprocess.run([*check, "--wheelhouse", tmp], check=True)
+                shell = {"ubuntu": "bash", "macos": "zsh", "windows": "cmd"}[system]
+                lifecycle = [sys.executable, "scripts/install_check.py", "--wheel", str(wheel),
+                             "--wheelhouse", tmp, "--shell", shell]
+                if py == "3.13":
+                    lifecycle.append("--with-mcp")
+                subprocess.run(lifecycle, check=True)
+        else:
+            subprocess.run(check, check=True)
+        kits = {}
+        if system == "windows":
+            for profile, shell in zip(PROFILES, SHELLS[py], strict=True):
+                subprocess.run([sys.executable, "scripts/build_offline_kit.py", "--wheel", str(wheel),
+                                "--output", str(out), "--profile", profile], check=True)
+                kit, = out.glob(f"*-{profile}.zip")
+                if official:
+                    require(kit.name == kit_name(candidate(), py, profile), "Wrong kit")
+                kits[kit.name] = digest(kit)
+                consume = [*check, "--kit", str(kit), "--sha256", kits[kit.name], "--shell", shell]
+                if py == "3.12" and profile == "mcp":
+                    consume.append("--kit-lifecycle")
+                subprocess.run(consume, check=True)
+                require(digest(kit) == kits[kit.name], "Kit changed during test")
+        require(digest(wheel) == sha, "Wheel changed during test")
+        if official:
+            save(out / "report.json", proof(candidate(), system, py, sha, kits))

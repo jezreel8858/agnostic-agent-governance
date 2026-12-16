@@ -6,31 +6,10 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from aag.adapters.storage.schema import initialize_documents
 from aag.domain.documents import decision, reference, state
 from aag.domain.errors import GovernanceError
 from aag.domain.serialization import canonical_json
-
-_DDL = (
-    "CREATE TABLE aag_docs_meta(version INTEGER PRIMARY KEY)",
-    "INSERT INTO aag_docs_meta VALUES (1)",
-    """CREATE TABLE aag_docs(
-         kind TEXT NOT NULL, id TEXT NOT NULL, revision INTEGER NOT NULL, digest TEXT NOT NULL,
-         subject TEXT NOT NULL, scope TEXT NOT NULL, payload TEXT NOT NULL, inputs TEXT NOT NULL,
-         proposed_at TEXT NOT NULL, PRIMARY KEY(kind,id,revision),
-         UNIQUE(kind,id,revision,digest))""",
-    """CREATE TABLE aag_doc_events(
-         sequence INTEGER PRIMARY KEY,
-         kind TEXT NOT NULL, id TEXT NOT NULL, revision INTEGER NOT NULL, digest TEXT NOT NULL,
-         action TEXT NOT NULL, note TEXT NOT NULL, recorded_at TEXT NOT NULL, related_revision INTEGER,
-         UNIQUE(kind,id,revision,action),
-         FOREIGN KEY(kind,id,revision,digest) REFERENCES aag_docs(kind,id,revision,digest))""",
-    """CREATE VIEW aag_current_docs AS
-         SELECT d.* FROM aag_docs d
-         WHERE EXISTS (SELECT 1 FROM aag_doc_events e WHERE e.kind=d.kind AND e.id=d.id
-                       AND e.revision=d.revision AND e.action IN ('accept','replace'))
-           AND NOT EXISTS (SELECT 1 FROM aag_doc_events e WHERE e.kind=d.kind AND e.id=d.id
-                       AND e.revision=d.revision AND e.action IN ('withdraw','supersede'))""",
-)
 
 
 def _available(conn, *, create=False):
@@ -40,9 +19,7 @@ def _available(conn, *, create=False):
     if not tables:
         if not create:
             return False
-        # executescript would implicitly commit the caller's transaction.
-        for statement in _DDL:
-            conn.execute(statement)
+        initialize_documents(conn)
         return True
     if len(tables) != 4 or [r[0] for r in conn.execute("SELECT version FROM aag_docs_meta LIMIT 2")] != [1]:
         raise GovernanceError("unsupported_document_version", "Unexpected document extension. Preserve local state.")

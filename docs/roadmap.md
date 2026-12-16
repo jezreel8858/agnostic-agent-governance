@@ -2,8 +2,12 @@
 
 Este documento registra as tarefas e consultas disponíveis e as evidências
 pendentes. A presença de código ou de um workflow de CI não comprova seu
-resultado. O pacote Python permanece em `0.1.0`. Use o commit para identificar
-a revisão avaliada.
+resultado. A [distribuição](how-to/installation.md) inclui provas por índice
+local e ZIPs Windows x64. Identifique a revisão pelo commit e pelos digests
+conferidos. Permanecem pendentes as proteções administrativas, a primeira
+[publicação autorizada](how-to/releases.md) e o piloto corporativo com
+conta comum, caminhos e políticas reais. Um binário sem Python pré-instalado
+depende do [critério do ADR 0014](architecture/decisions/0014-python-distribution.md).
 
 ## Disponível na base
 

@@ -28,7 +28,7 @@ from aag.application.service import (
     workspace_root,
 )
 from aag.contracts.capabilities import PLAN_STATUS_VIEWS
-from aag.contracts.distribution import VERSION
+from aag.contracts.distribution import VERSION, identity, provenance
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
 from aag.interfaces import documents, hosts, installation, parallel
@@ -65,6 +65,9 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     parallel.add_commands(parser, commands, _output)
     installation.add_commands(commands)
+    distribution = commands.add_parser("distribution", help="Show local build and installation evidence")
+    distribution.add_argument("--manager", choices=("uv", "pipx", "pip"),
+                              help="Operator declaration for guidance only")
     documents.add_commands(commands)
     hosts.add_commands(commands)
     _output(commands.add_parser("projects", help="List registered projects and qualified references"))
@@ -267,11 +270,16 @@ def _dispatch(args: argparse.Namespace) -> dict | None:
         raise GovernanceError("ecosystem_required", "Select --ecosystem explicitly")
     if args.project is not None and args.command in {
         "validate", "doctor", "projects", "ecosystem-plan", "render", "host", "mcp", "skills", "project",
-        "diagnostics", "setup", "upgrade", "rollback", "self-test",
+        "diagnostics", "setup", "upgrade", "rollback", "uninstall", "self-test", "distribution",
     }:
         raise GovernanceError("unexpected_project", "This command does not select a project")
-    if args.command in {"setup", "upgrade", "rollback"}:
+    if args.command in {"setup", "upgrade", "rollback", "uninstall"}:
         return installation.dispatch(args)
+    if args.command == "distribution":
+        if args.workspace or args.ecosystem or args.project:
+            raise GovernanceError("invalid_selection", "Distribution identity is machine-local")
+        return {**identity(), **provenance(), "source_authenticated": False,
+                "installation": installation.installation_origin(declared=args.manager)}
     if args.command == "self-test":
         from aag.interfaces.self_test import self_test
 
@@ -423,8 +431,8 @@ def main(argv: list[str] | None = None) -> int:
     action = next((getattr(args, field) for field in ("action", "task_command", "consultation_action",
                                                        "skill_action", "plan_action", "host_action") if hasattr(args, field)), "")
     trace = Observation("cli", ".".join(filter(None, (args.command, action))))
-    if args.command not in {"doctor", "self-test", "diagnostics", "setup", "upgrade", "rollback",
-                            "mcp", "validate", "review-tests", "init", "bind-legacy-state", "workspace"}:
+    if args.command not in {"doctor", "self-test", "diagnostics", "setup", "upgrade", "rollback", "uninstall",
+                            "distribution", "mcp", "validate", "review-tests", "init", "bind-legacy-state", "workspace"}:
         if getattr(args, "host_action", None) != "diff" and getattr(args, "skill_action", None) != "audit":
             trace.sink = observation_sink(args.runtime_dir, args.config, args.workspace, args.ecosystem)
     try:

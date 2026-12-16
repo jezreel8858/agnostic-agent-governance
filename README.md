@@ -98,14 +98,33 @@ um diretório ou commit público, comparar versões e retirar uma distribuição
 
 ## Começar
 
-### Windows corporativo
+### Instalar uma vez e usar em vários projetos
 
-Na raiz do checkout aprovado, escolha Python 3.12 ou 3.13 e uma pasta gravável
-fora dos projetos. O instalador prepara a entrada estável e o TOML local.
-Os comandos seguintes também funcionam fora do checkout.
+Com Python 3.12 ou 3.13, uv e um índice aprovado **que já contenha o
+pacote**, execute os comandos abaixo. A primeira publicação no PyPI ainda
+precisa ser autorizada e verificada.
+
+~~~console
+uv tool install "agnostic-agent-governance[mcp]"
+aag setup --home D:/aag
+aag --config D:/aag/config/config.toml doctor --mcp --probe
+aag self-test --offline
+~~~
+
+Para a instalação mínima use `uv tool install agnostic-agent-governance`
+e omita `--mcp`. `aag distribution` mostra a revisão declarada e a origem
+local da instalação quando identificável. O [guia](docs/how-to/installation.md)
+inclui pipx, pip em venv, índice corporativo e caminhos sem PATH global.
+
+### Windows corporativo offline
+
+Obtenha o kit Windows x64 do seu Python e perfil. **Antes de executar**,
+compare o SHA-256 do ZIP com o digest do canal aprovado independente seguindo
+o [procedimento do kit](docs/how-to/installation.md#b-instalar-o-kit-corporativo-offline).
+Com Python 3.12 e o kit MCP já verificado, use
 
 ~~~powershell
-.\scripts\install.ps1 -Home D:\aag -WithMcp
+& 'D:/Python aprovado/python.exe' -I -B 'D:/Pacotes/aag-0.2.0-windows-x64-py312-mcp.zip' --home D:/aag
 $aag = 'D:\aag\entry\Scripts\aag.exe'
 $config = 'D:\aag\config\config.toml'
 & $aag --version
@@ -114,7 +133,6 @@ $config = 'D:\aag\config\config.toml'
 & $aag self-test --offline
 ~~~
 
-Se a política bloquear scripts, use o [bootstrap Python ou o wheel offline](docs/how-to/installation.md).
 Depois da [verificação local](docs/how-to/operational-readiness.md), registre
 as raízes no TOML, gere o bundle do IntelliJ e teste a
 [retomada em outra sessão](docs/how-to/session-continuity.md).
@@ -215,7 +233,7 @@ avaliam separadamente descoberta, comportamento e consumo real e estão pendente
 
 O [roadmap](docs/roadmap.md) distingue recursos implementados de evidências
 operacionais ainda não obtidas. O [changelog](CHANGELOG.md) registra a
-evolução. O repositório não publica pacotes automaticamente em PyPI.
+evolução. A [publicação](docs/how-to/releases.md) exige autorização separada.
 
 ## Investigar com fontes externas
 

@@ -3,6 +3,18 @@
 O histórico registra alterações observáveis e limites relevantes. Uma seção
 de versão não implica publicação automática em um registry.
 
+## 0.2.0 — AAG-Distribution (publicação pendente)
+
+- `aag distribution` relata versão, origem local e proveniência declarada
+  sem consulta remota. O JSON de `--version` permanece compatível.
+- [Instalação pelo nome e kits Windows x64](docs/how-to/installation.md)
+  com Python 3.12 e 3.13, perfis mínimo e MCP. A
+  [release manual](docs/how-to/releases.md) vincula wheel, ZIPs, testes e digests.
+- O modo gerenciado confere compatibilidade de documentos e coordenação,
+  preserva a seleção recuperável e permite inspecionar e remover ambientes
+  com comprovante de propriedade. O estado v4 e o índice v1 não são migrados.
+  Clientes sem o contrato atualizado não podem ser reativados pelo instalador.
+
 ## Não lançado — AAG-Parallel
 
 - Demandas, participantes, reservas com geração e recuperação explícita.
@@ -15,8 +27,8 @@ de versão não implica publicação automática em um registry.
 ## Não lançado — Experiência do desenvolvedor e prontidão operacional
 
 - Instalação local mínima ou com MCP, suporte a wheelhouse offline, setup
-  e troca recuperável de ambientes por versão. O pacote permanece em
-  `0.1.0`. Para identificar a entrega use a revisão ou o hash do wheel.
+  e troca recuperável de ambientes por versão. A revisão ou o hash do
+  wheel identifica os builds anteriores à proveniência de release.
 - Doctor por contexto, self-test offline, verificação e comparação de
   bundles com executável absoluto e inventário configurável.
 - Descoberta por raiz, lista de planos, retomada, pendências, inspeção

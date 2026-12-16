@@ -12,24 +12,27 @@ import json
 import os
 import re
 import shutil
-import sqlite3
 import subprocess
 import sys
 import sysconfig
 import tempfile
 import tomllib
 import uuid
-from contextlib import ExitStack, closing
+from contextlib import ExitStack
 from email.parser import BytesParser
+from importlib.metadata import PackageNotFoundError, distribution
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
+from aag.adapters.installation_files import record_environment, uninstall
 from aag.adapters.storage.locking import WorkspaceLock
+from aag.adapters.storage.schema import inspect_state
 from aag.domain.errors import GovernanceError
 
 # Advance this compatibility identifier if a release cannot safely use older
 # state (including non-SQLite formats). Unknown releases are never activated.
-STATE_CONTRACT = "aag-1/sqlite-4"
+STATE_CONTRACT = "aag-1/sqlite-4/documents-1/coordination-1"
+_LEGACY_CONTRACT = "aag-1/sqlite-4"
 _PACKAGE = "agnostic-agent-governance"
 # pip generates the stable executable once. A release changing this target
 # needs a new installation, even if its own console script works in isolation.
@@ -156,27 +159,53 @@ def _discard(home: Path, created: Path) -> None:
         shutil.rmtree(created, ignore_errors=True)
 
 
+def _locked_requirements(requirements: Path, work: Path, wheel: Path, with_mcp: bool) -> Path:
+    lock = work / "requirements.lock"
+    shutil.copyfile(requirements, lock)
+    lines = lock.read_text(encoding="ascii").splitlines()
+    digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
+    version = _metadata(wheel, offline=True)["Version"]
+    package = _PACKAGE + ("[mcp]" if with_mcp else "")
+    if (f"{package}=={version} --hash=sha256:{digest}" not in lines
+            or not all(re.fullmatch(r"[a-zA-Z0-9._-]+(?:\[mcp\])?==[a-zA-Z0-9.!+_-]+ "
+                                    r"--hash=sha256:[a-f0-9]{64}", line) for line in lines)):
+        raise GovernanceError("offline_source", "Expected exact wheel, profile and local hashed pins")
+    return lock
+
+
 def _candidate(home: Path, wheel: Path, wheelhouse: Path | None, with_mcp: bool,
-               work: Path, pending: ExitStack) -> dict:
+               work: Path, pending: ExitStack, requirements: Path | None = None) -> dict:
     sources = _pip_sources(wheelhouse, work)
+    requested = [str(wheel) + ("[mcp]" if with_mcp else "")]
+    if requirements is not None:
+        if not sources:
+            raise GovernanceError("offline_source", "Hashed installation requires a local snapshot")
+        lock = _locked_requirements(requirements, work, wheel, with_mcp)
+        requested = ["--require-hashes", "-r", str(lock)]
     target = home / "versions" / uuid.uuid4().hex[:12]
     target.mkdir(parents=True)
     pending.callback(_discard, home, target)
-    _run(sys.executable, "-I", "-m", "venv", target, cwd=work, step="Create isolated environment")
+    _run(sys.executable, "-I", "-m", "venv", "--copies", target,
+         cwd=work, step="Create isolated environment")
     python = target / _PYTHON
     _run(python, "-I", "-m", "pip", "--disable-pip-version-check", "--no-cache-dir", "install",
-         "--only-binary=:all:", *sources, str(wheel) + ("[mcp]" if with_mcp else ""),
+         "--only-binary=:all:", *sources, *requested,
          cwd=work, step="Install candidate")
     _run(python, "-I", "-m", "pip", "--disable-pip-version-check", "check",
          cwd=work, step="Check candidate dependencies")
-    return {"id": target.name, "mcp": with_mcp, "sha256": hashlib.sha256(wheel.read_bytes()).hexdigest()}
+    record_environment(target)
+    selected = {"id": target.name, "mcp": with_mcp,
+                "sha256": hashlib.sha256(wheel.read_bytes()).hexdigest()}
+    if requirements:
+        selected["requirements_sha256"] = hashlib.sha256(lock.read_bytes()).hexdigest()
+    return selected
 
 
 def _prepare_entry(home: Path, package: dict, wheel: Path, work: Path, pending: ExitStack) -> None:
     entry = home / "entry"
     entry.mkdir()
     pending.callback(_discard, home, entry)
-    _run(sys.executable, "-I", "-m", "venv", "--without-pip", entry, cwd=work,
+    _run(sys.executable, "-I", "-m", "venv", "--copies", "--without-pip", entry, cwd=work,
          step="Create stable environment")
     # Ask pip to generate the official console script for the stable interpreter
     # in a temporary prefix. Only that script belongs to the empty entry venv.
@@ -186,6 +215,7 @@ def _prepare_entry(home: Path, package: dict, wheel: Path, work: Path, pending: 
          "--no-cache-dir", "install", "--no-deps", "--no-index", "--prefix", staged, wheel,
          cwd=work, step="Generate entry point")
     shutil.copy2(staged / _COMMAND, entry / _COMMAND)
+    record_environment(entry, entry / _SITE / "aag.pth")
 
 
 def _selection(active: dict, previous: dict | None) -> str:
@@ -215,7 +245,8 @@ def _current(home: Path, pointer: Path) -> tuple[dict, dict | None]:
         raise _conflict() from exc
 
 
-def _validate(home: Path, selected: dict, work: Path, *, entry: bool = False) -> None:
+def _validate(home: Path, selected: dict, work: Path, *, entry: bool = False,
+              replacing: bool = False) -> None:
     candidate = home / "versions" / selected["id"]
     environment = home / "entry" if entry else candidate
     if not all((environment / exe).is_file() for exe in (_PYTHON, _COMMAND)):
@@ -238,35 +269,79 @@ def _validate(home: Path, selected: dict, work: Path, *, entry: bool = False) ->
     expected = [[_CONSOLE_SCRIPT], STATE_CONTRACT, selected["version"], sys.implementation.cache_tag,
                 sysconfig.get_platform(), sysconfig.get_config_var("SOABI"),
                 str((candidate / _SITE / "aag" / "__init__.py").resolve())]
+    # An independent new installer can replace a legacy active environment.
+    # It must never activate one, including via rollback.
+    if replacing and entry and isinstance(identity, list) and identity[1:2] == [_LEGACY_CONTRACT]:
+        expected[1] = _LEGACY_CONTRACT
     if identity != expected or selected["version"] != version:
         raise GovernanceError("incompatible_installation",
                               "Check the console entry point, Python ABI, package and state contract")
 
 
-def _check_state(home: Path, config: Path | None, runtime: Path | None) -> None:
-    # Import only after installation. The bootstrap needs no global dependencies.
-    from aag.adapters.storage.paths import resolve_paths
+def _check_state(home: Path, config: Path | None, runtime: Path | None,
+                 *, bootstrap: bool) -> None:
+    # A standalone bootstrap has no site packages. Its explicit home supplies
+    # the managed runtime. The installed CLI checks its selected runtime too.
+    settings = _setup(home, dry_run=True, check=True)
+    managed = Path(settings["config"])
+    if not managed.exists() and (home / "entry").exists():
+        raise GovernanceError("invalid_local_config", "Recover the operator TOML before switching")
+    roots = {Path(settings["runtime"]) / "state"}
+    if not bootstrap:
+        from aag.adapters.storage.paths import resolve_paths
 
-    managed = home / "config" / "config.toml"
-    roots = {resolve_paths(runtime, config).state, resolve_paths(None, managed, {}).state}
+        roots.add(resolve_paths(runtime, config).state)
+        if managed.exists():
+            roots.add(resolve_paths(None, managed, {}).state)
     for state in roots:
-        projects = state / "workspaces"
-        if not projects.exists():
-            continue
-        for project in projects.iterdir():
-            database = project / "runs.sqlite3"
-            if not database.exists():
-                continue
-            if any(Path(str(database) + suffix).exists() for suffix in ("-wal", "-journal")):
-                raise GovernanceError("installation_busy", "Stop active writers before switching")
-            try:
-                uri = database.resolve().as_uri() + "?mode=ro&immutable=1"
-                with closing(sqlite3.connect(uri, uri=True)) as conn:
-                    version = conn.execute("PRAGMA user_version").fetchone()[0]
-            except sqlite3.Error as exc:
-                raise GovernanceError("incompatible_state", "Cannot verify local SQLite state") from exc
-            if version != 4:
-                raise GovernanceError("incompatible_state", "Expected SQLite v4. State left untouched.")
+        inspect_state(state)
+
+
+def _manager_receipt(prefix: Path) -> str | None:
+    """Recognize local manager receipts, without executing a tool or returning URLs."""
+    pipx = prefix / "pipx_metadata.json"
+    uv = prefix / "uv-receipt.toml"
+    if pipx.is_file() and not uv.exists() and pipx.stat().st_size <= 1_048_576:
+        package = json.loads(pipx.read_bytes())["main_package"]
+        if package["package"] == _PACKAGE and {"aag", "aag.exe"}.intersection(package["apps"]):
+            return "pipx"
+    if uv.is_file() and not pipx.exists() and uv.stat().st_size <= 1_048_576:
+        tool = tomllib.loads(uv.read_text(encoding="utf-8"))["tool"]
+        if (any(item.get("name") == _PACKAGE for item in tool["requirements"])
+                and any(item.get("name") in ("aag", "aag.exe") for item in tool["entrypoints"])):
+            return "uv"
+    return None
+
+
+def installation_origin(*, declared: str | None) -> dict:
+    prefix = Path(sys.prefix).resolve()
+    manager, evidence = "unknown", "No matching local tool receipt"
+    try:
+        pointer = prefix / _SITE / "aag.pth"
+        if prefix.name == "entry" and pointer.is_file():
+            active, _ = _current(prefix.parent, _local(prefix.parent, pointer))
+            selected = prefix.parent / "versions" / active["id"] / _SITE
+            if Path(__file__).resolve().is_relative_to(selected):
+                manager, evidence = "managed", "Active AAG selector and loaded package"
+        elif Path(__file__).resolve().is_relative_to(prefix / _SITE):
+            tool = _manager_receipt(prefix)
+            if tool:
+                manager, evidence = tool, "Matching local tool receipt and loaded package"
+            elif (distribution(_PACKAGE).read_text("INSTALLER") or "").strip() == "pip":
+                evidence = "pip installed the package. The environment owner is unconfirmed"
+    except (GovernanceError, ValueError, TypeError, KeyError, AttributeError, OSError,
+            PackageNotFoundError, RecursionError):
+        evidence = "Cannot confirm a local installation receipt"
+    if manager == "unknown" and declared in ("uv", "pipx", "pip"):
+        manager, evidence = declared, "Declared by operator, unverified"
+    guidance = {
+        "managed": "Inspect locally with aag upgrade --check. Use a verified kit or wheel.",
+        "uv": "Confirm the tool with uv tool list. Use uv tool upgrade or uninstall.",
+        "pipx": "Confirm the environment with pipx list. Use pipx upgrade or uninstall.",
+        "pip": "Use the isolated environment Python with -m pip install --upgrade or uninstall.",
+        "unknown": "Confirm the environment owner first. Inspect guidance with distribution --manager.",
+    }
+    return {"manager": manager, "evidence": evidence, "guidance": guidance[manager]}
 
 
 def _replace(pointer: Path, content: bytes) -> None:
@@ -305,16 +380,23 @@ def _activate(home: Path, pointer: Path, selected: dict, active: dict | None,
 def manage(*, command: str, home: Path | None, wheel: Path | None = None,
            wheelhouse: Path | None = None, with_mcp: bool = False,
            config: Path | None = None, runtime: Path | None = None,
-           check: bool = False, dry_run: bool = False) -> dict:
+           check: bool = False, dry_run: bool | None = None, bootstrap: bool = False,
+           requirements: Path | None = None, declared: str | None = None) -> dict:
     """Bootstrap, inspect or atomically change a dedicated operator installation."""
+    if command == "origin":
+        return installation_origin(declared=declared)
+    if command not in {"setup", "install", "upgrade", "rollback", "uninstall"}:
+        raise GovernanceError("invalid_selection", "Choose a local installation command")
     if home is None:
-        if Path(sys.prefix).name != "entry":
+        if command == "uninstall" or installation_origin(declared=None)["manager"] != "managed":
             raise GovernanceError("installation_required", "Use the managed executable or --home")
         home = Path(sys.prefix).parent
+    if command == "uninstall" and home.expanduser().absolute() != home.expanduser().resolve():
+        raise _conflict()
     home = home.expanduser().resolve()
     try:
         if command == "setup":
-            return _setup(home, dry_run=dry_run, check=check)
+            return _setup(home, dry_run=bool(dry_run), check=check)
         if sys.version_info[:2] not in ((3, 12), (3, 13)):
             raise GovernanceError("unsupported_python", "Choose Python 3.12 or 3.13")
         pointer = _local(home, home / "entry" / _SITE / "aag.pth")
@@ -322,10 +404,18 @@ def manage(*, command: str, home: Path | None, wheel: Path | None = None,
         _local(home, home / "entry" / _COMMAND)
         if command != "install" and not pointer.is_file():
             raise GovernanceError("installation_required", "Run the local bootstrap first")
+        if command == "uninstall":
+            lock = _local(home, home / "installation.lock")
+            if not lock.is_file() or lock.stat().st_nlink != 1:
+                raise _conflict()
+            with WorkspaceLock(lock):
+                active, previous = _current(home, pointer)
+                selected = {item["id"] for item in (active, previous) if item}
+                return uninstall(home, pointer, selected, dry_run=dry_run is not False)
         if check:
             active, previous = _current(home, pointer)
             _validate(home, active, home, entry=True)
-            _check_state(home, config, runtime)
+            _check_state(home, config, runtime, bootstrap=bootstrap)
             return _report(home, active, previous, False)
         if command == "install":
             _setup(home, dry_run=True, check=False)
@@ -333,12 +423,13 @@ def manage(*, command: str, home: Path | None, wheel: Path | None = None,
             active, previous = _current(home, pointer) if pointer.exists() else (None, None)
             if active is None and (command != "install" or (home / "entry").exists()):
                 raise _conflict()
+            if requirements and active and active["mcp"] != with_mcp:
+                raise GovernanceError("incompatible_installation", "Select the matching kit profile")
             with tempfile.TemporaryDirectory(dir=home, prefix="stage-") as temp:
                 work = Path(temp)
                 if active and command != "rollback":
-                    _validate(home, active, work, entry=True)
-                if active and command != "install":
-                    _check_state(home, config, runtime)
+                    _validate(home, active, work, entry=True, replacing=command == "upgrade")
+                _check_state(home, config, runtime, bootstrap=bootstrap)
                 if command == "rollback":
                     if not previous:
                         raise GovernanceError("rollback_unavailable", "No previous installation")
@@ -356,19 +447,21 @@ def manage(*, command: str, home: Path | None, wheel: Path | None = None,
                         raise GovernanceError("invalid_wheel", "Expected the AAG distribution")
                     if active and command == "install":
                         if (active["sha256"] != hashlib.sha256(staged.read_bytes()).hexdigest()
+                                or (requirements and active.get("requirements_sha256")
+                                    != hashlib.sha256(requirements.read_bytes()).hexdigest())
                                 or active["mcp"] != with_mcp):
                             raise GovernanceError("installation_exists", "Use upgrade for a different wheel")
                         _setup(home, dry_run=False, check=False)
                         return _report(home, active, previous, False)
                     selected = _candidate(home, staged, wheelhouse.resolve() if wheelhouse else None,
-                                          active["mcp"] if active else with_mcp, work, pending)
+                                          active["mcp"] if active else with_mcp, work, pending,
+                                          requirements)
                     selected["version"] = meta["Version"]
                     _validate(home, selected, work)
                     if not active:
                         _setup(home, dry_run=False, check=False)
                         _prepare_entry(home, selected, staged, work, pending)
-            if active:
-                _check_state(home, config, runtime)
+            _check_state(home, config, runtime, bootstrap=bootstrap)
             _activate(home, pointer, selected, active, pending)
             return _report(home, selected, active, True)
     except GovernanceError:

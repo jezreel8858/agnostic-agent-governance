@@ -76,6 +76,13 @@ O AAG não sobrescreve um manifesto existente ao repetir `init`.
 
 ## Configuração local
 
+`aag setup --home PATH` prepara `config/config.toml`, `runtime/`, `backups/`
+e `bundles/` fora dos checkouts. A localização do Python, dos executáveis,
+dos ambientes e caches de uv, pipx ou pip é escolhida separadamente pelo
+operador na [instalação](../how-to/installation.md). O modo gerenciado
+mantém `entry/`, `versions/` e `installation.lock` nesse home. Nenhum
+índice ou segredo de publicação faz parte do TOML do AAG.
+
 O TOML local aceita `runtime_dir`, `ecosystems`, `knowledge`, `mcp` e
 `observability`. Use UTF-8 com ou sem BOM, até 1 MiB, fora dos projetos.
 A tolerância ao BOM é exclusiva dos arquivos TOML do operador. Os bytes de

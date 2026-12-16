@@ -19,3 +19,4 @@ Mudanças futuras devem atualizar o status ou indicar o registro que as substitu
 | [0011](0011-governed-skill-imports.md) | Importação e distribuição de orientação externa por digest. |
 | [0012](0012-engineering-continuity.md) | Retomada, documentos consultivos e identidade das evidências. |
 | [0013](0013-parallel-work.md) | Identidade da demanda, coordenação local e isolamento da edição. |
+| [0014](0014-python-distribution.md) | Distribuição por wheel e kits com Python aprovado e critérios para reavaliar um executável autossuficiente. |
