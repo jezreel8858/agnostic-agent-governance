@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:integration-report",
+  "title": "Potential integration risks across selected worktrees",
+  "type": "object", "additionalProperties": false,
+  "required": ["schema_version", "authority", "targets", "risks", "checks", "limitations"],
+  "properties": {
+    "schema_version": {"const": "1"},
+    "authority": {"const": "guidance_only"},
+    "targets": {"type": "array", "maxItems": 64, "items": {"$ref": "#/$defs/target"}},
+    "risks": {"type": "array", "maxItems": 2016, "items": {"$ref": "#/$defs/risk"}},
+    "checks": {"const": ["refresh_base", "revalidate_inputs_and_controls", "repeat_affected_checks",
+                          "verify_dependencies_and_resources", "review_combined_changes"]},
+    "limitations": {"const": ["potential_conflicts_only", "no_semantic_guarantee", "declared_resources_only",
+                               "ignored_files_excluded", "no_merge"]}
+  },
+  "$defs": {
+    "tree": {"$ref": "urn:aag:contracts:v1:work-context#/properties/worktree_ref"},
+    "projects": {"type": "array", "maxItems": 64, "uniqueItems": true,
+                 "items": {"$ref": "urn:aag:contracts:v1:work-context#/properties/project_ref"}},
+    "commit": {"oneOf": [{"type": "null"}, {"$ref": "urn:aag:contracts:v1:work-handoff#/$defs/commit"}]},
+    "names": {"type": "array", "maxItems": 64, "uniqueItems": true,
+              "items": {"type": "string", "minLength": 1, "maxLength": 256}},
+    "target": {
+      "type": "object", "additionalProperties": false,
+      "required": ["work_id", "project_ref", "worktree_ref", "base", "current_base", "ancestor",
+                   "base_changed", "dependencies", "planned_count", "observed_count", "issues"],
+      "properties": {
+        "work_id": {"$ref": "urn:aag:contracts:v1:work-context#/properties/work_id"},
+        "project_ref": {"$ref": "urn:aag:contracts:v1:work-context#/properties/project_ref"},
+        "worktree_ref": {"$ref": "#/$defs/tree"},
+        "base": {"$ref": "#/$defs/commit"},
+        "current_base": {"$ref": "#/$defs/commit"},
+        "ancestor": {"$ref": "#/$defs/commit"},
+        "base_changed": {"type": ["boolean", "null"]},
+        "dependencies": {"$ref": "#/$defs/projects"},
+        "planned_count": {"type": "integer", "minimum": 0},
+        "observed_count": {"type": ["integer", "null"], "minimum": 0},
+        "issues": {"type": "array", "maxItems": 8, "uniqueItems": true,
+                   "items": {"type": "string", "minLength": 1, "maxLength": 128}}
+      }
+    },
+    "risk": {
+      "type": "object", "additionalProperties": false,
+      "required": ["left", "right", "bases_differ", "overlap_count", "overlaps", "truncated",
+                   "shared_resources", "depends_on"],
+      "properties": {
+        "left": {"$ref": "#/$defs/tree"},
+        "right": {"$ref": "#/$defs/tree"},
+        "bases_differ": {"type": "boolean"},
+        "overlap_count": {"type": "integer", "minimum": 0},
+        "overlaps": {
+          "type": "array", "maxItems": 32, "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["path", "left", "right"],
+            "properties": {
+              "path": {"type": "string", "minLength": 1, "maxLength": 512},
+              "left": {"enum": ["planned", "observed", "both"]},
+              "right": {"enum": ["planned", "observed", "both"]}
+            }
+          }
+        },
+        "truncated": {"type": "boolean"},
+        "shared_resources": {"$ref": "#/$defs/names"},
+        "depends_on": {"$ref": "#/$defs/projects", "maxItems": 2}
+      }
+    }
+  }
+}

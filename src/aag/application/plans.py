@@ -136,18 +136,29 @@ class Plans:
             raise GovernanceError("task_binding_conflict", "Expected the exact proposal digest")
         return report
 
-    def register(self, payload: dict) -> dict:
+    def register(self, payload: dict, *, imported: bool = False) -> dict:
         check_size(payload, 262_144)
         plan = validate("plan", payload)
         check_plan(plan)
-        for task in plan["tasks"]:
-            if "bounded_change" in task:
+        with self.operations.lock if imported else nullcontext():
+            if imported:
+                # Observe the whole declared scope, including files outside the
+                # individual tasks. A missing prospective file is not evidence.
+                cache = {}
+                for offset in range(0, len(plan["scope"]), 32):
+                    self._observe({"task_id": "import", "scope": plan["scope"][offset:offset + 32]},
+                                  allow_missing=True, cache=cache)
+            for task in plan["tasks"]:
+                if "bounded_change" not in task:
+                    continue
                 report = self._governed(task)
+                if imported and report["status"] not in {"pending_approval", "ready", "completed"}:
+                    raise GovernanceError("task_binding_conflict", "Review the current local proposal")
                 paths = {item["path"] for item in report["proposal"]["expected_manifest"]["files"]}
                 paths.discard(self.operations.context().project_file)
                 if set(task["scope"]) != paths:
                     raise GovernanceError("plan_scope_mismatch", task["task_id"])
-        self.store.register_plan(plan)
+            self.store.register_plan(plan)
         return plan_reference(plan)
 
     def _observe(self, task: dict, detail: dict | None = None, *, risk: bool = False,

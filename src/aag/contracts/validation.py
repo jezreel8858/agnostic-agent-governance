@@ -20,6 +20,8 @@ CONTRACT_KINDS = frozenset({
     "plan_guidance", "plan_handoff", "handoff_check",
     "reviewed_document_ref", "memory", "specification",
     "engineering_risk",
+    "workspace", "workspace_inventory", "work_handoff", "plan_transfer", "integration_report",
+    "work_context", "workspace_context", "work_request",
     "test_snapshot", "test_integrity",
     "behavior_corpus", "behavior_result",
     "operation_request", "policy", "host_capabilities", "authorization", "decision",

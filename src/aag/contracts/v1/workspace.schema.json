@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:workspace",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "workspace_id", "anchor", "discovery"],
+  "properties": {
+    "schema_version": {"const": "1"},
+    "workspace_id": {"type": "string", "pattern": "^wsp-[a-f0-9]{32}$", "maxLength": 36},
+    "anchor": {"const": "."},
+    "discovery": {"const": "ide"}
+  }
+}

@@ -55,6 +55,24 @@ def _workspace_identity(workspace: Path) -> str:
     return f"{identity}:{getattr(info, 'st_birthtime_ns', '')}"
 
 
+def workspace_evidence_scope(database: Path, workspace: Path, expected: str | None = None) -> str:
+    """Observe physical binding before opening or initializing any SQLite file."""
+    try:
+        info = database.lstat()
+        identity = directory_id(info)
+        if (not identity or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                or database.resolve() != database):
+            raise GovernanceError("storage_unavailable", "Expected the direct workspace database")
+        actual = _workspace_identity(workspace)
+        if expected is not None and actual != expected:
+            raise GovernanceError("workspace_identity_mismatch", "Workspace directory has changed")
+        return canonical_digest({"directory": actual, "file": identity,
+                                 "created": getattr(info, "st_birthtime_ns", None),
+                                 "database": str(database)})
+    except OSError as exc:
+        raise GovernanceError("storage_unavailable", "Cannot identify the workspace database") from exc
+
+
 def _check_binding(conn: sqlite3.Connection, workspace: Path, identity: str) -> int:
     row = conn.execute("SELECT directory_id, legacy_version FROM workspace_binding WHERE id=1").fetchone()
     if (row is None or row["directory_id"] != identity
@@ -203,19 +221,7 @@ class RunStore:
 
     def evidence_scope(self) -> str:
         """Bind optional continuity references to this physical workspace and store."""
-        try:
-            info = self.database.lstat()
-            identity = directory_id(info)
-            if (not identity or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
-                    or self.database.resolve() != self.database):
-                raise GovernanceError("storage_unavailable", "Expected the direct workspace database")
-            if _workspace_identity(self.workspace) != self.workspace_identity:
-                raise GovernanceError("workspace_identity_mismatch", "Workspace directory has changed")
-            return canonical_digest({"directory": self.workspace_identity, "file": identity,
-                                     "created": getattr(info, "st_birthtime_ns", None),
-                                     "database": str(self.database)})
-        except OSError as exc:
-            raise GovernanceError("storage_unavailable", "Cannot identify the workspace database") from exc
+        return workspace_evidence_scope(self.database, self.workspace, self.workspace_identity)
 
     @contextmanager
     def _transaction(self, *, opening: bool = False):

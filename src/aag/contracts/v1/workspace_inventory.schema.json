@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:workspace-inventory",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "complete", "folders"],
+  "properties": {
+    "schema_version": {"const": "1"},
+    "complete": {"type": "boolean"},
+    "folders": {
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path"],
+        "properties": {
+          "path": {"type": "string", "minLength": 1, "maxLength": 4096},
+          "alias": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$", "maxLength": 64}
+        }
+      }
+    }
+  }
+}

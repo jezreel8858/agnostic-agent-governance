@@ -119,8 +119,21 @@ def read_settings(config: Path) -> dict:
         raise GovernanceError("invalid_local_config", "Save the operator file as UTF-8") from exc
     except (tomllib.TOMLDecodeError, RecursionError) as exc:
         raise GovernanceError("invalid_local_config", "Invalid TOML. Check syntax and quoting") from exc
-    if set(values) - {"runtime_dir", "knowledge", "ecosystems", "mcp", "observability"}:
+    if set(values) - {"runtime_dir", "knowledge", "ecosystems", "mcp", "observability", "parallel"}:
         raise GovernanceError("invalid_local_config", "Unknown local configuration field")
+    parallel = values.get("parallel", {})
+    if (not isinstance(parallel, dict)
+            or parallel.keys() - {"allowed", "worktree_dir", "jetbrains", "lease_seconds"}
+            or not isinstance(parallel.get("allowed", []), list)
+            or len(parallel.get("allowed", [])) > 64
+            or not all(isinstance(p, str) and Path(p).is_absolute() and "\x00" not in p
+                       for p in parallel.get("allowed", []) +
+                       ([parallel["worktree_dir"]] if "worktree_dir" in parallel else []))
+            or type(parallel.get("lease_seconds", 1800)) is not int
+            or not 30 <= parallel.get("lease_seconds", 1800) <= 86400
+            or not isinstance(parallel.get("jetbrains", {}), dict)
+            or ("jetbrains" in parallel and set(parallel["jetbrains"]) != {"url"})):
+        raise GovernanceError("invalid_local_config", "Check parallel paths, lease and discovery settings")
     if "runtime_dir" in values and (
         not isinstance(values["runtime_dir"], str) or not values["runtime_dir"].strip()
     ):
