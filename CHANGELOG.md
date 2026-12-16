@@ -3,7 +3,7 @@
 O histórico registra alterações observáveis e limites relevantes. Uma seção
 de versão não implica publicação automática em um registry.
 
-## 0.2.0 — Primeira release distribuível (publicação pendente)
+## 0.2.0 — Primeira versão distribuível
 
 Esta versão reúne as entregas integradas desde a fundação 0.1.0. A presença
 deste changelog e do código não comprova publicação no registry.
@@ -137,7 +137,7 @@ As operações e tarefas locais continuam disponíveis sem essas integrações.
 - Pilotos reais de hosts permanecem pendentes. A versão do pack não altera
   implicitamente a versão do pacote Python nem publica uma release.
 
-### Compatibilidade e limites da release candidata
+### Compatibilidade e limites da versão
 
 - O pack atual é `software-engineering` 1.7.0. Contratos públicos mantêm
   suas versões próprias; os bancos de workspace permanecem SQLite v4,
@@ -146,9 +146,11 @@ As operações e tarefas locais continuam disponíveis sem essas integrações.
   exige CPython aprovado, compatível com o perfil e a plataforma.
 - Os controles se aplicam às operações integradas. Coordenação é local
   e cooperante; aprovação não autentica pessoas nem cria sandbox.
-- Publicação oficial, instalação a partir do índice público e homologação
-  corporativa/nativa ainda exigem evidência. A release não anuncia economia
-  de créditos nem ganhos de desempenho sem medições reais.
+- Verifique a publicação oficial e a proveniência nos
+  [GitHub Releases](https://github.com/jezreel8858/agnostic-agent-governance/releases).
+  A disponibilidade no índice não comprova homologação corporativa ou nativa.
+  Não há alegação de economia de créditos ou de ganhos de desempenho sem
+  medições reais.
 
 ## 0.1.0 — Fundação
 
