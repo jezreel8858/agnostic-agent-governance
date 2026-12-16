@@ -101,12 +101,19 @@ def _bootstrap(args, scripts, home, env):
         return [executable, "-NoProfile", "-NonInteractive", "-Command", expression], witness
     if shell == "git-bash":
         git = shutil.which("git.exe")
-        if not git:
+        if not git or os.name != "nt":
             raise RuntimeError("Git for Windows is required")
-        executable = Path(git).resolve().parents[1] / "bin" / "bash.exe"
+        version = subprocess.check_output([git, "--version"], env=env, text=True, timeout=15).strip()
+        if ".windows." not in version:
+            raise RuntimeError(f"Expected Git for Windows, got {version}")
+        root = Path(git).resolve(strict=True).parents[1]
+        executable = root / "bin" / "bash.exe"
+        # bin/bash.exe is the launcher. The running Bash must be the one in this
+        # Git distribution, regardless of the inherited, user-settable OSTYPE.
+        env["CHECK_BASH"] = (root / "usr" / "bin" / "bash.exe").resolve(strict=True).as_posix()
         env["MSYS2_ARG_CONV_EXCL"] = "*"
         env["CHECK_WITNESS"] = witness.as_posix()
-        check = '[[ -n "$BASH_VERSION" && "$OSTYPE" == msys* ]]'
+        check = '[[ -n "$BASH_VERSION" && "$BASH" -ef "$CHECK_BASH" ]]'
     elif shell == "bash":
         executable, check = "bash", '[[ -n "$BASH_VERSION" && "$OSTYPE" == linux* ]]'
     else:
@@ -114,7 +121,8 @@ def _bootstrap(args, scripts, home, env):
     flags = ["-f"] if shell == "zsh" else ["--noprofile", "--norc"]
     env.pop("BASH_ENV", None)
     env.pop("ENV", None)
-    expression = check + f' || exit 7; printf %s {shell} > "$CHECK_WITNESS" || exit 8; exec "$@"'
+    expression = (check + f' || {{ echo "Unexpected interpreter for {shell}" >&2; exit 7; }}; '
+                  f'printf %s {shell} > "$CHECK_WITNESS" || exit 8; exec "$@"')
     return [executable, *flags, "-c", expression, shell, *python], witness
 
 
@@ -137,7 +145,8 @@ def exercise(args, work: Path) -> None:
             assert result.returncode == 2, (result.stdout, result.stderr)
             assert json.loads(result.stderr)["error"]["code"] == error, result.stderr
         else:
-            assert result.returncode == 0, (result.stdout, result.stderr)
+            assert result.returncode == 0, (Path(command[0]).name, result.returncode,
+                                            result.stdout, result.stderr)
             return json.loads(result.stdout)
 
     command, witness = _bootstrap(args, scripts, home, env)

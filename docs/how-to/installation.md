@@ -252,7 +252,8 @@ ciclo de recuperação. As opções `windows-powershell`, `pwsh`, `git-bash`,
 `bash` e `zsh` exigem o interpretador correspondente. Para testar o facilitador
 use `--powershell` no lugar de `--shell`. Cada invocação precisa produzir um
 marcador pelo próprio shell. Para Git Bash o ensaio escolhe o Bash distribuído
-com Git for Windows e exige o ambiente MSYS. O CI reparte os shells entre
+com Git for Windows e exige que o executável em uso corresponda ao Bash
+da mesma distribuição. O CI reparte os shells entre
 os jobs existentes. Linux nativo não cobre WSL. Os runners não comprovam
 as permissões, as políticas ou a instalação nas IDEs da empresa.
 
