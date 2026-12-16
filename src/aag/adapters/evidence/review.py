@@ -7,8 +7,6 @@ from aag.adapters.evidence.filesystem import confined_path, read_bounded, sha256
 from aag.adapters.evidence.python_tests import parse_tests
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
-from aag.domain.models import OperationRequest, Policy
-from aag.domain.policy import evaluate
 from aag.domain.risk import assess_risk
 from aag.domain.scope import validate_relative_target
 from aag.domain.serialization import canonical_digest, canonical_json
@@ -186,7 +184,7 @@ def _checks(proposal):
             for op in proposal["operations"] if op["role"] == "verify"]
 
 
-def proposal_review(root, store, report, host, *, preimages=None):
+def proposal_review(root, store, report, *, preimages=None):
     """Inspect only declared test targets and the preceding immutable checks, if any."""
     proposal = report["proposal"]
     changes = proposal["operations"][0]["request"]["parameters"]["changes"]
@@ -222,10 +220,9 @@ def proposal_review(root, store, report, host, *, preimages=None):
         except (OSError, KeyError, UnicodeError, GovernanceError):
             gaps.add("preimage_unavailable")
     uncertain = report["status"] not in {"pending_approval", "ready", "completed"}
-    uncertain |= "workspace_has_unresolved_effects" in report["current_verification"]["reasons"]
-    controls = all(evaluate(OperationRequest.from_dict(item["run"]["request"]),
-                            Policy.from_dict(item["run"]["policy"]), host).status != "deny"
-                   for item in report["runs"])
+    reasons = report["current_verification"]["reasons"]
+    uncertain |= "workspace_has_unresolved_effects" in reasons
+    controls = "control_unavailable" not in reasons
     scope = [change["path"] for change in changes]
     try:
         return compare_tests({"schema_version": "1", "files": before, "checks": previous_checks},
@@ -236,4 +233,5 @@ def proposal_review(root, store, report, host, *, preimages=None):
         if exc.code not in {"request_too_large", "invalid_contract"}:
             raise
         empty = {"schema_version": "1", "files": [], "checks": []}
-        return compare_tests(empty, empty, incomplete=["review_size_limit"], scope=scope)
+        return compare_tests(empty, empty, incomplete=["review_size_limit"], scope=scope,
+                             uncertain=uncertain, controls_available=controls)

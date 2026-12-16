@@ -122,17 +122,20 @@ class BoundedChange:
         if blocker is not None:
             raise GovernanceError("workspace_busy", blocker)
 
-    def _environment_reasons(self, task: dict) -> list[str]:
+    def _environment_reasons(self, task: dict, *, check_controls: bool = True) -> list[str]:
         proposal = task["proposal"]
         reasons = []
         try:
             context = self.operations.context()
             reasons.extend(context.changes(proposal))
-            if task["completion"] is not None:
+            if check_controls:
+                # Preflight the whole proposal, including checks after the write.
+                # Operations.execute still authorizes each individual effect.
                 for operation in proposal["operations"]:
                     request = context.bind(OperationRequest.from_dict(operation["request"]))
                     if evaluate(request, context.policy, self.operations.host).status == "deny":
                         reasons.append("control_unavailable")
+                        break
             if canonical_digest(self.workflow()) != proposal["workflow_digest"]:
                 reasons.append("workflow_changed")
         except (GovernanceError, OSError) as exc:
@@ -149,7 +152,8 @@ class BoundedChange:
             if task["approval"] is not None:
                 return self._report(task)
             self._require_idle()
-            reasons = self._environment_reasons(task)
+            # check_approval below enforces the decision with the original error code.
+            reasons = self._environment_reasons(task, check_controls=False)
             if reasons:
                 raise GovernanceError("task_context_changed", ", ".join(reasons))
             if self.observe(self._paths(task)) != task["proposal"]["input_manifest"]:

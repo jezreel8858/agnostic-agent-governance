@@ -192,7 +192,7 @@ def inspect_task(service, task_id, revision):
         task = service.task_status(task_id, revision)
         preimages = {}
         result = preview(service.workspace, task, _registered_project(service.workspace), preimages=preimages)
-        review = proposal_review(service.workspace, service.store, task, service.host, preimages=preimages)
+        review = proposal_review(service.workspace, service.store, task, preimages=preimages)
         return {**result, "test_integrity": review, "risk": review["risk"],
                 "reuse": views.verification_reuse(task)}
 
@@ -459,7 +459,7 @@ class GovernanceService:
     def task_risk(self, report: dict) -> dict:
         from aag.adapters.evidence.review import proposal_review
 
-        return proposal_review(self.workspace, self.store, report, self.host)["risk"]
+        return proposal_review(self.workspace, self.store, report)["risk"]
 
     def prepare(self, request: dict) -> dict:
         return self._operations.prepare(request)

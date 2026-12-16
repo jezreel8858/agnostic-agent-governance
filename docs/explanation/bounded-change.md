@@ -33,6 +33,13 @@ serviço deriva as autorizações exatas dos runs; não aceita aprovações envi
 pelo modelo como parte da tarefa. Se as entradas relevantes mudarem, não
 troque apenas o digest para fazer uma aprovação antiga servir à nova situação.
 
+Antes do primeiro efeito, o runtime avalia a política para a escrita e
+todos os checks da proposta. Por exemplo, se o host perdeu o controle
+`command_allowlist`, o comando obrigatório ficou indisponível e a escrita
+não começa. A aprovação registrada continua no histórico. Cada efeito
+passa por nova verificação imediatamente antes de ser executado. A perda
+de um controle entre efeitos ainda pode deixar uma alteração parcial.
+
 ## Conclusão histórica e validade atual
 
 `completion` registra a conclusão sustentada pelos runs previstos. Os checks
@@ -46,13 +53,21 @@ serve para as entradas observadas no workspace? As razões em
 Modificar código, teste ou configuração abrangidos pode invalidar a conclusão
 atual sem alterar o resultado histórico da operação que já terminou.
 
+Cada check precisa vincular a mesma proposta, os manifestos e a identidade
+física do workspace e do banco. Um check de cliente anterior sem
+`workspace_binding` permanece histórico. O AAG não preenche esse campo
+retroativamente. Sem validade atual, o plano recusa novas atribuições de
+implementação e revisão, e os dependentes continuam bloqueados.
+
 ```mermaid
 flowchart TD
     P["Proposta e inputs congelados"] --> A["Aprovação do digest"]
-    A --> E["Escrita e checks governados"]
+    A --> P1{"Controles disponíveis para todas as operações?"}
+    P1 -->|Sim| E["Escrita e checks com revalidação individual"]
+    P1 -->|Não| B["Bloqueio antes do primeiro efeito"]
     E -->|Evidência suficiente| C["Conclusão histórica"]
     E -->|Efeito incerto| R["Reconciliação"]
-    C --> V{"Inputs atuais correspondem?"}
+    C --> V{"Vínculos, controles e inputs continuam válidos?"}
     V -->|Sim| OK["Verificação atual válida"]
     V -->|Não| STALE["Evidência histórica preservada"]
 ```

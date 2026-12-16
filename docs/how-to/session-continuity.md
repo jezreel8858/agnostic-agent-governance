@@ -169,6 +169,23 @@ não prova isolamento de arquivos nem permite execução concorrente.
 Um efeito local incerto bloqueia a continuidade do workspace. Reconcile
 explicitamente. O perfil `risk` orienta a revisão e preserva os controles.
 
+Antes de recomendar uma tarefa guiada, `guidance` e `handoff` conferem o
+escopo declarado sob o mesmo lock da consulta. Um alvo protegido
+(`protected_target`), leitura sem autorização (`operation_denied`) ou
+observação inviável (`observation_unavailable`) bloqueia a tarefa. Use
+`explain` para consultar o motivo e `unavailable` para o detalhe da falha.
+Uma tarefa independente pode continuar disponível. Se apenas o arquivo
+final ainda não existe e o diretório pai é válido, `planned_creation`
+permite planejar a criação. Para registrar a implementação, o arquivo já
+deve existir. As observações compartilhadas expiram ao fim da consulta.
+
+Em proposta governada, a falta de controle obrigatório
+(`control_unavailable`) impede a recomendação de execução. O runtime
+confere a política de todas as operações antes de iniciar os efeitos e
+revalida cada efeito individualmente. Se um controle se perder depois
+da escrita, inspecione os runs e siga o [guia de recuperação](recovery.md).
+Uma operação já concluída não é repetida pela retomada.
+
 ## Transferir uma referência após compactação
 
 No Copilot do IntelliJ ou no Codex, peça ao agente que use
