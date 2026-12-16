@@ -51,6 +51,15 @@ contornar conteúdo pendente.
 
 ## Validar proporcionalmente
 
+Para continuidade e revisão, escolha os casos pertinentes entre
+`tests/integration/test_evolution_continuity.py`, `test_reviewed_documents.py`,
+`test_engineering_review.py` e `test_evolution_scenario.py`. A última prova
+abre dois processos com projetos descartáveis. Para a distribuição, use
+`tests/conformance/test_host_inventory.py` e `test_skill_audit.py`.
+O [avaliador offline](benchmarks/README.md) distingue traços sintéticos,
+execução do núcleo e medições de transporte. Inclua contraprovas quando
+alterar uma regra ou sinal. Reserve a matriz completa para o Actions.
+
 Execute localmente os testes dos comportamentos que você modificou, usando
 arquivos ou node IDs específicos. Por exemplo:
 

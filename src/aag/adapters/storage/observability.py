@@ -13,7 +13,7 @@ from pathlib import Path
 from statistics import median
 
 from aag.adapters.storage.locking import WorkspaceLock
-from aag.contracts.capabilities import tool_names
+from aag.contracts.capabilities import GROUPS, tool_names
 from aag.contracts.distribution import VERSION
 from aag.domain.errors import GovernanceError
 
@@ -24,12 +24,18 @@ _OPERATIONS = set(tool_names(True)) | {
     "plan.list", "plan.status", "plan.register", "plan.record", "consultation.prepare",
     "consultation.status", "consultation.verify", "consultation.execute", "consultation.reconcile",
     "skills.import", "skills.list", "skills.inspect", "skills.approve", "skills.revoke",
-    "skills.curate", "skills.verify-bundle",
+    "skills.curate", "skills.verify-bundle", "skills.audit", "host.register", "next", "explain", "risk",
+    *GROUPS["documents"],
+    *(f"{kind}.{action}" for kind in ("memory", "spec") for action in (
+        "propose", "inspect", "query", "current", "review", "accept", "replace", "withdraw",
+        "revalidate", "export", "compare",
+    )),
 }
 _RESULTS = {
     "ok", "passed", "error", "failed", "pending_approval", "ready", "running",
     "needs_reconciliation", "stale", "incomplete", "superseded", "succeeded",
     "prepared", "blocked", "completed", "rendered", "verified", "conflict",
+    "current", "changed", "registered", "differences", "identical", "findings", "not_verified",
 }
 _CODES = {
     "plan_not_found", "plan_superseded", "task_not_found", "run_not_found", "invalid_contract",

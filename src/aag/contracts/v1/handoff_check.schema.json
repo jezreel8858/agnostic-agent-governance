@@ -1,0 +1,20 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"urn:aag:contracts:v1:handoff-check",
+  "title":"Reobserved handoff and current local advice",
+  "type":"object","additionalProperties":false,
+  "required":["schema_version","authority","status","changes","reference","guidance"],
+  "properties":{
+    "schema_version":{"const":"1"},
+    "authority":{"const":"guidance_only"},
+    "status":{"enum":["changed","current"]},
+    "changes":{"type":"array","maxItems":7,"uniqueItems":true,
+               "items":{"enum":["plan_superseded","plan_digest_changed","facts_changed","observations_changed",
+                                "document_changed","reference_changed","observation_unavailable"]}},
+    "reference":{"$ref":"urn:aag:contracts:v1:plan-handoff"},
+    "guidance":{"$ref":"urn:aag:contracts:v1:plan-guidance"}
+  },
+  "if":{"properties":{"status":{"const":"current"}}},
+  "then":{"properties":{"changes":{"maxItems":0}}},
+  "else":{"properties":{"changes":{"minItems":1}}}
+}

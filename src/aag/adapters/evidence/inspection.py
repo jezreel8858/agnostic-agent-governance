@@ -8,7 +8,7 @@ from aag.domain.errors import GovernanceError
 from aag.domain.serialization import canonical_digest
 
 
-def _difference(root: Path, change: dict) -> dict:
+def _difference(root: Path, change: dict, preimages) -> dict:
     name = change["path"]
     detail = {"path": name, "before_sha256": change["before_sha256"],
               "after_sha256": sha256(change["content"].encode())}
@@ -18,6 +18,8 @@ def _difference(root: Path, change: dict) -> dict:
         if (sha256(raw) if raw is not None else None) != change["before_sha256"]:
             return {**detail, "status": "preimage_changed"}
         before = (raw or b"").decode()
+        if preimages is not None and raw is not None and len(raw) <= 131072:
+            preimages[name] = raw
         after = change["content"]
         if len(before) + len(after) > 131072 or before.count("\n") + after.count("\n") > 4000:
             return {**detail, "status": "diff_too_large"}
@@ -30,7 +32,7 @@ def _difference(root: Path, change: dict) -> dict:
         return {**detail, "status": "diff_unavailable"}
 
 
-def preview(root: Path, task: dict, project_id: str) -> dict:
+def preview(root: Path, task: dict, project_id: str, *, preimages=None) -> dict:
     proposal = task["proposal"]
     if canonical_digest(proposal) != task["proposal_digest"]:
         raise GovernanceError("stored_task_mismatch", "Check the stored task proposal")
@@ -38,7 +40,7 @@ def preview(root: Path, task: dict, project_id: str) -> dict:
     for operation in proposal["operations"]:
         parameters = operation["request"]["parameters"]
         if operation["role"] == "apply":
-            changes.extend(_difference(root, change) for change in parameters["changes"])
+            changes.extend(_difference(root, change, preimages) for change in parameters["changes"])
         else:
             checks.append({**parameters, "inputs": operation["declared_inputs"]})
     current = task["current_verification"]

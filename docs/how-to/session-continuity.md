@@ -88,6 +88,35 @@ ou exportação. Ao alternar de modelo, transfira só a referência, plano,
 revisão, digest e fatos relevantes. Revalide antes de agir. Progresso e
 pareceres nunca aprovam nem executam operações.
 
+### Consultar retomada e verificações juntas
+
+Use `resume_with_reuse` quando também precisar conferir a cobertura da
+verificação da tarefa selecionada. A CLI e a ferramenta MCP `plan_status`
+produzem o contrato `plan_resume_with_reuse` v1 com a mesma observação.
+
+```powershell
+$response = & $aag @target plan status cache --view resume_with_reuse | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw 'Confira a seleção do plano' }
+$data = if ($response.PSObject.Properties['result']) { $response.result } else { $response }
+$data.resume.next_task_id
+$data.reuse | ConvertTo-Json -Depth 20
+```
+
+No MCP, envie `{"plan_id":"cache","view":"resume_with_reuse"}` e acrescente
+`project_ref` em ecossistema. O campo `resume` preserva a resposta original
+de `view="resume"`. O campo `reuse` vale `null` para tarefa guiada, ausência
+de próxima tarefa ou relatório governado indisponível. Se houver relatório,
+confira `reusable`, `scope` e `invalidations`. Uma evidência válida não
+autoriza efeitos. Os seletores de tarefa e registro e a exportação continuam
+reservados às visões que os aceitam.
+
+Para repetir a prova do contrato original, execute
+`python scripts/check_resume_compatibility.py` em um clone com `f0b55e3`
+disponível. O script extrai o validador dessa revisão por `git archive` e
+confere em outro processo as respostas atuais para uma tarefa guiada e
+uma governada pendente, concluída e obsoleta. Tudo ocorre em diretório
+temporário externo.
+
 ## Investigar pendências
 
 A consulta `pending` v1 lista até 50 referências do projeto selecionado,
@@ -110,3 +139,115 @@ O status de run é histórico. A tarefa revalida os inputs e a consulta
 apresenta os limites e a atualidade das fontes citadas. Nenhuma dessas
 consultas repete o efeito. Reconcilie incertezas explicitamente e confira
 a proposta integral com `task inspect` antes da aprovação.
+
+## Escolher e explicar a próxima ação
+
+Com os mesmos `$aag` e `$target` do início do guia, consulte o plano já
+cadastrado. Substitua `cache`, `replace` e a revisão pelos valores do seu plano.
+
+```powershell
+& $aag @target next cache --format human
+& $aag @target explain cache --task-id replace --plan-revision 1
+& $aag @target plan status cache --view guidance --task-id replace
+```
+
+Os três comandos e o MCP `plan_status(view="guidance")` usam a mesma
+decisão consultiva. Em `plan_guidance`, `next_task_id` conserva a primeira
+tarefa com pré-requisitos satisfeitos segundo o status legado.
+`selected_task_id` identifica o foco solicitado ou a primeira atividade
+efetivamente disponível na ordem do plano. A primeira tarefa pode aguardar
+aprovação enquanto outra independente está disponível. Sem alternativa,
+o resultado explica o bloqueio. Consulte `recommendation` para ver o motivo,
+o papel responsável e a forma segura de prosseguir.
+
+Cada item em `tasks` indica disponibilidade, resultado relatado,
+conclusão governada verificada, bloqueios e pré-requisitos diretos e
+transitivos. A lista transitiva inclui os diretos. O seletor de tarefa
+mantém os pré-requisitos no recorte. `independent_task_ids` indica as
+tarefas sem vínculo de precedência com o foco. Essa independência lógica
+não prova isolamento de arquivos nem permite execução concorrente.
+Um efeito local incerto bloqueia a continuidade do workspace. Reconcile
+explicitamente. O perfil `risk` orienta a revisão e preserva os controles.
+
+Antes de recomendar uma tarefa guiada, `guidance` e `handoff` conferem o
+escopo declarado sob o mesmo lock da consulta. Um alvo protegido
+(`protected_target`), leitura sem autorização (`operation_denied`) ou
+observação inviável (`observation_unavailable`) bloqueia a tarefa. Use
+`explain` para consultar o motivo e `unavailable` para o detalhe da falha.
+Uma tarefa independente pode continuar disponível. Se apenas o arquivo
+final ainda não existe e o diretório pai é válido, `planned_creation`
+permite planejar a criação. Para registrar a implementação, o arquivo já
+deve existir. As observações compartilhadas expiram ao fim da consulta.
+
+Em proposta governada, a falta de controle obrigatório
+(`control_unavailable`) impede a recomendação de execução. O runtime
+confere a política de todas as operações antes de iniciar os efeitos e
+revalida cada efeito individualmente. Se um controle se perder depois
+da escrita, inspecione os runs e siga o [guia de recuperação](recovery.md).
+Uma operação já concluída não é repetida pela retomada.
+
+## Transferir uma referência após compactação
+
+No Copilot do IntelliJ ou no Codex, peça ao agente que use
+`plan_status(plan_id="cache", task_id="replace", view="handoff")`.
+Guarde o resultado JSON de `plan_handoff` no local autorizado para a troca
+de sessão. Em ecossistema, use o `result` e preserve `project_ref` ao lado.
+Na outra sessão, selecione o mesmo projeto e passe a referência no campo
+`handoff` de `plan_status`, com o mesmo `plan_id` e `view="handoff"`.
+Esse percurso independe de notificações de compactação ou do histórico
+da conversa. Pela CLI, use um arquivo externo novo e UTF-8 sem BOM.
+
+```powershell
+$reference = Join-Path $env:TEMP ("aag-" + [guid]::NewGuid() + ".json")
+$json = & $aag @target plan status cache --view handoff --task-id replace
+if ($LASTEXITCODE -ne 0) { throw 'Não foi possível gerar a referência' }
+[IO.File]::WriteAllText($reference, $json, [Text.UTF8Encoding]::new($false))
+& $aag @target plan status cache --view handoff --handoff $reference
+```
+
+A CLI também aceita o envelope de ecossistema quando a seleção coincide.
+A referência inclui vínculos por digest, revisão e versão dos fatos,
+identificadores de registros e checks e referências de decisões do plano.
+Contém identificadores do projeto em forma de digest e IDs técnicos do
+trabalho. Proteja o arquivo como metadado local. Ele não contém histórico
+de conversa, comandos, texto dos pareceres ou credenciais de aprovação.
+É possível vincular até oito referências de memória ou especificação
+aceitas e vigentes por `--document-ref ARQUIVO` repetido, ou
+`document_refs` no MCP com consultas de documentos habilitadas.
+Use o objeto `reviewed_document_ref` completo de cada revisão aceita.
+Na retomada os vínculos retirados ou superados deixam de aparecer.
+
+O resultado `handoff_check` compara a referência com o mesmo banco físico,
+workspace, configuração, plano, fatos e observações atuais. A substituição
+do banco ou projeto exige conferir a origem. `changed` identifica alterações
+ou impossibilidade de observação em `changes`. Examine a orientação atual em
+`guidance`, inclusive antes de adotar a nova `reference`. Uma referência
+`current` indica correspondência com o estado observado. Confira separadamente
+aprovação, bloqueios e validade das evidências. A validade pode mudar mesmo
+sem um novo fato. A releitura protege contra operações cooperantes e
+confere a versão ao terminar. Edições externas ainda podem ocorrer a qualquer
+momento. Uma referência não é assinatura de autoria nem autorização.
+
+## Reaproveitar verificações observadas
+
+Em tarefas governadas, `reuse` aparece em `task inspect`, no status compacto
+de tarefa e nas consultas de plano que detalham a verificação do foco.
+O contrato `verification_reuse` indica `reusable`, os runs válidos,
+digests da proposta e dos inputs, checks e motivos de invalidação.
+`repeat_checks` é uma indicação para replanejar a validação. Uma execução
+incerta exige recuperação explícita antes de qualquer nova tentativa.
+Use `task status` completo para conferir os arquivos, comandos e observações.
+
+A consulta exige a proposta exata, configuração, política, workflow,
+comando efetivo, controles, vínculos dos runs e os manifestos antes e depois
+dos checks. Os checks novos identificam o banco e o workspace por digest
+em `verification.task_inputs.workspace_binding`. Evidência histórica sem
+esse vínculo continua legível e recebe `verification_scope_unknown` em
+`current_verification.reasons`. Um vínculo diferente gera
+`verification_scope_changed`. Nos dois casos, a conclusão e o parecer
+anteriores permanecem no histórico, sem sustentar novas implementações,
+revisões ou a liberação de dependentes locais ou em outro projeto.
+Para obter evidência atual, revise o estado presente e prepare uma nova
+proposta com aprovação explícita. A cobertura se limita aos inputs declarados. O ambiente
+inteiro e dependências implícitas não foram atestados. Nenhum resultado
+substitui a revalidação imediatamente anterior aos efeitos.

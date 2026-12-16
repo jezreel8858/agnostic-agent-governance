@@ -1,0 +1,55 @@
+{
+  "schema_version": "1",
+  "plan_id": "cache",
+  "plan_revision": 1,
+  "baseline": {
+    "repository": "demo",
+    "revision": "fixture-1"
+  },
+  "objective": "Confirm expiry at the time boundary",
+  "scope": [
+    "cache.py",
+    "test_cache.py"
+  ],
+  "validation": [
+    "Run boundary cases"
+  ],
+  "acceptance_criteria": [
+    "At expiry lookup returns None"
+  ],
+  "decisions": [
+    "Use logical time"
+  ],
+  "tasks": [
+    {
+      "task_id": "boundary",
+      "scope": [
+        "cache.py"
+      ],
+      "objective": "Fix equality",
+      "validation": [
+        "Read boundary condition"
+      ],
+      "acceptance_criteria": [
+        "Expiry is exclusive"
+      ]
+    },
+    {
+      "task_id": "verify",
+      "scope": [
+        "test_cache.py"
+      ],
+      "objective": "Review boundary case",
+      "depends_on": [
+        "boundary"
+      ],
+      "validation": [
+        "Observe the focused test"
+      ],
+      "acceptance_criteria": [
+        "Both sides covered"
+      ],
+      "review_required": true
+    }
+  ]
+}

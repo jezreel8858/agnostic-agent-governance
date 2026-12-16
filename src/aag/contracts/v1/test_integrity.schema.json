@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:test-integrity",
+  "type": "object",
+  "additionalProperties": false,
+  "if": {"properties": {"base_digest": {"type": "null"}}},
+  "then": {
+    "properties": {
+      "status": {"const": "inconclusive"}, "candidate_digest": {"type": "null"},
+      "findings": {"maxItems": 0}, "gaps": {"minItems": 1}
+    }
+  },
+  "else": {"properties": {"candidate_digest": {"type": "string"}}},
+  "required": ["schema_version", "status", "base_digest", "candidate_digest", "authority", "findings", "gaps", "limitations", "risk"],
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "status": {
+      "enum": ["partial", "inconclusive", "signals", "no_signals"]
+    },
+    "base_digest": {
+      "type": ["string", "null"],
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "candidate_digest": {
+      "type": ["string", "null"],
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "authority": {
+      "const": "guidance_only"
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "rule": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "severity": {
+            "enum": ["medium", "high"]
+          },
+          "path": {
+            "type": ["string", "null"],
+            "maxLength": 1024
+          },
+          "line": {
+            "type": ["integer", "null"],
+            "minimum": 1
+          },
+          "basis": {
+            "enum": ["suspicion", "structure"]
+          },
+          "evidence": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "explanation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "recommendation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          }
+        },
+        "required": ["rule", "severity", "path", "line", "basis", "evidence", "explanation", "recommendation"],
+        "additionalProperties": false
+      },
+      "maxItems": 128
+    },
+    "gaps": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      },
+      "maxItems": 16
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 160
+      },
+      "maxItems": 8
+    },
+    "risk": {
+      "$ref": "urn:aag:contracts:v1:engineering-risk"
+    }
+  }
+}

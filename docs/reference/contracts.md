@@ -11,7 +11,11 @@ na rede.
 | [`project_resolution`](../../src/aag/contracts/v1/project_resolution.schema.json) | Uma raiz registrada, inicializada e com identidade válida. |
 | [`plan_list`](../../src/aag/contracts/v1/plan_list.schema.json) | Página de revisões mais recentes com cursor estável por ID. |
 | [`plan_resume`](../../src/aag/contracts/v1/plan_resume.schema.json) | Fatos de retomada, dependências, evidências e referências para detalhe. |
+| [`plan_resume_with_reuse`](../../src/aag/contracts/v1/plan_resume_with_reuse.schema.json) | Retomada v1 e cobertura da verificação da tarefa selecionada em uma única consulta. |
 | [`pending`](../../src/aag/contracts/v1/pending.schema.json) | Referências operacionais históricas limitadas ao projeto. |
+| [`memory`](../../src/aag/contracts/v1/memory.schema.json) | Revisão de conhecimento de engenharia com procedência, condições de validade e referências. |
+| [`specification`](../../src/aag/contracts/v1/specification.schema.json) | Requisitos, regras, critérios e vínculos declarados por revisão funcional. |
+| [`reviewed_document_ref`](../../src/aag/contracts/v1/reviewed_document_ref.schema.json) | Identidade exata de uma revisão no workspace correspondente. |
 | `operation_request` | Identidade, capability, efeito, alvos e parâmetros do pedido. |
 | `policy` | Efeitos permitidos, paths protegidos, controles e aprovação. |
 | `host_capabilities` | Host, superfície, versão, plataforma, capacidades e controles declarados. |
@@ -65,7 +69,57 @@ riscos e decisões por etapa e código. Nomes e descrições entram pelos bytes
 exatos de `SKILL.md`. Datas, aprovação e revogação são fatos separados.
 O [guia do operador](../how-to/skill-imports.md) descreve a validação semântica.
 
+## Documentos de engenharia
+
+`memory` e `specification` v1 identificam uma revisão imutável por
+`kind`, `id` e `revision`. O ID tem até 96 caracteres. O documento JSON
+canônico tem até 64 KiB. Uma proposta deve suceder a última revisão
+esperada. O runtime observa no máximo oito arquivos relativos em `inputs`.
+
+A referência v1 contém também o digest SHA-256 do objeto canônico
+`{namespace, document, inputs}`. O namespace vincula a localização do
+banco e a identidade física do workspace. Os inputs são observações locais
+e o documento é portátil. Parecer, aceite, substituição e retirada são
+fatos separados, vinculados à revisão e ao digest. Reabrir um documento
+exportado em outro workspace não transporta o aceite.
+
+Em uma especificação, mantenha o ID do requisito e o ID do critério dentro
+dele. A comparação associa `R1/C1` às referências de evidências possivelmente
+afetadas. `validation` é `not_verified`, inclusive quando há nomes de testes
+ou evidências declarados. A aceitação é consultiva. Consulte o
+[guia de revisão e retirada](../how-to/reviewed-documents.md).
+
 ## Colaboração
+
+A visão optativa `plan_guidance` informa elegibilidade, dependências, bloqueios,
+papel sugerido, próximo passo e classificação `engineering_risk`. A seleção
+legada `next_task_id` continua separada de `selected_task_id`. A referência
+`plan_handoff` transporta vínculos e IDs sem conteúdo do projeto.
+`handoff_check` devolve a referência reobservada, diferenças e orientação.
+Veja o [procedimento de retomada](../how-to/session-continuity.md).
+
+O contrato fechado `plan_resume` v1 exclui `reuse`. Em
+`plan_resume_with_reuse` v1, `resume` segue integralmente o schema original.
+O campo irmão `reuse` segue `verification_reuse` ou vale `null` quando não há
+relatório governado para a tarefa selecionada. O status compacto da tarefa
+mantém seu próprio campo `reuse`.
+
+O digest `workspace_binding` em cada check vincula o workspace e o arquivo
+do banco. A ausência desse campo mantém a conclusão no histórico com
+`current_verification.valid=false`. Essa mesma avaliação governa o reuso,
+os registros de implementação e revisão e a validade dos pré-requisitos
+locais e do ecossistema. O diagnóstico nunca autoriza repetir a operação.
+
+### Contratos auxiliares de inspeção
+
+| Entrada ou resultado v1 | Interpretação |
+| --- | --- |
+| `host_inventory` e `host_registration` | Inventário local imutável e recibo do registro por digest, vinculados ao host, origem e destino físico. |
+| `host_comparison` | Comparação de duas ou três versões. Sem origem confiável, não atribui autoria das diferenças. |
+| `skill_audit` | Estado do catálogo e achados por regra, gravidade e cópia conhecida. |
+| `test_snapshot` e `test_integrity` | Arquivos e checks explícitos e [sinais estruturais limitados](../how-to/test-integrity.md). Não há execução dos alvos. |
+| `engineering_risk` | Perfil derivado, motivos e recomendações consultivas. Nenhum pedido recebe um campo para substituir o perfil. |
+| `behavior_corpus` e `behavior_result` | Casos versionados e [medições offline](../../benchmarks/README.md) com identidade do corpus, traços e controles sintéticos. |
 
 O manifesto do pack aceita `skills[].references` opcional, com até 16 caminhos
 distintos em `skills/<id>/references/<nome>.md`. O limite de leitura é

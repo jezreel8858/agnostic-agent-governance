@@ -11,6 +11,8 @@ from typing import TYPE_CHECKING
 from aag.application.operations import Operations
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
+from aag.domain.models import OperationRequest
+from aag.domain.policy import evaluate
 from aag.domain.serialization import canonical_digest, canonical_json
 from aag.domain.tasks import (
     COMPLETION_KIND,
@@ -120,11 +122,20 @@ class BoundedChange:
         if blocker is not None:
             raise GovernanceError("workspace_busy", blocker)
 
-    def _environment_reasons(self, task: dict) -> list[str]:
+    def _environment_reasons(self, task: dict, *, check_controls: bool = True) -> list[str]:
         proposal = task["proposal"]
         reasons = []
         try:
-            reasons.extend(self.operations.context().changes(proposal))
+            context = self.operations.context()
+            reasons.extend(context.changes(proposal))
+            if check_controls:
+                # Preflight the whole proposal, including checks after the write.
+                # Operations.execute still authorizes each individual effect.
+                for operation in proposal["operations"]:
+                    request = context.bind(OperationRequest.from_dict(operation["request"]))
+                    if evaluate(request, context.policy, self.operations.host).status == "deny":
+                        reasons.append("control_unavailable")
+                        break
             if canonical_digest(self.workflow()) != proposal["workflow_digest"]:
                 reasons.append("workflow_changed")
         except (GovernanceError, OSError) as exc:
@@ -141,7 +152,8 @@ class BoundedChange:
             if task["approval"] is not None:
                 return self._report(task)
             self._require_idle()
-            reasons = self._environment_reasons(task)
+            # check_approval below enforces the decision with the original error code.
+            reasons = self._environment_reasons(task, check_controls=False)
             if reasons:
                 raise GovernanceError("task_context_changed", ", ".join(reasons))
             if self.observe(self._paths(task)) != task["proposal"]["input_manifest"]:
@@ -166,7 +178,8 @@ class BoundedChange:
         except (GovernanceError, OSError) as exc:
             context_reasons.append(getattr(exc, "code", "inputs_unavailable"))
         status, reasons = current_verification(
-            task, entries, manifest, context_reasons, unresolved=self.store.local_blocker() is not None,
+            task, entries, manifest, context_reasons, workspace_binding=self.store.evidence_scope(),
+            unresolved=self.store.local_blocker() is not None,
         )
         return validate("task", {
             **task, "status": status, "runs": entries,
@@ -206,14 +219,16 @@ class BoundedChange:
                     applied = self.store.task_runs(task_id, proposal_revision)[0]["run"]
                     if not write_observed(applied):
                         return self._report(task)
-                    inputs = {"paths": paths, "expected": expected, "binding": binding}
+                    inputs = {"paths": paths, "expected": expected, "binding": binding,
+                              "workspace_binding": self.store.evidence_scope()}
                 result = self.operations.execute(
                     run["run_id"], owner=(task_id, proposal_revision), task_inputs=inputs,
                 )
                 if result["status"] != "succeeded":
                     return self._report(task)
             entries = self.store.task_runs(task_id, proposal_revision)
-            if (completion_reasons(task, entries) or self._environment_reasons(task)
+            if (completion_reasons(task, entries, workspace_binding=self.store.evidence_scope())
+                    or self._environment_reasons(task)
                     or self.observe(paths) != expected):
                 return self._report(task)
             if task["completion"] is None:

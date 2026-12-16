@@ -146,6 +146,14 @@ a composição e a direção dessas dependências.
 
 ## Estado e portabilidade
 
+O [ADR 0012](../architecture/decisions/0012-engineering-continuity.md)
+explica a identidade local das observações e a extensão de documentos.
+A orientação deriva do mesmo histórico observado pelo status. O runtime
+reutiliza a observação somente dentro da leitura coerente. A execução
+mantém sua própria revalidação. A comparação de testes examina dados
+delimitados e informa o risco consultivo. O avaliador de política continua
+sendo a autoridade para admitir ou recusar uma operação.
+
 A configuração resolve os caminhos locais na entrada. O estado operacional
 fica fora do checkout e usa SQLite local. Cache e temporários têm papéis
 distintos do estado necessário à recuperação.

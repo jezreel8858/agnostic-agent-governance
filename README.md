@@ -42,6 +42,18 @@ do commit que você pretende utilizar.
 
 ## Trabalhar entre sessões
 
+Para descobrir o próximo passo, use `aag next ID`. Para explicar um bloqueio,
+use `aag explain ID --task-id TAREFA`. As duas consultas preservam o escopo
+do projeto selecionado e distinguem progresso relatado de check verificado.
+Antes de trocar de modelo ou sessão, gere uma [referência compacta](docs/how-to/session-continuity.md)
+com `aag plan status ID --view handoff`. Revalide a referência ao retornar.
+
+O [laboratório com IntelliJ e Codex](docs/how-to/evolution.md) reúne instalação
+por Python, dois projetos e atualização de projeções com `host register`,
+`host diff` e `skills audit`. Consulte os guias de
+[memória e especificações revisadas](docs/how-to/reviewed-documents.md)
+e de [integridade dos testes e risco](docs/how-to/test-integrity.md).
+
 Peça ao modelo que investiga a mudança para registrar o plano. Na próxima
 sessão, escolha quem vai implementar e peça para retomar o próximo item.
 Quando for útil, outra sessão pode revisar a unidade entregue. O AAG confere

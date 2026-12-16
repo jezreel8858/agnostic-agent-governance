@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:plan-guidance",
+  "title": "Task eligibility and advisory next action",
+  "type": "object", "additionalProperties": false,
+  "required": ["schema_version","authority","plan_id","plan_revision","plan_digest","version","is_current",
+               "next_task_id","resume_state","selected_task_id","available_task_ids","independent_task_ids",
+               "workspace_blocker","tasks","recommendation","risk","reuse","evidence","limitations","details"],
+  "properties": {
+    "schema_version": {"const":"1"},
+    "authority": {"const":"guidance_only"},
+    "plan_id": {"$ref":"#/$defs/id"},
+    "plan_revision": {"$ref":"urn:aag:contracts:v1:plan#/$defs/revision"},
+    "plan_digest": {"$ref":"urn:aag:contracts:v1:plan#/$defs/digest"},
+    "version": {"type":"integer","minimum":0,"maximum":256},
+    "is_current": {"type":"boolean"},
+    "next_task_id": {"$ref":"#/$defs/optionalId"},
+    "selected_task_id": {"$ref":"#/$defs/optionalId"},
+    "resume_state": {"$ref":"urn:aag:contracts:v1:plan-resume#/properties/resume_state"},
+    "available_task_ids": {"$ref":"#/$defs/ids"},
+    "independent_task_ids": {"$ref":"#/$defs/ids"},
+    "workspace_blocker": {"enum":[null,"running","needs_reconciliation"]},
+    "tasks": {
+      "type":"array","minItems":1,"maxItems":64,
+      "items":{
+        "type":"object","additionalProperties":false,
+        "required":["task_id","state","reason_code","available","blocked_by","prerequisites_met",
+                    "unsatisfied_dependencies","completion_verified","bounded_status","unavailable",
+                    "dependencies","transitive_dependencies"],
+        "properties":{
+          "task_id":{"$ref":"#/$defs/id"},
+          "state":{"$ref":"#/$defs/state"},
+          "reason_code":{"$ref":"#/$defs/reason"},
+          "available":{"type":"boolean"},
+          "blocked_by":{"type":"array","uniqueItems":true,"maxItems":8,"items":{"$ref":"#/$defs/reason"}},
+          "prerequisites_met":{"type":"boolean"},
+          "unsatisfied_dependencies":{"$ref":"#/$defs/ids"},
+          "completion_verified":{"type":"boolean"},
+          "bounded_status":{"$ref":"#/$defs/status"},
+          "unavailable":{"type":["string","null"],"maxLength":128},
+          "dependencies":{"$ref":"#/$defs/ids"},
+          "transitive_dependencies":{"$ref":"#/$defs/ids"}
+        }
+      }
+    },
+    "recommendation": {
+      "type":"object","additionalProperties":false,
+      "required":["reason_code","role","action","explanation"],
+      "properties":{
+        "reason_code":{"$ref":"#/$defs/reason"},
+        "role":{"enum":["planning","implementation","review","operator"]},
+        "action":{"type":"string","minLength":1,"maxLength":80},
+        "explanation":{"type":"string","minLength":1,"maxLength":400}
+      }
+    },
+    "risk":{"$ref":"urn:aag:contracts:v1:engineering-risk"},
+    "reuse":{"oneOf":[{"type":"null"},{"$ref":"urn:aag:contracts:v1:verification-reuse"}]},
+    "evidence":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/evidence"}]},
+    "limitations":{"type":"array","maxItems":8,"items":{"type":"string","maxLength":128}},
+    "details":{
+      "type":"object","additionalProperties":false,"required":["operation","view","task_id"],
+      "properties":{"operation":{"const":"plan_status"},"view":{"const":"full"},"task_id":{"$ref":"#/$defs/optionalId"}}
+    }
+  },
+  "$defs":{
+    "id":{"$ref":"urn:aag:contracts:v1:plan#/$defs/id"},
+    "optionalId":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/id"}]},
+    "ids":{"type":"array","maxItems":64,"uniqueItems":true,"items":{"$ref":"#/$defs/id"}},
+    "status":{"enum":[null,"pending_approval","ready","running","needs_reconciliation","failed","incomplete","completed","superseded","stale"]},
+    "state":{"$ref":"urn:aag:contracts:v1:plan-resume#/$defs/summary/properties/state"},
+    "reason":{"enum":["pending","implementation_pending","review_pending","changes_requested","inconclusive","pending_approval","ready","incomplete",
+                      "protected_target","operation_denied","observation_unavailable","planned_creation","control_unavailable",
+                      "stale","superseded","dependency_unsatisfied","running","failed","needs_reconciliation","plan_superseded","inconsistent",
+                      "reported","governed_verified","record_implementation","no_eligible_task"]},
+    "evidence":{
+      "type":"object","additionalProperties":false,
+      "required":["task_id","state","review_required","mode","last_record_id","implementation_current","observed_check_runs"],
+      "properties":{
+        "task_id":{"$ref":"#/$defs/id"},
+        "state":{"$ref":"#/$defs/state"},
+        "review_required":{"type":"boolean"},
+        "mode":{"enum":["guided","governed"]},
+        "last_record_id":{"$ref":"#/$defs/optionalId"},
+        "implementation_current":{"type":"boolean"},
+        "observed_check_runs":{"type":"array","maxItems":32,"items":{"type":"string","maxLength":128}},
+        "progress_id":{"$ref":"#/$defs/id"},
+        "implementation_id":{"$ref":"#/$defs/id"},
+        "binding_digest":{"$ref":"urn:aag:contracts:v1:plan#/$defs/digest"},
+        "bounded_status":{"$ref":"#/$defs/status"},
+        "unavailable":{"type":"string","maxLength":128},
+        "review":{
+          "type":"object","additionalProperties":false,
+          "required":["record_id","verdict","favorable","current","origin","independence"],
+          "properties":{
+            "record_id":{"$ref":"#/$defs/id"},
+            "verdict":{"enum":["PASS","CHANGES_REQUESTED","INCONCLUSIVE"]},
+            "favorable":{"type":"boolean"},
+            "current":{"type":"boolean"},
+            "origin":{"enum":["self_review","other_session","native_subagent","external","unspecified"]},
+            "independence":{"const":"unverified"}
+          }
+        }
+      }
+    }
+  }
+}

@@ -66,7 +66,7 @@ def write_observed(run: dict) -> bool:
     return verification.get("kind") in {"content_sha256", "reconciled_content_sha256"}
 
 
-def completion_reasons(task: dict, operations: list[dict]) -> list[str]:
+def completion_reasons(task: dict, operations: list[dict], *, workspace_binding: str) -> list[str]:
     """Require observed effects and checks bound to this proposal and its exact inputs."""
     proposal = task["proposal"]
     expected = proposal["expected_manifest"]
@@ -87,7 +87,22 @@ def completion_reasons(task: dict, operations: list[dict]) -> list[str]:
         if run["status"] != "succeeded":
             reasons.append("operation_not_succeeded:" + prefix)
             continue
+        if (run["project_digest"] != proposal["project_digest"]
+                or run["policy_digest"] != proposal["policy_digest"]
+                or canonical_digest(run["policy"]) != run["policy_digest"]):
+            reasons.append("operation_context_mismatch:" + prefix)
+        approval = task.get("approval") or {}
+        authorization = run.get("authorization") or {}
+        if (approval.get("proposal_digest") != task["proposal_digest"]
+                or approval.get("task_id") != task["task_id"]
+                or approval.get("proposal_revision") != task["proposal_revision"]
+                or not approval.get("authorization_id")
+                or authorization.get("authorization_id") != approval["authorization_id"]
+                or authorization.get("request_digest") != run["request_digest"]):
+            reasons.append("operation_approval_mismatch:" + prefix)
         result = run.get("result") or {}
+        if result.get("outcome") != "succeeded":
+            reasons.append("operation_outcome_mismatch:" + prefix)
         verification = result.get("verification") or {}
         if entry["role"] == "apply":
             if not write_observed(run):
@@ -100,6 +115,13 @@ def completion_reasons(task: dict, operations: list[dict]) -> list[str]:
                     or command.get("check") != run["request"]["parameters"]["check"]):
                 reasons.append("check_not_observed:" + prefix)
             observation = verification.get("task_inputs") or {}
+            if verification.get("kind") == "named_check":
+                # Earlier clients never established a physical identity for their checks.
+                observed = observation.get("workspace_binding")
+                if not observed:
+                    reasons.append("verification_scope_unknown")
+                elif observed != workspace_binding:
+                    reasons.append("verification_scope_changed")
             if (observation.get("binding") != binding
                     or observation.get("before") != expected
                     or observation.get("after") != expected):
@@ -108,9 +130,10 @@ def completion_reasons(task: dict, operations: list[dict]) -> list[str]:
 
 
 def current_verification(task: dict, entries: list[dict], manifest: dict | None,
-                         context_reasons: list[str], *, unresolved: bool) -> tuple[str, list[str]]:
+                         context_reasons: list[str], *, workspace_binding: str,
+                         unresolved: bool) -> tuple[str, list[str]]:
     """Derive current status without changing the historical completion or any run."""
-    reasons = completion_reasons(task, entries) + context_reasons
+    reasons = completion_reasons(task, entries, workspace_binding=workspace_binding) + context_reasons
     proposal = task["proposal"]
     states = [entry["run"]["status"] for entry in entries]
     applied = states and states[0] == "succeeded"
@@ -138,7 +161,8 @@ def current_verification(task: dict, entries: list[dict], manifest: dict | None,
         status = "needs_reconciliation"
     elif "failed" in states:
         status = "failed"
-    elif context_reasons or manifest != expected_now:
+    elif (context_reasons or manifest != expected_now
+          or "verification_scope_unknown" in reasons or "verification_scope_changed" in reasons):
         status = "stale"
     elif task["approval"] is None:
         status = "pending_approval"

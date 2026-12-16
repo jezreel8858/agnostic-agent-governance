@@ -159,10 +159,16 @@ def progress(task: dict, records: list[dict], *, current: bool, verified: dict) 
     return result
 
 
+def dependency_state(tasks: list[dict], summaries: list[dict]) -> tuple[dict, set]:
+    dependencies = {task["task_id"]: task.get("depends_on", []) for task in tasks}
+    reported = {s["task_id"] for s in summaries if s["state"] == "reported"}
+    complete = satisfied_tasks(dependencies, reported)
+    return dependencies, complete
+
+
 def next_task(tasks: list[dict], summaries: list[dict]) -> str | None:
     """Identify the first pending unit whose prerequisites have current evidence."""
-    dependencies = {task["task_id"]: task.get("depends_on", []) for task in tasks}
-    complete = satisfied_tasks(dependencies, {s["task_id"] for s in summaries if s["state"] == "reported"})
+    dependencies, complete = dependency_state(tasks, summaries)
     for task in tasks:
         if task["task_id"] not in complete and complete.issuperset(task.get("depends_on", [])):
             return task["task_id"]

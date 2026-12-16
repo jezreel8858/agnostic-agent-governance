@@ -52,6 +52,11 @@ itens e seus limites antes de iniciar o host.
 
 ## Projetos e Copilot no IntelliJ
 
+Faça o [percurso completo com dois projetos e Codex](evolution.md) para
+verificar continuidade depois de reiniciar a IDE, mudança de modelo,
+recuperação de referências e preservação de personalizações. Registre
+separadamente as observações por host e perfil.
+
 Registre as raízes no [TOML do operador](../reference/configuration.md#ecossistemas).
 Verifique a seleção antes de preparar o [bundle](host-bundles.md).
 

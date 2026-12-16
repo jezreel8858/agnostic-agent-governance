@@ -14,6 +14,7 @@ from aag.adapters.evidence.manifest import observe_manifest, observed_at
 from aag.adapters.execution import local
 from aag.adapters.hosts import TARGETS as HOST_TARGETS
 from aag.adapters.hosts import ecosystem_bundle, project_bundle
+from aag.adapters.hosts.inventory import ProjectionHistory, check_staging
 from aag.adapters.storage.ecosystems import Registry
 from aag.adapters.storage.locking import WorkspaceLock
 from aag.adapters.storage.paths import (
@@ -32,6 +33,7 @@ from aag.application.consultations import (
     KnowledgeProvider,
     SourceCatalog,
 )
+from aag.application.documents import Documents
 from aag.application.ecosystem_plans import ecosystem_plan_status
 from aag.application.operations import OperationContext, Operations
 from aag.application.plans import Plans
@@ -43,13 +45,15 @@ from aag.domain.errors import GovernanceError
 from aag.domain.knowledge import KNOWLEDGE_CAPABILITY, KNOWLEDGE_CONTROLS, KNOWLEDGE_EFFECT
 from aag.domain.models import HostCapabilities
 from aag.domain.plans import check_page
+from aag.domain.risk import assess_risk
 from aag.domain.serialization import canonical_digest
 from aag.packs import load_default_policy, load_workflow
 
 __all__ = ["Ecosystem", "GovernanceService", "HOST_TARGETS", "bind_legacy_state", "doctor",
            "initialize_project", "render_bundle", "workspace_root", "skill_library",
            "import_seeds", "import_skill", "curate_skill", "verify_skill_bundle",
-           "operator_settings", "observation_sink", "manage_installation", "diagnostics", "inspect_task"]
+           "operator_settings", "observation_sink", "manage_installation", "diagnostics", "inspect_task",
+           "review_tests", "inconclusive_review", "audit_skills"]
 
 
 def _database(workspace: Path, paths: RuntimePaths) -> Path:
@@ -165,12 +169,32 @@ def diagnostics(runtime_dir, config_file, workspace, ecosystem, output):
     return support(paths.logs, report, output)
 
 
+def review_tests(base: dict, candidate: dict) -> dict:
+    from aag.adapters.evidence.review import compare_tests
+
+    return compare_tests(base, candidate)
+
+
+def inconclusive_review(reason: str) -> dict:
+    return validate("test_integrity", {
+        "schema_version": "1", "status": "inconclusive", "authority": "guidance_only",
+        "base_digest": None, "candidate_digest": None, "findings": [], "gaps": [reason],
+        "risk": assess_risk(scope=[], uncertain=True),
+        "limitations": ["Provide two complete, bounded test_snapshot v1 documents."],
+    })
+
+
 def inspect_task(service, task_id, revision):
     from aag.adapters.evidence.inspection import preview
+    from aag.adapters.evidence.review import proposal_review
 
     with service.workspace_lock:
         task = service.task_status(task_id, revision)
-        return preview(service.workspace, task, _registered_project(service.workspace))
+        preimages = {}
+        result = preview(service.workspace, task, _registered_project(service.workspace), preimages=preimages)
+        review = proposal_review(service.workspace, service.store, task, preimages=preimages)
+        return {**result, "test_integrity": review, "risk": review["risk"],
+                "reuse": views.verification_reuse(task)}
 
 
 def manage_installation(**options) -> dict:
@@ -248,6 +272,45 @@ def verify_skill_bundle(library, bundle: Path, skills: list[str], host: str | No
         return verify_external(bundle.expanduser().absolute(), selected, read_document, host)
 
 
+def audit_skills(workspace: Path | None, runtime_dir: Path | None, config_file: Path | None, *,
+                 host: str | None = None, destination: Path | None = None, base: str | None = None,
+                 no_catalog: bool = False, ecosystem: Ecosystem | None = None) -> dict:
+    """Read-only operator inspection, independent of admission for new projections."""
+    from aag.adapters.hosts.skill_audit import inspect_copies
+    from aag.domain.skill_audit import SkillAudit
+
+    selection = (host, destination, base)
+    if any(x is not None for x in selection) and not all(selection):
+        raise GovernanceError("invalid_skill_audit", "Provide --host, --destination and --base together")
+    if ecosystem:
+        ecosystem.registry.check()
+        paths = ecosystem.registry.paths
+        root = None
+    else:
+        paths = resolve_paths(runtime_dir, config_file)
+        root = workspace_root(workspace or Path.cwd()) if workspace or host else None
+        if root:
+            _check_runtime(root, paths)
+    origin = None
+    if host:
+        history = ProjectionHistory(paths, root, ecosystem.ecosystem_id if ecosystem else None, base)
+        origin = history.load(host, destination)
+    report = SkillAudit()
+    if not no_catalog:
+        try:
+            report = skill_library(None, paths=paths).audit()
+        except ImportError:
+            report = SkillAudit(catalog="unavailable")
+        except (GovernanceError, OSError) as exc:
+            report = SkillAudit(catalog="invalid")
+            rule = "unsafe_path" if getattr(exc, "code", "") == "unsafe_skill_storage" else "catalog_integrity"
+            report.flag(None, None, "invalid", rule, "No stable local catalog snapshot.",
+                        "Check catalog integrity and runtime paths. Retry after concurrent updates.")
+    if origin:
+        inspect_copies(report, destination, origin)
+    return validate("skill_audit", report.result(host, base))
+
+
 def _selected_skills(paths: RuntimePaths, output: Path, skills: list[str], *, snapshot=False):
     root = paths.state / "skills"
     dest = output.expanduser().resolve()
@@ -259,17 +322,20 @@ def _selected_skills(paths: RuntimePaths, output: Path, skills: list[str], *, sn
 def render_bundle(workspace: Path, target: str, output: Path, *, host_version: str,
                   runtime_dir: Path | None, config_file: Path | None,
                   skills: list[str] | None = None, executable: Path | None = None,
-                  verify: bool = False, destination: Path | None = None) -> dict:
+                  verify: bool = False, destination: Path | None = None,
+                  register: bool = False, base: str | None = None) -> dict:
     root = workspace_root(workspace)
     paths = resolve_paths(runtime_dir, config_file)
     _check_runtime(root, paths)
+    check_staging(paths, output)
+    history = ProjectionHistory(paths, root, None, base, register) if register or base is not None else None
     settings = operator_settings(paths, root)
     selection = nullcontext()
     if skills:
-        selection = _selected_skills(paths, output, skills, snapshot=verify)
+        selection = _selected_skills(paths, output, skills, snapshot=(verify or destination is not None) and not register)
     with selection as selected:
         return project_bundle(root, target, output, host_version=host_version, external=selected,
-                              executable=executable, verify=verify, destination=destination,
+                              executable=executable, verify=verify, destination=destination, history=history,
                               tools=tool_names(settings=settings), **paths.launch_options())
 
 
@@ -358,8 +424,15 @@ class GovernanceService:
         # distinguish a new checkout if an operator archives the old database.
         if self.store.legacy_version != 3:
             namespace["directory"] = self.store.workspace_identity
+        self.documents = Documents(
+            store=self.store.document_store(),
+            lock=self.workspace_lock, observe=observe, now=observed_at,
+            protected=lambda: load_default_policy().protected_paths,
+        )
         self._plans = Plans(
             store=self.store, operations=self._operations, task_status=self._tasks.status,
+            task_risk=self.task_risk, task_reuse=views.verification_reuse,
+            document_current=self.documents.reference_current,
             namespace=canonical_digest(namespace),
         )
 
@@ -373,6 +446,20 @@ class GovernanceService:
 
     def evaluate_request(self, payload: dict) -> dict:
         return self._operations.evaluate_request(payload)
+
+    def request_risk(self, payload: dict) -> dict:
+        evaluated = self.evaluate_request(payload)
+        decision = evaluated["decision"]
+        request = evaluated["request"]
+        risk = assess_risk(scope=request["targets"], effect=request["effect"],
+                           controls_available=decision["status"] != "deny")
+        return {"decision": decision, "risk": validate("engineering_risk", risk),
+                "request_digest": evaluated["request_digest"], "diagnostic_only": True}
+
+    def task_risk(self, report: dict) -> dict:
+        from aag.adapters.evidence.review import proposal_review
+
+        return proposal_review(self.workspace, self.store, report)["risk"]
 
     def prepare(self, request: dict) -> dict:
         return self._operations.prepare(request)
@@ -450,8 +537,10 @@ class GovernanceService:
         return self._plans.list_plans(query, limit, after)
 
     def plan_status(self, plan_id: str, plan_revision: int | None = None, task_id: str | None = None,
-                    record_id: str | None = None, export: str | None = None, view: str = "full") -> dict:
-        return self._plans.status(plan_id, plan_revision, task_id, record_id, export, view)
+                    record_id: str | None = None, export: str | None = None, view: str = "full",
+                    handoff: dict | None = None, document_refs: list[dict] | None = None) -> dict:
+        return self._plans.status(plan_id, plan_revision, task_id, record_id, export,
+                                  view, handoff, document_refs)
 
 
 class Ecosystem:
@@ -539,15 +628,18 @@ class Ecosystem:
 
     def render(self, target: str, output: Path, host_version: str, skills: list[str] | None = None,
                executable: Path | None = None, verify: bool = False,
-               destination: Path | None = None) -> dict:
+               destination: Path | None = None, register: bool = False, base: str | None = None) -> dict:
         self.registry.check()
         output = output.expanduser().absolute()
         self.registry.require_external(output)
         paths = self.registry.paths
-        selection = _selected_skills(paths, output, skills, snapshot=verify) if skills else nullcontext()
+        check_staging(paths, output)
+        history = ProjectionHistory(paths, None, self.ecosystem_id, base, register) if register or base is not None else None
+        snapshot = (verify or destination is not None) and not register
+        selection = _selected_skills(paths, output, skills, snapshot=snapshot) if skills else nullcontext()
         with selection as selected:
             return ecosystem_bundle(
                 self.ecosystem_id, target, output, host_version=host_version, **paths.launch_options(),
-                external=selected, executable=executable, verify=verify, destination=destination,
+                external=selected, executable=executable, verify=verify, destination=destination, history=history,
                 tools=tool_names(True, self.registry.settings),
             )

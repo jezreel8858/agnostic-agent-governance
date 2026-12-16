@@ -49,7 +49,9 @@ def validate_operation(root: Path, request: OperationRequest, *,
         if params:
             raise GovernanceError("invalid_operation_parameters", "Read accepts no parameters")
         for target in request.targets:
-            confined_path(root, target)
+            # Only guided preflight supplies prospective read targets. Prepared
+            # operations still require every leaf and all parents to exist.
+            confined_path(root, target, allow_missing=target in prospective_targets)
     elif request.effect == "write":
         if set(params) != {"changes"} or not isinstance(params["changes"], list):
             raise GovernanceError("invalid_operation_parameters", "Write requires changes")

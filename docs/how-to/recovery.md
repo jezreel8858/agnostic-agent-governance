@@ -24,6 +24,15 @@ aplicação e usam o formato do respectivo host.
 
 ## Tarefa bounded-change
 
+Após perder contexto, use `aag plan status ID --view handoff --handoff ARQUIVO`
+ou localize o plano com `plan list`. Confira `changes`, `workspace_blocker`
+e `reuse.invalidations` na orientação. Em projeto ou banco diferente, volte
+à origem e confirme a identidade. Não edite o vínculo para aceitar uma cópia.
+Se o armazenamento original não estiver mais disponível, use apenas artefatos
+portáteis como referência e obtenha evidência nova com os controles vigentes.
+Confira os [documentos revisados](reviewed-documents.md) e preserve o
+banco completo ao [reverter o executável](installation.md).
+
 Execute `aag task inspect TASK_ID --revision 1 --format human` no projeto.
 Confira objetivo, arquivos, entradas observadas, comandos e digest completo.
 Diferenças exigem a preimagem original disponível e idêntica. A prévia limita

@@ -13,8 +13,11 @@ within that scope and follow the target's `AGENTS.md` where present.
 
 1. Read the applicable project instructions and plan if present. Confirm the
    repository, baseline, scope and permissions. For a registered plan, retrieve
-   the pertinent task with `plan_status` and `task_id`, or resume with `view=resume`. Check dependencies, current evidence
-   and outstanding findings before resuming.
+   the pertinent task with `plan_status` and `task_id`. Use `view=guidance`
+   for dependencies, blockers and current checks. Follow the authorized scope.
+   Before switching sessions, `view=handoff` returns a compact reference.
+   Pass it back as `handoff` in the same view after context loss. Check changes
+   and fetch only affected facts. A saved reference never proves freshness.
 2. Confirm the cause. Apply the smallest complete solution and preserve other
    changes. Use authorized native tools for host work. For a governed task,
    follow `bounded-change` and its exact approvals. Never switch to a native

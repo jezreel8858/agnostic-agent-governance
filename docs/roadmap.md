@@ -7,6 +7,14 @@ a revisão avaliada.
 
 ## Disponível na base
 
+O [percurso de engenharia](how-to/evolution.md) conecta orientação de risco,
+elegibilidade por dependências, retomada após compactação, referências a
+documentos revisados e verificação de evidências. Os fluxos de distribuição
+incluem comparação entre base, instalação e candidato e auditoria de cópias
+de skills. O [avaliador offline](../benchmarks/README.md) permite conferir
+mudanças de comportamento em fixtures. Permanecem pendentes os
+[pilotos com ferramentas e modelos reais](how-to/collaboration-pilots.md).
+
 | Área | Implementação | Limite de evidência |
 |---|---|---|
 | Núcleo | Contratos, política pura e transições compartilhadas. | Decisões objetivas, sem julgamento semântico de código. |

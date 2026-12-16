@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:skill-audit",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "status",
+    "catalog",
+    "host",
+    "inventory_digest",
+    "checked_versions",
+    "checked_skills",
+    "findings",
+    "omitted_findings",
+    "limitations"
+  ],
+  "properties": {
+    "schema_version": {"const":"1"},
+    "status": {"enum":["passed","findings","not_verified"]},
+    "catalog": {"enum":["enabled","missing","disabled","unavailable","invalid"]},
+    "host": {"anyOf":[{"enum":["codex","claude","copilot-cli","copilot-vscode","copilot-jetbrains"]},{"type":"null"}]},
+    "inventory_digest": {"anyOf":[{"type":"string","pattern":"^[a-f0-9]{64}$","maxLength":64},{"type":"null"}]},
+    "checked_versions": {"type":"integer","minimum":0,"maximum":384},
+    "checked_skills": {"type":"integer","minimum":0,"maximum":128},
+    "findings": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 1024,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["skill_id","digest","status","severity","rule","evidence","action"],
+        "properties": {
+          "skill_id": {"anyOf":[{"type":"string","minLength":1,"maxLength":64,"pattern":"^[a-z][a-z0-9-]+$"},{"type":"null"}]},
+          "digest": {"anyOf":[{"type":"string","pattern":"^[a-f0-9]{64}$","maxLength":64},{"type":"null"}]},
+          "status": {"enum":["approved","reviewed","quarantined","revoked","unknown","canonical","invalid"]},
+          "severity": {"enum":["high","warning","info"]},
+          "rule": {"type":"string","minLength":1,"maxLength":80,"pattern":"^[a-z][a-z0-9_]+$"},
+          "evidence": {"type":"string","minLength":1,"maxLength":256},
+          "action": {"type":"string","minLength":1,"maxLength":320}
+        }
+      }
+    },
+    "omitted_findings": {"type":"integer","minimum":0,"maximum":1000000},
+    "limitations": {"type":"array","minItems":1,"maxItems":12,"items":{"type":"string","minLength":1,"maxLength":512}}
+  }
+}

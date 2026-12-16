@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:memory",
+  "title": "Engineering memory proposal",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "kind", "id", "revision", "scope", "subject", "provenance",
+               "references", "type", "content", "rationale", "validity", "evidence"],
+  "properties": {
+    "schema_version": {"const": "1"},
+    "kind": {"const": "memory"},
+    "id": {"$ref": "urn:aag:contracts:v1:reviewed-document-ref#/$defs/id"},
+    "revision": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+    "scope": {"$ref": "urn:aag:contracts:v1:reviewed-document-ref#/$defs/label"},
+    "subject": {"$ref": "urn:aag:contracts:v1:reviewed-document-ref#/$defs/label"},
+    "provenance": {"$ref": "urn:aag:contracts:v1:reviewed-document-ref#/$defs/text"},
+    "references": {"$ref": "urn:aag:contracts:v1:reviewed-document-ref#/$defs/links"},
+    "inputs": {"$ref": "urn:aag:contracts:v1:reviewed-document-ref#/$defs/inputs"},
+    "type": {"enum": ["decision", "convention", "constraint", "lesson", "strategy",
+                      "module", "solution", "limitation"]},
+    "content": {"type": "string", "minLength": 1, "maxLength": 4096, "pattern": "\\S"},
+    "rationale": {"$ref": "urn:aag:contracts:v1:reviewed-document-ref#/$defs/text"},
+    "validity": {"$ref": "urn:aag:contracts:v1:reviewed-document-ref#/$defs/text"},
+    "evidence": {"$ref": "urn:aag:contracts:v1:reviewed-document-ref#/$defs/links"}
+  }
+}

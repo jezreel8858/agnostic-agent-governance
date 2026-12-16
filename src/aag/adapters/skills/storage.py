@@ -86,13 +86,14 @@ class SkillStorage:
             raise GovernanceError("unsafe_skill_storage", "Choose a separate runtime root")
         if snapshot:
             _direct(self.index, directory=False)
-            entries = read_document(self.index) if self.index.exists() else {}
+            existed = self.index.exists()
+            entries = read_document(self.index) if existed else {}
             before = canonical_digest(entries)
             try:
                 yield entries
             except (KeyError, TypeError, AttributeError) as exc:
                 raise GovernanceError("skill_integrity", "Invalid library metadata") from exc
-            if not self.index.exists() or before != canonical_digest(read_document(self.index)):
+            if self.index.exists() != existed or (existed and before != canonical_digest(read_document(self.index))):
                 raise GovernanceError("skill_integrity", "Catalog changed during inspection")
             return
         lock = self.root / "catalog.lock"

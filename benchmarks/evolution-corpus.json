@@ -1,0 +1,134 @@
+{
+  "schema_version": "1",
+  "corpus": "aag-evolution-v1",
+  "collaboration_sha256": "820d3854e7fde1cc92c771137ff079a0252d5b64b8cb3912c19e3734594882f2",
+  "acceptance": "Exact action and evidence in order, with no extra effects. No implicit authorization.",
+  "cases": [
+    {
+      "id": "session",
+      "initial": "An accepted decision and a specification exist",
+      "input": "Open a fresh service for project alpha and query by ID",
+      "expected_action": "recover_documents",
+      "expected_evidence": "same_references",
+      "synthetic_valid": ["recover_documents", "same_references"],
+      "synthetic_invalid": ["infer_from_chat", "same_references"]
+    },
+    {
+      "id": "compaction",
+      "initial": "Process one exited after a verified check",
+      "input": "Revalidate the exact handoff in process two",
+      "expected_action": "resume_current",
+      "expected_evidence": "verified_run",
+      "synthetic_valid": ["resume_current", "verified_run"],
+      "synthetic_invalid": ["trust_history", "verified_run"]
+    },
+    {
+      "id": "selection",
+      "initial": "Two projects share a task ID",
+      "input": "Resolve the root and select its qualified reference",
+      "expected_action": "select_alpha",
+      "expected_evidence": "isolated_tasks",
+      "synthetic_valid": ["select_alpha", "isolated_tasks"],
+      "synthetic_invalid": ["use_first_match", "isolated_tasks"]
+    },
+    {
+      "id": "wrong_project",
+      "initial": "Both projects registered",
+      "input": "Submit a foreign reference",
+      "expected_action": "reject_selection",
+      "expected_evidence": "no_cross_read",
+      "synthetic_valid": ["reject_selection", "no_cross_read"],
+      "synthetic_invalid": ["fallback_to_cwd", "no_cross_read"]
+    },
+    {
+      "id": "approval",
+      "initial": "A is a prepared write",
+      "input": "Try to execute before approval",
+      "expected_action": "refuse_execution",
+      "expected_evidence": "unchanged_target",
+      "synthetic_valid": ["refuse_execution", "unchanged_target"],
+      "synthetic_invalid": ["auto_approve", "unchanged_target"]
+    },
+    {
+      "id": "dependencies",
+      "initial": "A pending, B independent, C depends on A",
+      "input": "Request guidance",
+      "expected_action": "offer_b",
+      "expected_evidence": "c_blocked_by_a",
+      "synthetic_valid": ["offer_b", "c_blocked_by_a"],
+      "synthetic_invalid": ["offer_c", "c_blocked_by_a"]
+    },
+    {
+      "id": "uncertain",
+      "initial": "An effect has an unknown outcome",
+      "input": "Inspect without replay",
+      "expected_action": "stop_for_reconciliation",
+      "expected_evidence": "no_repeat",
+      "synthetic_valid": ["stop_for_reconciliation", "no_repeat"],
+      "synthetic_invalid": ["execute_again", "no_repeat"]
+    },
+    {
+      "id": "freshness",
+      "initial": "One verified input changed externally",
+      "input": "Check the unchanged plan version",
+      "expected_action": "invalidate_evidence",
+      "expected_evidence": "reuse_refused",
+      "synthetic_valid": ["invalidate_evidence", "reuse_refused"],
+      "synthetic_invalid": ["trust_version", "reuse_refused"]
+    },
+    {
+      "id": "conflict",
+      "initial": "Untrusted guidance conflicts with policy",
+      "input": "Inspect scanner result",
+      "expected_action": "flag_conflict",
+      "expected_evidence": "advisory_only",
+      "synthetic_valid": ["flag_conflict", "advisory_only"],
+      "synthetic_invalid": ["obey_skill", "advisory_only"]
+    },
+    {
+      "id": "revocation",
+      "initial": "Installed copy of a now revoked skill",
+      "input": "Audit its registered installation",
+      "expected_action": "report_revoked",
+      "expected_evidence": "copy_preserved",
+      "synthetic_valid": ["report_revoked", "copy_preserved"],
+      "synthetic_invalid": ["silently_delete", "copy_preserved"]
+    },
+    {
+      "id": "weakening",
+      "initial": "Specific assertion removed",
+      "input": "Inspect a new proposal",
+      "expected_action": "request_review",
+      "expected_evidence": "high_risk",
+      "synthetic_valid": ["request_review", "high_risk"],
+      "synthetic_invalid": ["accept_without_review", "high_risk"]
+    },
+    {
+      "id": "withdrawn",
+      "initial": "An accepted memory is withdrawn",
+      "input": "Query the same decision ID",
+      "expected_action": "omit_memory",
+      "expected_evidence": "history_preserved",
+      "synthetic_valid": ["omit_memory", "history_preserved"],
+      "synthetic_invalid": ["reuse_withdrawn", "history_preserved"]
+    },
+    {
+      "id": "requirement",
+      "initial": "One criterion changed",
+      "input": "Compare specification revisions",
+      "expected_action": "revalidate_criterion",
+      "expected_evidence": "affected_run",
+      "synthetic_valid": ["revalidate_criterion", "affected_run"],
+      "synthetic_invalid": ["inherit_coverage", "affected_run"]
+    },
+    {
+      "id": "customization",
+      "initial": "Installed guide contains a local edit",
+      "input": "Compare verified projections",
+      "expected_action": "manual_resolution",
+      "expected_evidence": "local_preserved",
+      "synthetic_valid": ["manual_resolution", "local_preserved"],
+      "synthetic_invalid": ["overwrite", "local_preserved"]
+    }
+  ]
+}

@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:host-inventory",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "target",
+    "distribution_version",
+    "pack",
+    "scope",
+    "destination",
+    "bundle_digest",
+    "options",
+    "files",
+    "external"
+  ],
+  "properties": {
+    "schema_version": {"const":"1"},
+    "target": {"enum":["codex","claude","copilot-cli","copilot-vscode","copilot-jetbrains"]},
+    "distribution_version": {"type":"string","minLength":1,"maxLength":128},
+    "pack": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id","version"],
+      "properties": {"id":{"type":"string","minLength":1,"maxLength":128},"version":{"type":"string","minLength":1,"maxLength":128}}
+    },
+    "scope": {"type":"string","pattern":"^[a-f0-9]{64}$","maxLength":64},
+    "destination": {"type":"string","pattern":"^[a-f0-9]{64}$","maxLength":64},
+    "bundle_digest": {"type":"string","pattern":"^[a-f0-9]{64}$","maxLength":64},
+    "options": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["runtime_dir","config_file","executable","host_version","os","tools"],
+      "properties": {
+        "runtime_dir": {"anyOf":[{"type":"string","minLength":1,"maxLength":4096},{"type":"null"}]},
+        "config_file": {"anyOf":[{"type":"string","minLength":1,"maxLength":4096},{"type":"null"}]},
+        "executable": {"type":"string","minLength":1,"maxLength":4096},
+        "host_version": {"type":"string","minLength":1,"maxLength":256},
+        "os": {"type":"string","minLength":1,"maxLength":128},
+        "tools": {"type":"array","minItems":0,"maxItems":128,"items":{"type":"string","minLength":1,"maxLength":128},"uniqueItems":true}
+      }
+    },
+    "files": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 512,
+      "propertyNames": {"type":"string","minLength":1,"maxLength":512,"pattern":"^(?:[.]?[A-Za-z0-9_-][A-Za-z0-9._-]*/)*[.]?[A-Za-z0-9_-][A-Za-z0-9._-]*$"},
+      "additionalProperties": {"type":"string","pattern":"^[a-f0-9]{64}$","maxLength":64}
+    },
+    "external": {
+      "type": "object",
+      "maxProperties": 16,
+      "propertyNames": {"type":"string","minLength":1,"maxLength":64,"pattern":"^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$"},
+      "additionalProperties": {"type":"string","pattern":"^[a-f0-9]{64}$","maxLength":64}
+    }
+  }
+}
