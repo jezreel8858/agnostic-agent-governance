@@ -57,7 +57,7 @@ def _root(path: Path) -> Path:
     return resolved
 
 
-def _direct(path: Path) -> os.stat_result | None:
+def direct_entry(path: Path) -> os.stat_result | None:
     if path.resolve() != path:
         raise GovernanceError("project_redirected", "Redirected workspace or runtime path")
     try:
@@ -138,7 +138,7 @@ class Registry:
                     or runtime_paths(self.runtime, config, self.configured, os.environ) != self.paths):
                 raise GovernanceError("ecosystem_changed", "Configuration changed; restart and rediscover")
             for path in self._directories():
-                _direct(path)
+                direct_entry(path)
         except (OSError, RuntimeError) as exc:
             raise GovernanceError("ecosystem_changed", "Recheck operator configuration and runtime") from exc
 
@@ -147,7 +147,7 @@ class Registry:
         try:
             if self._locations[alias] != root and self._locations[alias].resolve(strict=True) != root:
                 raise GovernanceError("project_redirected", "Registered path no longer matches the workspace")
-            info = _direct(root)
+            info = direct_entry(root)
             if info is None or not stat.S_ISDIR(info.st_mode):
                 raise GovernanceError("workspace_unavailable", "Workspace directory unavailable")
             identity = directory_id(info)
@@ -155,9 +155,9 @@ class Registry:
                 raise GovernanceError("workspace_identity_unavailable", "No usable workspace directory ID")
             if self.identities[alias] != identity:
                 raise GovernanceError("project_redirected", "Workspace directory changed; restart and rediscover")
-            _direct(database.parent)
-            _direct(database)
-            _direct(database.with_suffix(".sqlite3.lock"))
+            direct_entry(database.parent)
+            direct_entry(database)
+            direct_entry(database.with_suffix(".sqlite3.lock"))
             return inspect_database(database, root)
         except (OSError, RuntimeError) as exc:
             raise GovernanceError("workspace_unavailable", "Cannot validate project paths") from exc

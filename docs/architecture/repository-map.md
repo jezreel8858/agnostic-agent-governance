@@ -13,6 +13,11 @@ O AAG é um monólito modular em um pacote Python. Altere o componente responsá
 | `src/aag/application/tasks.py` | Proposta, aprovação conjunta, coordenação dos filhos e coleta de evidências atuais. |
 | `src/aag/application/plans.py` | Registro, observação e recuperação focal dos artefatos de colaboração. Regras puras em `domain/plans.py`. |
 | `src/aag/application/project.py` | Leitura e inicialização do YAML local, validação e resolução de checks nomeados. |
+| `src/aag/application/windows.py` e `parallel.py` | Admissão, seleção de janela, demanda, reserva e validação de destinos. |
+| `src/aag/application/portability.py` | Transporte de planos, retomada e inspeção de integração. |
+| `src/aag/domain/work.py`, `discovery.py` e `portability.py` | Transições, identidade do lote de descoberta, remapeamentos e riscos. |
+| `src/aag/adapters/worktrees.py` e `discovery/` | Git local, descritor, arquivos de inventário, roots e cliente JetBrains opcional. |
+| `src/aag/adapters/storage/coordination.py` | Índice de coordenação do runtime, separado dos bancos v4. |
 | `src/aag/interfaces/` | Interfaces de entrada CLI e MCP. Traduzem entradas e saídas sem duplicar regras. |
 | `src/aag/adapters/hosts/` | Projeções e tradução de eventos por host. Compatibilidade declarada por operação e controle. |
 | `src/aag/adapters/evidence/` | Observação de arquivos e manifestos locais. Catálogo opcional do sincronizador e verificação mecânica de referências. |
@@ -66,7 +71,7 @@ Esta matriz descreve imports diretos. Cada linha inclui os módulos do próprio 
 | `application.project` | Domínio, YAML e acesso delimitado a arquivos em `adapters.evidence.filesystem`. |
 | `application.tasks`, `application.consultations`, `application.plans` e novos coordenadores | Operações compartilhadas, domínio e contratos. Sem dependência da fachada ou de outro coordenador. |
 | `application.operations` | Domínio e contratos. Recebe o efeito de consulta por protocolo estrutural. |
-| `adapters` | Adaptadores, domínio, contratos e packs. `platformdirs` pertence à resolução de caminhos. Só o cliente NotebookLM importa MCP e HTTPX sob demanda nos adaptadores. |
+| `adapters` | Adaptadores, domínio, contratos e packs. `platformdirs` pertence à resolução de caminhos. O descritor usa YAML. Os clientes NotebookLM e JetBrains importam MCP e HTTPX sob demanda. |
 | `packs` | Contratos e domínio. |
 | `contracts` | Domínio e bibliotecas de validação de schemas locais. |
 | `domain` | Domínio e biblioteca padrão para cálculo puro, sem I/O. |

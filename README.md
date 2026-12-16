@@ -40,6 +40,19 @@ o percurso local. A matriz de CI verifica Linux, Windows e macOS com Python
 3.12 e 3.13. A configuração dessa matriz não substitui a consulta do resultado
 do commit que você pretende utilizar.
 
+## Desenvolver em paralelo
+
+Configure a [janela da IDE](docs/how-to/workspace-discovery.md) uma vez.
+O AAG agrupa módulos internos e mantém repositórios separados. Uma demanda
+pode atravessar sessões, projetos e modelos. Para editar, o operador prepara
+uma worktree por demanda e repositório. O índice local coordena os escritores
+cooperantes e cada checkout conserva suas evidências. A edição nativa da IDE
+precisa de confirmação do destino.
+
+- [Abrir, reservar e retomar uma demanda](docs/how-to/parallel-work.md)
+- [Transportar planos e examinar riscos de integração](docs/how-to/parallel-plans.md)
+- [Reproduzir o cenário offline](examples/parallel/README.md)
+
 ## Trabalhar entre sessões
 
 Para descobrir o próximo passo, use `aag next ID`. Para explicar um bloqueio,

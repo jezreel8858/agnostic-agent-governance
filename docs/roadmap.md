@@ -24,7 +24,8 @@ mudanças de comportamento em fixtures. Permanecem pendentes os
 | Autorização | Aprovação de digest pela CLI do operador. | Confiança local, sem autenticação de identidade humana. |
 | Persistência | SQLite por workspace, revisão, lock entre processos e recuperação explícita. | Coordenação cooperativa local; efeitos externos podem ficar incertos. |
 | Paths | Defaults da plataforma e override explícito de runtime. | Permissões do ambiente continuam necessárias. |
-| Pack | Engenharia de software 1.6.0 com planejamento, implementação, revisão e `bounded-change`. | Descoberta e adesão dependem do host e do modelo. |
+| Pack | Engenharia de software 1.7.0 com planejamento, implementação, revisão e `bounded-change`. | Descoberta e adesão dependem do host e do modelo. |
+| AAG-Parallel | [Demandas e worktrees](how-to/parallel-work.md), descoberta opcional por janela e retomada por referência. | Coordenação local cooperante. Faltam pilotos de Copilot em IntelliJ IDEA e VS Code e prova do destino das edições nativas. |
 | Skills externas | [Seis candidatas offline](tutorials/skill-library.md), importação local ou GitHub e distribuição seletiva. | Aprovação local pendente por versão. [Pilotos](how-to/skill-pilots.md) e comportamento de modelos pendentes. |
 | Ecossistemas | Um servidor MCP local, seleção explícita por projeto e [progresso transversal](tutorials/ecosystem.md). | Sem execução coletiva ou visão atômica. Pilotos nativos de múltiplas raízes em IntelliJ e VS Code pendentes. |
 | Colaboração | Planos e fatos locais por revisão, exportação e verificação focal. | Sem autenticação de agentes, autorização implícita ou controle de edições nativas. |

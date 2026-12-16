@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:work-handoff",
+  "title": "Advisory worktree continuity reference",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "authority", "status", "changes", "work_id", "project_ref",
+               "worktree_ref", "branch", "head", "handoff"],
+  "properties": {
+    "schema_version": {"const": "1"},
+    "authority": {"const": "guidance_only"},
+    "status": {"enum": ["created", "current", "changed"]},
+    "changes": {
+      "type": "array", "uniqueItems": true, "maxItems": 9,
+      "items": {"enum": ["branch_changed", "head_changed", "plan_superseded", "plan_digest_changed",
+                         "facts_changed", "observations_changed", "document_changed",
+                         "reference_changed", "observation_unavailable"]}
+    },
+    "work_id": {"$ref": "urn:aag:contracts:v1:work-context#/properties/work_id"},
+    "project_ref": {"$ref": "urn:aag:contracts:v1:work-context#/properties/project_ref"},
+    "worktree_ref": {"$ref": "urn:aag:contracts:v1:work-context#/properties/worktree_ref"},
+    "branch": {"$ref": "#/$defs/reference"},
+    "head": {"$ref": "#/$defs/commit"},
+    "handoff": {"$ref": "urn:aag:contracts:v1:plan-handoff"}
+  },
+  "if": {"properties": {"status": {"const": "changed"}}},
+  "then": {"properties": {"changes": {"minItems": 1}}},
+  "else": {"properties": {"changes": {"maxItems": 0}}},
+  "$defs": {
+    "reference": {"type": "string", "minLength": 1, "maxLength": 256, "not": {"pattern": "[\\s\\u0000]"}},
+    "commit": {"type": "string", "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$", "not": {"pattern": "\\s"}}
+  }
+}

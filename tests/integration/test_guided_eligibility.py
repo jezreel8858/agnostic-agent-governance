@@ -159,7 +159,7 @@ def test_cli_and_official_stdio_agree_after_scope_becomes_unavailable(project):
     params = StdioServerParameters(command=sys.executable, args=[*args, "mcp"], cwd=str(base), env=env)
 
     async def compare():
-        async with stdio_client(params) as streams, ClientSession(*streams) as client:
+        async with stdio_client(params, errlog=sys.stderr) as streams, ClientSession(*streams) as client:
             await client.initialize()
 
             async def call(view, **selectors):

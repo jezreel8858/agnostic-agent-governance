@@ -132,6 +132,15 @@ def inspect_context(paths, settings, projects, *, ecosystem, probe, mcp, host, h
              "Inspection alone cannot establish write access.", "Check the destination before using --probe.")
     _check(report, "pack", "pack_valid", _pack, "Canonical guidance must be available.",
            "Review the installation and restore a trusted wheel.")
+    if "parallel" in settings or "work_context" in report["mcp_tools"]:
+        git_available = shutil.which("git") is not None
+        item(report, "parallel", "git_found" if git_available else "git_unavailable",
+             "passed" if git_available else "warning",
+             {"index_present": (paths.state / "coordination.sqlite3").is_file(),
+              "git_on_path": git_available, "worktree_dir_configured": "worktree_dir" in settings.get("parallel", {}),
+              "mcp_enabled": "work_context" in report["mcp_tools"]},
+             "Git is required for isolated editing. Native destinations remain unverified.",
+             "Check workspace status, Git and the configured external directory before editing.")
     for alias, (root, check) in projects.items():
         _project(report, alias, root, load_project, parameters, check)
     if host:
@@ -159,7 +168,7 @@ def inspect_context(paths, settings, projects, *, ecosystem, probe, mcp, host, h
         sdk_version, available = None, False
     item(report, "mcp", "mcp_available" if available else "optional_dependency_missing",
          "passed" if available else "failed" if mcp else "skipped", {"available": available, "version": sdk_version},
-         "Only stdio requires the MCP extra.", "Install the MCP extra and run doctor --mcp --probe.")
+         "Stdio and optional MCP clients require the extra.", "Install the MCP extra and run doctor --mcp --probe.")
     if probe and not any(entry["status"] == "failed" for entry in report["items"]):
         def write_probe():
             report["probe"] = paths.probe()

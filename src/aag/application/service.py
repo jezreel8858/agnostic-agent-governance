@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 from contextlib import nullcontext
 from dataclasses import replace
-from functools import partial
+from functools import partial, wraps
+from inspect import signature
 from pathlib import Path
 
 from aag.adapters.evidence.filesystem import workspace_root
@@ -15,11 +17,13 @@ from aag.adapters.execution import local
 from aag.adapters.hosts import TARGETS as HOST_TARGETS
 from aag.adapters.hosts import ecosystem_bundle, project_bundle
 from aag.adapters.hosts.inventory import ProjectionHistory, check_staging
-from aag.adapters.storage.ecosystems import Registry
+from aag.adapters.storage.coordination import Coordination
+from aag.adapters.storage.ecosystems import Registry, direct_entry
 from aag.adapters.storage.locking import WorkspaceLock
 from aag.adapters.storage.paths import (
     RuntimePaths,
     config_location,
+    directory_id,
     portable_path,
     read_settings,
     resolve_paths,
@@ -47,6 +51,7 @@ from aag.domain.models import HostCapabilities
 from aag.domain.plans import check_page
 from aag.domain.risk import assess_risk
 from aag.domain.serialization import canonical_digest
+from aag.domain.work import RECOVERY_METHODS, require
 from aag.packs import load_default_policy, load_workflow
 
 __all__ = ["Ecosystem", "GovernanceService", "HOST_TARGETS", "bind_legacy_state", "doctor",
@@ -205,7 +210,7 @@ def manage_installation(**options) -> dict:
 
 def operator_settings(paths: RuntimePaths, workspace: Path | None = None) -> dict:
     settings = read_settings(paths.config_file) if paths.config_selected else {}
-    if workspace is not None and {"mcp", "observability"} & settings.keys():
+    if workspace is not None and {"mcp", "observability", "parallel"} & settings.keys():
         _require_operator_file(paths, workspace)
     return settings
 
@@ -384,6 +389,109 @@ def _load_context(workspace: Path, capability: str | None = None) -> OperationCo
                             partial(check_parameters, project, digest))
 
 
+def parallel_runtime(window="default", runtime_dir=None, config_file=None, *,
+                     ecosystem=None, workspace=None):
+    """Compose removable local capabilities only when explicitly selected."""
+    from aag.adapters import discovery, worktrees
+    from aag.adapters.storage.sqlite import workspace_evidence_scope
+    from aag.application import portability
+    from aag.application.parallel import Parallel
+    from aag.application.windows import Windows
+
+    require(isinstance(window, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", window),
+            "invalid_window", "Choose an explicit portable window identifier")
+    registry = ecosystem.registry if ecosystem else None
+    paths = registry.paths if registry else resolve_paths(runtime_dir, config_file)
+    settings = registry.settings if registry else operator_settings(paths, workspace)
+    namespace = canonical_digest({"config": str(paths.config_file),
+                                  "ecosystem": ecosystem.ecosystem_id if ecosystem else None})
+    index = Coordination(paths.state, namespace, window)
+
+    def check_config():
+        if registry:
+            registry.check()
+        require(operator_settings(paths) == settings, "ecosystem_changed", "Restart after TOML changes")
+
+    def check(path):
+        _check_runtime(path, paths)
+        _require_operator_file(paths, path)
+        direct_entry(path)
+        for folder in (paths.state, paths.temporary, paths.logs, paths.cache):
+            require(not portable_path(path).is_relative_to(portable_path(folder)),
+                    "workspace_inside_runtime", "Separate state and checkouts")
+        database = _database(path, paths)
+        for candidate in (database.parent, database, database.with_suffix(".sqlite3.lock")):
+            direct_entry(candidate)
+
+    def identity(path):
+        info = path.stat()
+        value = directory_id(info)
+        require(value, "workspace_identity_unavailable", "Use a direct local directory")
+        return f"{value}:{getattr(info, 'st_birthtime_ns', '')}"
+
+    def check_binding(path, expected):
+        database = _database(path, paths)
+        require(identity(path) == expected["directory"]
+                and _registered_project(path) == expected["project_id"] and database.is_file(),
+                "project_binding_changed", "Restore the original project and database")
+        require(workspace_evidence_scope(database, path) == expected["database"],
+                "database_changed", "Restore the original physical database")
+
+    def open_project(path, expected=None):
+        check(path)
+        if expected and "candidate" in expected and "checkout" not in expected:
+            # An interrupted adoption must never silently create a replacement store.
+            database = _database(path, paths)
+            require(inspect_database(database, path) == 4, "database_changed",
+                    "Restore the original workspace database")
+            if "database" in expected:
+                require(workspace_evidence_scope(database, path) == expected["database"],
+                        "database_changed", "Restore the original physical database")
+        elif expected:
+            check_binding(path, expected)
+            inspect_database(_database(path, paths), path)
+        service = GovernanceService(path, _paths=paths)
+        if expected and "database" in expected:
+            require(service.store.evidence_scope() == expected["database"],
+                    "database_changed", "Restore the original physical database")
+        return service
+
+    windows = Windows(index, discovery, settings=settings.get("parallel", {}),
+                      registered=registry.roots if registry else {}, check=check,
+                      identity=identity, check_binding=check_binding,
+                      open_project=open_project, initialize=initialize,
+                      load_project=load_project, check_config=check_config,
+                      anchor=workspace_root(workspace) if workspace else None)
+    return Parallel(windows, worktrees, portability)
+
+
+def _writer(method):
+    """Guard direct run/task entry too. Nested effects use the same reentrant lock."""
+    parameters = signature(method)
+
+    @wraps(method)
+    def checked(self, *args, **kwargs):
+        if self.work_guard is None and method.__name__ in {"record_plan", "register_plan"}:
+            # Legacy optimistic appends can race deliberately. Preserve expected_version.
+            Coordination(self.paths.state).require_unmanaged(self.workspace)
+            return method(self, *args, **kwargs)
+        with self.workspace_lock:
+            if self.work_guard is None:
+                pending = Coordination(self.paths.state).require_unmanaged(
+                    self.workspace, recovery=method.__name__ in RECOVERY_METHODS)
+                if pending:
+                    from aag.adapters import worktrees
+
+                    worktrees.validate_checkout(pending["candidate"])
+                    require(self.store.evidence_scope() == pending["database"]
+                            and _registered_project(self.workspace) == pending["project_id"],
+                            "project_binding_changed", "Restore the original project and database")
+            else:
+                self.work_guard(method.__name__, parameters.bind(self, *args, **kwargs).arguments)
+            return method(self, *args, **kwargs)
+    return checked
+
+
 class GovernanceService:
     """Coordinate trusted local adapters; model-supplied approvals are never accepted.
 
@@ -402,6 +510,7 @@ class GovernanceService:
         self.paths.ensure()
         self.store = RunStore(_database(self.workspace, self.paths), workspace=self.workspace)
         self.workspace_lock = WorkspaceLock(self.store.database.with_suffix(".sqlite3.lock"))
+        self.work_guard = None
 
         observe = partial(observe_manifest, self.workspace)
         self._consultations = Consultations(
@@ -461,6 +570,7 @@ class GovernanceService:
 
         return proposal_review(self.workspace, self.store, report)["risk"]
 
+    @_writer
     def prepare(self, request: dict) -> dict:
         return self._operations.prepare(request)
 
@@ -477,15 +587,19 @@ class GovernanceService:
             "items": items[:limit], "has_more": len(items) > limit,
         })
 
+    @_writer
     def approve(self, run_id: str, expected_digest: str) -> dict:
         return self._operations.approve(run_id, expected_digest)
 
+    @_writer
     def execute(self, run_id: str) -> dict:
         return self._operations.execute(run_id)
 
+    @_writer
     def reconcile(self, run_id: str) -> dict:
         return self._operations.reconcile(run_id)
 
+    @_writer
     def resolve(self, run_id: str, expected_digest: str, outcome: str, note: str) -> dict:
         return self._operations.resolve(run_id, expected_digest, outcome, note)
 
@@ -510,12 +624,15 @@ class GovernanceService:
     def verify_consultation_citations(self, run_id: str, proposals: dict) -> dict:
         return self._consultations.verify(run_id, proposals)
 
+    @_writer
     def prepare_task(self, payload: dict) -> dict:
         return self._tasks.prepare(payload)
 
+    @_writer
     def approve_task(self, task_id: str, proposal_revision: int, expected_digest: str) -> dict:
         return self._tasks.approve(task_id, proposal_revision, expected_digest)
 
+    @_writer
     def execute_task(self, task_id: str, proposal_revision: int) -> dict:
         return self._tasks.execute(task_id, proposal_revision)
 
@@ -524,12 +641,18 @@ class GovernanceService:
         report = self._tasks.status(task_id, proposal_revision)
         return views.task_summary(report) if compact else report
 
+    @_writer
     def reconcile_task(self, task_id: str, proposal_revision: int) -> dict:
         return self._tasks.reconcile(task_id, proposal_revision)
 
+    @_writer
     def register_plan(self, plan: dict) -> dict:
         return self._plans.register(plan)
 
+    def import_plan(self, plan: dict) -> dict:
+        return self._plans.register(plan, imported=True)
+
+    @_writer
     def record_plan(self, record: dict) -> dict:
         return self._plans.record(record)
 
@@ -551,6 +674,9 @@ class Ecosystem:
         self.ecosystem_id = ecosystem_id
         self.registry = Registry(ecosystem_id, runtime_dir, config_file)
         self._services: dict[str, GovernanceService] = {}
+
+    def parallel(self, window: str):
+        return parallel_runtime(window, ecosystem=self)
 
     def _reference(self, alias: str) -> str:
         database = _database(self.registry.roots[alias], self.registry.paths)

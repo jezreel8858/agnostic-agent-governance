@@ -1,5 +1,75 @@
 # Recuperar uma tarefa ou operação interrompida
 
+## Trabalho paralelo
+
+1. Interrompa edições nativas. Confira `aag workspace status --window JANELA`,
+   `aag work sessions WORK --window JANELA` no terminal do operador e
+   `aag work status WORK --window JANELA --session-ref SESSION`. Use a
+   geração do titular original. Verifique o caminho e o HEAD. Se uma
+   pasta deixou a janela, restaure a mesma raiz e sincronize o inventário.
+2. Salve o objeto `context` selecionado como JSON fora do projeto. Consulte
+   `aag --work-context FILE pending`. Para um run em curso ou incerto, use
+   `reconcile`, `task reconcile` ou a resolução explícita documentada abaixo
+   no mesmo contexto. O titular pode reconciliar após o prazo. O operador
+   precisa conferir a evidência original antes de resolver. A passagem do
+   tempo não libera o efeito. Não repita um envio ou um comando incerto.
+3. Após a reconciliação e a expiração, use `aag work recover WORK --window
+   JANELA --project-ref REF --worktree-ref WT --session-ref NOVA --generation N`.
+   Em transferência normal use `transfer`. Atualize o contexto. Em caso de
+   conflito de revisão, releia o plano e confira fatos e inputs antes de
+   registrar progresso. Não repita a implementação automaticamente.
+4. Para mudar o HEAD deliberadamente, libere antes a reserva, faça o commit e
+   use [revalidate](worktrees.md). A troca de branch exige restaurar o vínculo
+   original. Uma intenção incompleta deve ser inspecionada e retomada com o
+   mesmo destino. Preserve modificações e bancos em caso de divergência.
+
+### Reserva anterior sem identidade completa
+
+O diagnóstico `reservation_scope_unknown` indica que o índice não comprova
+o alcance do pedido original. Preserve o banco e identifique o titular com
+`work sessions`. Use a sessão e a geração atuais para reconciliar qualquer
+efeito pendente, mesmo após expirar. Sem pendências, o titular pode usar
+`work release`. Se a sessão foi abandonada, o operador deve recuperar a
+reserva expirada com `work recover` antes de liberá-la. A recuperação
+conserva a restrição. Releia o status e faça um novo `claim` explícito
+para retomar a edição. Aprovações e fatos anteriores continuam no destino.
+
+### Adoção interrompida com operação direta pendente
+
+Se a [adoção](worktrees.md) retornar `needs_reconciliation`, mantenha o
+checkout, o manifesto e o runtime originais. Uma tentativa nova deixa a
+operação acessível diretamente por `--workspace CAMINHO --runtime-dir RUNTIME`.
+
+Se uma versão anterior deixou `registration_pending` e o acesso direto
+retorna `work_context_required`, verifique a procedência do banco e repita
+`worktree adopt` com a mesma janela, demanda, projeto e caminho. Confira
+as alterações antes de usar `--allow-dirty`. A intenção antiga identificava
+apenas a worktree. A retomada exige o banco v4 já
+vinculado à pasta e o projeto esperado. Se houver operação ativa, fixa a
+identidade física observada do banco e retorna `needs_reconciliation`.
+Uma cópia feita antes dessa conferência pode ser indistinguível do original.
+Se faltar o banco ou houver dúvida sobre a origem, interrompa a retomada
+e confira o backup com o runtime parado.
+
+Consulte `pending` no destino original. Use `reconcile`, `task reconcile`
+ou, depois de verificar o efeito e interromper o executor, `resolve` com o
+digest exato. A exceção para essa intenção permite apenas a recuperação.
+Até finalizar a adoção, continuam bloqueadas novas escritas, inclusive
+as já aprovadas. Verifique o resultado e repita a adoção para obter o vínculo.
+
+### Reverter a instalação
+
+Para reverter a instalação, primeiro suspenda os clientes, resolva as
+incertezas e libere as reservas. Preserve um backup consistente de todo o
+runtime parado, incluindo `state/coordination.sqlite3`, e das worktrees com
+seus vínculos Git. Remova o grupo MCP e a tabela opcional do TOML antes de
+usar uma versão anterior. Restaure o wheel anterior pelo procedimento de
+[instalação](installation.md). Essa versão ignora o índice e não oferece
+exclusão de escritores. Não remova locks, bancos, branches ou diretórios
+para contornar uma disputa.
+
+## Diagnóstico
+
 Antes de repetir uma operação, confira `aag pending --format table` no projeto
 selecionado e consulte a referência atual. O código da aplicação aparece
 em `error.code` na CLI e em `structuredContent.error.code` no MCP. O envelope

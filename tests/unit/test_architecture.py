@@ -30,6 +30,8 @@ _ALLOWED = {
 _ALLOWED["aag.interfaces.mcp"] = _ALLOWED["aag.interfaces"] + ("mcp", "pydantic")
 _ALLOWED["aag.adapters.knowledge.notebooklm"] = _ALLOWED["aag.adapters"] + ("mcp", "httpx")
 _ALLOWED["aag.adapters.storage.paths"] = _ALLOWED["aag.adapters"] + ("platformdirs",)
+_ALLOWED["aag.adapters.discovery.descriptor"] = _ALLOWED["aag.adapters"] + ("yaml",)
+_ALLOWED["aag.adapters.discovery.jetbrains"] = _ALLOWED["aag.adapters"] + ("mcp", "httpx")
 
 
 def _allowed(source, target, type_only):

@@ -1,5 +1,25 @@
 # Compatibilidade dos hosts
 
+## Grupo MCP parallel
+
+O grupo é optativo. Cada chamada de projeto ganha o parâmetro opcional
+`work_context`. Em ecossistema continue fornecendo o mesmo `project_ref`
+externo. Duas chamadas na mesma conexão podem ter sessões diferentes.
+
+- `workspace_inventory(window, refresh)` lista projetos e seus contextos.
+  Solicitar atualização usa a fonte do operador, sem admitir novos caminhos.
+- `workspace_roots(window)` consulta `roots/list` se negociado. A lista é
+  parcial. Consulte de novo após mudança das pastas. Nenhum agente recebe
+  parâmetro de caminho para cadastrar raízes.
+- `work_context(request)` aceita `list`, `status`, `create`, `join`, `claim`,
+  `renew`, `release`, `handoff` e `integration`. Para handoff habilite
+  `collaboration` e, ao referir documentos, `documents`. A configuração,
+  admissão, preparação de worktrees, transferência, recuperação administrativa
+  e aprovação de efeitos ficam no operador.
+
+Confira os [contratos](contracts.md) e os
+[pilotos pendentes](../how-to/parallel-work.md#piloto-com-copilot).
+
 AAG tem um serviço de aplicação compartilhado pela CLI e pelo servidor MCP. As
 projeções de host geram arquivos para revisão; os tradutores de eventos são
 funções puras. **Esta versão não instala hooks nem afirma interceptar todas as

@@ -1,5 +1,12 @@
 # Instalar e escolher os caminhos locais
 
+Para [trabalho paralelo](parallel-work.md), use o mesmo executável e runtime
+nas janelas. O wheel inclui schemas, pack e adaptadores. A CLI de coordenação
+funciona com a instalação mínima. Instale Git local para isolamento e o
+extra MCP para stdio e para consultar o servidor JetBrains. A instalação
+offline usa a mesma wheelhouse do restante do AAG. Confira `aag doctor` e
+`aag self-test --offline` antes de [configurar a raiz](workspace-discovery.md).
+
 ## Início rápido no Windows
 
 O mesmo instalador Python aceita caminhos com espaços e acentos. No CMD,

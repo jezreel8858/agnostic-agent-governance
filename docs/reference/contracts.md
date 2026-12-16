@@ -1,5 +1,55 @@
 # Contratos públicos
 
+## Documentos de trabalho paralelo
+
+Os schemas fechados v1 são instalados com o pacote e aceitos por
+`aag validate`. As identidades são locais ao runtime. A validade de uma
+referência exige conferência no serviço selecionado.
+
+| Contrato | Papel |
+|---|---|
+| [workspace](../../src/aag/contracts/v1/workspace.schema.json) | Descritor YAML v1 com âncora relativa e ID portátil. |
+| [workspace_inventory](../../src/aag/contracts/v1/workspace_inventory.schema.json) | Inventário explícito de pastas e sinal de cobertura. |
+| [workspace_context](../../src/aag/contracts/v1/workspace_context.schema.json) | Seleção de projeto por janela e geração para leitura ou planejamento. |
+| [work_request](../../src/aag/contracts/v1/work_request.schema.json) | Ações e campos aceitos pelo serviço. O MCP oferece um subconjunto. |
+| [work_context](../../src/aag/contracts/v1/work_context.schema.json) | Seleção de demanda, sessão, projeto, worktree e gerações. |
+| [work_handoff](../../src/aag/contracts/v1/work_handoff.schema.json) | Referência de handoff, branch, commit observado e divergências. |
+| [plan_transfer](../../src/aag/contracts/v1/plan_transfer.schema.json) | Origem, destino, digests e remapeamentos pendentes. |
+| [integration_report](../../src/aag/contracts/v1/integration_report.schema.json) | Riscos consultivos, limites, lacunas e checks a repetir. |
+
+O validador da CLI recebe a representação JSON dos documentos. A leitura
+de YAML ocorre durante setup e sincronização. Os contratos anteriores de
+plano, orientação, retomada e resposta de tarefa permanecem inalterados.
+
+### Identidade e alcance da edição
+
+O JSON de reserva no índice de coordenação v1 guarda em `claim` a seleção
+original. Inclui demanda, projeto, worktree, revisão do vínculo, identidade
+física do banco e diretório, sessão, geração e modalidade. Para tarefas,
+conserva o ID lógico e, quando aplicáveis, versão esperada dos fatos e
+referências de plano e proposta com ID, revisão e digest. O titular, a geração
+atual e a expiração evoluem separadamente. Somente o pedido original pode
+ser repetido antes de uma transferência ou recuperação. `renew` altera o
+prazo. `release` remove o escopo ativo e avança a geração. Registros antigos
+ocupados sem `claim` exigem [recuperação](../how-to/recovery.md#reserva-anterior-sem-identidade-completa).
+
+As entradas abaixo convergem em `GovernanceService` sob o lock do destino.
+As condições indicadas são adicionais à política, ao vínculo do projeto,
+às aprovações e ao controle de versão. O operador usa a CLI para aprovar
+ou resolver. Essas duas ações ficam fora do MCP.
+
+| Entradas CLI e MCP | Métodos da aplicação | Regra em worktree coordenada |
+|---|---|---|
+| `prepare`, `approve`, `execute` e variantes de consulta externa | `prepare`, `approve`, `execute` | Efeitos avulsos exigem reserva geral. A leitura local `workspace.read` com efeito `read` usa o contexto sem reservar escrita. |
+| `task prepare/approve/execute`, `task_prepare`, `task_execute` | `prepare_task`, `approve_task`, `execute_task` | Reserva geral ou proposta exata da tarefa reservada. Os runs filhos executam pelo fluxo da proposta. |
+| `plan register/record`, `plan_register`, `plan_record` | `register_plan`, `record_plan` | Na reserva específica, a revisão vinculada e os fatos da tarefa selecionada. |
+| `reconcile`, `task reconcile`, `task_reconcile`, `consultation_reconcile`, `resolve` | `reconcile`, `reconcile_task`, `resolve` | Recuperação do efeito existente pelo titular e geração atuais, inclusive após expiração. |
+
+Na [descoberta por MCP](../how-to/workspace-discovery.md), a atualização
+distingue `projects`, `candidates`, `pending`, `outside_policy` e `suspended`.
+`operator_action` orienta a prévia local quando houver candidatos. O digest
+confirmável vem da CLI. A alteração da composição revisada exige nova prévia.
+
 Os schemas JSON Schema 2020-12 ficam em
 [`src/aag/contracts/v1/`](../../src/aag/contracts/v1/) e são distribuídos no
 wheel. A validação usa os recursos empacotados; não depende de buscar schemas

@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:workspace-context",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "window",
+    "inventory_generation",
+    "project_ref"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "window": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+    },
+    "inventory_generation": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "project_ref": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}@[a-f0-9]{64}$"
+    }
+  }
+}

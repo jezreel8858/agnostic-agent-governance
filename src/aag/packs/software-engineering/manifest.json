@@ -1,7 +1,7 @@
 {
   "schema_version": "1",
   "id": "software-engineering",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "policy": "policy.json",
   "instructions": "instructions.md",
   "workflows": [
@@ -13,7 +13,10 @@
       "id": "planning", "path": "skills/planning/SKILL.md",
       "references": ["skills/planning/references/plan-contract.md"]
     },
-    {"id": "implementation", "path": "skills/implementation/SKILL.md"},
+    {
+      "id": "implementation", "path": "skills/implementation/SKILL.md",
+      "references": ["skills/implementation/references/parallel-work.md"]
+    },
     {"id": "code-review", "path": "skills/code-review/SKILL.md"},
     {"id": "bounded-change", "path": "skills/bounded-change/SKILL.md"}
   ]

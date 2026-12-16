@@ -146,6 +146,12 @@ a composição e a direção dessas dependências.
 
 ## Estado e portabilidade
 
+O [ADR 0013](../architecture/decisions/0013-parallel-work.md) separa a
+identidade da demanda, o inventário de janelas e a autoridade de cada
+workspace. O índice local permite encontrar referências após um reinício.
+A participação declarada atravessa sessões sem armazenar uma conversa.
+O host continua responsável por escolher o modelo e o editor de destino.
+
 O [ADR 0012](../architecture/decisions/0012-engineering-continuity.md)
 explica a identidade local das observações e a extensão de documentos.
 A orientação deriva do mesmo histórico observado pelo status. O runtime

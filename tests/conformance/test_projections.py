@@ -206,6 +206,33 @@ def test_projected_skills_are_self_contained_and_references_stay_progressive(tmp
     assert digest == manifest["canonical_source_sha256"][reference]
 
 
+@pytest.mark.parametrize("target", TARGETS)
+def test_parallel_guidance_is_progressive_and_tool_inventory_opt_in(tmp_path, target, workspace):
+    ordinary = tmp_path / "ordinary"
+    project_bundle(workspace, target, ordinary)
+    assert "work_context" not in (ordinary / "BUNDLE.md").read_text(encoding="utf-8")
+    selected = tmp_path / "parallel"
+    tools = tool_names(settings={"mcp": {"capabilities": ["parallel", "collaboration"]}})
+    result = project_bundle(workspace, target, selected, tools=tools)
+    assert result["compatibility"]["live_verified"] is False
+    guidance = (selected / "BUNDLE.md").read_text(encoding="utf-8")
+    for tool in ("work_context", "workspace_inventory", "workspace_roots"):
+        assert tool in guidance
+    assert "separate window" in guidance
+    folder = {"codex": ".agents", "claude": ".claude"}.get(target, ".github")
+    skill = selected / folder / "skills/implementation"
+    entry = (skill / "SKILL.md").read_text(encoding="utf-8")
+    assert "](references/parallel-work.md)" in entry
+    reference = (skill / "references/parallel-work.md").read_text(encoding="utf-8")
+    assert reference == read_pack_file("skills/implementation/references/parallel-work.md")
+    assert reference not in entry and reference not in guidance
+    assert all(key in reference for key in ("session_ref", "worktree_ref", "claim", "expected_version"))
+    if target in {"copilot-cli", "copilot-vscode"}:
+        path = ".mcp.json" if target == "copilot-vscode" else ".github/mcp.json"
+        config = json.loads((selected / path).read_text(encoding="utf-8"))
+        assert config["mcpServers"]["aag"]["tools"] == tools
+
+
 def test_vscode_projection_uses_the_copilot_harness_without_hook_claims(tmp_path, workspace):
     output = tmp_path / "vscode"
     report = project_bundle(workspace, "copilot-vscode", output)["compatibility"]
