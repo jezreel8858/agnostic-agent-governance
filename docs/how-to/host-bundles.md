@@ -55,7 +55,7 @@ Sem seleções, a projeção canônica funciona com a biblioteca desativada.
 - `verified` confirma os bytes de todo o bundle para as opções indicadas.
   Em caso de erro, confira a versão do AAG, o host, os caminhos e a seleção.
   Gere outro bundle em diretório externo novo e compare novamente.
-- `host diff` primeiro verifica o bundle. Depois compara somente os caminhos
+- `host diff` sem base primeiro verifica o bundle. Depois compara somente os caminhos
   projetados na raiz indicada, sem os três arquivos de metadados do AAG.
   `identical` indica igualdade de bytes. `differences` lista caminhos
   `missing` ou `modified`. Arquivos adicionais de terceiros ficam fora da análise.
@@ -64,6 +64,64 @@ Sem seleções, a projeção canônica funciona com a biblioteca desativada.
   no host, preserve as adaptações locais e incorpore manualmente o necessário.
 
 Nenhum dos comandos inicia a IDE ou executa comandos lidos do bundle.
+
+## Comparar três versões
+
+Antes da primeira personalização ou atualização, guarde uma referência à
+projeção original que você realmente distribuiu. Use o executável e as opções
+daquela distribuição. O destino local deve existir. Para continuar o exemplo
+do IntelliJ, execute no PowerShell os comandos abaixo. Para Codex, troque o
+valor de `--host` por `codex` desde a geração inicial.
+
+```powershell
+$registro = & $aag @contexto host register @opcoes --bundle $bundle --destination $projeto | ConvertFrom-Json
+if ($registro.status -ne 'registered') { throw 'Confira o bundle original e a seleção do operador.' }
+$base = $registro.inventory_digest
+$base
+```
+
+Guarde o digest completo junto ao registro da instalação. O AAG reconstrói
+os arquivos esperados, verifica o bundle e grava o inventário imutável em
+`state/host-inventories/<digest>.json` no runtime local. O documento preserva
+hashes, host, versões, executável, opções e seleção externa. Pode conter
+caminhos privados. Proteja a conta local e o runtime. O registro vincula a
+origem ao contexto selecionado e à identidade física do diretório de destino.
+É o operador que confirma qual versão foi distribuída. A verificação do
+bundle não comprova que o host instalou ou carregou os arquivos.
+
+Na atualização, gere o candidato em outro diretório externo e use as opções
+da **nova** distribuição. Retire seleções revogadas de `$opcoes`. Em outra
+sessão, recupere o digest registrado em `$base` e as variáveis do exemplo.
+
+```powershell
+$candidato = 'D:\aag\bundles\candidato'
+& $aag @contexto render @opcoes --output $candidato
+& $aag @contexto host diff @opcoes --bundle $candidato --destination $projeto --base $base
+```
+
+O candidato passa por nova conferência independente do inventário. Em
+`mode=three_way`, `files` cobre a união dos arquivos gerenciados nas duas
+projeções. Compare os hashes de `base`, `local` e `candidate` e a orientação
+de cada linha.
+
+| Classificação | Interpretação e ação |
+| --- | --- |
+| `unchanged`, `converged` | As três cópias coincidem ou as duas novas versões já concordam. |
+| `local_only` | Preserve a personalização. |
+| `product_only`, `added` | Revise a alteração ou inclusão do produto antes de incorporá-la manualmente. |
+| `conflict` | Compare as edições ou a remoção proposta com a alteração local e resolva manualmente. |
+| `removed` | A cópia original permanece localmente. Decida se deve arquivá-la ou retirá-la. |
+| `local_missing`, `local_removed_product_changed` | Confirme a ausência local, especialmente se o produto também mudou. |
+| `unsafe_path` | Verifique links, permissões, tipo e tamanho do arquivo. A leitura local é limitada a 1 MiB. |
+
+Sem digest, ou se o registro estiver indisponível, adulterado ou vinculado a
+outro contexto, `mode=two_way` e `origin=origin_unavailable` sinalizam que a
+origem é incerta. Nesse caso a comparação de bytes não atribui autoria às
+diferenças. Nunca escolha o digest a partir de um manifesto recebido.
+O comando não escreve no destino, executa wheels ou modifica a instalação
+do AAG. Após integrar e revisar as mudanças, registre o novo bundle como
+origem da próxima atualização. Mantenha as bases anteriores para a
+[auditoria de skills](skill-imports.md#auditar-o-catálogo-e-as-cópias-instaladas).
 
 ## Usar um servidor para vários projetos no Windows
 

@@ -10,6 +10,7 @@ from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
 from aag.domain.serialization import canonical_digest
 from aag.domain.skill_admission import admit, check_skill_id, scan
+from aag.domain.skill_audit import SkillAudit
 from aag.domain.skills import (
     POLICY_VERSION,
     Resource,
@@ -37,19 +38,23 @@ def snapshot(skill_id: str, source: SkillSource) -> tuple[dict, dict[str, bytes]
     identity = {key: resolved[key] for key in ("kind", "origin", "path")}
     for value in identity.values():
         check_text(value, 4096)
+    revision = resolved["revision"]
+    return {
+        "schema_version": "1", "skill_id": skill_id, "source": identity,
+        "source_revision": digest if revision == "local" else revision,
+        "source_resources": rows, "source_digest": digest, "source_findings": _source_findings(rows, files),
+        "admission_policy_version": POLICY_VERSION,
+    }, files
+
+
+def _source_findings(rows: list[dict], files: dict[str, bytes]) -> list[dict]:
     findings = scan(files)
     for row in rows:
         if row["kind"] == "excluded":
             findings.append({"code": "excluded_resource", "severity": "incompatible",
                              "resource": row["path"], "line": 1,
                              "reason": "Excluded from text snapshot. Review functional dependency."})
-    revision = resolved["revision"]
-    return {
-        "schema_version": "1", "skill_id": skill_id, "source": identity,
-        "source_revision": digest if revision == "local" else revision,
-        "source_resources": rows, "source_digest": digest, "source_findings": findings,
-        "admission_policy_version": POLICY_VERSION,
-    }, files
+    return findings
 
 
 def candidate(original: dict, files: dict[str, bytes], *, adapted: dict[str, bytes] | None,
@@ -234,6 +239,74 @@ class SkillImports:
             return {"total": len(ids), "offset": offset, "versions": [
                 _summary(index[k], self.storage.manifest(k)) for k in ids[offset:offset + 20]
             ]}
+
+    def _audit_source(self, manifest: dict) -> None:
+        self._policy(manifest)
+        files = self.storage.files(manifest["source_resources"])
+        rows, _ = inventory([Resource(row["path"], files.get(row["path"]), row["size"], row["oid"], row["kind"])
+                             for row in manifest["source_resources"]])
+        digest = resource_digest(rows)
+        source = manifest["source"]
+        if (rows != manifest["source_resources"] or digest != manifest["source_digest"]
+                or source["kind"] not in {"github", "filesystem"}
+                or (source["kind"] == "filesystem" and manifest["source_revision"] != digest)
+                or _source_findings(rows, files) != manifest["source_findings"]):
+            raise GovernanceError("skill_integrity", "Cannot reproduce source inventory")
+
+    def audit(self) -> SkillAudit:
+        """Review all bounded local versions without taking a write lock or using projection selection."""
+        report = SkillAudit()
+        owners = {}
+        checked_sources = set()
+        with self.storage.transaction(snapshot=True) as index:
+            if len(index) > 384:
+                raise GovernanceError("skill_storage_limit", "Catalog exceeds the supported limit")
+            report.catalog = "enabled" if index else "missing"
+            for digest, entry in sorted(index.items()):
+                name = None
+                try:
+                    check_digest(digest)
+                    check_skill_id(entry["skill_id"])
+                    name = entry["skill_id"]
+                    version = self.storage.manifest(digest)
+                    owner = canonical_digest(version["source"])
+                    if (version["skill_id"] != name or entry["owner"] != owner
+                            or owners.setdefault(name, owner) != owner):
+                        raise GovernanceError("skill_id_collision", "Inconsistent source identity")
+                    self._policy(version)
+                    # Curated versions are rebuilt against their exact snapshot below.
+                    # Re-scan the original resources only once per immutable snapshot.
+                    source = version["snapshot_digest"] if entry["reviewed"] else digest
+                    if source not in checked_sources:
+                        original = self.storage.manifest(source) if entry["reviewed"] else version
+                        self._audit_source(original)
+                        checked_sources.add(source)
+                    if entry["reviewed"] is not ("review" in version):
+                        raise GovernanceError("skill_integrity", "Review state mismatch")
+                    if entry["reviewed"]:
+                        self._verified(digest)
+                    if "approval" in entry and (not entry["reviewed"]
+                            or entry["approval"].get("digest") != digest
+                            or entry["approval"].get("accepted_risks") is not True):
+                        raise GovernanceError("skill_approval_denied", "Invalid approval binding")
+                    status = _status(entry)
+                    if status == "revoked":
+                        report.flag(name, digest, status, "revoked_version", "Local revocation recorded.",
+                                    "Check recorded installations for remaining copies.", "warning")
+                    elif status == "quarantined" and version["source_findings"]:
+                        report.flag(name, digest, status, "quarantined_findings",
+                                    "Current scanner found risks or excluded resources in the source.",
+                                    severity="info")
+                except (ValueError, OSError, AttributeError, KeyError, TypeError) as exc:
+                    code = getattr(exc, "code", "")
+                    rule = {"skill_id_collision": "identity_conflict", "invalid_skill_id": "identity_conflict",
+                            "skill_policy_changed": "incompatible_policy", "skill_approval_denied": "invalid_approval",
+                            "unsafe_skill_storage": "unsafe_path"}.get(code, "catalog_integrity")
+                    status = "revoked" if isinstance(entry, dict) and "revocation" in entry else "invalid"
+                    report.flag(name, None if code == "invalid_skill_digest" else digest, status, rule,
+                                "A local catalog record failed verification.")
+                report.versions[digest] = name, status
+        return report
 
     def approve(self, skill_id: str, digest: str, *, reviewed: bool, accept_risks: bool) -> dict:
         with self.storage.transaction() as index:

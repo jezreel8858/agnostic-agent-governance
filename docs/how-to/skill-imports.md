@@ -156,6 +156,46 @@ selecionáveis. Repita a importação idêntica. Se ocorrer divergência de hash
 interrompa o uso, investigue a instalação e restaure somente um backup
 íntegro com o histórico de revogações atualizado. Não edite o índice.
 
+## Auditar o catálogo e as cópias instaladas
+
+Execute `aag skills audit` com a mesma configuração e o mesmo runtime usados
+na importação. A leitura verifica o índice, os objetos por digest, a origem,
+a identidade, a política de admissão, os achados do scanner e os vínculos das
+aprovações e revogações. Não consulta fontes remotas. Um catálogo ausente
+permanece ausente.
+
+Para conferir uma instalação, use o digest do
+[inventário registrado pelo operador](host-bundles.md#comparar-três-versões)
+na distribuição original. Repita o contexto, o host e o destino da época.
+Em PowerShell, use as variáveis desse exemplo.
+
+```powershell
+& $aag @contexto skills audit
+& $aag @contexto skills audit --host copilot-jetbrains --destination $projeto --base $base
+```
+
+Para Codex, use `--host codex` com o respectivo inventário. A verificação
+considera apenas as skills registradas, seus recursos e diretórios declarados.
+Não procura cópias em outros projetos, perfis pessoais ou pastas de terceiros.
+O AAG confere hashes e referências, sinaliza caminhos inseguros e recursos
+extras e reaplica o scanner a textos externos alterados, sem executá-los.
+Use `--no-catalog` para conferir as cópias sem abrir a biblioteca. Nesse
+modo, a aprovação e a revogação atuais permanecem sem verificação.
+
+Leia `findings`, `limitations` e `omitted_findings`. Cada achado informa
+identidade quando conhecida, estado, severidade, regra, evidência breve e
+ação manual. O relatório prioriza cópias revogadas e apresenta até 1.024
+achados. Um resultado `findings` indica que o relatório foi produzido,
+inclusive quando há avisos sobre itens em quarentena. `not_verified` não
+atesta conformidade. Uma alteração no índice durante a auditoria impede
+confiar naquela leitura. Repita após a atualização.
+
+Em `revoked_copy`, desative a descoberta e siga a retirada manual abaixo.
+Em `orphaned_copy`, investigue a ausência da versão no catálogo antes de
+reutilizá-la. Uma versão revogada continua bloqueada para novas projeções,
+mas a origem registrada ainda permite localizar recursos antigos. A auditoria
+não aprova, restaura, remove ou instala arquivos.
+
 ## Retirar uma versão
 
 1. Execute `aag skills revoke ID --digest DIGEST --reason "Motivo documentado"`.

@@ -4,6 +4,8 @@ import os
 import stat
 from pathlib import Path
 
+from aag.adapters.evidence.filesystem import read_bounded
+from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
 
 _METADATA = {"bundle-manifest.json", "compatibility.json", "BUNDLE.md"}
@@ -20,7 +22,7 @@ def redirected(path: Path) -> bool:
     return bool(attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
 
 
-def file_state(path: Path, expected: bytes) -> str:
+def direct_state(path: Path) -> str:
     for current in reversed(path.parents):
         if redirected(current) or (current.exists() and not current.is_dir()):
             return "unsafe"
@@ -30,8 +32,24 @@ def file_state(path: Path, expected: bytes) -> str:
         return "missing"
     if not path.is_file() or path.stat().st_nlink != 1:
         return "unsafe"
+    return "present"
+
+
+def file_state(path: Path, expected: bytes) -> str:
+    state = direct_state(path)
+    if state != "present":
+        return state
     with path.open("rb") as stream:
         return "identical" if stream.read(len(expected) + 1) == expected else "modified"
+
+
+def local_content(path: Path) -> tuple[str, bytes | None]:
+    """Never interpret a link or an unreadable file as a local deletion."""
+    try:
+        state = direct_state(path)
+        return state, read_bounded(path) if state == "present" else None
+    except (OSError, GovernanceError):
+        return "unsafe", None
 
 
 def check_inventory(root: Path, files: dict, skills_root: str) -> None:
@@ -68,7 +86,10 @@ def inspect_bundle(root: Path, target: str, files: dict[str, str], skills_root: 
               "checked_files": len(files)}
     if destination is None:
         return result
+    return compare_two(result, files, destination)
 
+
+def compare_two(result: dict, files: dict[str, str], destination: Path) -> dict:
     # An installation may have unrelated skills, credentials and project files.
     # Don't enumerate it, read extra files or publish their names or contents.
     installed = destination.expanduser().absolute()
@@ -79,6 +100,7 @@ def inspect_bundle(root: Path, target: str, files: dict[str, str], skills_root: 
             raise GovernanceError("host_destination_unsafe", "Use direct, regular destination files")
         if state != "identical":
             changes.append({"path": name, "state": state})
-    return {**result, "status": "differences" if changes else "identical",
+    return validate("host_comparison", {**result, "status": "differences" if changes else "identical",
+            "mode": "two_way", "origin": "origin_unavailable",
             "differences": changes,
-            "guidance": "Review only these projected paths. Merge manually and keep local customizations."}
+            "guidance": "No trusted baseline. Differences cannot identify local edits. Merge manually."})
