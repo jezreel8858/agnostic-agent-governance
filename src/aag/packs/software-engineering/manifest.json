@@ -28,13 +28,14 @@
       "path": "skills/bounded-change/SKILL.md"
     },
     {
-      "id": "initialize-aag", "responsibility": "set up, diagnose, update or repair aag",
+      "id": "initialize-aag", "responsibility": "set up or repair aag and reconcile window projects",
       "path": "skills/initialize-aag/SKILL.md",
       "references": [
         "skills/initialize-aag/references/installation.md",
         "skills/initialize-aag/references/host-configuration.md",
         "skills/initialize-aag/references/troubleshooting.md",
-        "skills/initialize-aag/references/verification.md"
+        "skills/initialize-aag/references/verification.md",
+        "skills/initialize-aag/references/reconciliation.md"
       ]
     }
   ]

@@ -69,9 +69,17 @@ def test_archives_are_reproducible_and_bootstrap_resolves_without_checkout(bundl
     entry = detached / "initialize-aag/SKILL.md"
     assert entry.read_bytes() == expected["initialize-aag/SKILL.md"]
     links = re.findall(r"\]\(([^)]+)\)", entry.read_text(encoding="utf-8"))
-    assert len(links) == 4
+    assert set(links) == {
+        "references/installation.md", "references/host-configuration.md",
+        "references/troubleshooting.md", "references/verification.md",
+        "references/reconciliation.md",
+    }
     for link in links:
         assert (entry.parent / link).read_bytes() == expected[f"initialize-aag/{link}"]
+    guide = (entry.parent / "references/reconciliation.md").read_text(encoding="utf-8")
+    assert 'workspace_inventory(observe="auto")' in guide
+    assert all(term in guide for term in ("--dry-run", "--admit DIGEST", "--confirm DIGEST"))
+    assert guide not in entry.read_text(encoding="utf-8")
 
 
 def test_manifest_extension_drives_archives_and_compact_guidance(bundle, tmp_path, monkeypatch):

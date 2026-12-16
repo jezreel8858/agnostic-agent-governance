@@ -102,14 +102,16 @@ def skill_guidance(scope: str) -> str:
     )
     return (
         "Answer simple questions directly. Apply AAG only in a matching governed profile, "
-        "workspace and anchor. Preserve existing work. Reuse valid references. When context "
-        "is needed on a bound server, call workspace_inventory() in its configured window "
-        "(refresh=false). Select an unambiguous project and worktree. Pass the returned "
-        "context as work_context on project calls. On inventory_conflict read once again "
-        "and revalidate the target. Resume current work and plans from records "
+        "workspace and anchor. Preserve existing work. Reuse valid context. On a bound server "
+        'call workspace_inventory(observe="auto") only for missing or changed context. '
+        'For an unknown target observe="force" once. Ask about ambiguous windows, projects '
+        "or worktrees. Never fall back to the anchor or expand access. Use each selected "
+        "project's context as work_context. On inventory_conflict reread once and revalidate. "
+        "Observation grants no access. Use initialize-aag for selection changes and local "
+        "operator admission. Resume work and plans from records "
         "(plan_status view=resume when available) without relying on chat history. "
-        "Respect reservations and exact "
-        "operator approvals. Never replay uncertain effects. Consult only the relevant "
+        "Respect worktree reservations and exact operator approvals. Never replay uncertain "
+        "effects. Consult only the relevant "
         f"skill on demand — {roles}. If native loading fails, read its verified SKILL.md "
         "directly. Read references only as needed. Guidance grants no permissions."
     )

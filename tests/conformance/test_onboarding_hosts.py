@@ -64,9 +64,14 @@ def test_projects_all_canonical_skills_with_the_actual_host_surface(tmp_path, ho
     assert instructions_path.is_relative_to(workspace) == (scope == "project")
     assert str(tmp_path).encode() not in instructions
     assert packs.skill_guidance(scope) in instructions.decode()
+    assert instructions.count(b'workspace_inventory(observe="auto")') == 1
+    assert b'observe="force"' in instructions and b"inventory_conflict" in instructions
+    assert b"refresh=true" not in instructions
     personal = {"codex": ".agents", "claude": ".claude"}.get(host, ".copilot")
     destination = (tmp_path / "user" / personal / "skills" if scope == "user"
                    else workspace / skills_root(host))
+    guide = (destination / "initialize-aag/references/reconciliation.md").read_bytes()
+    assert guide not in instructions and b"observation.target.status" in guide
     for item in packs.load_manifest()["skills"]:
         name = packs.projected_name(item["id"], scope)
         root = destination / name

@@ -153,8 +153,9 @@ def _render(
     if "work_context" in tools:
         guidance += (
             "Use `work_context` for coordinated work in an explicitly selected window. "
-            "Read `workspace_inventory` only when needed. Treat `workspace_roots` as "
-            "discovery data. Only the operator admits roots and prepares worktrees. "
+            'On a bound server use `workspace_inventory(observe="auto")` for missing or changed '
+            "context. Treat `workspace_roots` as partial evidence. Respect explicit inventories. "
+            "Only the operator admits roots and prepares worktrees. "
             "If native edit routing is unverified, open the selected worktree in a separate "
             "window and confirm the branch and HEAD before editing. "
         )

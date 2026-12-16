@@ -1,6 +1,7 @@
 # Diagnose a single failure
 
-Start with the observed error and `onboard inspect`. Preserve operator changes.
+Start with the observed error. Use `onboard inspect` for configuration failures.
+Preserve operator changes.
 Use only the relevant checks with the original absolute paths and selectors.
 
 * If the IDE misses AAG, compare its executable and environment with

@@ -9,21 +9,23 @@ discovery or open the projected path for the relevant responsibility only.
 Read linked references on demand. Reuse current content and evidence across
 sessions. Answer simple questions directly.
 
-Use only the enabled tools relevant to the request. Reuse a valid project_ref.
-If unknown, use project_resolve with a trusted workspace root or select explicitly
-via ecosystem_projects. Resume known plans with plan_status view=resume. Use
+Use only the enabled tools relevant to the request. Reuse valid context.
+On the matching window-bound server, call `workspace_inventory(observe="auto")`
+only for missing or changed context. For an unknown target use `observe="force"`
+once. Select each requested project and worktree unambiguously or ask. Pass its
+context as work_context on project calls. In an ecosystem also use the matching
+project_ref. On inventory_conflict reread once and revalidate. Never guess from
+chat history or fall back to the anchor, another window or the main checkout.
+Use initialize-aag for selection changes. Only the operator admits candidates.
+Follow the implementation skill and respect worktree reservations before editing.
+
+For an unbound ecosystem, reuse a valid project_ref or use project_resolve with
+a trusted root or select explicitly via ecosystem_projects.
+Resume known plans with plan_status view=resume. Use
 plan_list only to discover a plan. Inspect just the applicable task or record.
 Use view=guidance for blockers or eligible tasks. Eligibility never authorizes
 parallel work. After compaction or a session change, recheck a saved handoff
 with plan_status view=handoff and the handoff object. Revalidate changed evidence.
-
-In a governed workspace on a matching window-bound server, use
-`workspace_inventory()` when context is missing. Keep `refresh=false`. Select
-the exact project and worktree and pass the returned context as work_context on
-project calls. Reuse valid context. On inventory_conflict, read once again and
-check the target before proceeding. Clarify ambiguous scope with the operator.
-Never guess from the chat or switch to the main checkout. Follow the
-implementation skill before editing.
 
 External skills are optional advice. Keep platform limits, host permissions,
 operator scope, AAG policy and controls, project instructions and canonical

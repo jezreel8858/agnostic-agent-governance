@@ -30,8 +30,9 @@ file or a model assertion does not prove native loading. Record only evidence
 actually visible in the host.
 
 In a new chat on the matching anchor, request a read-only analysis of one
-approved project. Observe an actual `workspace_inventory()` call without a
-window or refresh override. Check the exact project, worktree and current
+approved project. Observe an actual `workspace_inventory(observe="auto")` call
+without a window or refresh override. Check the source and coverage separately
+from the authorized selection. Check the exact project, worktree and current
 context passed as `work_context` on the next applicable project call. Resume
 the known work and plan when present. On inventory conflict re-read once and
 revalidate identity. Never repeat uncertain effects. Stop for ambiguous scope.

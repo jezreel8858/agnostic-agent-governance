@@ -1,22 +1,27 @@
 ---
 name: initialize-aag
-description: Set up Agnostic Agent Governance for an IDE or agent, diagnose its installation, repair host integration, add approved projects or update AAG skills. Use only for explicit AAG setup or maintenance requests.
+description: Initialize or verify Agnostic Agent Governance, identify open and authorized projects, update a window, add projects, reconcile inventory changes, configure another window, repair MCP integration or update AAG skills.
 ---
 
 # Initialize AAG
 
-1. Establish the requested operation, active host, agent surface, terminal,
-   workspace anchor and permitted locations. Keep diagnosis read-only.
-   On Windows check [installation](references/installation.md) first for
-   standalone AAG. Reuse its approved `bin/aag.exe` without any package manager
-   or Python setup. Check the trusted absolute executable with `--version`,
-   `distribution` and `onboard --help`. For missing or incompatible tools use
-   the same reference. No MCP connection is needed.
-2. Run `onboard inspect` and use its report. Preserve compatible components.
+For an existing window or a change of projects, start with
+[reconciliation](references/reconciliation.md). Reuse the installation.
+Skip setup and diagnostics during routine work. Keep observation read-only.
+Carry references, CLI arguments and digests yourself.
+
+## Initial setup, verification, upgrades and repair
+
+1. Confirm the active host, agent surface, terminal, anchor and permitted
+   locations. Follow [installation](references/installation.md) for Windows
+   standalone or missing tools. Reuse the trusted absolute executable
+   (`bin/aag.exe` for standalone). Check `--version`, `distribution` and
+   `onboard --help`. No MCP connection is needed for setup.
+2. Run `onboard inspect`. Preserve compatible components.
    For changes use [host configuration](references/host-configuration.md).
    Present the selected projects, destinations, capabilities and conflicts.
-   Obtain the operator's decisions on scope, effects and admissions. Carry the
-   returned identifiers and digests yourself. Never approve on the user's behalf.
+   Obtain the operator's decisions on scope, effects and admissions.
+   Never approve on the user's behalf.
 3. Apply only the authorized preview. If the target changes or an operation
    stops, use [recovery](references/troubleshooting.md) before any further effect.
 4. Follow [verification](references/verification.md). Report observed results,

@@ -9,6 +9,8 @@ version and contain canonical directories. Use onboarding to install personal
 copies with scoped names. A compact optional `responsibility` in each manifest
 entry supplies the same role guidance to persistent instructions and MCP.
 Only open the skill and references relevant to the current task.
+Use its [reconciliation guide](skills/initialize-aag/references/reconciliation.md)
+when the window or project selection changes. Routine observation is read-only.
 
 Pack 1.3.0 adds `planning` with a [plan reference](skills/planning/references/plan-contract.md)
 and `implementation`. Use `code-review` in any authorized session. These roles

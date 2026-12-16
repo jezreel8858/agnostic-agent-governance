@@ -4,8 +4,9 @@ Use these steps only for coordinated work. Keep short references across calls.
 The operator selects the workspace, admits roots and prepares one worktree
 per work item and edited repository. Discovery supplies candidates only.
 
-1. Use `work_context` with schema version `1`, the explicit `window` and an
-   `action`. Reuse a known `work_id`. Use `list` only to find it. For `create`
+1. Use `work_context` with schema version `1` and an `action`. Omit `window` on
+   a bound server. Otherwise supply the validated window. Reuse a known
+   `work_id`. Use `list` only to find it. For `create`
    or `join`, keep a distinct stable `request_id` per request across retries.
    Join as `implementation` and keep the returned `session_ref` private to this
    participation. If selection is ambiguous, ask. Never infer it from a connection.
