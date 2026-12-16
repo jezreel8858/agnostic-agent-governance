@@ -3,7 +3,12 @@
 O histórico registra alterações observáveis e limites relevantes. Uma seção
 de versão não implica publicação automática em um registry.
 
-## 0.2.0 — AAG-Distribution (publicação pendente)
+## 0.2.0 — Primeira versão distribuível
+
+Esta versão reúne as entregas integradas desde a fundação 0.1.0. A presença
+deste changelog e do código não comprova publicação no registry.
+
+### AAG-Distribution — instalação e publicação
 
 - `aag distribution` relata versão, origem local e proveniência declarada
   sem consulta remota. O JSON de `--version` permanece compatível.
@@ -15,7 +20,7 @@ de versão não implica publicação automática em um registry.
   com comprovante de propriedade. O estado v4 e o índice v1 não são migrados.
   Clientes sem o contrato atualizado não podem ser reativados pelo instalador.
 
-## Não lançado — AAG-Parallel
+### AAG-Parallel — demandas, janelas e worktrees
 
 - Demandas, participantes, reservas com geração e recuperação explícita.
 - Worktrees Git autorizadas e cadastro dinâmico por janela. Configuração
@@ -24,7 +29,7 @@ de versão não implica publicação automática em um registry.
   grupo MCP `parallel` optativo e índice local v1 separado do SQLite v4.
   [Guia e limites](docs/how-to/parallel-work.md).
 
-## Não lançado — Experiência do desenvolvedor e prontidão operacional
+### AAG-DX — experiência do desenvolvedor e prontidão operacional
 
 - Instalação local mínima ou com MCP, suporte a wheelhouse offline, setup
   e troca recuperável de ambientes por versão. A revisão ou o hash do
@@ -40,9 +45,37 @@ de versão não implica publicação automática em um registry.
   de ecossistema. A [validação operacional](docs/how-to/operational-readiness.md)
   documenta os limites de cada prova e os pilotos ainda necessários.
 
-## Não lançado — Consulta governada de conhecimento externo
+### AAG-Evolution — continuidade de engenharia
 
-### Adicionado
+- Orientação de risco, elegibilidade e retomada seletiva de planos, com
+  referências compactas para a troca de sessão ou modelo.
+- Memória e especificações revisadas, com referências, origem e validade
+  explícitas; documentos consultivos não autorizam efeitos.
+- Inspeção de integridade dos testes, identidade das evidências e
+  reaproveitamento de verificações somente quando seus vínculos permanecem
+  válidos. [Percurso de engenharia](docs/how-to/evolution.md) e
+  [continuidade](docs/how-to/session-continuity.md).
+
+### Colaboração e ecossistemas
+
+- Planos JSON portáteis, fatos por revisão e tarefas, dependências e
+  continuidade entre sessões, sem coordenador obrigatório de modelos.
+- Seleção explícita de projetos em um ecossistema e um servidor MCP
+  compartilhado; autorizações e evidências permanecem locais a cada projeto.
+- [Tutorial de colaboração](docs/tutorials/collaboration.md) e
+  [tutorial multiprojeto](docs/tutorials/ecosystem.md).
+
+### Importação governada de skills externas
+
+- Importação a partir de diretório local, GitHub ou candidatas empacotadas,
+  com quarentena, curadoria, comparação, aprovação por digest e revogação.
+- Seis candidatas offline de Matt Pocock e Superpowers. A seleção aprovada
+  pode ser distribuída por projeções revisáveis; importação não equivale a
+  aprovação, ativação ou execução. [Guia](docs/how-to/skill-imports.md).
+
+### Consulta governada de conhecimento externo
+
+#### Adicionado
 
 - Capability `knowledge.query` com efeito remoto explícito, fontes resolvidas
   por configuração confiável e autorização vinculada ao pedido completo.
@@ -58,17 +91,18 @@ de versão não implica publicação automática em um registry.
   citados; coordenadas propostas produzem observação suplementar.
 - Contratos públicos de consulta e citações, tutorial, referência de fontes
   e roteiro de piloto com medição observável.
-- Pack `software-engineering` 1.2.0 para a capacidade adicional. A versão
-  do pacote Python permanece 0.1.0. Identifique esta entrega pelo commit.
+- Durante a evolução da versão 0.1.0, o pack `software-engineering` passou
+  por 1.2.0 para incluir essa capacidade. A versão do pack evolui de forma
+  independente da versão da distribuição.
 
-### Compatibilidade
+#### Compatibilidade
 
 O [contrato de consulta](docs/reference/contracts.md) substitui os formatos
 experimentais do PR #7 em `d153dcf`. Revise a configuração antes de habilitar
 a integração. A autorização anterior não se transfere para outro vínculo.
 As operações e tarefas locais continuam disponíveis sem essas integrações.
 
-### Limites declarados
+#### Limites declarados
 
 - Conteúdo externo é consultivo e não aprova alterações ou satisfaz checks.
 - Provedor, catálogo, autenticação e configuração externa ao checkout cabem ao operador.
@@ -77,9 +111,9 @@ As operações e tarefas locais continuam disponíveis sem essas integrações.
 - Fixtures não representam homologação de contas ou hosts. Ganhos de custo
   e qualidade ainda dependem de piloto real.
 
-## Não lançado — tarefas bounded-change
+### Tarefas bounded-change
 
-### Adicionado
+#### Adicionado
 
 - Tarefas com proposta imutável por identidade e revisão, operações concretas
   e aprovação única vinculada a um conjunto finito de runs.
@@ -95,13 +129,28 @@ As operações e tarefas locais continuam disponíveis sem essas integrações.
 - Exemplo de tarefa pelo serviço público, tutorial, recuperação e roteiro
   de pilotos em Codex e Copilot JetBrains.
 
-### Limites
+#### Limites
 
 - Inputs têm cobertura declarada e subprocessos continuam sem sandbox AAG.
 - Falha de check não concede tentativas ilimitadas; efeitos incertos exigem
   reconciliação e relato do operador não equivale a teste observado.
 - Pilotos reais de hosts permanecem pendentes. A versão do pack não altera
   implicitamente a versão do pacote Python nem publica uma release.
+
+### Compatibilidade e limites da versão
+
+- O pack atual é `software-engineering` 1.7.0. Contratos públicos mantêm
+  suas versões próprias; os bancos de workspace permanecem SQLite v4,
+  documentos v1 e índice de coordenação v1.
+- O perfil mínimo opera sem MCP ou serviços externos. O kit corporativo
+  exige CPython aprovado, compatível com o perfil e a plataforma.
+- Os controles se aplicam às operações integradas. Coordenação é local
+  e cooperante; aprovação não autentica pessoas nem cria sandbox.
+- Verifique a publicação oficial e a proveniência nos
+  [GitHub Releases](https://github.com/jezreel8858/agnostic-agent-governance/releases).
+  A disponibilidade no índice não comprova homologação corporativa ou nativa.
+  Não há alegação de economia de créditos ou de ganhos de desempenho sem
+  medições reais.
 
 ## 0.1.0 — Fundação
 

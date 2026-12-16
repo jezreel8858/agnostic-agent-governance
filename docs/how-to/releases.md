@@ -13,7 +13,9 @@ deve conferir as proteções reais abaixo antes do primeiro disparo.
    que podem disparar workflows e mantenha as permissões padrão em leitura.
 2. Configure os environments `github-release` e `pypi` para implantações
    **somente da branch protegida main**, com revisores autorizados, sem
-   autoaprovação ou bypass. Habilite a imutabilidade de releases se disponível.
+   bypass administrativo. Por padrão, habilite `Prevent self-review` para
+   exigir aprovação por outra pessoa autorizada. Habilite a imutabilidade
+   de releases se disponível.
    Confira se o plano e a visibilidade do projeto permitem aplicar as
    [proteções de ambiente](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
    A presença do nome no YAML não prova a configuração. Sem controle efetivo,
@@ -31,6 +33,21 @@ deve conferir as proteções reais abaixo antes do primeiro disparo.
    dependências de build e do índice público usado na preparação. O CI
    usa os mesmos ensaios de instalação, com builds de desenvolvimento,
    sem acesso aos passos de publicação.
+
+## Exceção para mantenedor único
+
+Enquanto houver apenas um mantenedor autorizado, ele pode iniciar e aprovar
+manualmente a mesma execução de release. Para esse caso, mantenha
+`Required reviewers` com o mantenedor nos dois environments e desabilite
+`Prevent self-review`. Isso não é aprovação independente nem autoriza
+aprovação automática por agente. Registre a exceção e confira a revisão,
+os checks, o run e os digests antes de cada aprovação manual.
+
+Mantenha todas as demais proteções: somente `main` protegida, sem bypass
+administrativo, tags protegidas contra alteração e exclusão, permissões
+mínimas e Trusted Publishing. Restrinja a criação de tags aos responsáveis
+com acesso de escrita autorizado. Quando houver outro responsável apto,
+restabeleça `Prevent self-review` e a aprovação por pessoa distinta.
 
 ## Escolher a versão e criar a tag autorizada
 
@@ -57,9 +74,9 @@ test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
 test -z "$(git status --porcelain)"
 tag=v$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')
 git tag -s "$tag" -m "AAG $tag" HEAD
-git push origin "refs/tags/$tag"
 git verify-tag "$tag"
 test "$(git rev-parse "$tag^{commit}")" = "$(git rev-parse HEAD)"
+git push origin "refs/tags/$tag"
 gh workflow run release.yml --ref main -f tag="$tag"
 ~~~
 
