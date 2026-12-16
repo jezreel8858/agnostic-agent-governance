@@ -60,9 +60,10 @@ aag --workspace /caminho/projeto render --host copilot-vscode --output /caminho/
 individual permite informar `os_name`, enquanto a CLI registra o sistema do
 processo de renderização. Esses valores identificam a combinação a validar.
 
-O destino é obrigatório e deve ser diferente da raiz do workspace. O preflight
-recusa conteúdo diferente, symlink, junction ou reparse point no caminho de
-saída, inclusive nos ancestrais, antes da escrita inicial.
+O destino é obrigatório, exclusivo do bundle e separado de cada workspace
+selecionado. Não pode ser igual, ancestral ou descendente. O preflight
+recusa conteúdo diferente ou inesperado, links, junctions e pontos de
+reanálise no caminho de saída, inclusive nos ancestrais, antes da escrita inicial.
 Arquivos idênticos permanecem intactos e a
 criação exclusiva impede sobrescrita concorrente. Não há merge automático nem
 proteção contra um proprietário hostil alterando diretórios durante a operação.
@@ -73,6 +74,23 @@ canônicas em UTF-8 com quebras LF e dos bytes projetados. Instruções e
 skills vêm do manifesto explícito de
 `aag.packs/software-engineering`; não são descobertas por busca e não há download
 de extensões. Após mudança de conteúdo, gere outro destino para revisão e merge.
+
+Nos cinco targets, `--executable` aceita um caminho absoluto para arquivo
+executável local (`.exe` ou `.com` no Windows), sem expansão de variáveis.
+O gerador grava esse valor como `command` e mantém `args` como lista.
+O operador responde pela procedência do executável. A verificação não o inicia.
+O padrão continua sendo `aag`. As listas `tools` do CLI e do VS Code seguem
+os grupos MCP do operador.
+
+`host verify` deriva novamente os arquivos das fontes locais confiáveis e das
+opções explícitas, inclusive `--host`, a seleção externa e os argumentos MCP.
+Confere a projeção inteira e o manifesto byte a byte, sem usar o manifesto
+recebido para descobrir arquivos. Portanto versão, sistema e opções devem
+coincidir. `host diff` exige essa conferência e restringe a comparação dos
+arquivos instalados ao conjunto projetado. Consulte o
+[procedimento de atualização](../how-to/host-bundles.md#conferir-e-atualizar-a-projeção).
+Para conferir somente as cópias externas, `skills verify-bundle` aceita o
+`--host` esperado. Se omitido, mantém a seleção pelo recibo para compatibilidade.
 
 | Target | Instruções e skills | Perfil nativo | Configuração MCP no bundle |
 | --- | --- | --- | --- |
@@ -225,38 +243,43 @@ ferramentas nem emite autorização.
 
 `create_server(workspace, ...)` ou `create_server(ecosystem=...)` cria o
 servidor opcional. `serve(...)` inicia somente stdio. O SDK é opcional ao
-importar domínio ou CLI. As 16 ferramentas abaixo delegam ao mesmo
-`GovernanceService` usado pela CLI no workspace selecionado.
+importar domínio ou CLI. O inventário abaixo descreve o conjunto padrão.
+O operador pode limitar os grupos pela [configuração local](configuration.md).
+As ferramentas delegam à mesma aplicação usada pela CLI.
 
 | Tool | Entrada | Limite |
 | --- | --- | --- |
 | `prepare` | `request` estruturado | Valida operação e cria run; não aprova |
-| `run_status` | `run_id` | Consulta estado/evidências do serviço |
+| `run_status` | `run_id`, opcional `view="compact"` | Consulta estado/evidências do serviço |
 | `execute` | `run_id` | Revalida run e autorização; não aceita comando livre |
 | `reconcile` | `run_id` | Observa evidências disponíveis; não repete a operação |
 | `task_prepare` | `request` no contrato `task_request` | Congela a proposta e os runs; não aprova |
-| `task_status` | `task_id`, `proposal_revision` | Observa validade atual e preserva conclusão histórica |
+| `task_status` | `task_id`, `proposal_revision`, opcional `view="compact"` | Observa validade atual e preserva conclusão histórica |
 | `task_execute` | `task_id`, `proposal_revision` | Executa ou retoma o conjunto finito autorizado; não repete falhas |
 | `task_reconcile` | `task_id`, `proposal_revision` | Reavalia efeitos incertos; não substitui um check por relato |
 | `plan_register` | `plan` | Registra uma revisão imutável sem autorizar efeitos |
-| `plan_status` | `plan_id` e opções `plan_revision`, `task_id`, `record_id`, `export` | Consulta progresso e validade ou exporta JSON e Markdown |
+| `plan_list` | `query`, `limit` e `after` opcionais | Descobre revisões recentes de planos por identificador ou objetivo |
+| `plan_status` | `plan_id` e opções `plan_revision`, `task_id`, `record_id`, `export`, `view="resume"` | Consulta progresso e validade ou exporta JSON e Markdown |
+| `pending` | `limit` opcional | Consulta pendências locais sem repetir efeitos |
 | `plan_record` | `record` | Registra progresso, implementação ou parecer, sem promover relatos a checks |
 | `consultation_prepare` | `request` no contrato `consultation_request` | Resolve aliases e revisões e prepara a consulta sem transmitir a pergunta ou aprová-la |
-| `consultation_status` | `run_id` | Retorna análise histórica e observação atual delimitada |
+| `consultation_status` | `run_id`, opcional `view="compact"` | Retorna análise histórica e observação atual delimitada |
 | `consultation_execute` | `run_id` | Envia somente a consulta aprovada e congelada |
 | `consultation_reconcile` | `run_id` | Tenta observar o mesmo envio, sem repetir a pergunta |
 | `consultation_verify` | `run_id`, `proposals` | Confere coordenadas propostas de referências observadas em uma leitura suplementar |
 
-Em modo ecossistema, cada uma dessas 16 ferramentas exige também
+Em modo ecossistema, cada uma dessas ferramentas exige também
 `project_ref` ao lado dos argumentos originais. O resultado local vem em
-`result` com `ecosystem_id` e `project_ref` no envelope. Há duas ferramentas
-adicionais. `ecosystem_projects()` lista os projetos cadastrados e sua
-disponibilidade. `ecosystem_plan_status(plan)` recebe o conteúdo JSON e
+`result` com `ecosystem_id` e `project_ref` no envelope. Há três ferramentas
+adicionais por padrão. `project_resolve(workspace)` procura uma raiz exata
+cadastrada. `ecosystem_projects()` lista os projetos cadastrados e sua
+disponibilidade. Com colaboração, `ecosystem_plan_status(plan)` recebe o conteúdo JSON e
 consulta o progresso dos planos referenciados, sem executar tarefas ou
 alterar registros de colaboração. A referência identifica o destino e
 nunca concede permissão.
 
-Não existem tools `approve`, `task_approve`, `resolve` ou equivalente. A reconciliação pode
+Nenhuma ferramenta aprova ou resolve administrativamente um efeito incerto.
+A reconciliação pode
 continuar inconclusiva; ausência de erro ou intenção do modelo não é prova de
 efeito. Identidade e permissões do operador local são pressupostos da instalação,
 não um mecanismo de autenticação humana oferecido pelo protocolo.

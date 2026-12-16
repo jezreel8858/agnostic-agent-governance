@@ -136,6 +136,36 @@ def handoff(root: Path, corpus: dict) -> dict:
     }
 
 
+def audit_access(
+    events: list[tuple[str, str]], workspace: Path, database: Path, *,
+    after_discovery: int, before_service: int, before_operation: int,
+) -> dict:
+    """Check the cold-start trace, including the read-only binding check on reselection."""
+    allowed_connections = (str(database), database.as_uri() + "?mode=ro")
+    databases, sources = set(), set()
+    for index, (event, file) in enumerate(events):
+        if event == "sqlite3.connect":
+            if index < before_service:
+                raise ValueError("Premature database access")
+            if file not in allowed_connections:
+                raise ValueError("Unexpected SQLite connection")
+            databases.add(database)
+            continue
+
+        path = Path(file)
+        if path.is_relative_to(workspace.parent):
+            unrelated = index >= after_discovery and not path.is_relative_to(workspace)
+            if event != "open" or unrelated:
+                raise ValueError("Project scan or unrelated project access")
+            if path.parts[-2:] != (".aag", "project.yaml"):
+                if index < before_operation:
+                    raise ValueError("Source access before preparing a read")
+                sources.add(path)
+    if databases != {database} or sources != {workspace / "cache.py"}:
+        raise ValueError("Expected only the selected database and source file")
+    return {"distinct_databases": len(databases), "distinct_source_files": len(sources)}
+
+
 def ecosystem_sample(root: Path, source: str, size: int, events: list | None) -> dict:
     projects = root / "projects"
     config = root / "config.toml"
@@ -185,25 +215,11 @@ def ecosystem_sample(root: Path, source: str, size: int, events: list | None) ->
         raise ValueError("Governed read failed")
 
     if events is not None:
-        databases, sources = set(), set()
-        for index, (event, file) in enumerate(events):
-            path = Path(file)
-            if event == "sqlite3.connect":
-                if index < before_service:
-                    raise ValueError("Premature database access")
-                databases.add(path)
-            elif path.is_relative_to(projects):
-                unrelated = index >= after_discovery and not path.is_relative_to(workspace)
-                if event != "open" or unrelated:
-                    raise ValueError("Project scan or unrelated project access")
-                if path.parts[-2:] != (".aag", "project.yaml"):
-                    if index < before_operation:
-                        raise ValueError("Source access before preparing a read")
-                    sources.add(path)
-        if databases != {service.store.database} or sources != {workspace / "cache.py"}:
-            raise ValueError("Expected only the selected database and source file")
-        return {"projects": size, "distinct_databases": len(databases),
-                "distinct_source_files": len(sources)}
+        counts = audit_access(
+            events, workspace, service.store.database, after_discovery=after_discovery,
+            before_service=before_service, before_operation=before_operation,
+        )
+        return {"projects": size, **counts}
 
     return {
         "projects": size, "listing_bytes": len(canonical_json(listing).encode("utf-8")),

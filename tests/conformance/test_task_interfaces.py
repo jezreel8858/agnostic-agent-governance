@@ -151,7 +151,7 @@ def test_official_stdio_task_requires_exact_local_cli_approval(tmp_path):
         )
 
     async def scenario():
-        async with stdio_client(parameters) as (read, write):
+        async with stdio_client(parameters, errlog=sys.stderr) as (read, write):
             async with ClientSession(read, write) as client:
                 await client.initialize()
                 names = {tool.name for tool in (await client.list_tools()).tools}

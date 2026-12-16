@@ -13,17 +13,23 @@ from aag.application.service import (
     GovernanceService,
     bind_legacy_state,
     curate_skill,
+    diagnostics,
     doctor,
     import_seeds,
     import_skill,
     initialize_project,
-    render_bundle,
+    inspect_task,
+    observation_sink,
     skill_library,
     verify_skill_bundle,
     workspace_root,
 )
+from aag.contracts.distribution import VERSION
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
+from aag.interfaces import hosts, installation
+from aag.interfaces.observations import Observation
+from aag.interfaces.presentation import human
 
 
 def _positive_revision(value: str) -> int:
@@ -36,9 +42,16 @@ def _positive_revision(value: str) -> int:
     return revision
 
 
+def _output(parser, *, compact=False):
+    parser.add_argument("--format", choices=("json", "human", "table"), default="json")
+    if compact:
+        parser.add_argument("--view", choices=("full", "compact"), default="full")
+    return parser
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="aag", description="Agnostic Agent Governance")
-    parser.add_argument("--version", action="version", version='{"version": "0.1.0"}')
+    parser.add_argument("--version", action="version", version=json.dumps({"version": VERSION}))
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--workspace", type=Path)
     mode.add_argument("--ecosystem", help="Select a registered ecosystem instead of a single workspace")
@@ -46,7 +59,17 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--runtime-dir", type=Path)
     parser.add_argument("--config", type=Path)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("projects", help="List registered projects and qualified references")
+    installation.add_commands(commands)
+    hosts.add_commands(commands)
+    _output(commands.add_parser("projects", help="List registered projects and qualified references"))
+    project = commands.add_parser("project").add_subparsers(dest="action", required=True)
+    _output(project.add_parser("resolve")).add_argument("--path", required=True)
+    _output(commands.add_parser("pending")).add_argument("--limit", type=int, default=10)
+    tests = _output(commands.add_parser("self-test"))
+    tests.add_argument("--offline", action="store_true", required=True)
+    support = commands.add_parser("diagnostics").add_subparsers(dest="action", required=True)
+    _output(support.add_parser("summary"))
+    _output(support.add_parser("export")).add_argument("--output", type=Path, required=True)
     shared = commands.add_parser("ecosystem-plan", help="Inspect a host-owned composition of local plans")
     shared.add_subparsers(dest="action", required=True).add_parser("status").add_argument(
         "--file", type=Path, required=True,
@@ -56,6 +79,13 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("bind-legacy-state", help="Operator only: confirm --workspace owns the v1-v3 state")
     diagnostic = commands.add_parser("doctor", help="Inspect effective runtime paths and capabilities")
     diagnostic.add_argument("--probe", action="store_true", help="Probe runtime paths with temporary files")
+    _output(diagnostic)
+    diagnostic.add_argument("--host", choices=HOST_TARGETS)
+    diagnostic.add_argument("--host-version", default="unknown")
+    diagnostic.add_argument("--bundle", type=Path)
+    diagnostic.add_argument("--executable", type=Path)
+    diagnostic.add_argument("--skill", action="append", metavar="ID@DIGEST")
+    diagnostic.add_argument("--mcp", action="store_true")
     contract = commands.add_parser("validate", help="Validate a public JSON contract")
     contract.add_argument("--kind", required=True)
     contract.add_argument("--file", type=Path, required=True)
@@ -68,6 +98,8 @@ def _parser() -> argparse.ArgumentParser:
     for name in ("execute", "status", "reconcile"):
         item = commands.add_parser(name)
         item.add_argument("run_id")
+        if name == "status":
+            _output(item, compact=True)
     consultation = commands.add_parser("consultation", help="Prepare or inspect governed external knowledge")
     consultation_commands = consultation.add_subparsers(dest="consultation_action", required=True)
     consultation_prepare = consultation_commands.add_parser("prepare", help="Prepare a bounded query for approval")
@@ -75,6 +107,8 @@ def _parser() -> argparse.ArgumentParser:
     for name in ("status", "execute", "reconcile"):
         item = consultation_commands.add_parser(name)
         item.add_argument("run_id")
+        if name == "status":
+            _output(item, compact=True)
     consultation_verify = consultation_commands.add_parser(
         "verify", help="Verify proposed citation coordinates against an observed consultation",
     )
@@ -89,10 +123,12 @@ def _parser() -> argparse.ArgumentParser:
     task_commands = task.add_subparsers(dest="task_command", required=True)
     task_prepare = task_commands.add_parser("prepare", help="Freeze an explicit task proposal")
     task_prepare.add_argument("--file", type=Path, required=True)
-    for name in ("approve", "status", "execute", "reconcile"):
+    for name in ("approve", "status", "inspect", "execute", "reconcile"):
         item = task_commands.add_parser(name)
         item.add_argument("task_id")
         item.add_argument("--revision", type=_positive_revision, required=True)
+        if name in {"status", "inspect"}:
+            _output(item, compact=name == "status")
         if name == "approve":
             item.description = "Operator only: approve the exact task proposal digest"
             item.add_argument("--digest", required=True)
@@ -100,18 +136,17 @@ def _parser() -> argparse.ArgumentParser:
     actions = plan.add_subparsers(dest="plan_action", required=True)
     for name in ("register", "record"):
         actions.add_parser(name).add_argument("--file", type=Path, required=True)
-    status = actions.add_parser("status")
+    listing = _output(actions.add_parser("list"))
+    listing.add_argument("--limit", type=int, default=10)
+    listing.add_argument("--query", default="")
+    listing.add_argument("--after")
+    status = _output(actions.add_parser("status"))
+    status.add_argument("--view", choices=("full", "resume"), default="full")
     status.add_argument("plan_id")
     status.add_argument("--plan-revision", type=_positive_revision)
     status.add_argument("--task-id")
     status.add_argument("--record-id")
     status.add_argument("--export", choices=("json", "markdown"))
-    projection = commands.add_parser("render", help="Generate a reviewable host bundle")
-    projection.add_argument("--host", required=True,
-                            choices=HOST_TARGETS)
-    projection.add_argument("--output", type=Path, required=True)
-    projection.add_argument("--host-version", default="unknown")
-    projection.add_argument("--skill", action="append", metavar="ID@DIGEST")
     _skill_commands(commands.add_parser("skills", help="Manage optional operator guidance"))
     commands.add_parser("mcp", help="Serve the optional MCP stdio transport")
     return parser
@@ -144,6 +179,7 @@ def _skill_commands(parser: argparse.ArgumentParser) -> None:
     approve.add_argument("--accept-risks", action="store_true", help="Accept recorded residual risks")
     revoke.add_argument("--reason", required=True)
     verify = actions.add_parser("verify-bundle")
+    verify.add_argument("--host", choices=HOST_TARGETS)
     verify.add_argument("--bundle", required=True, type=Path)
     verify.add_argument("--skill", action="append", required=True, metavar="ID@DIGEST")
 
@@ -164,7 +200,7 @@ def _skills(args: argparse.Namespace, eco: Ecosystem | None) -> dict:
     if action == "list":
         return library.list_versions(args.skill_id, args.offset)
     if action == "verify-bundle":
-        return verify_skill_bundle(library, args.bundle, args.skill)
+        return verify_skill_bundle(library, args.bundle, args.skill, args.host)
     if action == "inspect":
         return library.inspect(args.skill_id, args.digest, args.compare)
     if action == "curate":
@@ -189,12 +225,19 @@ def _load(path: Path) -> dict:
 
 
 def _dispatch(args: argparse.Namespace) -> dict | None:
-    if args.ecosystem is None and (args.project is not None or args.command in {"projects", "ecosystem-plan"}):
+    if args.ecosystem is None and (args.project is not None or args.command in {"projects", "project", "ecosystem-plan"}):
         raise GovernanceError("ecosystem_required", "Select --ecosystem explicitly")
     if args.project is not None and args.command in {
-        "validate", "doctor", "projects", "ecosystem-plan", "render", "mcp", "skills",
+        "validate", "doctor", "projects", "ecosystem-plan", "render", "host", "mcp", "skills", "project",
+        "diagnostics", "setup", "upgrade", "rollback", "self-test",
     }:
         raise GovernanceError("unexpected_project", "This command does not select a project")
+    if args.command in {"setup", "upgrade", "rollback"}:
+        return installation.dispatch(args)
+    if args.command == "self-test":
+        from aag.interfaces.self_test import self_test
+
+        return self_test()
     if args.command == "validate":
         validate(args.kind, _load(args.file))
         return {"status": "valid", "kind": args.kind}
@@ -203,6 +246,19 @@ def _dispatch(args: argparse.Namespace) -> dict | None:
             raise GovernanceError("workspace_required", "Explicitly select the original --workspace")
         return bind_legacy_state(args.workspace, args.runtime_dir, args.config)
     eco = Ecosystem(args.ecosystem, args.runtime_dir, args.config) if args.ecosystem is not None else None
+    if args.command == "doctor":
+        report = doctor(args.runtime_dir, args.config, probe=args.probe, workspace=args.workspace,
+                        ecosystem=eco, host=args.host, host_version=args.host_version, bundle=args.bundle,
+                        executable=args.executable, skills=args.skill, mcp=args.mcp)
+        if args.mcp and args.probe and report["status"] != "failed":
+            from aag.interfaces.mcp import probe_transport
+
+            probe_transport(report)
+        return report
+    if args.command == "diagnostics":
+        return diagnostics(args.runtime_dir, args.config, args.workspace, eco, getattr(args, "output", None))
+    if args.command in {"render", "host"}:
+        return hosts.dispatch(args, eco)
     if args.command == "skills":
         return _skills(args, eco)
     if eco is not None:
@@ -210,29 +266,23 @@ def _dispatch(args: argparse.Namespace) -> dict | None:
             return eco.projects()
         if args.command == "ecosystem-plan":
             return eco.plan_status(_load(args.file))
-        if args.command == "render":
-            return eco.render(args.host, args.output, args.host_version, args.skill)
+        if args.command == "project":
+            return eco.project_resolve(args.path)
         if args.command == "mcp":
             from aag.interfaces.mcp import serve
 
             serve(ecosystem=eco)
             return None
-        if args.command != "doctor":
-            if args.project is None:
-                raise GovernanceError("project_required", "Use --project with a reference from projects")
-            if args.command == "init":
-                result = initialize_project(eco.resolve(args.project), args.project_id)
-            else:
-                result = _project_command(args, eco.service(args.project))
-            return eco.envelope(args.project, result)
-    if args.command == "doctor":
-        return doctor(args.runtime_dir, args.config, probe=args.probe)
+        if args.project is None:
+            raise GovernanceError("project_required", "Use --project with a reference from projects")
+        if args.command == "init":
+            result = initialize_project(eco.resolve(args.project), args.project_id)
+        else:
+            result = _project_command(args, eco.service(args.project))
+        return eco.envelope(args.project, result)
     workspace = args.workspace or Path.cwd()
     if args.command == "init":
         return initialize_project(workspace, args.project_id)
-    if args.command == "render":
-        return render_bundle(workspace, args.host, args.output, host_version=args.host_version,
-                             runtime_dir=args.runtime_dir, config_file=args.config, skills=args.skill)
     if args.command == "mcp":
         from aag.interfaces.mcp import serve
 
@@ -247,17 +297,23 @@ def _dispatch(args: argparse.Namespace) -> dict | None:
 
 
 def _project_command(args: argparse.Namespace, service: GovernanceService) -> dict:
+    if args.command == "pending":
+        return service.pending(args.limit)
     if args.command == "plan":
+        if args.plan_action == "list":
+            return service.plan_list(args.query, args.limit, args.after)
         if args.plan_action == "register":
             return service.register_plan(_load(args.file))
         if args.plan_action == "record":
             return service.record_plan(_load(args.file))
-        return service.plan_status(args.plan_id, args.plan_revision, args.task_id, args.record_id, args.export)
+        return service.plan_status(args.plan_id, args.plan_revision, args.task_id, args.record_id, args.export, view=args.view)
     if args.command == "consultation":
         if args.consultation_action == "prepare":
             return service.prepare_consultation(_load(args.file))
         if args.consultation_action == "verify":
             return service.verify_consultation_citations(args.run_id, _load(args.file))
+        if args.consultation_action == "status" and args.view == "compact":
+            return service.consultation_status(args.run_id, view=args.view)
         handler = {
             "status": service.consultation_status,
             "execute": service.execute_consultation,
@@ -269,6 +325,10 @@ def _project_command(args: argparse.Namespace, service: GovernanceService) -> di
             return service.prepare_task(_load(args.file))
         if args.task_command == "approve":
             return service.approve_task(args.task_id, args.revision, args.digest)
+        if args.task_command == "inspect":
+            return inspect_task(service, args.task_id, args.revision)
+        if args.task_command == "status" and args.view == "compact":
+            return service.task_status(args.task_id, args.revision, view=args.view)
         action = {"status": service.task_status, "execute": service.execute_task,
                   "reconcile": service.reconcile_task}[args.task_command]
         return action(args.task_id, args.revision)
@@ -280,6 +340,8 @@ def _project_command(args: argparse.Namespace, service: GovernanceService) -> di
         return service.approve(args.run_id, args.digest)
     if args.command == "resolve":
         return service.resolve(args.run_id, args.digest, args.outcome, args.note)
+    if args.command == "status" and args.view == "compact":
+        return service.status(args.run_id, view=args.view)
     return getattr(service, args.command)(args.run_id)
 
 
@@ -289,10 +351,19 @@ def main(argv: list[str] | None = None) -> int:
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
     args = _parser().parse_args(argv)
+    mode = getattr(args, "format", "json")
+    action = next((getattr(args, field) for field in ("action", "task_command", "consultation_action",
+                                                       "skill_action", "plan_action", "host_action") if hasattr(args, field)), "")
+    trace = Observation("cli", ".".join(filter(None, (args.command, action))))
+    if args.command not in {"doctor", "self-test", "diagnostics", "setup", "upgrade", "rollback",
+                            "mcp", "validate", "init", "bind-legacy-state"}:
+        trace.sink = observation_sink(args.runtime_dir, args.config, args.workspace, args.ecosystem)
     try:
         result = _dispatch(args)
+        trace.finish(result)
         if result is not None:
-            print(json.dumps(result, ensure_ascii=args.command == "skills", sort_keys=True, allow_nan=False))
+            print(json.dumps(result, ensure_ascii=args.command == "skills", sort_keys=True, allow_nan=False)
+                  if mode == "json" else human(result, mode == "table"))
             if args.project is not None:
                 result = result["result"]
             if result.get("status") in {
@@ -300,13 +371,9 @@ def main(argv: list[str] | None = None) -> int:
             } or result.get("conflicts") or (args.command == "ecosystem-plan" and result["partial"]):
                 return 1
         return 0
-    except GovernanceError as exc:
-        print(json.dumps({"error": {"code": exc.code, "message": str(exc)}}, ensure_ascii=args.command == "skills"),
-              file=sys.stderr)
-        return 2
-    except (OSError, ValueError) as exc:
-        print(json.dumps({"error": {"code": "operation_error", "message": str(exc)}},
-                         ensure_ascii=False), file=sys.stderr)
+    except (OSError, ValueError, RuntimeError) as exc:
+        error = {"error": trace.error(exc)}
+        print(json.dumps(error) if mode == "json" else human(error), file=sys.stderr)
         return 2
 
 

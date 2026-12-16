@@ -48,7 +48,10 @@ O AAG não sobrescreve um manifesto existente ao repetir `init`.
 
 ## Configuração local
 
-O arquivo local é TOML e aceita `runtime_dir`, `ecosystems` e `knowledge`.
+O TOML local aceita `runtime_dir`, `ecosystems`, `knowledge`, `mcp` e
+`observability`. Use UTF-8 com ou sem BOM, até 1 MiB, fora dos projetos.
+A tolerância ao BOM é exclusiva dos arquivos TOML do operador. Os bytes de
+skills e artefatos canônicos continuam vinculados à identidade original.
 
 ```toml
 runtime_dir = "D:/aag-runtime"
@@ -64,6 +67,50 @@ A localização desse arquivo segue a ordem:
 Uma configuração explícita ausente ou inválida produz erro. Campos não
 reconhecidos também são rejeitados. A precedência de valores não torna válido
 um arquivo de configuração malformado.
+
+## Ferramentas MCP
+
+A seleção é opcional. Sem a tabela, permanecem disponíveis os grupos
+aplicáveis ao modo do servidor. Este exemplo omite consultas externas.
+
+~~~toml
+[mcp]
+capabilities = ["operations", "tasks", "collaboration", "ecosystem"]
+~~~
+
+- `operations` expõe pedidos, status, execução e reconciliação de runs.
+- `tasks` expõe o ciclo bounded-change. Um dos dois grupos habilita `pending`.
+- `collaboration` expõe registro, descoberta e retomada de planos e fatos.
+  Pode operar sozinho em um workspace. Uma tarefa governada continua
+  exigindo sua aprovação pelo operador.
+- `ecosystem` é obrigatório no servidor multiprojeto. Habilita descoberta
+  e resolução da raiz. Com `collaboration`, inclui `ecosystem_plan_status`.
+  É ignorado no modo individual, que exige ao menos um grupo aplicável.
+- `knowledge` expõe as ferramentas de consulta externa. Uma conexão
+  desabilitada não bloqueia colaboração local.
+
+Use nomes únicos e conhecidos. O servidor resolve a seleção na inicialização.
+Após mudanças, regenere as projeções afetadas, revise a allowlist e reinicie
+o MCP. A seleção controla exposição de ferramentas. Autorizações, validações e
+permissões do host continuam valendo. Um manifesto consumidor não configura
+grupos. A [referência dos hosts](host-compatibility.md) descreve o transporte.
+
+## Observabilidade local
+
+~~~toml
+[observability]
+enabled = true
+max_bytes = 1048576
+~~~
+
+Desligada por padrão. O limite por arquivo é de 1.024 a 8.388.608 bytes.
+Em `paths.logs`, o runtime mantém `events.jsonl`, até uma geração anterior
+e um lock cooperativo entre processos. A lista de campos inclui horário UTC,
+correlação aleatória, operação, interface, duração monotônica, resultado,
+código de erro, volume JSON e versão. Não há identificador de cliente.
+O doctor, o self-test e os comandos de suporte não acrescentam eventos.
+Desativar a opção interrompe as gravações e preserva o histórico já coletado.
+Consulte [diagnóstico e suporte](../how-to/operational-readiness.md).
 
 ## Biblioteca de skills
 

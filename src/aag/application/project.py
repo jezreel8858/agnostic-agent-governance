@@ -17,9 +17,13 @@ def load_project(root: Path) -> tuple[dict, str]:
     path = confined_path(root, PROJECT_FILE)
     try:
         raw = read_bounded(path)
-        data = yaml.safe_load(raw)
+        return parse_project(raw)
     except (OSError, yaml.YAMLError, UnicodeError) as exc:
-        raise GovernanceError("invalid_project_config", str(exc)) from exc
+        raise GovernanceError("invalid_project_config", "Invalid project YAML") from exc
+
+
+def parse_project(raw: bytes) -> tuple[dict, str]:
+    data = yaml.safe_load(raw)
     if not isinstance(data, dict) or set(data) - {"schema_version", "project_id", "pack", "checks"}:
         raise GovernanceError("invalid_project_config", "Unknown project fields")
     if data.get("schema_version") != "1" or data.get("pack") != "software-engineering":
@@ -58,24 +62,24 @@ def initialize(root: Path, project_id: str | None = None) -> dict:
     folder = root / ".aag"
     if folder.is_symlink() or (folder.exists() and getattr(folder, "is_junction", lambda: False)()):
         raise GovernanceError("project_config_link_rejected", ".aag")
-    folder.mkdir(parents=True, exist_ok=True)
     target = root / PROJECT_FILE
     if target.is_symlink():
         raise GovernanceError("project_config_link_rejected", PROJECT_FILE)
     if target.exists():
         config, digest = load_project(root)
         return {"status": "unchanged", "path": str(target), "project": config, "digest": digest}
-    config = {"schema_version": "1", "project_id": project_id or root.name,
+    config = {"schema_version": "1", "project_id": root.name if project_id is None else project_id,
               "pack": "software-engineering", "checks": {}}
-    if not isinstance(config["project_id"], str) or not 1 <= len(config["project_id"]) <= 128:
-        raise GovernanceError("invalid_project_id", "Provide a project_id of 1 to 128 characters")
+    raw = yaml.safe_dump(config, sort_keys=False, allow_unicode=True).encode("utf-8")
+    if len(raw) > MAX_FILE_BYTES:
+        raise GovernanceError("invalid_project_config", "Project config exceeds size limit")
+    parse_project(raw)
+    folder.mkdir(parents=True, exist_ok=True)
     try:
-        with target.open("x", encoding="utf-8", newline="\n") as stream:
-            stream.write(yaml.safe_dump(config, sort_keys=False, allow_unicode=True))
+        with target.open("xb") as stream:
+            stream.write(raw)
     except FileExistsError:
         config, digest = load_project(root)
         return {"status": "unchanged", "path": str(target), "project": config, "digest": digest}
-    if target.stat().st_size > MAX_FILE_BYTES:
-        raise GovernanceError("invalid_project_config", "Project config exceeds size limit")
     loaded, digest = load_project(root)
     return {"status": "created", "path": str(target), "project": loaded, "digest": digest}

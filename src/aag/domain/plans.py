@@ -15,6 +15,14 @@ def check_size(value: dict, limit: int) -> None:
         raise GovernanceError("request_too_large", f"Maximum canonical JSON size is {limit} bytes")
 
 
+def check_page(limit: int, query: str = "", after: str | None = None) -> None:
+    if (type(limit) is not int or not 1 <= limit <= 50 or not isinstance(query, str)
+            or len(query) > 128 or "\x00" in query):
+        raise GovernanceError("invalid_page", "Use limit 1 to 50 and a query of up to 128 characters")
+    if after is not None:
+        check_identity(after, None)
+
+
 def check_identity(plan_id: str, revision: int | None, *selectors: str | None) -> None:
     if (not isinstance(plan_id, str)
             or any(value is not None and (not isinstance(value, str)
@@ -90,14 +98,32 @@ def matches_implementation(review: dict, implementation: dict) -> bool:
             and review["binding_digest"] == implementation["observation"]["binding_digest"])
 
 
+def pending_work(note: dict | None, implementation: dict | None) -> list[str]:
+    return note.get("pending", []) if note and (
+        not implementation or note["expected_version"] > implementation["expected_version"]
+    ) else []
+
+
+def pending_references(latest_by_kind: dict[str, dict]) -> list[str]:
+    """Independent historical pointers, without asserting the implementation is current."""
+    implementation = latest_by_kind.get("implementation")
+    note = latest_by_kind.get("progress")
+    review = latest_by_kind.get("review")
+    records = []
+    if note and pending_work(note, implementation):
+        records.append(note)
+    if (review and implementation and review["verdict"] != "PASS"
+            and matches_implementation(review, implementation)):
+        records.append(review)
+    return [r["record_id"] for r in sorted(records, key=lambda r: r["expected_version"])]
+
+
 def progress(task: dict, records: list[dict], *, current: bool, verified: dict) -> dict:
     """A later implementation supersedes prior reviews, including for identical bytes."""
     implementation = latest(records, "implementation")
     review = latest(records, "review")
     note = latest(records, "progress")
-    pending = note.get("pending", []) if note and (
-        not implementation or note["expected_version"] > implementation["expected_version"]
-    ) else []
+    pending = pending_work(note, implementation)
     reviewed = bool(review and implementation and matches_implementation(review, implementation))
     needs_review = task.get("review_required", False) or bool(review)
     if pending:
@@ -141,3 +167,21 @@ def next_task(tasks: list[dict], summaries: list[dict]) -> str | None:
         if task["task_id"] not in complete and complete.issuperset(task.get("depends_on", [])):
             return task["task_id"]
     return None
+
+
+def resume_state(status: dict) -> str:
+    """Explain the existing selection, without electing a different task."""
+    if not status["is_current"]:
+        return "superseded"
+    tasks = status["tasks"]
+    if not tasks or any(t.get("unavailable", "").endswith(("_mismatch", "_conflict")) for t in tasks):
+        return "inconsistent"
+    if status["next_task_id"] is None:
+        if all(t["state"] == "reported" for t in tasks):
+            return "reported"
+        return "blocked" if any("unavailable" in t for t in tasks) else "no_eligible_task"
+    selected = next(t for t in tasks if t["task_id"] == status["next_task_id"])
+    if ("unavailable" in selected or selected.get("bounded_status") in {
+            "pending_approval", "running", "needs_reconciliation", "failed", "superseded", "stale"}):
+        return "blocked"
+    return "pending"

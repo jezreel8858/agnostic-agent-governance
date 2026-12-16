@@ -255,10 +255,11 @@ class SkillImports:
                     "reason": entry["revocation"]["reason"]}
 
     @contextmanager
-    def selection(self, selectors: list[str]):
+    def selection(self, selectors: list[str], *, snapshot=False):
         if not 1 <= len(selectors) <= 16:
             raise GovernanceError("skill_selection_limit", "Select 1 to 16 exact versions")
-        with self.storage.transaction() as index:
+        transaction = self.storage.transaction(snapshot=True) if snapshot else self.storage.transaction()
+        with transaction as index:
             selected = {}
             for selector in sorted(selectors):
                 skill_id, _, digest = selector.partition("@")

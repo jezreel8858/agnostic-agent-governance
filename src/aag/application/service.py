@@ -16,8 +16,16 @@ from aag.adapters.hosts import TARGETS as HOST_TARGETS
 from aag.adapters.hosts import ecosystem_bundle, project_bundle
 from aag.adapters.storage.ecosystems import Registry
 from aag.adapters.storage.locking import WorkspaceLock
-from aag.adapters.storage.paths import RuntimePaths, resolve_paths
-from aag.adapters.storage.sqlite import RunStore
+from aag.adapters.storage.paths import (
+    RuntimePaths,
+    config_location,
+    portable_path,
+    read_settings,
+    resolve_paths,
+    runtime_paths,
+)
+from aag.adapters.storage.sqlite import RunStore, inspect_database
+from aag.application import views
 from aag.application.consultations import (
     Connection,
     Consultations,
@@ -29,15 +37,19 @@ from aag.application.operations import OperationContext, Operations
 from aag.application.plans import Plans
 from aag.application.project import PROJECT_FILE, check_parameters, initialize, load_project
 from aag.application.tasks import BoundedChange
+from aag.contracts.capabilities import tool_names
+from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
 from aag.domain.knowledge import KNOWLEDGE_CAPABILITY, KNOWLEDGE_CONTROLS, KNOWLEDGE_EFFECT
 from aag.domain.models import HostCapabilities
+from aag.domain.plans import check_page
 from aag.domain.serialization import canonical_digest
 from aag.packs import load_default_policy, load_workflow
 
 __all__ = ["Ecosystem", "GovernanceService", "HOST_TARGETS", "bind_legacy_state", "doctor",
            "initialize_project", "render_bundle", "workspace_root", "skill_library",
-           "import_seeds", "import_skill", "curate_skill", "verify_skill_bundle"]
+           "import_seeds", "import_skill", "curate_skill", "verify_skill_bundle",
+           "operator_settings", "observation_sink", "manage_installation", "diagnostics", "inspect_task"]
 
 
 def _database(workspace: Path, paths: RuntimePaths) -> Path:
@@ -47,7 +59,7 @@ def _database(workspace: Path, paths: RuntimePaths) -> Path:
 
 def _check_runtime(workspace: Path, paths: RuntimePaths) -> None:
     for path in (paths.state, paths.cache, paths.temporary, paths.logs):
-        if path.resolve().is_relative_to(workspace):
+        if portable_path(path.resolve()).is_relative_to(portable_path(workspace)):
             raise GovernanceError("runtime_inside_workspace", str(path))
 
 
@@ -76,13 +88,107 @@ def _registered_project(root: Path) -> str:
     return project["project_id"]
 
 
-def doctor(runtime_dir: Path | None, config_file: Path | None, *, probe: bool) -> dict:
-    paths = resolve_paths(runtime_dir, config_file)
-    report = {"status": "ok", "paths": paths.to_dict(),
-              "capabilities": local.capabilities().to_dict(), "native_hosts_validated": False}
-    if probe:
-        report["probe"] = paths.probe()
-    return report
+def doctor(runtime_dir: Path | None, config_file: Path | None, *, probe: bool,
+           workspace: Path | None = None, ecosystem: Ecosystem | None = None,
+           host: str | None = None, host_version: str = "unknown", bundle: Path | None = None,
+           executable: Path | None = None, skills: list[str] | None = None, mcp: bool = False) -> dict:
+    from aag.adapters.storage.preflight import inspect_context
+
+    projects = {}
+    if ecosystem:
+        registry = ecosystem.registry
+        registry.check()
+        paths, settings = registry.paths, registry.settings
+        for alias, root in registry.roots.items():
+            database = _database(root, paths)
+            projects[alias] = (root, partial(registry.check_project, alias, database))
+    else:
+        paths = resolve_paths(runtime_dir, config_file)
+        if workspace is not None:
+            root = workspace_root(workspace)
+            _check_runtime(root, paths)
+            projects["workspace"] = (root, partial(inspect_database, _database(root, paths), root))
+        settings = operator_settings(paths, root if projects else None)
+
+    def verify():
+        options = dict(host_version=host_version, executable=executable, skills=skills, verify=True)
+        if ecosystem:
+            result = ecosystem.render(host, bundle, **options)
+        else:
+            result = render_bundle(workspace, host, bundle, runtime_dir=runtime_dir,
+                                   config_file=config_file, **options)
+        return {"target": host, "status": result["status"]}
+
+    def selection():
+        with skill_library(None, paths=paths).selection(skills, snapshot=True) as selected:
+            return {"verified": len(selected)}
+
+    if (bundle and (not host or not (ecosystem or workspace))) or (executable and not bundle):
+        raise GovernanceError("invalid_bundle_selection", "Verify an explicit host, bundle and project context")
+    return inspect_context(paths, settings, projects, ecosystem=bool(ecosystem), probe=probe, mcp=mcp,
+                           host=host, host_version=host_version, load_project=load_project,
+                           parameters=check_parameters, verify=verify if bundle else None,
+                           selected=selection if skills and not bundle else None)
+
+
+def observation_sink(runtime_dir, config_file, workspace, ecosystem_id):
+    try:
+        from aag.adapters.storage.observability import writer
+
+        config = config_location(config_file, os.environ)
+        if not config.is_file():
+            return None
+        settings = read_settings(config)
+        if not settings.get("observability", {}).get("enabled"):
+            return None
+        if ecosystem_id is not None:
+            registry = Registry(ecosystem_id, runtime_dir, config_file)
+            return writer(registry.paths.logs, registry.settings)
+        root = workspace_root(workspace or Path.cwd())
+        paths = runtime_paths(runtime_dir, config.resolve(), settings.get("runtime_dir"), os.environ)
+        _check_runtime(root, paths)
+        _require_operator_file(paths, root)
+        return writer(paths.logs, settings)
+    except Exception:
+        return None
+
+
+def diagnostics(runtime_dir, config_file, workspace, ecosystem, output):
+    from aag.adapters.storage.observability import support
+
+    paths = ecosystem.registry.paths if ecosystem else resolve_paths(runtime_dir, config_file)
+    if workspace is not None:
+        _check_runtime(workspace_root(workspace), paths)
+    report = None if output is None else doctor(
+        runtime_dir, config_file, probe=False, workspace=workspace, ecosystem=ecosystem,
+    )
+    return support(paths.logs, report, output)
+
+
+def inspect_task(service, task_id, revision):
+    from aag.adapters.evidence.inspection import preview
+
+    with service.workspace_lock:
+        task = service.task_status(task_id, revision)
+        return preview(service.workspace, task, _registered_project(service.workspace))
+
+
+def manage_installation(**options) -> dict:
+    from aag.adapters import installation
+
+    return installation.manage(**options)
+
+
+def operator_settings(paths: RuntimePaths, workspace: Path | None = None) -> dict:
+    settings = read_settings(paths.config_file) if paths.config_selected else {}
+    if workspace is not None and {"mcp", "observability"} & settings.keys():
+        _require_operator_file(paths, workspace)
+    return settings
+
+
+def _require_operator_file(paths, workspace):
+    if portable_path(paths.config_file.resolve()).is_relative_to(portable_path(workspace)):
+        raise GovernanceError("invalid_local_config", "Use operator settings outside the workspace")
 
 
 def initialize_project(workspace: Path, project_id: str | None) -> dict:
@@ -134,34 +240,37 @@ def curate_skill(library, skill_id: str, digest: str, review: Path, license_name
                           FilesystemSource(adapted) if adapted else None)
 
 
-def verify_skill_bundle(library, bundle: Path, skills: list[str]) -> dict:
+def verify_skill_bundle(library, bundle: Path, skills: list[str], host: str | None = None) -> dict:
     from aag.adapters.hosts.projections import verify_external
     from aag.adapters.skills.storage import read_document
 
     with library.selection(skills) as selected:
-        return verify_external(bundle.expanduser().absolute(), selected, read_document)
+        return verify_external(bundle.expanduser().absolute(), selected, read_document, host)
 
 
-def _selected_skills(paths: RuntimePaths, output: Path, skills: list[str]):
+def _selected_skills(paths: RuntimePaths, output: Path, skills: list[str], *, snapshot=False):
     root = paths.state / "skills"
     dest = output.expanduser().resolve()
     if root.is_relative_to(dest) or dest.is_relative_to(root):
         raise GovernanceError("skill_bundle_conflict", "Keep staging separate from library state")
-    return skill_library(None, paths=paths).selection(skills)
+    return skill_library(None, paths=paths).selection(skills, snapshot=snapshot)
 
 
 def render_bundle(workspace: Path, target: str, output: Path, *, host_version: str,
                   runtime_dir: Path | None, config_file: Path | None,
-                  skills: list[str] | None = None) -> dict:
+                  skills: list[str] | None = None, executable: Path | None = None,
+                  verify: bool = False, destination: Path | None = None) -> dict:
     root = workspace_root(workspace)
+    paths = resolve_paths(runtime_dir, config_file)
+    _check_runtime(root, paths)
+    settings = operator_settings(paths, root)
     selection = nullcontext()
     if skills:
-        paths = resolve_paths(runtime_dir, config_file)
-        _check_runtime(root, paths)
-        selection = _selected_skills(paths, output, skills)
+        selection = _selected_skills(paths, output, skills, snapshot=verify)
     with selection as selected:
         return project_bundle(root, target, output, host_version=host_version, external=selected,
-                              runtime_dir=runtime_dir, config_file=config_file)
+                              executable=executable, verify=verify, destination=destination,
+                              tools=tool_names(settings=settings), **paths.launch_options())
 
 
 def _provider(settings: dict, base: Path) -> KnowledgeProvider:
@@ -181,7 +290,7 @@ def _catalog(settings: dict, base: Path) -> SourceCatalog:
 
 
 def _connection(workspace: Path, path: Path, connection_id: str) -> Connection:
-    if path.resolve().is_relative_to(workspace):
+    if portable_path(path.resolve()).is_relative_to(portable_path(workspace)):
         raise GovernanceError("knowledge_config_inside_workspace", "Use an external operator configuration")
     try:
         from aag.adapters.knowledge.config import load_connection
@@ -268,8 +377,18 @@ class GovernanceService:
     def prepare(self, request: dict) -> dict:
         return self._operations.prepare(request)
 
-    def status(self, run_id: str) -> dict:
+    def status(self, run_id: str, view: str = "full") -> dict:
+        if views.compact(view):
+            return views.run_summary(self.store.get(run_id))
         return self._operations.status(run_id)
+
+    def pending(self, limit: int = 10) -> dict:
+        check_page(limit)
+        items = self.store.pending(limit + 1)
+        return validate("pending", {
+            "schema_version": "1", "validity": "historical",
+            "items": items[:limit], "has_more": len(items) > limit,
+        })
 
     def approve(self, run_id: str, expected_digest: str) -> dict:
         return self._operations.approve(run_id, expected_digest)
@@ -287,8 +406,10 @@ class GovernanceService:
         request = self._consultations.compile(payload)
         return self._consultations.report(self.prepare(request.to_dict()))
 
-    def consultation_status(self, run_id: str) -> dict:
+    def consultation_status(self, run_id: str, view: str = "full") -> dict:
         self._consultations.require_run(run_id)
+        if views.compact(view):
+            return views.consultation_summary(self._consultations.report(self.store.get(run_id)))
         return self._consultations.report(self.status(run_id))
 
     def execute_consultation(self, run_id: str) -> dict:
@@ -311,8 +432,10 @@ class GovernanceService:
     def execute_task(self, task_id: str, proposal_revision: int) -> dict:
         return self._tasks.execute(task_id, proposal_revision)
 
-    def task_status(self, task_id: str, proposal_revision: int) -> dict:
-        return self._tasks.status(task_id, proposal_revision)
+    def task_status(self, task_id: str, proposal_revision: int, view: str = "full") -> dict:
+        compact = views.compact(view)
+        report = self._tasks.status(task_id, proposal_revision)
+        return views.task_summary(report) if compact else report
 
     def reconcile_task(self, task_id: str, proposal_revision: int) -> dict:
         return self._tasks.reconcile(task_id, proposal_revision)
@@ -323,9 +446,12 @@ class GovernanceService:
     def record_plan(self, record: dict) -> dict:
         return self._plans.record(record)
 
+    def plan_list(self, query: str = "", limit: int = 10, after: str | None = None) -> dict:
+        return self._plans.list_plans(query, limit, after)
+
     def plan_status(self, plan_id: str, plan_revision: int | None = None, task_id: str | None = None,
-                    record_id: str | None = None, export: str | None = None) -> dict:
-        return self._plans.status(plan_id, plan_revision, task_id, record_id, export)
+                    record_id: str | None = None, export: str | None = None, view: str = "full") -> dict:
+        return self._plans.status(plan_id, plan_revision, task_id, record_id, export, view)
 
 
 class Ecosystem:
@@ -354,6 +480,23 @@ class Ecosystem:
         self.registry.check()
         self.registry.check_project(alias, _database(root, self.registry.paths))
         return root
+
+    def project_resolve(self, workspace: str) -> dict:
+        """Only compare absolute roots. Never probe an arbitrary client-supplied path."""
+        if (not isinstance(workspace, str) or not 1 <= len(workspace) <= 4096
+                or "\x00" in workspace or not Path(workspace).is_absolute()):
+            raise GovernanceError("invalid_project_path", "Supply one absolute registered workspace root")
+        matches = [alias for alias, root in self.registry.roots.items() if root == Path(workspace)]
+        if len(matches) != 1:
+            raise GovernanceError("unknown_project", "Select one registered root or inspect projects")
+        alias = matches[0]
+        ref = self._reference(alias)
+        root = self.resolve(ref)
+        project_id = _registered_project(root)
+        return validate("project_resolution", {
+            "schema_version": "1", "ecosystem_id": self.ecosystem_id, "alias": alias,
+            "project_ref": ref, "project_id": project_id, "available": True, "initialized": True,
+        })
 
     def projects(self) -> dict:
         self.registry.check()
@@ -394,15 +537,17 @@ class Ecosystem:
 
         return ecosystem_plan_status(self.ecosystem_id, plan, initialized)
 
-    def render(self, target: str, output: Path, host_version: str, skills: list[str] | None = None) -> dict:
+    def render(self, target: str, output: Path, host_version: str, skills: list[str] | None = None,
+               executable: Path | None = None, verify: bool = False,
+               destination: Path | None = None) -> dict:
         self.registry.check()
         output = output.expanduser().absolute()
         self.registry.require_external(output)
         paths = self.registry.paths
-        selection = _selected_skills(paths, output, skills) if skills else nullcontext()
+        selection = _selected_skills(paths, output, skills, snapshot=verify) if skills else nullcontext()
         with selection as selected:
             return ecosystem_bundle(
-                self.ecosystem_id, target, output, host_version=host_version, config_file=paths.config_file,
-                runtime_dir=paths.state.parent if paths.source in {"environment", "argument"} else None,
-                external=selected,
+                self.ecosystem_id, target, output, host_version=host_version, **paths.launch_options(),
+                external=selected, executable=executable, verify=verify, destination=destination,
+                tools=tool_names(True, self.registry.settings),
             )

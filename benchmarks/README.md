@@ -91,16 +91,24 @@ Compare os campos de `service_us` em microssegundos, por tamanho do cadastro.
 | `select_again` | Seleção explícita pelo mesmo vínculo para a chamada seguinte. |
 | `execute` | Execução da leitura governada pelo serviço selecionado. |
 
-Após os tempos, uma repetição adicional por tamanho confere
-`ecosystems.access_checks` com eventos de auditoria do CPython. O smoke falha
-se algum banco for aberto antes da seleção do serviço ou se algum código for
-aberto antes do preparo da leitura. Também rejeita listagens de diretórios sob
-as raízes sintéticas e abertura de arquivos de outros projetos após a descoberta.
-Exige exatamente um banco e um arquivo de código
-distintos, ambos do alvo. A descoberta pode abrir os manifestos. A conferência
-cobre os eventos Python de abertura de arquivos, conexão SQLite e enumeração
-de diretórios. Consultas de metadados e acessos nativos sem esses eventos ficam
-fora da medição. As amostras não estabelecem limites de latência para as IDEs.
+Após as medições, uma repetição por tamanho registra `ecosystems.access_checks`
+com eventos de auditoria do CPython. Cada cenário começa sem bancos. Por isso,
+qualquer conexão SQLite antes de `first_service` faz o smoke falhar. A descoberta
+pode abrir os manifestos. Em ambientes com estado anterior, fora deste cenário,
+a descoberta também pode inspecionar bancos existentes para validar o vínculo
+com cada workspace.
+
+O smoke exige um único banco do projeto selecionado. Em `sqlite3.connect`,
+aceita somente o caminho nativo de `service.store.database` e a URI exata
+`service.store.database.as_uri() + "?mode=ro"`. A segunda seleção verifica
+o vínculo físico em leitura e conta como acesso ao mesmo banco. O evento
+informa o argumento da conexão, sem comprovar as flags internas do SQLite.
+
+O único arquivo-fonte aberto deve ser o `cache.py` do alvo, a partir de
+`prepare`. O smoke rejeita listagens de diretórios sob as raízes sintéticas
+e abertura de arquivos de outros projetos após a descoberta. Consultas de
+metadados e acessos nativos sem eventos de auditoria ficam fora da medição.
+As amostras não estabelecem limites de latência para as IDEs.
 
 ## Importação e projeção de skills
 
@@ -134,6 +142,90 @@ de etapas e os valores não devem ser somados. O processo e o sistema
 operacional podem reutilizar caches entre chamadas. As hipóteses de carga
 excluem corpos das skills internas e avisos de licença. As medições não
 representam tokens, custos de rede ou contexto observado na IDE.
+
+## Experiência e transporte MCP
+
+O [ensaio offline](experience.py) abre processos reais do AAG via SDK MCP
+stdio em diretórios temporários com espaços e acento. Requer o extra MCP.
+Use uma segunda cópia da base para comparar o mesmo cenário, com o mesmo
+Python e SDK. O argumento `--source` aponta para a pasta `src` da cópia.
+
+```powershell
+$sha = git rev-parse HEAD
+python benchmarks/experience.py --samples 3 --warmup 1 --revision $sha
+python benchmarks/experience.py --samples 3 --warmup 1 --source '..\aag-base\src' --baseline --revision 2acbe6c93fb9dd77664fbe53a12496b3a552049b
+```
+
+Os resultados em JSON incluem a referência declarada, mediana e p95 por
+posto mais próximo a partir de 20 amostras. O digest independente da
+referência usa SHA-256 sobre o JSON ordenado de caminhos relativos ao
+`src` e seus SHA-256 dos arquivos Python em `aag`, normalizados para LF.
+A medição recusa alterações na implementação durante o ensaio.
+As asserções comparam tamanhos e leituras determinísticas. O tempo de
+resposta depende da máquina e da carga.
+
+### Medição no Windows
+
+Em 15 de dezembro de 2026, Python 3.12.4, SDK MCP 1.30.0, três amostras e
+um aquecimento descartado por perfil. A base foi
+`2acbe6c93fb9dd77664fbe53a12496b3a552049b`. O código novo corresponde a
+uma cópia estável da árvore de trabalho sobre essa base, identificada pelo
+digest Python `0da88b20c1efc18fa61646254ff9ea48a714eb22bdfdcc3a3b1528db32724599`. Cada processo atendeu um único cliente. O perfil
+local habilitou os quatro grupos sem `knowledge`. O perfil padrão incluiu
+as cinco ferramentas de consulta, sem conectar um provedor.
+
+Uma verificação posterior com uma amostra por perfil e sem aquecimento
+reproduziu os volumes e as contagens de leitura no código Python de digest
+`6beaeab72e4fde0b0d74482605acb44b421866c3f424f8d89fb6809416880261`.
+Os tempos das tabelas correspondem à série de três amostras.
+
+As instruções são contadas em bytes UTF-8. Os schemas correspondem à lista
+de definições completas do SDK em JSON compacto. A criação inclui a entrada
+no contexto do cliente stdio. A inicialização inclui o restante do arranque
+do servidor até o handshake. A última coluna cronometra `list_tools`.
+
+| Modo e perfil | Ferramentas | Instruções (B) | Schemas (B) | Criação (ms) | Inicialização (ms) | Ferramentas (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Individual, base | 16 | 1.559 | 7.556 | 13,9 | 7.001,3 | 7,4 |
+| Individual, padrão | 18 | 662 | 8.722 | 15,6 | 7.591,1 | 7,8 |
+| Individual, local | 13 | 515 | 6.611 | 14,7 | 7.963,4 | 6,8 |
+| Ecossistema, base | 18 | 1.771 | 9.737 | 14,2 | 5.153,4 | 7,4 |
+| Ecossistema, padrão | 21 | 785 | 11.439 | 14,1 | 5.418,7 | 8,5 |
+| Ecossistema, local | 16 | 638 | 8.988 | 15,3 | 7.121,5 | 7,2 |
+
+As ferramentas adicionais aumentam os schemas do perfil padrão. A seleção
+local reduz a exposição. Com poucas amostras e outros processos ativos, as
+variações de tempo são insuficientes para inferir ganhos de desempenho.
+
+Os tamanhos seguintes medem o conteúdo estruturado, sem envelope de transporte
+JSON-RPC. O modo ecossistema inclui `project_ref`. Cada sequência corresponde
+a 1, 16 e 64 tarefas. O status completo e a seleção focal por tarefa mantiveram
+os tamanhos da base nos dois perfis.
+
+| Modo | Completo (B) | Focal (B) | Retomada (B) | Lista de 3 planos (B) | Run completo e compacto (B) |
+| --- | --- | --- | --- | ---: | --- |
+| Individual | 431 / 2.988 / 11.196 | 550 / 551 / 551 | 954 / 956 / 956 | 499 | 1.477 / 411 |
+| Ecossistema | 549 / 3.106 / 11.314 | 668 / 669 / 669 | 1.072 / 1.074 / 1.074 | 617 | 1.595 / 529 |
+
+Uma única tarefa pode produzir uma retomada maior devido aos critérios de
+aceite e às referências. No perfil padrão, as medianas da lista foram
+19,2 ms no individual e 30,1 ms no ecossistema. Para 64 tarefas, a consulta completa na base e no código novo
+e a retomada no novo código mediram 19,5 / 27,5 / 22,6 ms no
+individual e 47,1 / 34,7 / 33,7 ms no ecossistema.
+Os cenários individuais fizeram 11 chamadas de ferramentas na base e 16 no
+novo código. As cinco chamadas adicionais exercitam lista, três retomadas e
+um status de run compacto. Cada cenário de ecossistema acrescentou uma
+descoberta explícita. Os números descrevem o ensaio e não uma sequência
+obrigatória para o agente.
+
+Em processo separado, a fachada individual foi instrumentada com trace SQL
+e contagem de aberturas do arquivo da fixture. O status completo em ambas
+as versões e a retomada no código novo fizeram 7 `SELECT` e zero aberturas
+nos planos sem fatos. Após um registro de implementação no plano de 64
+tarefas, ambos exigiram 9 `SELECT` e uma abertura. A lista fez 2 `SELECT`
+incluindo a validação da identidade, sem abrir o arquivo em nenhum dos casos.
+A retomada reduz volume sem dispensar a validação atual. Esses resultados
+não medem tokens, créditos, entrega de instruções nem comportamento de IDEs.
 
 ## Avaliação comportamental
 

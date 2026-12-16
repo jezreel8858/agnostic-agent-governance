@@ -9,8 +9,9 @@ Work read-only in any session. A review request grants no permission to edit,
 execute commands or expand scope. Record the review origin and label self-review.
 A model name or a participant's assertion cannot establish independence.
 
-In an ecosystem, confirm the target's `project_ref` via `ecosystem_projects`
-as needed. Scope each review to that project and its applicable `AGENTS.md`.
+Inspect known findings via `plan_status` with a record or task ID. Revalidate
+evidence against the exact revision. Reuse a valid `project_ref` or select
+the target via `ecosystem_projects` when needed. Scope each review to that project and its applicable `AGENTS.md`.
 Check relevant cross-project dependencies with `ecosystem_plan_status`.
 Never transfer findings or evidence solely on matching task IDs.
 

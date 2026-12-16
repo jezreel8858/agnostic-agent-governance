@@ -16,6 +16,7 @@ from aag.domain.errors import GovernanceError
 
 @pytest.fixture
 def bundle(tmp_path, monkeypatch):
+    (tmp_path / "workspace").mkdir()
     root = tmp_path / "packs"
     source = packs.files("aag.packs").joinpath("software-engineering")
     package = shutil.copytree(source, root / "software-engineering")
@@ -66,21 +67,21 @@ def test_reject_unconfined_or_ambiguous_skill_declarations(bundle, change):
     ("SKILL.md", b"---\nname: planning\nname: other\ndescription: Mixed\n---\nText"),
     ("references/plan-contract.md", b" "),
     ("references/plan-contract.md", b"\xff"),
-    ("references/plan-contract.md", b"a" * 65537),
+    pytest.param("references/plan-contract.md", b"a" * 65537, id="oversized-reference"),
 ])
 def test_reject_unusable_skill_before_staging(bundle, tmp_path, file, data):
     (bundle / "skills/planning" / file).write_bytes(data)
     # Loading policy must not depend on eagerly reading optional instructions.
     assert packs.load_policy()
     with pytest.raises(GovernanceError):
-        project_bundle(tmp_path, "copilot-vscode", tmp_path / "output")
+        project_bundle(tmp_path / "workspace", "copilot-vscode", tmp_path / "output")
     assert not (tmp_path / "output").exists()
 
 
 def test_undeclared_references_stay_out_of_the_bundle(bundle, tmp_path):
     (bundle / "skills/planning/references/private.md").write_bytes(b"unused")
     output = tmp_path / "staging"
-    project_bundle(tmp_path, "copilot-vscode", output)
+    project_bundle(tmp_path / "workspace", "copilot-vscode", output)
     assert not list(output.rglob("private.md"))
 
 
@@ -90,7 +91,7 @@ def test_missing_declared_reference_prevents_a_partial_bundle(bundle, tmp_path):
     planner["references"].append("skills/planning/references/missing.md")
     (bundle / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     with pytest.raises(GovernanceError):
-        project_bundle(tmp_path, "copilot-vscode", tmp_path / "output")
+        project_bundle(tmp_path / "workspace", "copilot-vscode", tmp_path / "output")
     assert not (tmp_path / "output").exists()
 
 
@@ -106,5 +107,5 @@ def test_reject_redirected_source_before_reading_reference(bundle, tmp_path, mon
 
     monkeypatch.setattr(Path, "lstat", simulated_redirect)
     with pytest.raises(GovernanceError, match="Redirected"):
-        project_bundle(tmp_path, "copilot-vscode", tmp_path / "output")
+        project_bundle(tmp_path / "workspace", "copilot-vscode", tmp_path / "output")
     assert not (tmp_path / "output").exists()

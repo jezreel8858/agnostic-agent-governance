@@ -5,7 +5,9 @@ description: Prepare, apply, verify and resume a bounded software change with ex
 
 # Bounded change
 
-Inspect the requested behavior and the exact targets. Obtain current preimage
+For an existing proposal, start with `task_status` and `view=compact` for the
+known revision. Review full inputs and changes with `aag task inspect` before
+approval. Inspect the requested behavior and the exact targets. Obtain current preimage
 hashes; `before_sha256: null` means create-only. Include complete new UTF-8 content
 and explicitly identify each check's test files, configuration and dependencies.
 The application includes all changed files and project configuration in the input

@@ -3,6 +3,22 @@
 O histórico registra alterações observáveis e limites relevantes. Uma seção
 de versão não implica publicação automática em um registry.
 
+## Não lançado — Experiência do desenvolvedor e prontidão operacional
+
+- Instalação local mínima ou com MCP, suporte a wheelhouse offline, setup
+  e troca recuperável de ambientes por versão. O pacote permanece em
+  `0.1.0`. Para identificar a entrega use a revisão ou o hash do wheel.
+- Doctor por contexto, self-test offline, verificação e comparação de
+  bundles com executável absoluto e inventário configurável.
+- Descoberta por raiz, lista de planos, retomada, pendências, inspeção
+  de propostas e diagnósticos locais opcionais. SQLite permanece na v4.
+- O pack passa a `1.6.0` para identificar a orientação nova de descoberta
+  e retomada seletiva. Gere projeções em staging externo e compare-as antes
+  da atualização manual. A política de aprovação permanece a mesma.
+- O MCP individual devolve erros de governança estruturados como no modo
+  de ecossistema. A [validação operacional](docs/how-to/operational-readiness.md)
+  documenta os limites de cada prova e os pilotos ainda necessários.
+
 ## Não lançado — Consulta governada de conhecimento externo
 
 ### Adicionado

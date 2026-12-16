@@ -34,7 +34,7 @@ def _read(path: Path) -> dict:
             raw = stream.read(MAX_CONFIG_BYTES + 1)
         if len(raw) > MAX_CONFIG_BYTES:
             raise _error("Local configuration exceeds 1 MiB")
-        value = tomllib.loads(raw.decode("utf-8"))
+        value = tomllib.loads(raw.decode("utf-8-sig"))
     except (OSError, UnicodeError, tomllib.TOMLDecodeError) as exc:
         raise _error("Cannot read the local knowledge configuration") from exc
     return value

@@ -16,7 +16,7 @@ a revisão avaliada.
 | Autorização | Aprovação de digest pela CLI do operador. | Confiança local, sem autenticação de identidade humana. |
 | Persistência | SQLite por workspace, revisão, lock entre processos e recuperação explícita. | Coordenação cooperativa local; efeitos externos podem ficar incertos. |
 | Paths | Defaults da plataforma e override explícito de runtime. | Permissões do ambiente continuam necessárias. |
-| Pack | Engenharia de software 1.5.0 com planejamento, implementação, revisão e `bounded-change`. | Descoberta e adesão dependem do host e do modelo. |
+| Pack | Engenharia de software 1.6.0 com planejamento, implementação, revisão e `bounded-change`. | Descoberta e adesão dependem do host e do modelo. |
 | Skills externas | [Seis candidatas offline](tutorials/skill-library.md), importação local ou GitHub e distribuição seletiva. | Aprovação local pendente por versão. [Pilotos](how-to/skill-pilots.md) e comportamento de modelos pendentes. |
 | Ecossistemas | Um servidor MCP local, seleção explícita por projeto e [progresso transversal](tutorials/ecosystem.md). | Sem execução coletiva ou visão atômica. Pilotos nativos de múltiplas raízes em IntelliJ e VS Code pendentes. |
 | Colaboração | Planos e fatos locais por revisão, exportação e verificação focal. | Sem autenticação de agentes, autorização implícita ou controle de edições nativas. |
@@ -26,6 +26,15 @@ a revisão avaliada.
 | Benchmark | Política pura e [colaboração local](../benchmarks/README.md), incluindo retomada em outro processo. | Comportamento de modelos e custo real exigem campanhas próprias. |
 | Consulta externa | Provedor opcional, aprovação exata, checkpoints e relatório consultivo. | Não instala ou autentica o provedor, publica fontes ou comprova qualidade semântica. |
 | Fontes e citações | Catálogo independente para resolver fontes, vincular revisões e conferir referências. | Confirmação mecânica e atualidade delimitada, sem analisar todo o HEAD ou corpus ausente. |
+
+A [preparação operacional](how-to/operational-readiness.md) inclui instalação
+offline, upgrade e reversão do executável, inspeção de propostas, diagnóstico
+de identidade, manutenção de bundles, métricas locais opcionais e self-test.
+A [continuidade](how-to/session-continuity.md) usa seleção explícita e SQLite v4.
+O [benchmark](../benchmarks/README.md) mede volumes e processos sintéticos.
+A próxima evidência depende do piloto corporativo no IntelliJ com Copilot,
+inclusive reinício do MCP, proxy, PATH restrito, troca de projeto e retomada
+em outra sessão. Registre as versões e os limites também nos demais hosts.
 
 ## Evidência registrada da fundação
 

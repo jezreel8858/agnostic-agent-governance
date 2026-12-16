@@ -75,7 +75,7 @@ class SkillStorage:
         self.objects = self.root / "objects"
 
     @contextmanager
-    def transaction(self):
+    def transaction(self, *, snapshot=False):
         # All callers use the same cooperating process lock, including staging.
         for path in (self.root.parent, self.root, self.objects):
             _direct(path, directory=True)
@@ -84,6 +84,17 @@ class SkillStorage:
             for p in self.root.parts
         ):
             raise GovernanceError("unsafe_skill_storage", "Choose a separate runtime root")
+        if snapshot:
+            _direct(self.index, directory=False)
+            entries = read_document(self.index) if self.index.exists() else {}
+            before = canonical_digest(entries)
+            try:
+                yield entries
+            except (KeyError, TypeError, AttributeError) as exc:
+                raise GovernanceError("skill_integrity", "Invalid library metadata") from exc
+            if not self.index.exists() or before != canonical_digest(read_document(self.index)):
+                raise GovernanceError("skill_integrity", "Catalog changed during inspection")
+            return
         lock = self.root / "catalog.lock"
         _direct(lock, directory=False)
         with WorkspaceLock(lock):

@@ -1,6 +1,37 @@
 # Recuperar uma tarefa ou operação interrompida
 
+Antes de repetir uma operação, confira `aag pending --format table` no projeto
+selecionado e consulte a referência atual. O código da aplicação aparece
+em `error.code` na CLI e em `structuredContent.error.code` no MCP. O envelope
+também fornece mensagem, categoria, orientação, possibilidade de nova tentativa,
+necessidade de intervenção e correlação. Uma indicação de tentativa possível
+nunca concede aprovação. Erros do parser e do transporte podem anteceder a
+aplicação e usam o formato do respectivo host.
+
+| Código ou situação | Procedimento |
+|---|---|
+| `workspace_busy` | Aguarde o proprietário e inspecione o estado. Preserve os locks. |
+| `workspace_identity_required` | Verifique a origem e siga a [adoção explícita](../reference/configuration.md#adoção-de-estado-v1-a-v3) apenas no diretório original. |
+| `workspace_identity_mismatch` | Restaure a raiz física original. Mantenha separado o novo checkout. |
+| `runtime_inside_workspace`, `workspace_unavailable` | Confirme raiz e runtime originais antes de executar o probe. |
+| `invalid_local_config` | Confira caminho, leitura, TOML e codificação UTF-8. Preserve o arquivo anterior. |
+| `plan_not_found`, `plan_superseded` | Confira o projeto e consulte `plan list` e `plan status ID --view resume`. |
+| `task_approval_required` | Inspecione a revisão e solicite ao operador a decisão exata pela CLI. |
+| `needs_reconciliation` | Observe e reconcilie o efeito existente sem o repetir. |
+| `stale` | Reveja entradas, configuração e revisão. Uma proposta nova exige decisão própria. |
+| `optional_dependency_missing` | Confira o executável absoluto e o perfil instalado. |
+| `runtime_probe_failed`, `mcp_probe_failed`, `mcp_probe_timeout` | Confira diretórios, espaço, processos e stdio e refaça apenas o [ensaio sintético](operational-readiness.md). |
+
 ## Tarefa bounded-change
+
+Execute `aag task inspect TASK_ID --revision 1 --format human` no projeto.
+Confira objetivo, arquivos, entradas observadas, comandos e digest completo.
+Diferenças exigem a preimagem original disponível e idêntica. A prévia limita
+cada comparação a 131.072 caracteres e 4.000 quebras de linha somando os lados.
+Se a comparação não for possível, consulte `task status` e revise a proposta
+completa localmente. A inspeção não aprova, executa ou reconcilia efeitos.
+Proteja a saída local, que pode conter código e argumentos dos checks.
+
 
 Preserve a identidade da tarefa e consulte a proposta original:
 

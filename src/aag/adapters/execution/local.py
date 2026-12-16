@@ -20,6 +20,7 @@ from aag.adapters.evidence.filesystem import (
     read_bounded,
     sha256,
 )
+from aag.contracts.distribution import VERSION
 from aag.domain.errors import GovernanceError
 from aag.domain.models import HostCapabilities, OperationRequest
 
@@ -30,7 +31,7 @@ RECONCILIATION_SOURCE = "filesystem_observation"
 def capabilities() -> HostCapabilities:
     return HostCapabilities.from_dict({
         "schema_version": "1", "host": "aag-reference", "surface": "local-cli-mcp",
-        "version": "0.1.0", "platform": platform.system().lower(),
+        "version": VERSION, "platform": platform.system().lower(),
         "capabilities": ["workspace.read", "workspace.write", "process.execute"],
         "controls": ["target_scope", "preimage_digest", "result_observation", "command_allowlist"],
         "evidence_level": "reference",

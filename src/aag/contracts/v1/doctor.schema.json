@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:doctor",
+  "type": "object", "additionalProperties": false,
+  "required": ["schema_version", "status", "paths", "installation", "capabilities",
+               "native_hosts_validated", "items", "mcp_tools", "ecosystem"],
+  "properties": {
+    "schema_version": {"const": "1"},
+    "status": {"enum": ["ok", "warning", "failed"]},
+    "native_hosts_validated": {"const": false},
+    "ecosystem": {"type": "boolean"},
+    "paths": {"type": "object"},
+    "installation": {"type": "object"},
+    "capabilities": {"type": "object"},
+    "mcp_tools": {"type": "array", "uniqueItems": true, "items": {"type": "string"}},
+    "probe": {"type": "object"},
+    "items": {"type": "array", "minItems": 1, "items": {
+      "type": "object", "additionalProperties": false,
+      "required": ["code", "component", "status", "evidence", "impact", "remediation"],
+      "properties": {
+        "code": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+        "component": {"type": "string", "minLength": 1},
+        "status": {"enum": ["passed", "warning", "failed", "skipped", "not_verified"]},
+        "evidence": {"type": "object"},
+        "impact": {"type": "string", "minLength": 1},
+        "remediation": {"type": "string", "minLength": 1}
+      }
+    }}
+  }
+}

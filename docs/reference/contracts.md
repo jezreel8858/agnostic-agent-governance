@@ -7,6 +7,11 @@ na rede.
 
 | Contrato | Responsabilidade |
 |---|---|
+| [`doctor`](../../src/aag/contracts/v1/doctor.schema.json) | Contexto efetivo, instalação, inventário e itens de diagnóstico com evidência, impacto e recuperação. |
+| [`project_resolution`](../../src/aag/contracts/v1/project_resolution.schema.json) | Uma raiz registrada, inicializada e com identidade válida. |
+| [`plan_list`](../../src/aag/contracts/v1/plan_list.schema.json) | Página de revisões mais recentes com cursor estável por ID. |
+| [`plan_resume`](../../src/aag/contracts/v1/plan_resume.schema.json) | Fatos de retomada, dependências, evidências e referências para detalhe. |
+| [`pending`](../../src/aag/contracts/v1/pending.schema.json) | Referências operacionais históricas limitadas ao projeto. |
 | `operation_request` | Identidade, capability, efeito, alvos e parâmetros do pedido. |
 | `policy` | Efeitos permitidos, paths protegidos, controles e aprovação. |
 | `host_capabilities` | Host, superfície, versão, plataforma, capacidades e controles declarados. |
@@ -35,6 +40,13 @@ de seus respectivos contratos. Campos desconhecidos são rejeitados.
 Referências entre schemas são resolvidas
 por um registro local empacotado, sem recuperação de schemas na rede. O domínio
 aplica invariantes adicionais; validação de schema não concede permissão.
+
+A [retomada](../how-to/session-continuity.md) e as vistas compactas são
+optativas. Os contratos de pedido, autorização, resultado e os vínculos
+históricos de SQLite v4 permanecem inalterados. A versão da distribuição
+alimenta `--version`, o diagnóstico e as capacidades de execução. Um wheel
+sem revisão comprovada não anuncia SHA. Uma troca de versão não recalcula
+digests persistidos nem transfere autorização.
 
 ## Identidade de uma skill
 

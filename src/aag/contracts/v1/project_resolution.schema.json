@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:project-resolution",
+  "title": "Exact registered workspace selected by the client",
+  "type": "object", "additionalProperties": false,
+  "required": ["schema_version", "ecosystem_id", "alias", "project_ref", "project_id", "available", "initialized"],
+  "properties": {
+    "schema_version": {"const": "1"},
+    "ecosystem_id": {"$ref": "#/$defs/name"},
+    "alias": {"$ref": "#/$defs/name"},
+    "project_ref": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}@[0-9a-f]{64}$"},
+    "project_id": {"type": "string", "pattern": "\\S", "maxLength": 128},
+    "available": {"const": true},
+    "initialized": {"const": true}
+  },
+  "$defs": {"name": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"}}
+}

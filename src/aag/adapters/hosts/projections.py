@@ -5,23 +5,30 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import stat
 from pathlib import Path
 from typing import Any
 
+from aag.adapters.storage.paths import portable_path
+from aag.contracts.capabilities import tool_names
 from aag.domain.errors import GovernanceError
 from aag.domain.serialization import canonical_digest
 from aag.packs import load_manifest, read_pack_file
 
 from .capabilities import compatibility_report
+from .inspection import check_inventory, file_state, inspect_bundle, redirected
 
-_COPILOT_TOOLS = [
-    "prepare", "run_status", "execute", "reconcile",
-    "task_prepare", "task_status", "task_execute", "task_reconcile",
-    "consultation_prepare", "consultation_status", "consultation_execute",
-    "consultation_reconcile", "consultation_verify",
-    "plan_register", "plan_status", "plan_record",
-]
+
+def _command(executable: Path | None) -> str:
+    if executable is None:
+        return "aag"
+    # Keep the operator's lexical path. Resolving a venv symlink can change its environment.
+    command = str(executable)
+    if (not executable.is_absolute() or "${" in command
+            or any(ord(c) < 32 or ord(c) == 127 for c in command)
+            or not executable.is_file() or not os.access(executable, os.X_OK)
+            or (os.name == "nt" and executable.suffix.lower() not in {".exe", ".com"})):
+        raise GovernanceError("invalid_host_executable", "Select an absolute path to an executable file.")
+    return command
 
 
 def _json(value: Any) -> str:
@@ -58,8 +65,11 @@ def _external(target: str, selected: dict) -> tuple[list[dict], dict[str, str]]:
 
 def _render(
     target: str, report: dict[str, Any], args: list[str], launch_notes: str, *,
-    ecosystem: bool = False, external: dict | None = None,
+    executable: Path | None, tools: list[str] | None, ecosystem: bool = False, external: dict | None = None,
 ) -> dict[str, str]:
+    command = _command(executable)
+    if tools is None:
+        tools = tool_names(ecosystem=ecosystem)
     manifest = load_manifest()
     instructions = read_pack_file(manifest["instructions"])
     instruction_source = f"aag.packs/{manifest['id']}/{manifest['instructions']}"
@@ -87,12 +97,12 @@ def _render(
         f"Follow {guidance} and use {skills_root}/code-review/SKILL.md "
         "for the selected targets. Review only.\n"
     )
-    launch = {"command": "aag", "args": args}
+    launch = {"command": command, "args": args}
     if target == "codex":
         files["AGENTS.md"] = projected_instructions
         files[".codex/config.toml"] = (
             "# AAG artifact: review and merge; never overwrite existing configuration.\n"
-            "[mcp_servers.aag]\ncommand = \"aag\"\nargs = "
+            f"[mcp_servers.aag]\ncommand = {_toml_string(command)}\nargs = "
             + "[" + ", ".join(_toml_string(arg) for arg in args) + "]\n"
         )
         files[".codex/agents/aag-reviewer.toml"] = (
@@ -122,10 +132,8 @@ def _render(
         if target in {"copilot-cli", "copilot-vscode"}:
             vscode = target == "copilot-vscode"
             path = ".mcp.json" if vscode else ".github/mcp.json"
-            tools = _COPILOT_TOOLS
             if ecosystem:
                 path = "mcp-config.json"
-                tools = [*tools, "ecosystem_projects", "ecosystem_plan_status"]
             files[path] = _json({
                 "mcpServers": {"aag": {"type": "stdio" if vscode else "local",
                                        **launch, "tools": tools}},
@@ -135,13 +143,35 @@ def _render(
             # snippet, not an assertion that a repository path is auto-discovered.
             files["jetbrains-mcp.json"] = _json({"servers": {"aag": launch}})
     files["compatibility.json"] = _json(report)
+    guidance = (
+        "Answer simple questions directly. Reuse current evidence and fetch only needed references. "
+        "Revalidate before relying on mutable state. "
+    )
+    if "plan_status" in tools:
+        guidance += (
+            "Resume a known plan with `plan_status` (view=resume), or select a known task directly. "
+            "Use `plan_list` only to discover a plan. "
+        )
+    if "task_prepare" in tools:
+        guidance += (
+            "For bounded changes, prepare the task with `task_prepare`, review the frozen proposal, "
+            "and obtain operator approval for its explicit revision and proposal digest before "
+            "`task_execute`. Inspect `task_status` for completion and current verification; use "
+            "`task_reconcile` after an uncertain outcome. "
+        )
+    if "consultation_prepare" in tools:
+        guidance += (
+            "Consult external knowledge only when relevant and configured. "
+            "Results remain consultative_only and do not replace local checks or approval. "
+        )
     files["BUNDLE.md"] = (
         "# AAG host artifact bundle\n\n"
         f"Target: `{target}`. {launch_notes}\n\n"
         "Review these files before manually merging the desired entries into host configuration. "
         "Guidance and skills work without an agent profile or server. Keep the relative "
         "references with each skill. For MCP, install `agnostic-agent-governance[mcp]` "
-        "in the environment providing the `aag` command.\n\n"
+        "in the environment providing the `aag` command. Keep absolute paths private. "
+        "Verify this bundle with `aag host verify` and the original options before use.\n\n"
         "Existing files are never overwritten. A changed bundle requires a new output directory "
         "or an explicit manual merge. No hook is installed, no host is launched, and no global "
         "configuration is edited by rendering. JetBrains' `jetbrains-mcp.json` is a snippet for "
@@ -149,15 +179,9 @@ def _render(
         "Instructions are cooperative guidance. MCP controls only calls through the AAG service; "
         "native tools and a full shell remain outside that boundary. The service exposes no "
         "approval tool. The operator's local approval path requires the exact prepared digest. "
-        "For bounded changes, prepare the task with `task_prepare`, review the frozen proposal, "
-        "and obtain operator approval for its explicit revision and proposal digest before "
-        "`task_execute`. Inspect `task_status` for completion and current verification; use "
-        "`task_reconcile` after an uncertain outcome. The `aag-reviewer` profile remains for "
-        "review; use the host's implementation mode with the AAG MCP tools for execution. "
+        f"{guidance}The `aag-reviewer` profile remains for review. "
         "Profiles do not establish a separate sandbox. Review `compatibility.json` for the "
         "host, surface, version, OS, per-operation evidence and remaining limits.\n\n"
-        "Consultations require a compatible provider and source catalog configured by the operator. "
-        "Their results remain consultative_only and do not replace local checks or approval.\n\n"
         "Native session qualification requires evidence from the actual host.\n"
     )
     provenance = {}
@@ -176,30 +200,18 @@ def _render(
     return files
 
 
-def _redirected(path: Path) -> bool:
-    if path.is_symlink() or (hasattr(path, "is_junction") and path.is_junction()):
-        return True
-    try:
-        attributes = getattr(path.lstat(), "st_file_attributes", 0)
-    except (FileNotFoundError, NotADirectoryError):
-        return False
-    # Windows junctions and other reparse points are not necessarily symlinks.
-    return bool(attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+def _project(output: Path, report: dict, files: dict[str, str], verify: bool,
+             destination: Path | None) -> dict:
+    if verify or destination is not None:
+        target = report["target"]
+        return inspect_bundle(output, target, files, _skills_root(target), destination)
+    return _stage(output, report, files)
 
 
-def _conflict(path: Path, expected: bytes) -> bool:
-    # Check ancestors first, including a redirected parent of the staging root.
-    for current in reversed(path.parents):
-        if _redirected(current) or (current.exists() and not current.is_dir()):
-            return True
-    if _redirected(path):
-        return True
-    if path.exists():
-        if not path.is_file() or path.stat().st_nlink != 1:
-            return True
-        with path.open("rb") as stream:
-            return stream.read(len(expected) + 1) != expected
-    return False
+def _launch_path(path: Path) -> str:
+    if not path.is_absolute() or "${" in str(path):
+        raise GovernanceError("invalid_launch_path", "Use absolute paths without variable expansion.")
+    return str(path)
 
 
 def project_bundle(
@@ -212,6 +224,10 @@ def project_bundle(
     runtime_dir: Path | None = None,
     config_file: Path | None = None,
     external: dict | None = None,
+    executable: Path | None = None,
+    tools: list[str] | None = None,
+    verify: bool = False,
+    destination: Path | None = None,
 ) -> dict[str, Any]:
     """Render into explicit staging, preserving every differing existing file.
 
@@ -220,56 +236,62 @@ def project_bundle(
     transaction against a malicious filesystem owner changing ancestor paths.
     """
     workspace = Path(workspace).expanduser().resolve()
-    destination = Path(output).expanduser().absolute()
+    output = Path(output).expanduser().absolute()
     if not workspace.is_dir():
         raise GovernanceError("invalid_workspace", "The workspace must be an existing directory.")
-    if destination.resolve() == workspace:
+    staging, root = portable_path(output.resolve()), portable_path(workspace)
+    if staging.is_relative_to(root) or root.is_relative_to(staging):
         raise GovernanceError("staging_output_required", "Choose an explicit staging directory outside the workspace root.")
     report = compatibility_report(target, host_version, os_name)
     portable = target == "copilot-vscode"
-    args = ["--workspace", "${AAG_WORKSPACE}" if portable else str(workspace)]
+    args = ["--workspace", "${AAG_WORKSPACE}" if portable else _launch_path(workspace)]
     if runtime_dir is not None:
         args += ["--runtime-dir", "${AAG_RUNTIME_DIR}" if portable
-                 else str(Path(runtime_dir).expanduser().resolve())]
+                 else _launch_path(Path(runtime_dir).expanduser().resolve())]
     if config_file is not None:
         args += ["--config", "${AAG_CONFIG_FILE}" if portable
-                 else str(Path(config_file).expanduser().resolve())]
+                 else _launch_path(Path(config_file).expanduser().resolve())]
     notes = (
         "For VS Code with the Copilot harness, review the root `.mcp.json`. "
         "Set AAG_WORKSPACE and any referenced AAG_RUNTIME_DIR or AAG_CONFIG_FILE "
-        "to absolute paths in the execution environment. Check expansion before use."
+        "to the same absolute paths in the execution environment. Check expansion before use."
         if portable else
         f"Workspace: `{workspace}`. The MCP launch uses this absolute workspace and any "
-        "supplied runtime/config paths. Regenerate after moving them. Keep these paths private."
+        "selected runtime/config paths. Regenerate after moving them. Keep these paths private."
     )
-    files = _render(target, report, [*args, "mcp"], notes, external=external)
-    return _stage(destination, report, files, external)
+    if runtime_dir is None or config_file is None:
+        notes += (" For omitted options, preserve the same TOML and platform defaults. "
+                  "Check for conflicting AAG environment overrides before starting MCP.")
+    files = _render(target, report, [*args, "mcp"], notes, external=external,
+                    executable=executable, tools=tools)
+    return _project(output, report, files, verify, destination)
 
 
 def ecosystem_bundle(
     ecosystem_id: str, target: str, output: Path, *, host_version: str = "unknown",
     runtime_dir: Path | None = None, config_file: Path,
-    external: dict | None = None,
+    external: dict | None = None, executable: Path | None = None,
+    tools: list[str] | None = None, verify: bool = False, destination: Path | None = None,
 ) -> dict[str, Any]:
     """Project one trusted launch without reading or enumerating consumer workspaces."""
     report = compatibility_report(target, host_version)
-    args = ["--config", str(config_file), "--ecosystem", ecosystem_id]
+    args = ["--config", _launch_path(config_file), "--ecosystem", ecosystem_id]
     if runtime_dir is not None:
-        args += ["--runtime-dir", str(runtime_dir)]
-    for path in (config_file, runtime_dir):
-        if path is not None and (not path.is_absolute() or "${" in str(path)):
-            raise GovernanceError("invalid_launch_path", "Use absolute paths without variable expansion.")
+        args += ["--runtime-dir", _launch_path(runtime_dir)]
     notes = (
         f"Ecosystem `{ecosystem_id}` uses one MCP entry. Keep its operator paths private. "
         "Review the executable and absolute arguments in the host's execution environment. "
-        "Merge guidance and skills separately in each relevant repository. Use "
-        "`ecosystem_projects` when needed and pass the selected `project_ref` to every "
-        "project tool. Use `ecosystem_plan_status` with the shared document for cross-project progress."
+        "Merge guidance and skills separately in each relevant repository. "
+        "Reuse a valid `project_ref` on every project tool. Otherwise use `project_resolve` "
+        "with a trusted root or select explicitly from `ecosystem_projects`."
     )
+    if tools is None or "ecosystem_plan_status" in tools:
+        notes += " Use `ecosystem_plan_status` with the shared document for cross-project progress."
     if target in {"copilot-cli", "copilot-vscode"}:
         notes += " Review `mcp-config.json` for the Copilot user configuration."
-    files = _render(target, report, [*args, "mcp"], notes, ecosystem=True, external=external)
-    return _stage(Path(output).expanduser().absolute(), report, files, external)
+    files = _render(target, report, [*args, "mcp"], notes, ecosystem=True, external=external,
+                    executable=executable, tools=tools)
+    return _project(Path(output).expanduser().absolute(), report, files, verify, destination)
 
 
 def _check_extras(destination: Path, target: str, selected: dict) -> None:
@@ -286,7 +308,7 @@ def _check_extras(destination: Path, target: str, selected: dict) -> None:
         for directory in (root, root / "references"):
             if not directory.exists():
                 continue
-            if _redirected(directory) or not directory.is_dir():
+            if redirected(directory) or not directory.is_dir():
                 raise GovernanceError("skill_bundle_conflict", "Unexpected skill directory")
             with os.scandir(directory) as entries:
                 for item in entries:
@@ -297,13 +319,19 @@ def _check_extras(destination: Path, target: str, selected: dict) -> None:
                         raise GovernanceError("skill_bundle_conflict", "Undeclared skill file")
 
 
-def verify_external(destination: Path, selected: dict, read_document) -> dict:
+def verify_external(destination: Path, selected: dict, read_document, host: str | None = None) -> dict:
     """Trust the supplied selectors, not the installed file list or its digests."""
     path = destination / "bundle-manifest.json"
-    if any(_redirected(p) for p in path.parents):
+    if any(redirected(p) for p in reversed(path.parents)):
         raise GovernanceError("skill_bundle_conflict", "Indirect bundle directory")
     receipt = read_document(path)
+    if not isinstance(receipt, dict):
+        raise GovernanceError("skill_bundle_mismatch", "Expected a bundle manifest")
     target = receipt.get("target")
+    if host is not None:
+        report = read_document(destination / "compatibility.json")
+        if target != host or not isinstance(report, dict) or report.get("target") != host:
+            raise GovernanceError("skill_bundle_mismatch", "The bundle does not match the expected host")
     compatibility_report(target)
     records, files = _external(target, selected)
     hashes = receipt.get("generated_file_sha256")
@@ -313,17 +341,16 @@ def verify_external(destination: Path, selected: dict, read_document) -> dict:
     for name, content in files.items():
         data = content.encode()
         if (hashes.get(name) != hashlib.sha256(data).hexdigest()
-                or _conflict(destination / name, data) or not (destination / name).is_file()):
+                or file_state(destination / name, data) != "identical"):
             raise GovernanceError("skill_bundle_mismatch", f"Missing or modified resource: {name}")
     _check_extras(destination, target, selected)
     return {"status": "verified", "target": target, "external_skills": records}
 
 
-def _stage(destination: Path, report: dict[str, Any], files: dict[str, str],
-           external: dict | None = None) -> dict[str, Any]:
+def _stage(destination: Path, report: dict[str, Any], files: dict[str, str]) -> dict[str, Any]:
     encoded = {name: value.encode("utf-8") for name, value in sorted(files.items())}
     conflicts = [name for name, content in encoded.items()
-                 if _conflict(destination / name, content)]
+                 if file_state(destination / name, content) in {"unsafe", "modified"}]
     result: dict[str, Any] = {
         "status": "conflict" if conflicts else "rendered", "target": report["target"],
         "output": str(destination), "written": [], "unchanged": [],
@@ -331,10 +358,10 @@ def _stage(destination: Path, report: dict[str, Any], files: dict[str, str],
     }
     if conflicts:
         return result
-    _check_extras(destination, report["target"], external or {})
+    check_inventory(destination, encoded, _skills_root(report["target"]))
     for name, content in encoded.items():
         path = destination / name
-        if _conflict(path, content):
+        if file_state(path, content) in {"unsafe", "modified"}:
             result["status"] = "conflict"
             result["conflicts"].append(name)
             return result
