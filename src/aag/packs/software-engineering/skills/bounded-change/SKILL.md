@@ -35,6 +35,9 @@ Report completion only when `status` is `completed` and
 `current_verification.valid` is true. Cite the changed files, actual check results
 and verified manifest. A historical `completion` alone is insufficient after an
 edit. Passing checks demonstrate only their declared inputs and tested behavior.
+Use `reuse` in compact status or plan guidance for current run references and
+invalidation reasons. Reuse only verified checks within the exact binding.
+Never transfer approval or skip a precondition based on this view.
 
 For an uncertain effect, use `task_reconcile` to observe it without replay. An
 active `running` operation requires the operator to stop the executor and resolve

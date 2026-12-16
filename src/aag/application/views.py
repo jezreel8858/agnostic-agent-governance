@@ -2,7 +2,38 @@
 
 from __future__ import annotations
 
+from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
+from aag.domain.tasks import verification_binding
+
+
+def verification_reuse(report: dict) -> dict:
+    """Project an already checked task. This view cannot authorize or schedule a retry."""
+    proposal = report["proposal"]
+    checks = [op["request"]["parameters"]["check"] for op in proposal["operations"]
+              if op["role"] == "verify"]
+    current = report["current_verification"]
+    reasons = set(current["reasons"])
+    runs = [entry["run"] for entry in report["runs"] if entry["role"] == "verify"]
+    if report["completion"] and any(
+        not (run["result"] or {}).get("verification", {}).get("task_inputs", {}).get("workspace_binding")
+        for run in runs
+    ):
+        # Old successful completions remain historical; no retroactive attribution.
+        reasons.add("verification_scope_unknown")
+    valid = report["status"] == "completed" and current["valid"] and not reasons
+    repeat = (not valid and report["is_current"] and report["completion"] is not None
+              and "workspace_has_unresolved_effects" not in reasons
+              and report["status"] not in {"running", "needs_reconciliation"})
+    return validate("verification_reuse", {
+        "schema_version": "1", "authority": "evidence_only", "reusable": valid,
+        "binding": verification_binding(report),
+        "scope": {**_pick(proposal, "project_digest", "policy_digest", "workflow_digest"),
+                  "file_count": len(proposal["expected_manifest"]["files"]), "checks": checks},
+        "run_ids": [run["run_id"] for run in runs] if valid else [],
+        "invalidations": sorted(reasons), "repeat_checks": checks if repeat else [],
+        "limitations": ["declared_inputs_only", "no_environment_attestation", "revalidate_before_effect"],
+    })
 
 
 def compact(view: str) -> bool:
@@ -49,6 +80,7 @@ def run_summary(run: dict) -> dict:
 
 def task_summary(report: dict) -> dict:
     return {
+        "reuse": verification_reuse(report),
         **_pick(report, "schema_version", "task_id", "proposal_revision", "proposal_digest",
                 "is_current", "status", "revision"),
         "approval_recorded": report["approval"] is not None,

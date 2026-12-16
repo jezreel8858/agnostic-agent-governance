@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 from aag.application.operations import Operations
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
+from aag.domain.guidance import guidance, handoff_check, handoff_reference
 from aag.domain.plans import (
     check_identity,
     check_local_binding,
@@ -76,7 +77,7 @@ def _task(plan: dict, task_id: str) -> dict:
     raise GovernanceError("plan_task_not_found", task_id)
 
 
-def _resume(plan: dict, status: dict, records: list[dict]) -> dict:
+def _resume(plan: dict, status: dict, records: list[dict], observations: dict) -> dict:
     """Reduce an already observed status. Keep exceptions, even outside the selected task."""
     selected = status["next_task_id"]
     summaries = status["tasks"]
@@ -94,6 +95,8 @@ def _resume(plan: dict, status: dict, records: list[dict]) -> dict:
                     "selectors": ["task_id", "record_id"], "export": "json"},
     }
     facts = {r["record_id"]: r for r in records}
+    if reuse := observations.get(selected, {}).get("reuse"):
+        result["reuse"] = reuse
     for summary in summaries:
         if summary["task_id"] != selected and (
             summary["state"] not in {"implementation_pending", "reported"}
@@ -122,6 +125,9 @@ class Plans:
     store: RunStore
     operations: Operations
     task_status: Callable[[str, int], dict]
+    task_risk: Callable[[dict], dict]
+    task_reuse: Callable[[dict], dict]
+    document_current: Callable[[dict], bool]
     namespace: str
 
     def _governed(self, task: dict) -> dict:
@@ -145,10 +151,16 @@ class Plans:
         self.store.register_plan(plan)
         return plan_reference(plan)
 
-    def _observe(self, task: dict) -> tuple[dict | None, dict]:
+    def _observe(self, task: dict, detail: dict | None = None, *, risk: bool = False,
+                 allow_missing: bool = False) -> tuple[dict | None, dict]:
         if "bounded_change" in task:
             report = self._governed(task)
             valid = report["status"] == "completed" and report["current_verification"]["valid"]
+            if detail is not None:
+                detail["reuse"] = self.task_reuse(report)
+                detail["manifest_digest"] = canonical_digest({"manifest": report["current_verification"]["manifest"]})
+                if risk:
+                    detail["risk"] = self.task_risk(report)
             checks = [entry["run"]["run_id"] for entry in report["runs"]
                       if entry["role"] == "verify" and valid]
             return (report["current_verification"]["manifest"] if valid else None,
@@ -166,7 +178,7 @@ class Plans:
         if decision.status != "allow":
             raise GovernanceError("operation_denied", "Guided observation requires permitted reads")
         manifest = self.operations.observe(task["scope"])
-        if not all(item["exists"] for item in manifest["files"]):
+        if not allow_missing and not all(item["exists"] for item in manifest["files"]):
             raise GovernanceError("target_missing", "A file disappeared during observation")
         return manifest, {"observed_check_runs": []}
 
@@ -209,7 +221,8 @@ class Plans:
         binding = implementation_binding(self.namespace, reference, record, manifest)
         return {"manifest": manifest, "binding_digest": binding, **verification}
 
-    def _summary(self, task: dict, facts: list[dict], reference: dict, is_current: bool) -> dict:
+    def _summary(self, task: dict, facts: list[dict], reference: dict, is_current: bool,
+                 cache: dict, detail: dict | None, *, risk: bool) -> dict:
         implementation = latest(facts, "implementation")
         manifest = None
         verified = {"observed_check_runs": []}
@@ -217,7 +230,17 @@ class Plans:
             try:
                 if implementation:
                     check_local_binding(self.namespace, reference, implementation)
-                manifest, verified = self._observe(task)
+                # Only identical guided scopes share reads, within this one locked observation.
+                # Every governed task still revalidates its own proposal, runs and inputs.
+                if "bounded_change" in task:
+                    manifest, verified = self._observe(task, detail, risk=risk)
+                else:
+                    scope = tuple(task["scope"])
+                    if scope not in cache:
+                        cache[scope] = self._observe(task)
+                    manifest, verified = cache[scope]
+                    if detail is not None:
+                        detail["manifest_digest"] = canonical_digest(manifest)
             except GovernanceError as exc:
                 verified["unavailable"] = exc.code
         current = bool(implementation and manifest and manifest == implementation["observation"]["manifest"])
@@ -231,19 +254,74 @@ class Plans:
             "next_after": items[limit - 1]["plan_id"] if len(items) > limit else None,
         })
 
+    def _handoff(self, plan: dict, status: dict, advice: dict, observations: dict,
+                 handoff: dict | None, documents: list[dict]) -> dict:
+        selected = advice["selected_task_id"]
+        if selected and not advice["workspace_blocker"] and "manifest_digest" not in observations[selected]:
+            task = _task(plan, selected)
+            if "bounded_change" not in task and not advice["evidence"].get("unavailable"):
+                # A still-unimplemented task can change on disk with no new fact.
+                try:
+                    manifest, _ = self._observe(task, allow_missing=True)
+                    observations[selected]["manifest_digest"] = canonical_digest(manifest)
+                except GovernanceError as exc:
+                    observations[selected]["unavailable"] = exc.code
+        active = [ref for ref in documents if self.document_current(ref)]
+        if handoff is None and active != documents:
+            raise GovernanceError("document_not_current", "Use only accepted current document references")
+        current = validate("plan_handoff", handoff_reference(
+            plan, status, advice, self.store.evidence_scope(), observations,
+            self.operations.context().project_digest, active,
+        ))
+        if handoff is None:
+            return current
+        checked = handoff_check(handoff, current, advice)
+        if selected and observations[selected].get("unavailable"):
+            checked["status"] = "changed"
+            if "observation_unavailable" not in checked["changes"]:
+                checked["changes"].append("observation_unavailable")
+        return validate("handoff_check", checked)
+
     def status(self, plan_id: str, revision: int | None, task_id: str | None,
-               record_id: str | None, export: str | None, view: str = "full") -> dict:
-        if view not in ("full", "resume") or (
-            view == "resume" and any(v is not None for v in (task_id, record_id, export))
-        ):
-            raise GovernanceError("invalid_plan_selection", "Resume accepts only a plan and optional revision")
+               record_id: str | None, export: str | None, view: str = "full",
+               handoff: dict | None = None, document_refs: list[dict] | None = None) -> dict:
+        advisory = view in ("guidance", "handoff")
+        if (view not in ("full", "resume", "guidance", "handoff")
+                or view != "full" and (record_id is not None or export is not None)
+                or view == "resume" and task_id is not None
+                or view != "handoff" and (handoff is not None or document_refs is not None)):
+            raise GovernanceError("invalid_plan_selection", "Use full for records, exports and focal detail")
         check_identity(plan_id, revision, task_id, record_id)
+        if handoff is not None:
+            check_size(handoff, 16_384)
+            handoff = validate("plan_handoff", handoff)
+            if (revision is not None or document_refs is not None or task_id is not None
+                    or plan_id != handoff["plan_id"]):
+                raise GovernanceError("invalid_plan_selection", "Revalidate only by plan ID and reference")
+            if handoff["project_binding"] != self.store.evidence_scope():
+                raise GovernanceError("handoff_project_mismatch", "Select the original workspace and runtime")
+            document_refs = handoff["document_refs"]
+        if document_refs is not None:
+            if not isinstance(document_refs, list) or len(document_refs) > 8:
+                raise GovernanceError("invalid_plan_selection", "Use at most eight document references")
+            document_refs = [validate("reviewed_document_ref", ref) for ref in document_refs]
+            if len({canonical_digest(ref) for ref in document_refs}) != len(document_refs):
+                raise GovernanceError("invalid_plan_selection", "Supply distinct document references")
         plan = self.store.get_plan(plan_id, revision)
         if export is not None:
             if export not in ("json", "markdown") or task_id or record_id:
                 raise GovernanceError("invalid_plan_selection", "Export the plan without selectors")
             return plan if export == "json" else {"markdown": _markdown(plan)}
         is_current = revision is None or revision == self.store.get_plan(plan_id)["plan_revision"]
+        focus = None
+        if advisory:
+            focus, task_id = task_id, None
+            if handoff and handoff["plan_revision"] == plan["plan_revision"]:
+                focus = handoff["task_id"]
+            if focus:
+                _task(plan, focus)
+            if view == "handoff" and not is_current:
+                raise GovernanceError("plan_superseded", "Create a reference for the current revision")
         version, records = self.store.plan_history(plan_id, plan["plan_revision"], task_id, record_id)
         reference = plan_reference(plan)
         result = {**reference, "version": version, "is_current": is_current}
@@ -258,14 +336,28 @@ class Plans:
                                   or any(r["kind"] == "implementation" for r in records))
         # Cooperating effects cannot interleave the observations. Plan revisions and
         # progress can still advance independently, so validate both before returning.
-        with self.operations.lock if observe else nullcontext():
-            summaries = []
+        with self.operations.lock if observe or advisory else nullcontext():
+            summaries, cache, observations = [], {}, {}
+            by_task = {}
+            for fact in records:
+                by_task.setdefault(fact["task_id"], []).append(fact)
             for task in tasks:
-                facts = records if task_id else [r for r in records if r["task_id"] == task["task_id"]]
-                summaries.append(self._summary(task, facts, reference, is_current))
+                key = task["task_id"]
+                detail = observations.setdefault(key, {}) if view != "full" else None
+                summaries.append(self._summary(task, by_task.get(key, []), reference, is_current,
+                                               cache, detail, risk=advisory))
+            result.update(tasks=summaries, baseline=plan["baseline"])
+            if not task_id:
+                result.update(objective=plan["objective"],
+                              next_task_id=next_task(tasks, summaries) if is_current else None)
+            if advisory:
+                run = self.store.local_blocker()
+                blocker = self.store.get(run)["status"] if run else None
+                advice = validate("plan_guidance", guidance(plan, result, focus, observations, blocker))
+                result = (self._handoff(plan, result, advice, observations, handoff, document_refs or [])
+                          if view == "handoff" else advice)
             if is_current:
                 self.store.check_plan_version(plan_id, plan["plan_revision"], version)
-        result.update(tasks=summaries, baseline=plan["baseline"])
         if task_id:
             result["task"] = tasks[0]
             if record_id:
@@ -281,6 +373,4 @@ class Plans:
             else:
                 result["record_ids"] = [r["record_id"] for r in records]
             return result
-        result.update(objective=plan["objective"],
-                      next_task_id=next_task(tasks, summaries) if is_current else None)
-        return _resume(plan, result, records) if view == "resume" else result
+        return _resume(plan, result, records, observations) if view == "resume" else result

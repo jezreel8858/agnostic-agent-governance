@@ -234,6 +234,7 @@ class Operations:
             if task_inputs is not None:
                 result["verification"]["task_inputs"] = {
                     "binding": task_inputs["binding"], "before": before,
+                    "workspace_binding": task_inputs["workspace_binding"],
                     "after": self.observe(task_inputs["paths"]),
                 }
         except (GovernanceError, OSError, ValueError) as exc:

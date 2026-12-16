@@ -11,6 +11,8 @@ from typing import TYPE_CHECKING
 from aag.application.operations import Operations
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
+from aag.domain.models import OperationRequest
+from aag.domain.policy import evaluate
 from aag.domain.serialization import canonical_digest, canonical_json
 from aag.domain.tasks import (
     COMPLETION_KIND,
@@ -124,7 +126,13 @@ class BoundedChange:
         proposal = task["proposal"]
         reasons = []
         try:
-            reasons.extend(self.operations.context().changes(proposal))
+            context = self.operations.context()
+            reasons.extend(context.changes(proposal))
+            if task["completion"] is not None:
+                for operation in proposal["operations"]:
+                    request = context.bind(OperationRequest.from_dict(operation["request"]))
+                    if evaluate(request, context.policy, self.operations.host).status == "deny":
+                        reasons.append("control_unavailable")
             if canonical_digest(self.workflow()) != proposal["workflow_digest"]:
                 reasons.append("workflow_changed")
         except (GovernanceError, OSError) as exc:
@@ -160,6 +168,13 @@ class BoundedChange:
     def _report(self, task: dict) -> dict:
         entries = self.store.task_runs(task["task_id"], task["proposal_revision"])
         context_reasons = self._environment_reasons(task)
+        if task["completion"] is not None:
+            scope = self.store.evidence_scope()
+            for entry in entries:
+                verification = (entry["run"].get("result") or {}).get("verification", {})
+                observed = verification.get("task_inputs", {}).get("workspace_binding")
+                if observed is not None and observed != scope:
+                    context_reasons.append("verification_scope_changed")
         manifest = None
         try:
             manifest = self.observe(self._paths(task))
@@ -206,7 +221,8 @@ class BoundedChange:
                     applied = self.store.task_runs(task_id, proposal_revision)[0]["run"]
                     if not write_observed(applied):
                         return self._report(task)
-                    inputs = {"paths": paths, "expected": expected, "binding": binding}
+                    inputs = {"paths": paths, "expected": expected, "binding": binding,
+                              "workspace_binding": self.store.evidence_scope()}
                 result = self.operations.execute(
                     run["run_id"], owner=(task_id, proposal_revision), task_inputs=inputs,
                 )

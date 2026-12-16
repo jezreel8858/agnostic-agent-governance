@@ -87,7 +87,22 @@ def completion_reasons(task: dict, operations: list[dict]) -> list[str]:
         if run["status"] != "succeeded":
             reasons.append("operation_not_succeeded:" + prefix)
             continue
+        if (run["project_digest"] != proposal["project_digest"]
+                or run["policy_digest"] != proposal["policy_digest"]
+                or canonical_digest(run["policy"]) != run["policy_digest"]):
+            reasons.append("operation_context_mismatch:" + prefix)
+        approval = task.get("approval") or {}
+        authorization = run.get("authorization") or {}
+        if (approval.get("proposal_digest") != task["proposal_digest"]
+                or approval.get("task_id") != task["task_id"]
+                or approval.get("proposal_revision") != task["proposal_revision"]
+                or not approval.get("authorization_id")
+                or authorization.get("authorization_id") != approval["authorization_id"]
+                or authorization.get("request_digest") != run["request_digest"]):
+            reasons.append("operation_approval_mismatch:" + prefix)
         result = run.get("result") or {}
+        if result.get("outcome") != "succeeded":
+            reasons.append("operation_outcome_mismatch:" + prefix)
         verification = result.get("verification") or {}
         if entry["role"] == "apply":
             if not write_observed(run):

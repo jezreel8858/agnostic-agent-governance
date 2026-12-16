@@ -3,6 +3,7 @@
 from aag.domain.errors import GovernanceError
 
 GROUPS = {
+    "documents": ("memory_query", "specification_query"),
     "operations": ("prepare", "run_status", "execute", "reconcile"),
     "tasks": ("task_prepare", "task_status", "task_execute", "task_reconcile"),
     "collaboration": ("plan_register", "plan_status", "plan_record", "plan_list"),
@@ -14,7 +15,7 @@ GROUPS = {
 
 def groups(settings: dict) -> list[str]:
     if "mcp" not in settings:
-        return list(GROUPS)
+        return [name for name in GROUPS if name != "documents"]
     value = settings["mcp"]
     if (not isinstance(value, dict) or set(value) != {"capabilities"}
             or not isinstance(value["capabilities"], list) or not value["capabilities"]

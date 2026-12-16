@@ -11,15 +11,18 @@ from aag.application.service import (
     HOST_TARGETS,
     Ecosystem,
     GovernanceService,
+    audit_skills,
     bind_legacy_state,
     curate_skill,
     diagnostics,
     doctor,
     import_seeds,
     import_skill,
+    inconclusive_review,
     initialize_project,
     inspect_task,
     observation_sink,
+    review_tests,
     skill_library,
     verify_skill_bundle,
     workspace_root,
@@ -27,7 +30,7 @@ from aag.application.service import (
 from aag.contracts.distribution import VERSION
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
-from aag.interfaces import hosts, installation
+from aag.interfaces import documents, hosts, installation
 from aag.interfaces.observations import Observation
 from aag.interfaces.presentation import human
 
@@ -60,6 +63,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--config", type=Path)
     commands = parser.add_subparsers(dest="command", required=True)
     installation.add_commands(commands)
+    documents.add_commands(commands)
     hosts.add_commands(commands)
     _output(commands.add_parser("projects", help="List registered projects and qualified references"))
     project = commands.add_parser("project").add_subparsers(dest="action", required=True)
@@ -89,9 +93,12 @@ def _parser() -> argparse.ArgumentParser:
     contract = commands.add_parser("validate", help="Validate a public JSON contract")
     contract.add_argument("--kind", required=True)
     contract.add_argument("--file", type=Path, required=True)
-    for name in ("evaluate", "prepare"):
+    for name in ("evaluate", "prepare", "risk"):
         item = commands.add_parser(name)
         item.add_argument("--file", type=Path, required=True)
+    review = commands.add_parser("review-tests", help="Compare two bounded test snapshots without execution")
+    review.add_argument("--base", type=Path, required=True)
+    review.add_argument("--candidate", type=Path, required=True)
     approval = commands.add_parser("approve", help="Operator only: approve the exact request digest")
     approval.add_argument("run_id")
     approval.add_argument("--digest", required=True)
@@ -132,6 +139,11 @@ def _parser() -> argparse.ArgumentParser:
         if name == "approve":
             item.description = "Operator only: approve the exact task proposal digest"
             item.add_argument("--digest", required=True)
+    for name in ("next", "explain"):
+        item = _output(commands.add_parser(name, help="Explain task eligibility and safe next actions"))
+        item.add_argument("plan_id")
+        item.add_argument("--plan-revision", "--revision", type=_positive_revision)
+        item.add_argument("--task-id")
     plan = commands.add_parser("plan", help="Share plans and evidence without authorizing effects")
     actions = plan.add_subparsers(dest="plan_action", required=True)
     for name in ("register", "record"):
@@ -141,7 +153,10 @@ def _parser() -> argparse.ArgumentParser:
     listing.add_argument("--query", default="")
     listing.add_argument("--after")
     status = _output(actions.add_parser("status"))
-    status.add_argument("--view", choices=("full", "resume"), default="full")
+    status.add_argument("--view", choices=("full", "resume", "guidance", "handoff"), default="full")
+    status.add_argument("--handoff", type=Path, help="Revalidate a saved handoff reference")
+    status.add_argument("--document-ref", type=Path, action="append",
+                        help="Include an accepted document reference in the handoff")
     status.add_argument("plan_id")
     status.add_argument("--plan-revision", type=_positive_revision)
     status.add_argument("--task-id")
@@ -182,9 +197,17 @@ def _skill_commands(parser: argparse.ArgumentParser) -> None:
     verify.add_argument("--host", choices=HOST_TARGETS)
     verify.add_argument("--bundle", required=True, type=Path)
     verify.add_argument("--skill", action="append", required=True, metavar="ID@DIGEST")
+    audit = actions.add_parser("audit", help="Inspect local versions and optionally an inventoried installation")
+    audit.add_argument("--host", choices=HOST_TARGETS)
+    audit.add_argument("--destination", type=Path)
+    audit.add_argument("--base", metavar="INVENTORY_DIGEST")
+    audit.add_argument("--no-catalog", action="store_true", help="Check installed files without opening the library")
 
 
 def _skills(args: argparse.Namespace, eco: Ecosystem | None) -> dict:
+    if args.skill_action == "audit":
+        return audit_skills(args.workspace, args.runtime_dir, args.config, ecosystem=eco, host=args.host,
+                            destination=args.destination, base=args.base, no_catalog=args.no_catalog)
     library = skill_library(args.runtime_dir, args.config, args.workspace,
                             paths=eco.registry.paths if eco else None)
     action = args.skill_action
@@ -238,6 +261,13 @@ def _dispatch(args: argparse.Namespace) -> dict | None:
         from aag.interfaces.self_test import self_test
 
         return self_test()
+    if args.command == "review-tests":
+        if args.project is not None or args.ecosystem is not None:
+            raise GovernanceError("unexpected_project", "Pass only explicit snapshots for review")
+        try:
+            return review_tests(_load(args.base), _load(args.candidate))
+        except (OSError, GovernanceError) as exc:
+            return inconclusive_review(getattr(exc, "code", "snapshot_unreadable"))
     if args.command == "validate":
         validate(args.kind, _load(args.file))
         return {"status": "valid", "kind": args.kind}
@@ -290,6 +320,9 @@ def _dispatch(args: argparse.Namespace) -> dict | None:
         return None
     service = GovernanceService(workspace, runtime_dir=args.runtime_dir, config_file=args.config)
     result = _project_command(args, service)
+    if args.command in documents.KINDS and getattr(args, "representation", "") == "markdown":
+        print(result["markdown"])
+        return None
     if args.command == "plan" and args.plan_action == "status" and args.export == "markdown":
         print(result["markdown"])
         return None
@@ -297,6 +330,10 @@ def _dispatch(args: argparse.Namespace) -> dict | None:
 
 
 def _project_command(args: argparse.Namespace, service: GovernanceService) -> dict:
+    if args.command in {"next", "explain"}:
+        return service.plan_status(args.plan_id, args.plan_revision, args.task_id, view="guidance")
+    if args.command in documents.KINDS:
+        return documents.dispatch(args, service, _load)
     if args.command == "pending":
         return service.pending(args.limit)
     if args.command == "plan":
@@ -306,7 +343,19 @@ def _project_command(args: argparse.Namespace, service: GovernanceService) -> di
             return service.register_plan(_load(args.file))
         if args.plan_action == "record":
             return service.record_plan(_load(args.file))
-        return service.plan_status(args.plan_id, args.plan_revision, args.task_id, args.record_id, args.export, view=args.view)
+        handoff = _load(args.handoff) if args.handoff else None
+        if handoff and set(handoff) == {"ecosystem_id", "project_ref", "result"}:
+            if args.ecosystem != handoff["ecosystem_id"] or args.project != handoff["project_ref"]:
+                raise GovernanceError("handoff_project_mismatch", "Select the original project reference")
+            handoff = handoff["result"]
+            if not isinstance(handoff, dict):
+                raise GovernanceError("invalid_contract", "Expected a handoff reference")
+        if args.document_ref and len(args.document_ref) > 8:
+            raise GovernanceError("invalid_plan_selection", "Use at most eight document references")
+        return service.plan_status(
+            args.plan_id, args.plan_revision, args.task_id, args.record_id, args.export, view=args.view,
+            handoff=handoff, document_refs=[_load(path) for path in args.document_ref] if args.document_ref else None,
+        )
     if args.command == "consultation":
         if args.consultation_action == "prepare":
             return service.prepare_consultation(_load(args.file))
@@ -334,6 +383,8 @@ def _project_command(args: argparse.Namespace, service: GovernanceService) -> di
         return action(args.task_id, args.revision)
     if args.command == "evaluate":
         return service.evaluate_request(_load(args.file))
+    if args.command == "risk":
+        return service.request_risk(_load(args.file))
     if args.command == "prepare":
         return service.prepare(_load(args.file))
     if args.command == "approve":
@@ -356,8 +407,9 @@ def main(argv: list[str] | None = None) -> int:
                                                        "skill_action", "plan_action", "host_action") if hasattr(args, field)), "")
     trace = Observation("cli", ".".join(filter(None, (args.command, action))))
     if args.command not in {"doctor", "self-test", "diagnostics", "setup", "upgrade", "rollback",
-                            "mcp", "validate", "init", "bind-legacy-state"}:
-        trace.sink = observation_sink(args.runtime_dir, args.config, args.workspace, args.ecosystem)
+                            "mcp", "validate", "review-tests", "init", "bind-legacy-state"}:
+        if getattr(args, "host_action", None) != "diff" and getattr(args, "skill_action", None) != "audit":
+            trace.sink = observation_sink(args.runtime_dir, args.config, args.workspace, args.ecosystem)
     try:
         result = _dispatch(args)
         trace.finish(result)
@@ -369,6 +421,8 @@ def main(argv: list[str] | None = None) -> int:
             if result.get("status") in {
                 "failed", "needs_reconciliation", "stale", "incomplete", "superseded",
             } or result.get("conflicts") or (args.command == "ecosystem-plan" and result["partial"]):
+                return 1
+            if args.command == "review-tests" and result.get("status") == "inconclusive":
                 return 1
         return 0
     except (OSError, ValueError, RuntimeError) as exc:

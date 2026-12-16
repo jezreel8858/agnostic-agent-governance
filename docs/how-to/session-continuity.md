@@ -110,3 +110,93 @@ O status de run é histórico. A tarefa revalida os inputs e a consulta
 apresenta os limites e a atualidade das fontes citadas. Nenhuma dessas
 consultas repete o efeito. Reconcilie incertezas explicitamente e confira
 a proposta integral com `task inspect` antes da aprovação.
+
+## Escolher e explicar a próxima ação
+
+Com os mesmos `$aag` e `$target` do início do guia, consulte o plano já
+cadastrado. Substitua `cache`, `replace` e a revisão pelos valores do seu plano.
+
+```powershell
+& $aag @target next cache --format human
+& $aag @target explain cache --task-id replace --plan-revision 1
+& $aag @target plan status cache --view guidance --task-id replace
+```
+
+Os três comandos e o MCP `plan_status(view="guidance")` usam a mesma
+decisão consultiva. Em `plan_guidance`, `next_task_id` conserva a primeira
+tarefa com pré-requisitos satisfeitos segundo o status legado.
+`selected_task_id` identifica o foco solicitado ou a primeira atividade
+efetivamente disponível na ordem do plano. A primeira tarefa pode aguardar
+aprovação enquanto outra independente está disponível. Sem alternativa,
+o resultado explica o bloqueio. Consulte `recommendation` para ver o motivo,
+o papel responsável e a forma segura de prosseguir.
+
+Cada item em `tasks` indica disponibilidade, resultado relatado,
+conclusão governada verificada, bloqueios e pré-requisitos diretos e
+transitivos. A lista transitiva inclui os diretos. O seletor de tarefa
+mantém os pré-requisitos no recorte. `independent_task_ids` indica as
+tarefas sem vínculo de precedência com o foco. Essa independência lógica
+não prova isolamento de arquivos nem permite execução concorrente.
+Um efeito local incerto bloqueia a continuidade do workspace. Reconcile
+explicitamente. O perfil `risk` orienta a revisão e preserva os controles.
+
+## Transferir uma referência após compactação
+
+No Copilot do IntelliJ ou no Codex, peça ao agente que use
+`plan_status(plan_id="cache", task_id="replace", view="handoff")`.
+Guarde o resultado JSON de `plan_handoff` no local autorizado para a troca
+de sessão. Em ecossistema, use o `result` e preserve `project_ref` ao lado.
+Na outra sessão, selecione o mesmo projeto e passe a referência no campo
+`handoff` de `plan_status`, com o mesmo `plan_id` e `view="handoff"`.
+Esse percurso independe de notificações de compactação ou do histórico
+da conversa. Pela CLI, use um arquivo externo novo e UTF-8 sem BOM.
+
+```powershell
+$reference = Join-Path $env:TEMP ("aag-" + [guid]::NewGuid() + ".json")
+$json = & $aag @target plan status cache --view handoff --task-id replace
+if ($LASTEXITCODE -ne 0) { throw 'Não foi possível gerar a referência' }
+[IO.File]::WriteAllText($reference, $json, [Text.UTF8Encoding]::new($false))
+& $aag @target plan status cache --view handoff --handoff $reference
+```
+
+A CLI também aceita o envelope de ecossistema quando a seleção coincide.
+A referência inclui vínculos por digest, revisão e versão dos fatos,
+identificadores de registros e checks e referências de decisões do plano.
+Contém identificadores do projeto em forma de digest e IDs técnicos do
+trabalho. Proteja o arquivo como metadado local. Ele não contém histórico
+de conversa, comandos, texto dos pareceres ou credenciais de aprovação.
+É possível vincular até oito referências de memória ou especificação
+aceitas e vigentes por `--document-ref ARQUIVO` repetido, ou
+`document_refs` no MCP com consultas de documentos habilitadas.
+Use o objeto `reviewed_document_ref` completo de cada revisão aceita.
+Na retomada os vínculos retirados ou superados deixam de aparecer.
+
+O resultado `handoff_check` compara a referência com o mesmo banco físico,
+workspace, configuração, plano, fatos e observações atuais. A substituição
+do banco ou projeto exige conferir a origem. `changed` identifica alterações
+ou impossibilidade de observação em `changes`. Examine a orientação atual em
+`guidance`, inclusive antes de adotar a nova `reference`. Uma referência
+`current` indica correspondência com o estado observado. Confira separadamente
+aprovação, bloqueios e validade das evidências. A validade pode mudar mesmo
+sem um novo fato. A releitura protege contra operações cooperantes e
+confere a versão ao terminar. Edições externas ainda podem ocorrer a qualquer
+momento. Uma referência não é assinatura de autoria nem autorização.
+
+## Reaproveitar verificações observadas
+
+Em tarefas governadas, `reuse` aparece em `task inspect`, no status compacto
+de tarefa e nas consultas de plano que detalham a verificação do foco.
+O contrato `verification_reuse` indica `reusable`, os runs válidos,
+digests da proposta e dos inputs, checks e motivos de invalidação.
+`repeat_checks` é uma indicação para replanejar a validação. Uma execução
+incerta exige recuperação explícita antes de qualquer nova tentativa.
+Use `task status` completo para conferir os arquivos, comandos e observações.
+
+A consulta exige a proposta exata, configuração, política, workflow,
+comando efetivo, controles, vínculos dos runs e os manifestos antes e depois
+dos checks. Os checks novos identificam o banco e o workspace por digest
+em `verification.task_inputs.workspace_binding`. Evidência histórica sem
+esse vínculo pode ser lida e recebe `verification_scope_unknown` na avaliação
+de reutilização. A cobertura se limita aos inputs declarados. O ambiente
+inteiro e dependências implícitas não foram atestados. Nenhum resultado
+substitui a revalidação imediatamente anterior aos efeitos.

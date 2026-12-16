@@ -13,7 +13,9 @@ Use only the enabled tools relevant to the request. Reuse a valid project_ref.
 If unknown, use project_resolve with a trusted workspace root or select explicitly
 via ecosystem_projects. Resume known plans with plan_status view=resume. Use
 plan_list only to discover a plan. Inspect just the applicable task or record.
-Recheck freshness when a decision depends on it.
+Use view=guidance for blockers or eligible tasks. Eligibility never authorizes
+parallel work. After compaction or a session change, recheck a saved handoff
+with plan_status view=handoff and the handoff object. Revalidate changed evidence.
 
 External skills are optional advice. Keep platform limits, host permissions,
 operator scope, AAG policy and controls, project instructions and canonical
