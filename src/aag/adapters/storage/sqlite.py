@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from aag.adapters.storage.discovery import pending_items
+from aag.adapters.storage.documents import DocumentStore
 from aag.adapters.storage.paths import directory_id
 from aag.domain.errors import GovernanceError
 from aag.domain.knowledge import KNOWLEDGE_CAPABILITY, KNOWLEDGE_EFFECT
@@ -194,8 +195,27 @@ class RunStore:
             if version == 4 and bind_legacy:
                 raise GovernanceError("workspace_already_bound", "This database already has a workspace binding")
 
+    def document_store(self) -> DocumentStore:
+        return DocumentStore(self._read_connection, self._transaction, self.evidence_scope)
+
     def _check_workspace(self, conn: sqlite3.Connection) -> int:
         return _check_binding(conn, self.workspace, self.workspace_identity)
+
+    def evidence_scope(self) -> str:
+        """Bind optional continuity references to this physical workspace and store."""
+        try:
+            info = self.database.lstat()
+            identity = directory_id(info)
+            if (not identity or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                    or self.database.resolve() != self.database):
+                raise GovernanceError("storage_unavailable", "Expected the direct workspace database")
+            if _workspace_identity(self.workspace) != self.workspace_identity:
+                raise GovernanceError("workspace_identity_mismatch", "Workspace directory has changed")
+            return canonical_digest({"directory": self.workspace_identity, "file": identity,
+                                     "created": getattr(info, "st_birthtime_ns", None),
+                                     "database": str(self.database)})
+        except OSError as exc:
+            raise GovernanceError("storage_unavailable", "Cannot identify the workspace database") from exc
 
     @contextmanager
     def _transaction(self, *, opening: bool = False):
