@@ -1,5 +1,15 @@
 # Compatibilidade dos hosts
 
+## Onboarding após 0.2.0
+
+As [projeções pessoais e os formatos de cada cliente](../how-to/host-bundles.md)
+usam um destino de descoberta por vez. No processo vinculado,
+`workspace_inventory()` usa a janela selecionada pelo operador e
+`refresh=false`. Operações de projeto exigem o contexto válido retornado
+para o alvo. O MCP só orienta a leitura da skill pertinente. O teste do
+[piloto](../how-to/onboarding-pilot.md) cobre o que depende do cliente,
+inclusive a superfície Copilot ativa, descoberta e permissões.
+
 ## Grupo MCP parallel
 
 O grupo é optativo. Cada chamada de projeto ganha o parâmetro opcional
@@ -134,10 +144,14 @@ Para conferir somente as cópias externas, `skills verify-bundle` aceita o
 | `copilot-jetbrains` | `.github/copilot-instructions.md`, `.github/skills/*/SKILL.md` | `.github/agents/aag-reviewer.agent.md` | `jetbrains-mcp.json`, objeto `servers`, para merge no editor da IDE |
 | `copilot-vscode` | `.github/copilot-instructions.md`, `.github/skills/*/SKILL.md` | `.github/agents/aag-reviewer.agent.md` | `.mcp.json` individual ou `mcp-config.json` de usuário para ecossistema, `mcpServers`, tipo `stdio` |
 
-Os arquivos são candidatos à instalação manual. Cada projeção distribui
-`planning`, `implementation`, `code-review` e `bounded-change`. A referência
-`planning/references/plan-contract.md` é distribuída junto à skill, com digest
-próprio. As [instruções de uso](../how-to/host-bundles.md) cobrem a leitura
+Os arquivos são candidatos à instalação manual. O pack 1.8.0 distribui cinco
+skills nas projeções de projeto. `planning` acompanha `references/plan-contract.md`
+e `implementation` inclui `references/parallel-work.md`. `code-review` e
+`bounded-change` têm somente o arquivo principal. A nova
+[`initialize-aag`](../how-to/initialize-aag.md) inclui quatro referências
+em `references/` (`installation.md`, `host-configuration.md`,
+`troubleshooting.md` e `verification.md`). Cada recurso tem digest próprio.
+As [instruções de uso](../how-to/host-bundles.md) cobrem a leitura
 explícita onde faltar descoberta automática. O perfil de revisão é opcional.
 
 Instale o extra `[mcp]` no ambiente do comando `aag` se usar MCP. Em modo

@@ -56,7 +56,7 @@ jobs:
         run: python -m ruff check .
       - name: Check local documentation links
         run: python scripts/check_docs.py
-      - name: Exercise clean installs from a local index and Windows kits
+      - name: Exercise clean installs from a local index, skill archives and Windows kits
         uses: ./.github/actions/prove-distribution
       - name: Smoke test coordinated work in the installed wheel
         run: python -m pytest -q tests/integration/test_parallel_scenario.py::test_closed_contracts_and_focal_cost -s

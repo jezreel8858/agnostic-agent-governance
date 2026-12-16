@@ -1,10 +1,12 @@
 """The manifest is the only source of projected files."""
 
 import json
+import re
 import shutil
 import stat
 from pathlib import Path
 from types import SimpleNamespace
+from zipfile import ZipFile
 
 import pytest
 
@@ -12,6 +14,7 @@ from aag import packs
 from aag.adapters.hosts import project_bundle
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
+from scripts import build_skills
 
 
 @pytest.fixture
@@ -39,6 +42,74 @@ def test_planning_reference_supplies_a_portable_plan_without_requiring_a_server(
     reference = packs.read_pack_file(planner["references"][0])
     example = json.loads(reference.split("```json\n", 1)[1].split("```", 1)[0])
     assert validate("plan", example) == example
+
+
+def test_archives_are_reproducible_and_bootstrap_resolves_without_checkout(bundle, tmp_path):
+    (bundle / "skills/initialize-aag/references/private.md").write_bytes(b"not declared")
+    first, second = tmp_path / "build one", tmp_path / "build dois ação"
+    hashes = build_skills.build(first)
+    assert hashes == build_skills.build(second)
+    standalone, complete = sorted(hashes)
+    for name in hashes:
+        assert (first / name).read_bytes() == (second / name).read_bytes()
+    expected = {
+        path.removeprefix("skills/"): packs.read_pack_file(path).encode()
+        for skill in packs.load_manifest()["skills"]
+        for path in (skill["path"], *skill.get("references", []))
+    }
+    with ZipFile(first / complete) as archive:
+        assert archive.namelist() == sorted(expected)
+        assert {path: archive.read(path) for path in archive.namelist()} == expected
+    detached = tmp_path / "detached"
+    with ZipFile(first / standalone) as archive:
+        assert archive.namelist() == sorted(p for p in expected if p.startswith("initialize-aag/"))
+        archive.extractall(detached)
+    with pytest.raises(FileExistsError):
+        build_skills.build(first)
+    entry = detached / "initialize-aag/SKILL.md"
+    assert entry.read_bytes() == expected["initialize-aag/SKILL.md"]
+    links = re.findall(r"\]\(([^)]+)\)", entry.read_text(encoding="utf-8"))
+    assert len(links) == 4
+    for link in links:
+        assert (entry.parent / link).read_bytes() == expected[f"initialize-aag/{link}"]
+
+
+def test_manifest_extension_drives_archives_and_compact_guidance(bundle, tmp_path, monkeypatch):
+    manifest = packs.load_manifest()
+    entry = "skills/sample-role/SKILL.md"
+    (bundle / entry).parent.mkdir()
+    (bundle / entry).write_bytes(
+        b"---\nname: sample-role\ndescription: Assess samples.\n---\n\nExample task."
+    )
+    manifest["skills"].append({"id": "sample-role", "path": entry, "responsibility": "assess samples"})
+    (bundle / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    output = tmp_path / "archives"
+    standalone, complete = sorted(build_skills.build(output))
+    with ZipFile(output / complete) as archive:
+        assert archive.read("sample-role/SKILL.md") == (bundle / entry).read_bytes()
+    with ZipFile(output / standalone) as archive:
+        assert "sample-role/SKILL.md" not in archive.namelist()
+
+    original = packs.read_pack_file
+
+    def metadata_only(path, name):
+        assert path == "manifest.json"
+        return original(path, name)
+
+    monkeypatch.setattr(packs, "read_pack_file", metadata_only)
+    assert "assess samples (aag-sample-role)" in packs.skill_guidance("user")
+    assert "assess samples (sample-role)" in packs.skill_guidance("project")
+    assert packs.projected_name("initialize-aag", "user") == "initialize-aag"
+    with pytest.raises(GovernanceError):
+        packs.skill_guidance("unknown")
+
+
+def test_broken_bootstrap_cannot_produce_either_archive(bundle, tmp_path):
+    entry = bundle / "skills/initialize-aag/SKILL.md"
+    entry.write_bytes(entry.read_bytes() + b"\n[Absent](references/absent.md)\n")
+    with pytest.raises(ValueError, match="references"):
+        build_skills.build(tmp_path / "archives")
+    assert not (tmp_path / "archives").exists()
 
 
 @pytest.mark.parametrize("change", [

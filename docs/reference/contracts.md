@@ -1,5 +1,23 @@
 # Contratos públicos
 
+## Onboarding v1
+
+O campo opcional `skills[].responsibility` no manifesto do pack descreve
+quando consultar uma skill. O cliente recebe a orientação de descoberta
+para o nome projetado. O ID interno e a política de aprovação são preservados.
+
+| Contrato | Semântica |
+|---|---|
+| [onboarding_inspection](../../src/aag/contracts/v1/onboarding_inspection.schema.json) | Ambiente observado, capacidade atual e proposta, destino, escopo, arquivos, seleção, problemas e integração assistida. |
+| [onboarding_plan](../../src/aag/contracts/v1/onboarding_plan.schema.json) | Prévia com SHA-256 do JSON canônico sem `plan_digest`. `inputs_digest` vincula entradas, saídas e inventário. `before=null` identifica criação. |
+| [onboarding_result](../../src/aag/contracts/v1/onboarding_result.schema.json) | Execução, arquivos alterados, conflitos e geração quando aplicável. `unchanged` dispensa novo recibo. `incomplete` pede reconciliação. |
+| [onboarding_verification](../../src/aag/contracts/v1/onboarding_verification.schema.json) | Evidências distintas para bytes, configuração de descoberta, inventário, transporte e observação nativa. |
+
+A decisão para aplicar arquivos é separada da admissão do conjunto exato.
+A CLI conserva o digest de admissão da prévia e o apresenta ao sincronizar.
+Nenhuma ferramenta MCP faz aprovação administrativa. O resultado local
+não atesta o carregamento nativo de uma skill nem a continuidade em outro chat.
+
 ## Documentos de trabalho paralelo
 
 Os schemas fechados v1 são instalados com o pacote e aceitos por

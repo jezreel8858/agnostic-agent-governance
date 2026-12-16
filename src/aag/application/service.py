@@ -52,13 +52,13 @@ from aag.domain.plans import check_page
 from aag.domain.risk import assess_risk
 from aag.domain.serialization import canonical_digest
 from aag.domain.work import RECOVERY_METHODS, require
-from aag.packs import load_default_policy, load_workflow
+from aag.packs import load_default_policy, load_workflow, skill_guidance
 
 __all__ = ["Ecosystem", "GovernanceService", "HOST_TARGETS", "bind_legacy_state", "doctor",
            "initialize_project", "render_bundle", "workspace_root", "skill_library",
            "import_seeds", "import_skill", "curate_skill", "verify_skill_bundle",
            "operator_settings", "observation_sink", "manage_installation", "diagnostics", "inspect_task",
-           "review_tests", "inconclusive_review", "audit_skills"]
+           "review_tests", "inconclusive_review", "audit_skills", "skill_guidance", "onboard"]
 
 
 def _database(workspace: Path, paths: RuntimePaths) -> Path:
@@ -390,7 +390,7 @@ def _load_context(workspace: Path, capability: str | None = None) -> OperationCo
 
 
 def parallel_runtime(window="default", runtime_dir=None, config_file=None, *,
-                     ecosystem=None, workspace=None):
+                     ecosystem=None, workspace=None, preview=None, inspection_roots=()):
     """Compose removable local capabilities only when explicitly selected."""
     from aag.adapters import discovery, worktrees
     from aag.adapters.storage.sqlite import workspace_evidence_scope
@@ -401,8 +401,11 @@ def parallel_runtime(window="default", runtime_dir=None, config_file=None, *,
     require(isinstance(window, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", window),
             "invalid_window", "Choose an explicit portable window identifier")
     registry = ecosystem.registry if ecosystem else None
-    paths = registry.paths if registry else resolve_paths(runtime_dir, config_file)
-    settings = registry.settings if registry else operator_settings(paths, workspace)
+    if preview:
+        paths, settings = preview
+    else:
+        paths = registry.paths if registry else resolve_paths(runtime_dir, config_file)
+        settings = registry.settings if registry else operator_settings(paths, workspace)
     namespace = canonical_digest({"config": str(paths.config_file),
                                   "ecosystem": ecosystem.ecosystem_id if ecosystem else None})
     index = Coordination(paths.state, namespace, window)
@@ -410,6 +413,8 @@ def parallel_runtime(window="default", runtime_dir=None, config_file=None, *,
     def check_config():
         if registry:
             registry.check()
+        if preview:
+            return
         require(operator_settings(paths) == settings, "ecosystem_changed", "Restart after TOML changes")
 
     def check(path):
@@ -438,6 +443,7 @@ def parallel_runtime(window="default", runtime_dir=None, config_file=None, *,
                 "database_changed", "Restore the original physical database")
 
     def open_project(path, expected=None):
+        require(not preview, "preview_only", "Preview cannot open a project")
         check(path)
         if expected and "candidate" in expected and "checkout" not in expected:
             # An interrupted adoption must never silently create a replacement store.
@@ -456,13 +462,52 @@ def parallel_runtime(window="default", runtime_dir=None, config_file=None, *,
                     "database_changed", "Restore the original physical database")
         return service
 
-    windows = Windows(index, discovery, settings=settings.get("parallel", {}),
+    parallel_settings = dict(settings.get("parallel", {}))
+    if inspection_roots:
+        parallel_settings["allowed"] = [*parallel_settings.get("allowed", []), *inspection_roots]
+    windows = Windows(index, discovery, settings=parallel_settings,
                       registered=registry.roots if registry else {}, check=check,
                       identity=identity, check_binding=check_binding,
                       open_project=open_project, initialize=initialize,
                       load_project=load_project, check_config=check_config,
                       anchor=workspace_root(workspace) if workspace else None)
     return Parallel(windows, worktrees, portability)
+
+
+def onboard(options, *, probe=None):
+    """Compose the local operator flow. No administrative entry is exposed by MCP."""
+    from aag.adapters import onboarding as environment
+    from aag.adapters.hosts.onboarding import project_host
+    from aag.adapters.storage.onboarding import OnboardingFiles, checked
+    from aag.application.onboarding import Onboarding
+    from aag.application.project import project_template
+
+    anchor = checked(options["anchor"]).resolve(strict=True)
+    options = dict(options, anchor=anchor)
+    paths, raw, settings = environment.observe(options, anchor)
+    binding = canonical_digest({k: str(options.get(k)) for k in
+                                ("anchor", "ecosystem", "host", "scope", "window", "profile")}
+                               | {"config": str(paths.config_file)})
+    files = OnboardingFiles(paths.state, binding)
+    runtime = paths.launch_options()["runtime_dir"]
+
+    def windows(preview, inspections):
+        eco = Ecosystem(options["ecosystem"], runtime, paths.config_file) if options.get("ecosystem") else None
+        if eco:
+            require(anchor in eco.registry.roots.values(), "window_mismatch", "Select a registered anchor")
+        return parallel_runtime(options["window"], runtime, paths.config_file, ecosystem=eco, workspace=anchor,
+                                preview=(paths, settings) if preview else None,
+                                inspection_roots=inspections).windows
+
+    def selection(selectors, snapshot):
+        if not selectors:
+            return nullcontext()
+        return skill_library(None, paths=paths).selection(selectors, snapshot=snapshot)
+
+    return Onboarding(options, files=files, paths=paths, windows=windows, selection=selection,
+                      inspect=partial(environment.inspect_environment, options, paths, raw),
+                      project=project_host, inventory=environment.inventory_file, template=project_template,
+                      probe=probe, raw=raw, settings=settings).run()
 
 
 def _writer(method):

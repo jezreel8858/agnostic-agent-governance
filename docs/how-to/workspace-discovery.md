@@ -5,6 +5,11 @@ Abra o backend A como projeto principal. No exemplo, `api`, `domain` e
 próprios. A janela `loja` pode ser reaberta depois de reiniciar o AAG. Outra
 janela com a mesma âncora pode ter pastas diferentes.
 
+Use [initialize-aag](initialize-aag.md) para selecionar os projetos com o
+agente, revisar a configuração e vincular o servidor à janela. Essa opção
+pertence à próxima versão após a 0.2.0. O percurso manual a seguir também
+serve para verificar uma configuração existente.
+
 ## Preparar a âncora uma vez
 
 Use a [instalação local](installation.md), com Python 3.12 ou 3.13. Reserve
@@ -144,6 +149,47 @@ Essa lista tem cobertura parcial, conserva os projetos ausentes e mantém a
 fonte configurada. Consulte `workspace_roots` ou `workspace_inventory` na mesma
 conexão para obter os contextos da geração atual.
 
+## Vincular o MCP à janela
+
+Depois de configurar e sincronizar a janela, use o executável da instalação
+aprovada. Por exemplo, a entrada de inicialização para uma janela individual
+com skills pessoais corresponde a este comando.
+
+```powershell
+& 'D:/aag/venv/Scripts/aag.exe' --workspace D:/workspace/A --config D:/aag/config.toml mcp --window loja --skill-scope user
+```
+
+No arquivo do host, separe o executável e os argumentos conforme o
+[formato da integração](host-bundles.md). Para skills no projeto, escolha
+`--skill-scope project`. Omita essa opção se o perfil não tiver sido
+instalado. Ela seleciona os nomes usados nas orientações do MCP. A
+descoberta e o carregamento nativos ainda dependem do cliente.
+
+O servidor exige a capacidade `parallel`, o mesmo TOML e uma janela já
+registrada para a âncora. Para ecossistemas use `--ecosystem ID` em lugar
+de `--workspace`, com a capacidade adicional `ecosystem`. Cada processo
+mantém o próprio vínculo. Outro nome de janela em uma chamada produz
+`window_mismatch`. Para mudar a configuração, reinicie o servidor. Sem
+`--window` nem perfil, o servidor preserva o comportamento anterior, com
+janela `default` quando omitida no inventário.
+
+Na primeira consulta de contexto, `workspace_inventory()` recupera a
+geração vigente com `refresh=false`. O agente escolhe o alvo sem ambiguidade
+e passa seu objeto `context` como `work_context` nas operações de projeto.
+Em ecossistema, envie também o mesmo `project_ref` do inventário. Sem o
+contexto, o servidor vinculado recusa a operação com `work_context_required`,
+inclusive com um só projeto. Para editar, siga a
+[reserva da worktree](parallel-work.md). O servidor evita misturar as
+seleções de chamadas simultâneas.
+
+Solicite `workspace_inventory(refresh=true)` quando precisar atualizar a
+fonte configurada. Em janela vinculada à fonte `inventory`, o AAG recusa
+`workspace_roots` com `inventory_restricted` para preservar a seleção
+explícita. Nas demais fontes, a chamada também aceita omitir a janela.
+O ensaio `doctor --mcp --probe` exercita uma janela sintética quando
+`parallel` estiver habilitada. A verificação do onboarding consulta a
+janela real por stdio. Confirme separadamente a conexão pela IDE.
+
 ## IntelliJ IDEA com Copilot
 
 No [servidor MCP integrado da JetBrains](https://www.jetbrains.com/help/idea/mcp-server.html),
@@ -163,8 +209,24 @@ aag workspace sync --window loja --source jetbrains --dry-run
 A conexão é explícita e limitada a HTTP local sem credenciais, redirects ou
 proxy. O cliente negocia as ferramentas e solicita apenas `get_repositories`
 e `get_project_modules` que aceitem `projectPath`, com a âncora selecionada.
-Nomes e tipos de módulo sem raízes de conteúdo produzem
-`modules_paths_missing`. Para completar os caminhos, passe também
+Esse servidor consulta a IDE. A entrada AAG do Copilot inicia outro
+processo, com transporte stdio.
+
+O [formato VcsRoots da JetBrains](https://github.com/JetBrains/intellij-community/blob/0d379ab5abbc7f31749ed036d4ffb9a027c52605/plugins/mcp-server/mcpserver.vcs/src/com/intellij/mcpserver/toolsets/vcs/VcsToolset.kt)
+usa `roots` e `pathRelativeToProject`. Nesse campo, a string vazia
+representa a raiz do projeto. O AAG aceita dados estruturados ou um
+único bloco de texto JSON. Também reconhece caminhos explícitos em
+`repositories`, `path`, `rootPath` e `contentRoots` nas
+[variantes exercitadas com o servidor de teste](../../tests/integration/test_jetbrains_discovery.py).
+Os caminhos continuam sujeitos à política de descoberta e à admissão.
+
+A [resposta de módulos da JetBrains](https://github.com/JetBrains/intellij-community/blob/0d379ab5abbc7f31749ed036d4ffb9a027c52605/plugins/mcp-server/mcpserver.toolsets/src/general/AnalysisToolset.kt)
+pode conter apenas nome e tipo. Nesse caso, `modules_paths_missing`
+sinaliza cobertura parcial. `repositories_unsupported` indica um formato
+desconhecido e `anchor_not_reported` indica que a descoberta não identificou
+a âncora. Não deduza caminhos pelos nomes. Peça à skill que prepare uma
+seleção explícita das pastas autorizadas. Para completar os caminhos
+manualmente, passe também
 `--inventory D:/aag/modulos.json`. Use o mesmo conjunto de argumentos
 na confirmação com `--admit DIGEST`. Se a fonte continuar parcial, a remoção
 de entradas fica suspensa. Sem servidor JetBrains, use `--source inventory`

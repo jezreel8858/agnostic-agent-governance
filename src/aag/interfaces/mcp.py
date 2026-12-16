@@ -20,6 +20,7 @@ from aag.application.service import (
     observation_sink,
     operator_settings,
     parallel_runtime,
+    resolve_paths,
 )
 from aag.contracts.capabilities import PlanStatusView, tool_names
 from aag.contracts.validation import validate
@@ -55,17 +56,30 @@ class Service(Protocol):
     def reconcile_task(self, task_id: str, proposal_revision: int) -> dict[str, Any]: ...
 
 
-def instructions(tools: set[str]) -> str:
+def instructions(tools: set[str], *, bound=False, skill_scope: str | None = None) -> str:
     parts = ["Answer simple questions directly. Use only needed tools. No plan, output or model "
              "grants authority. Exact approval is local CLI only. Reconcile uncertain effects before retry."]
-    if "project_resolve" in tools:
+    if bound and skill_scope is not None:
+        from aag.application.service import skill_guidance
+
+        parts = [skill_guidance(skill_scope)]
+    if "project_resolve" in tools and not bound:
         parts.append("Supply a known project_ref or use project_resolve with a trusted root. "
                      "Otherwise select explicitly via ecosystem_projects.")
-    if "work_context" in tools:
+    if bound:
+        if not skill_scope:
+            parts.append("Use workspace_inventory() once for the bound window. Select one unambiguous "
+                         "project and pass its context as work_context. Reuse valid references. "
+                         "On inventory_conflict reread once, verify identity and never replay effects.")
+        parts.append("Use work_context status then claim for edits. Never guess sessions or fall back "
+                     "to the main checkout. Approvals stay in the operator CLI.")
+        if "project_resolve" in tools:
+            parts.append("Use the same inventory project_ref alongside work_context.")
+    elif "work_context" in tools:
         parts.append("Parallel work requires the explicit window and work_context. Use status then claim. "
                      "Never guess a session or fall back to the main checkout. Open the exact worktree "
                      "in a separate window before native edits unless the host destination is proven.")
-    if "plan_status" in tools:
+    if "plan_status" in tools and not (bound and skill_scope):
         parts.append("Resume known plans via plan_status view=resume. Use plan_list only for discovery. "
                      "Use guidance for blockers. Revalidate handoff after context loss.")
     if "task_prepare" in tools:
@@ -88,6 +102,8 @@ def create_server(
     *,
     service: Service | None = None,
     ecosystem: Ecosystem | None = None,
+    window: str | None = None,
+    skill_scope: Literal["user", "project"] | None = None,
 ) -> Any:
     """Build FastMCP using its installed official API, with an injectable service."""
     try:
@@ -101,23 +117,52 @@ def create_server(
         ) from exc
     if ecosystem is not None and (workspace is not None or service is not None):
         raise GovernanceError("ambiguous_workspace", "Choose one server mode")
+    if window is None and skill_scope is not None:
+        raise GovernanceError("window_required", "Select a window for the installed skill profile")
     if ecosystem is None and service is None:
         if workspace is None:
             raise GovernanceError("workspace_unavailable", "Select a workspace")
-        service = GovernanceService(workspace, runtime_dir=runtime_dir, config_file=config_file)
-    settings = (ecosystem.registry.settings if ecosystem is not None
-                else operator_settings(service.paths, service.workspace)
-                if isinstance(service, GovernanceService) else {})
+        if window is None:
+            service = GovernanceService(workspace, runtime_dir=runtime_dir, config_file=config_file)
+    if ecosystem is not None:
+        paths, settings = ecosystem.registry.paths, ecosystem.registry.settings
+    elif isinstance(service, GovernanceService):
+        if window is not None and workspace is not None and workspace.absolute() != service.workspace:
+            raise GovernanceError("window_mismatch", "Select one server anchor")
+        workspace, paths = service.workspace, service.paths
+        settings = operator_settings(paths, workspace)
+    elif window is not None:
+        # Never create or migrate a missing anchor database just to start a bound server.
+        if service is not None:
+            raise GovernanceError("ambiguous_workspace", "Bind a window to a configured workspace")
+        paths = resolve_paths(runtime_dir, config_file)
+        settings = operator_settings(paths, workspace)
+    else:
+        settings = {}
     enabled = set(tool_names(ecosystem is not None, settings))
+    bound = None
+    if window is not None:
+        if "workspace_inventory" not in enabled:
+            raise GovernanceError("invalid_mcp_capabilities", "Enable parallel before binding a window")
+        bound = (ecosystem.parallel(window) if ecosystem else
+                 parallel_runtime(window, **paths.launch_options(), workspace=workspace))
+        bound.windows.bind_scope()
+        if operator_settings(paths, workspace) != settings:
+            raise GovernanceError("ecosystem_changed", "Restart after configuration changes")
+    default_window = window if window is not None else "default"
     sink = None
     if settings.get("observability"):
-        paths = ecosystem.registry.paths if ecosystem else service.paths
         sink = observation_sink(runtime_dir, paths.config_file, workspace,
                                 ecosystem.ecosystem_id if ecosystem else None)
-    server = FastMCP("Agnostic Agent Governance", instructions=instructions(enabled))
+    guidance = instructions(enabled, bound=bound is not None, skill_scope=skill_scope)
+    server = FastMCP("Agnostic Agent Governance", instructions=guidance)
     selection = ContextVar("work_context", default=None)
 
     def parallel(window):
+        if bound is not None:
+            if window != default_window:
+                raise GovernanceError("window_mismatch", "Select the window bound to this server")
+            return bound
         if ecosystem is not None:
             return ecosystem.parallel(window)
         if operator_settings(service.paths, service.workspace) != settings:
@@ -133,6 +178,8 @@ def create_server(
             instance = parallel(context["window"]).route(context)
             result = operation(instance)
             return ecosystem.envelope(project_ref, result) if ecosystem else result
+        if bound is not None:
+            raise GovernanceError("work_context_required", "Select context from workspace_inventory()")
         if ecosystem is None:
             return operation(service)
         result = operation(ecosystem.service(project_ref))
@@ -170,7 +217,13 @@ def create_server(
                 inspect.Parameter("work_context", inspect.Parameter.KEYWORD_ONLY,
                                   annotation=dict[str, Any] | None, default=None),
             ])
-        server.add_tool(routed, description=handler.__doc__, structured_output=True)
+        description = handler.__doc__
+        if bound is not None:
+            if project:
+                description += " Pass work_context from this server's inventory or work status."
+            elif handler.__name__ in {"workspace_inventory", "workspace_roots", "work_context"}:
+                description += " Omit window to use the bound window. Other windows are rejected."
+        server.add_tool(routed, description=description, structured_output=True)
 
     def project_tool(handler):
         if ecosystem is None:
@@ -183,12 +236,14 @@ def create_server(
 
     @ecosystem_tool
     def work_context(request: dict[str, Any]) -> dict[str, Any]:
-        """Use work_request v1 with window and action. Create/join need request_id.
+        """Use work_request v1 for the selected window. Create/join need request_id.
 
         Actions: list, status, create, join, claim, renew, release, handoff, integration.
         Pass the returned context as work_context on each project tool. A claim needs
         work_id, session_ref, project_ref, worktree_ref and the observed generation.
         """
+        if bound is not None and "window" not in request:
+            request = {**request, "window": default_window}
         validate("work_request", request)
         if request["action"] not in {"list", "status", "create", "join", "claim", "renew",
                                      "release", "handoff", "integration"}:
@@ -201,18 +256,20 @@ def create_server(
         return parallel(request["window"]).request(request)
 
     @ecosystem_tool
-    def workspace_inventory(window: str = "default", refresh: bool = False) -> dict[str, Any]:
-        """Select a window and list admitted projects. Refresh uses the configured source only."""
+    def workspace_inventory(window: str = default_window, refresh: bool = False) -> dict[str, Any]:
+        """List admitted projects and contexts. Only refresh=true consults the configured source."""
         windows = parallel(window).windows
         if refresh:
             return windows.refresh()
         return windows.inventory(windows.selected())
 
     @ecosystem_tool
-    async def workspace_roots(window: str = "default") -> dict[str, Any]:
+    async def workspace_roots(window: str = default_window) -> dict[str, Any]:
         """Refresh admitted folders via negotiated roots/list. Missing roots never remove projects."""
         from mcp.types import ClientCapabilities, RootsCapability
 
+        if bound is not None:
+            await asyncio.to_thread(parallel(window).windows.check_roots)
         session = server.get_context().session
         if not session.check_client_capability(ClientCapabilities(roots=RootsCapability())):
             raise GovernanceError("roots_unavailable", "Use the operator inventory or a workspace file")
@@ -229,8 +286,7 @@ def create_server(
             if uri.scheme != "file" or uri.netloc or uri.query or uri.fragment:
                 raise GovernanceError("invalid_root", "Select direct local folders")
             folders.append(Path(url2pathname(uri.path)))
-        windows = parallel(window).windows
-        return await asyncio.to_thread(windows.refresh, folders=folders)
+        return await asyncio.to_thread(parallel(window).windows.refresh, folders=folders)
 
     if "memory_query" in enabled:
         register_queries(project_tool, invoke, Field)
@@ -394,10 +450,62 @@ def create_server(
 
 def serve(
     workspace: Path | None = None, runtime_dir: Path | None = None, config_file: Path | None = None,
-    *, ecosystem: Ecosystem | None = None,
+    *, ecosystem: Ecosystem | None = None, window: str | None = None,
+    skill_scope: Literal["user", "project"] | None = None,
 ) -> None:
     """Serve using the official FastMCP stdio implementation."""
-    create_server(workspace, runtime_dir, config_file, ecosystem=ecosystem).run(transport="stdio")
+    create_server(workspace, runtime_dir, config_file, ecosystem=ecosystem,
+                  window=window, skill_scope=skill_scope).run(transport="stdio")
+
+
+def probe_window(executable: str, args: list[str], *, timeout: float = 30) -> dict:
+    """Check an operator-selected installation using only the launch vector we generated."""
+    import os
+    import time
+
+    started = time.monotonic_ns()
+    try:
+        if (not Path(executable).is_absolute() or not all(isinstance(a, str) for a in args)
+                or "mcp" not in args or "--window" not in args):
+            raise ValueError
+        with open(os.devnull, "w") as errlog:
+            evidence = asyncio.run(_probe_window(executable, args, timeout, errlog))
+    except TimeoutError:
+        raise GovernanceError("mcp_probe_timeout", "Check local server startup time") from None
+    except ImportError:
+        raise GovernanceError("optional_dependency_missing", "Install the MCP extra to probe stdio") from None
+    except Exception:
+        raise GovernanceError("mcp_probe_failed", "Check server launch, capabilities and window") from None
+    return {**evidence, "duration_ns": time.monotonic_ns() - started, "calls": 3}
+
+
+async def _probe_window(executable, args, timeout, errlog):
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
+    from aag.contracts.capabilities import GROUPS
+
+    params = StdioServerParameters(command=executable, args=args, cwd=str(Path(executable).parent))
+    async with (
+        asyncio.timeout(timeout),
+        stdio_client(params, errlog=errlog) as (read, write),
+        ClientSession(read, write) as client,
+    ):
+        init = await client.initialize()
+        tools = [tool.name for tool in (await client.list_tools()).tools]
+        if not init.capabilities.tools or len(tools) != len(set(tools)) or not set(GROUPS["parallel"]) <= set(tools):
+            raise ValueError
+        response = await client.call_tool("workspace_inventory", {})
+        inventory = response.structuredContent
+        window = args[args.index("--window") + 1]
+        if response.isError or inventory["window"] != window or inventory["schema_version"] != "1":
+            raise ValueError
+        for row in inventory["projects"]:
+            context = validate("workspace_context", row["context"])
+            if (context["window"] != window or context["inventory_generation"] != inventory["generation"]
+                    or context["project_ref"] != row["project_ref"]):
+                raise ValueError
+        return {"tools": sorted(tools), "inventory": inventory}
 
 
 def probe_transport(report: dict, timeout: float = 30) -> None:
@@ -446,10 +554,19 @@ async def _probe(root, report, timeout, errlog, phases):
     config.write_text("[mcp]\ncapabilities=" + json.dumps(groups)
                       + "\n[ecosystems.demo.projects]\nexample='synthetic'\n", encoding="utf-8")
     selection = ["--ecosystem", "demo"] if report["ecosystem"] else ["--workspace", str(workspace)]
+    # Exercise the opt-in window on disposable state, never the operator's real inventory.
+    binding = []
+    if "workspace_inventory" in expected:
+        options = {"runtime_dir": root / "runtime", "config_file": config}
+        parallel = (Ecosystem("demo", **options).parallel("probe") if report["ecosystem"] else
+                    parallel_runtime("probe", **options, workspace=workspace))
+        parallel.windows.setup(workspace)
+        parallel.windows.sync()
+        binding = ["--window", "probe"]
     params = StdioServerParameters(
         command=sys.executable, cwd=str(root),
         args=["-I", "-B", "-m", "aag", "--config", str(config), "--runtime-dir",
-              str(root / "runtime"), *selection, "mcp"],
+              str(root / "runtime"), *selection, "mcp", *binding],
     )
     # The SDK owns the child and tears it down on cancellation and protocol errors.
     async with asyncio.timeout(timeout):
@@ -474,7 +591,13 @@ async def _probe(root, report, timeout, errlog, phases):
                             or ("project_ref" in required) != (project_tool and report["ecosystem"])):
                         raise ValueError("Unexpected tool schema")
                 route = {}
-                if report["ecosystem"]:
+                if binding:
+                    result = await client.call_tool("workspace_inventory", {})
+                    project, = result.structuredContent["projects"]
+                    route = {"work_context": project["context"]}
+                    if report["ecosystem"]:
+                        route["project_ref"] = project["project_ref"]
+                elif report["ecosystem"]:
                     resolved = await client.call_tool("project_resolve", {"workspace": str(workspace)})
                     route = {"project_ref": resolved.structuredContent["project_ref"]}
                 if "plan_list" in expected:

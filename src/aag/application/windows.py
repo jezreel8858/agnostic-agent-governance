@@ -22,8 +22,18 @@ class Windows:
         self.load_project = load_project
         self.check_config = check_config
         self.anchor = anchor
+        self._bound_scope = None
 
-    def setup(self, anchor, *, descriptor=None, dry_run=False):
+    def bind_scope(self):
+        """Pin the configured anchor and descriptor, while allowing new generations."""
+        self._bound_scope = self.selected()["scope"]
+
+    def check_roots(self, current=None):
+        if self._bound_scope is not None:
+            require((current or self.selected())["source"] != "inventory",
+                    "inventory_restricted", "Use the operator-selected inventory")
+
+    def setup(self, anchor, *, descriptor=None, dry_run=False, preview_id=None):
         self.check_config()
         anchor = Path(anchor).absolute()
         require(self.anchor is None or anchor == self.anchor, "window_mismatch",
@@ -42,7 +52,7 @@ class Windows:
                     "Choose a distinct window for a different anchor")
             # Do not silently recreate a lost descriptor with another workspace identity.
             self.selected()
-        report = self.discovery.setup(anchor, descriptor=descriptor, dry_run=dry_run)
+        report = self.discovery.setup(anchor, descriptor=descriptor, dry_run=dry_run, preview_id=preview_id)
         if not dry_run:
             scope = canonical_digest({**expected, "namespace": self.index.namespace,
                                       "workspace_id": report["workspace_id"]})
@@ -58,6 +68,8 @@ class Windows:
         self.check_config()
         current = self.index.snapshot()
         require(current["generation"], "window_missing", "Choose a configured window")
+        require(self._bound_scope is None or current["scope"] == self._bound_scope,
+                "window_mismatch", "Restart after changing the window scope")
         anchor = Path(current["anchor"])
         require(self.anchor is None or self.anchor == anchor, "window_mismatch",
                 "Select a window of this server's anchor")
@@ -118,8 +130,25 @@ class Windows:
                 "review paths, removals and diffs, then replace --dry-run with --admit DIGEST from that preview.")
         return result
 
-    def sync(self, *, source=None, inventory=None, folders=None, dry_run=False, admit=None):
-        current = self.selected()
+    def preview_setup(self, anchor):
+        """Model the exact first publication without opening a writable database."""
+        current = self.index.snapshot()
+        if current["generation"]:
+            return self.selected(), None
+        expected = {"anchor": str(anchor), "descriptor": None, "directory": self.identity(anchor)}
+        preview_id = "wsp-" + canonical_digest(expected)[:32]
+        report = self.setup(anchor, dry_run=True, preview_id=preview_id)
+        scope = canonical_digest({**expected, "namespace": self.index.namespace,
+                                  "workspace_id": report["workspace_id"]})
+        return {**expected, "scope": scope, "workspace_id": report["workspace_id"], "generation": 1,
+                "admitted": {}, "projects": {}, "source": "registry", "inventory": None}, report
+
+    def sync(self, *, source=None, inventory=None, folders=None, dry_run=False, admit=None,
+             preview_snapshot=None, preview_inventory=None, expected_batch=None):
+        current = preview_snapshot if dry_run and preview_snapshot else self.selected()
+        # A roots/list round trip can overlap an operator switching to a restricted inventory.
+        if folders is not None:
+            self.check_roots(current)
         anchor = Path(current["anchor"])
         source = source or current["source"]
         require(folders is None or source == "roots", "invalid_discovery_source",
@@ -148,7 +177,8 @@ class Windows:
             inventory=inventory, folders=folders, jetbrains=self.settings.get("jetbrains"),
             admitted=admitted, allowed=[Path(p) for p in self.settings.get("allowed", [])],
             admit=admit, dry_run=dry_run, initialize=self.initialize, load_project=self.load_project,
-            check_root=check_root, context={"window": self.index.window, "scope": current["scope"],
+            check_root=check_root, preview_workspace=preview_snapshot, preview_inventory=preview_inventory,
+            expected_batch=expected_batch, context={"window": self.index.window, "scope": current["scope"],
                                             "generation": current["generation"],
                                             "active": sorted(current["projects"])})
         require(report["workspace_id"] == current["workspace_id"],

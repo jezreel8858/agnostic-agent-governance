@@ -28,7 +28,7 @@ def test_direct_admission_preserves_license_and_canonicalizes_header_once():
 
 
 @pytest.mark.parametrize("skill_id", [
-    "planning", "implementation", "code-review", "bounded-change", "demo", "Ex-demo",
+    "planning", "implementation", "code-review", "bounded-change", "initialize-aag", "demo", "Ex-demo",
     "ex--demo", "ex-demo-", "ex/demo", "ёx-demo", "a" * 60 + "-demo",
 ])
 def test_requires_namespaced_portable_external_identity(skill_id):

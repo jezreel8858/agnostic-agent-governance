@@ -87,6 +87,34 @@ def load_manifest(name: str = "software-engineering") -> dict[str, Any]:
     return manifest
 
 
+def projected_name(skill_id: str, scope: str) -> str:
+    """Keep project identities stable and the standalone bootstrap discoverable."""
+    if scope not in ("user", "project"):
+        raise GovernanceError("invalid_scope", "Expected a user or project skill scope.")
+    return f"aag-{skill_id}" if scope == "user" and skill_id != "initialize-aag" else skill_id
+
+
+def skill_guidance(scope: str) -> str:
+    """Share compact role selection across hosts and MCP without loading skill bodies."""
+    roles = ", ".join(
+        f"{skill.get('responsibility', skill['id'])} ({projected_name(skill['id'], scope)})"
+        for skill in load_manifest()["skills"]
+    )
+    return (
+        "Answer simple questions directly. Apply AAG only in a matching governed profile, "
+        "workspace and anchor. Preserve existing work. Reuse valid references. When context "
+        "is needed on a bound server, call workspace_inventory() in its configured window "
+        "(refresh=false). Select an unambiguous project and worktree. Pass the returned "
+        "context as work_context on project calls. On inventory_conflict read once again "
+        "and revalidate the target. Resume current work and plans from records "
+        "(plan_status view=resume when available) without relying on chat history. "
+        "Respect reservations and exact "
+        "operator approvals. Never replay uncertain effects. Consult only the relevant "
+        f"skill on demand — {roles}. If native loading fails, read its verified SKILL.md "
+        "directly. Read references only as needed. Guidance grants no permissions."
+    )
+
+
 def load_policy(name: str = "software-engineering") -> Policy:
     manifest = load_manifest(name)
     return Policy.from_dict(validate("policy", _read_json(manifest["policy"], name)))
@@ -111,4 +139,5 @@ def load_workflow(workflow_id: str, name: str = "software-engineering") -> dict[
     return workflow
 
 
-__all__ = ["load_default_policy", "load_manifest", "load_policy", "load_workflow", "read_pack_file"]
+__all__ = ["load_default_policy", "load_manifest", "load_policy", "load_workflow",
+           "projected_name", "read_pack_file", "skill_guidance"]

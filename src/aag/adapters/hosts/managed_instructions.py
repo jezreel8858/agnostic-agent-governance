@@ -1,0 +1,112 @@
+"""One deterministic guidance section, preserving the surrounding user document."""
+
+import re
+from pathlib import Path
+
+from aag.domain.errors import GovernanceError
+from aag.packs import skill_guidance
+
+_MARKER = re.compile(r"<!-- AAG:(BEGIN|END)(?: ([a-z][a-z0-9_-]{0,47}))? -->")
+_IMPORT = re.compile(r"^\s*@(?:\./)?AGENTS\.md\s*$", re.M)
+
+
+def _sections(text: str) -> dict[str, tuple[int, int]]:
+    spans = {}
+    start = None
+    offset = 0
+    for line in text.splitlines(keepends=True):
+        value = line.rstrip("\r\n")
+        if re.search(r"AAG\s*:\s*(BEGIN|END)", value, re.I):
+            marker = _MARKER.fullmatch(value)
+            if marker is None:
+                raise ValueError
+            kind, profile = marker.groups(default="default")
+            if kind == "BEGIN" and start is None and profile not in spans:
+                start = profile, offset
+            elif kind == "END" and start is not None and start[0] == profile:
+                spans[profile] = start[1], offset + len(value)
+                start = None
+            else:
+                raise ValueError
+        offset += len(line)
+    if start is not None:
+        raise ValueError
+    return spans
+
+
+def _edit(text: str, guidance: str, profile: str, owned: bool) -> str:
+    spans = _sections(text)
+    newline = "\r\n" if "\r\n" in text else "\n"
+    body = f"## Agnostic Agent Governance\n\n{guidance}".replace("\n", newline)
+    suffix = "" if profile == "default" else " " + profile
+    block = newline.join((f"<!-- AAG:BEGIN{suffix} -->", body, f"<!-- AAG:END{suffix} -->"))
+    if profile in spans:
+        lo, hi = spans[profile]
+        if text[lo:hi] == block:
+            return text
+        if not owned or len(spans) > 1:
+            raise GovernanceError("instructions_modified", "Review the managed section.")
+        return text[:lo] + block + text[hi:]
+    # The section is intentionally free of private bindings. A second server
+    # profile can reuse identical instructions without a second copy.
+    if any(body == text[lo:hi].partition("\n")[2].rpartition("\n")[0].rstrip("\r")
+           for lo, hi in spans.values()):
+        return text
+    separator = "" if not text or text.endswith(newline) else newline
+    return text + separator + block + newline
+
+
+def project_instructions(result, host: str, scope: str, profile: str, workspace: Path,
+                         path: Path | None, read, owned) -> None:
+    guidance = skill_guidance(scope)
+    if path is None:
+        result.assisted["instructions"] = _edit("", guidance, profile, False)
+        result.diagnostics.append("instructions_editor_required")
+        return
+    original = read(path)
+    raw = original or b""
+    encoding = "utf-8-sig" if raw.startswith(b"\xef\xbb\xbf") else "utf-8"
+    try:
+        text = raw.decode(encoding)
+        if "\x00" in text:
+            raise ValueError
+        spans = _sections(text)
+        if scope == "project":
+            # Project files must never expose an operator profile identifier.
+            profile = "default"
+        agents = workspace / "AGENTS.md"
+        if host == "claude" and scope == "project" and path != agents:
+            # Preserve an explicit import. Don't silently load a new source of
+            # untrusted instructions if the operator already has a CLAUDE.md.
+            inherited = read(agents)
+            if inherited and (original is None or _IMPORT.search(text)):
+                source = inherited.decode("utf-8-sig")
+                if any(guidance in source[lo:hi] for lo, hi in _sections(source).values()):
+                    if _IMPORT.search(text) and not spans:
+                        result.targets.append((path, raw, "instructions"))
+                        return
+                    guidance = "@AGENTS.md"
+                elif original is None:
+                    guidance = "@AGENTS.md\n\n" + guidance
+                elif _IMPORT.search(text) and spans:
+                    # An existing import in the generated section belongs to it.
+                    lo, hi = spans.get(profile, (0, 0))
+                    if _IMPORT.search(text[lo:hi]):
+                        guidance = "@AGENTS.md\n\n" + guidance
+        if host.startswith("copilot-"):
+            for source in (agents, workspace / "CLAUDE.md", workspace / ".github/copilot-instructions.md"):
+                if source != path and (other := read(source)):
+                    result.diagnostics.append("additional_instruction_source")
+                    if b"AAG:BEGIN" in other or b"AAG projection;" in other:
+                        result.diagnostics.append("existing_aag_guidance")
+                        if not spans:
+                            result.conflicts.append("instructions_scope_conflict")
+                            return
+        result.targets.append((path, _edit(text, guidance, profile, owned(path)).encode(encoding),
+                               "instructions"))
+    except GovernanceError as error:
+        if error.code != "instructions_modified":
+            raise
+        result.conflicts.append(error.code)
+    except ValueError:
+        result.conflicts.append("instructions_invalid")

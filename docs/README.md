@@ -6,6 +6,7 @@ testes disponíveis e homologação operacional.
 
 | Preciso de… | Começar por |
 |---|---|
+| Começar pelo agente da IDE | [Inicializar o AAG](how-to/initialize-aag.md) e [validar em um chat novo](how-to/onboarding-pilot.md). |
 | Um percurso completo executável | [Tutorial de alteração local](tutorials/local-change.md). |
 | Coordenar projetos com um servidor MCP | [Tutorial de ecossistemas](tutorials/ecosystem.md). |
 | Retomar um plano em outra sessão | [Colaboração por artefatos](tutorials/collaboration.md) e [pilotos em VS Code e IntelliJ](how-to/collaboration-pilots.md). |

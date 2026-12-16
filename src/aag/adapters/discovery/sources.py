@@ -38,13 +38,14 @@ def _unique(pairs: list[tuple]) -> dict:
     return data
 
 
-def _file(source: str, inventory: Path | None) -> tuple[list[dict], list[str]]:
+def _file(source: str, inventory: Path | None, preview: bytes | None = None) -> tuple[list[dict], list[str]]:
     if inventory is None:
         raise GovernanceError("workspace_inventory_required", "Select an inventory file")
     path = Path(os.path.abspath(inventory))
-    direct(path)
+    if preview is None:
+        direct(path)
     try:
-        text = read_bounded(path).decode("utf-8-sig")
+        text = (preview if preview is not None else read_bounded(path)).decode("utf-8-sig")
         data = json.loads(_jsonc(text) if source == "code-workspace" else text,
                           object_pairs_hook=_unique)
     except (ValueError, RecursionError) as exc:
@@ -87,9 +88,9 @@ def _local(value: str, base: Path | None = None) -> Path:
 
 
 def collect(anchor: Path, source: str, admitted: dict[str, Path], inventory: Path | None,
-            folders: list[Path] | None, jetbrains: dict | None) -> tuple[list[dict], list[str]]:
+            folders: list[Path] | None, jetbrains: dict | None, preview=None) -> tuple[list[dict], list[str]]:
     if source in {"inventory", "code-workspace"}:
-        return _file(source, inventory)
+        return _file(source, inventory, preview)
     if source == "registry":
         return [{"path": path} for path in {anchor, *admitted.values()}], []
     if source == "roots":

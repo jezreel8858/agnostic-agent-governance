@@ -87,9 +87,19 @@ gh workflow run release.yml --ref main -f tag="$tag"
   e constrói um único wheel. A proveniência interna é uma declaração.
   Verifique o SHA-256 externo antes de confiar no arquivo recebido.
 - Os seis jobs de prova instalam pelo nome via índice local com uv, pipx e
-  pip, exercitam os perfis mínimo e MCP e, em Windows x64, constroem e
-  executam quatro ZIPs. `seal` verifica os relatórios, hashes e wheel de
-  cada kit. Compare `compatibility.json`, `release.json`, `release-notes.md`
+  pip e exercitam os perfis mínimo e MCP. Os jobs Windows x64 constroem e
+  executam quatro kits. `seal` verifica os relatórios, hashes e wheel de
+  cada kit.
+- Em cada job, o Python do wheel mínimo instalado pelo pip gera
+  `aag-initialize-skill-<versão>.zip` e `aag-skills-<versão>.zip`.
+  A primeira distribuição contém a [skill autônoma](initialize-aag.md).
+  A segunda inclui todas as skills e referências do manifesto do pack.
+  Os caminhos começam no diretório canônico de cada skill e os textos são
+  UTF-8 com LF. `seal` compara os hashes das seis execuções com os bytes
+  esperados a partir do wheel. Divergências bloqueiam o selo. Apenas uma
+  cópia verificada de cada arquivo integra os assets do GitHub. A versão
+  nos nomes é a do pacote Python. A release original v0.2.0 não contém esses ZIPs.
+- Compare `compatibility.json`, `release.json`, `release-notes.md`
   e `SHA256SUMS` no artefato `sealed-RUN` com a revisão, o run e o digest
   de `SHA256SUMS` no log de `seal`. Em Linux use `sha256sum -c SHA256SUMS`
   na pasta baixada. A matriz descreve runners, sem homologar a rede,

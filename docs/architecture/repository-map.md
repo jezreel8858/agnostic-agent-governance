@@ -86,6 +86,15 @@ Operações, tarefas e planos podem anotar `RunStore` sob `TYPE_CHECKING`. A com
 
 ## Fontes canônicas
 
+O [onboarding](decisions/0015-onboarding.md) entra por `interfaces/onboarding.py`.
+`application/service.py` fornece a `application/onboarding.py` a leitura de
+ambiente de `adapters/onboarding.py`, o ciclo de janela e a seleção da biblioteca.
+`adapters/hosts/onboarding.py`, `managed_instructions.py` e `mcp_config.py`
+preparam bytes para um destino. `adapters/storage/onboarding.py` verifica
+caminhos, publica arquivos e registra a recuperação. O pack deriva nomes
+e orientação de seu manifesto. `scripts/build_skills.py` empacota os recursos
+do wheel e `scripts/onboarding_check.py` exercita o consumidor instalado.
+
 - Ecossistemas locais: `adapters/storage/ecosystems.py` lê o cadastro confiável. `Ecosystem` em `application/service.py` valida o destino e compõe o serviço sob demanda. Consulte o [ADR 0010](decisions/0010-multi-project-ecosystem.md).
 - Contratos: `src/aag/contracts/`.
 - Biblioteca opcional: [ADR 0011](decisions/0011-governed-skill-imports.md). O catálogo por runtime separa decisões do operador e recursos imutáveis. Apenas a seleção exata entra na projeção.

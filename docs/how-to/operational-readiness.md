@@ -1,5 +1,12 @@
 # Preparar o AAG antes de abrir a IDE
 
+Com o [onboarding posterior a 0.2.0](initialize-aag.md), use primeiro
+`onboard inspect` com o perfil escolhido. Confira os códigos, a versão, o
+executável e a presença do extra. Use `verify --probe` depois de configurar
+a janela. O teste lança um processo novo e lê o inventário com os argumentos
+projetados. O cliente da IDE pode ter outro PATH, ambiente ou processo em cache.
+Registre a [prova de chat novo](onboarding-pilot.md) separadamente.
+
 Comece com a [instalação Windows](installation.md) em um diretório permitido.
 Use a conta que executará o servidor MCP. O exemplo usa o kit. Para uv,
 pipx ou venv, substitua `$aag` pelo caminho absoluto do comando instalado.

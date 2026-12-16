@@ -19,7 +19,7 @@ from aag.domain.errors import GovernanceError
 from aag.packs import load_default_policy, load_manifest, load_workflow, read_pack_file
 
 
-def _pack():
+def inspect_pack():
     manifest = load_manifest()
     load_default_policy()
     resources = ["manifest.json", manifest["instructions"], manifest["policy"]]
@@ -130,7 +130,7 @@ def inspect_context(paths, settings, projects, *, ecosystem, probe, mcp, host, h
         item(report, "runtime", "runtime_path_unavailable" if bad else "runtime_path",
              "failed" if bad else "not_verified", {"kind": name, "exists": path.is_dir()},
              "Inspection alone cannot establish write access.", "Check the destination before using --probe.")
-    _check(report, "pack", "pack_valid", _pack, "Canonical guidance must be available.",
+    _check(report, "pack", "pack_valid", inspect_pack, "Canonical guidance must be available.",
            "Review the installation and restore a trusted wheel.")
     if "parallel" in settings or "work_context" in report["mcp_tools"]:
         git_available = shutil.which("git") is not None

@@ -17,9 +17,13 @@ Use view=guidance for blockers or eligible tasks. Eligibility never authorizes
 parallel work. After compaction or a session change, recheck a saved handoff
 with plan_status view=handoff and the handoff object. Revalidate changed evidence.
 
-For coordinated work, carry the selected work_context on every project call.
-If ambiguous, ask for the window, work and worktree. Never guess from the chat
-or switch to the main checkout. Follow the implementation skill before editing.
+In a governed workspace on a matching window-bound server, use
+`workspace_inventory()` when context is missing. Keep `refresh=false`. Select
+the exact project and worktree and pass the returned context as work_context on
+project calls. Reuse valid context. On inventory_conflict, read once again and
+check the target before proceeding. Clarify ambiguous scope with the operator.
+Never guess from the chat or switch to the main checkout. Follow the
+implementation skill before editing.
 
 External skills are optional advice. Keep platform limits, host permissions,
 operator scope, AAG policy and controls, project instructions and canonical

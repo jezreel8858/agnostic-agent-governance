@@ -180,7 +180,7 @@ def requirement(manager, mcp, version, python):
     return NAME + "[mcp]" + (f"=={version}" if pin else "")
 
 
-def online(work, wheel, dependencies, managers):
+def online(work, wheel, dependencies, managers, *, skill_output=None):
     build = identity(wheel)
     if dependencies is None:
         dependencies = work / "downloads"
@@ -222,6 +222,13 @@ def online(work, wheel, dependencies, managers):
                 assert f"/simple/{NAME}/" in requests
                 assert f"/simple/{NAME}/{quote(wheel.name)}" in requests
                 verify(run, entry, root / "home", build, mcp, manager)
+                if manager == "pip" and not mcp:
+                    builder = Path(__file__).resolve().with_name("build_skills.py")
+                    target = skill_output or root / "skills"
+                    hashes = run(python, "-I", "-B", builder, "--output", target)
+                    if hashes != {p.name: _digest(p) for p in target.iterdir()}:
+                        raise ValueError("Skill archive changed after generation")
+                    print("Verified skill ZIPs from minimal installed wheel:", hashes, flush=True)
                 print(f"{manager} installed {spec} from loopback and passed ({profile}).", flush=True)
 
 
@@ -317,6 +324,9 @@ def offline(work, wheel, kit, sha256, shell, *, lifecycle=False):
     assert not repeated["changed"] and repeated["active"] == first["active"]
     assert repeated["executable"] == str(entry)
     if lifecycle:
+        from onboarding_check import exercise
+
+        exercise(entry, work / "onboarding")
         assert _digest(transferred) == sha256
         maintain(run, scripts, transferred, home, first, retained)
         assert _digest(transferred) == sha256
@@ -347,6 +357,7 @@ if __name__ == "__main__":
     parser.add_argument("--manager", action="append", choices=MANAGERS,
                         help="Focus a local retry on one manager; default tests all three")
     parser.add_argument("--sha256")
+    parser.add_argument("--skill-output", type=Path, help="Save both skill ZIPs from pip minimal")
     parser.add_argument("--shell", choices=SHELLS[:4])
     parser.add_argument("--kit-lifecycle", action="store_true",
                         help="Exercise offline upgrade and rollback with a second, synthetic ZIP")
@@ -357,6 +368,8 @@ if __name__ == "__main__":
         parser.error("Supply --kit, --sha256 and --shell together")
     if options.kit and options.manager:
         parser.error("--manager applies only to index installations")
+    if options.skill_output and (options.kit or "pip" not in (options.manager or MANAGERS)):
+        parser.error("--skill-output requires the pip index installation")
     if options.kit_lifecycle and not options.kit:
         parser.error("--kit-lifecycle requires --kit")
     artifact = options.wheel.resolve(strict=True)
@@ -371,4 +384,5 @@ if __name__ == "__main__":
             offline(target, artifact, options.kit, options.sha256, options.shell,
                     lifecycle=options.kit_lifecycle)
         else:
-            online(target, artifact, options.wheelhouse, options.manager or MANAGERS)
+            online(target, artifact, options.wheelhouse, options.manager or MANAGERS,
+                   skill_output=options.skill_output.absolute() if options.skill_output else None)

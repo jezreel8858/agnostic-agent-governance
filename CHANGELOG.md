@@ -3,6 +3,16 @@
 O histórico registra alterações observáveis e limites relevantes. Uma seção
 de versão não implica publicação automática em um registry.
 
+## Em desenvolvimento após 0.2.0
+
+- AAG-Onboarding acrescenta a skill autônoma `initialize-aag`, o pacote de
+  skills e os comandos `onboard inspect`, `plan`, `apply`, `verify` e `rollback`.
+  A instalação pessoal usa nomes próprios do AAG. Bundles de projeto conservam os IDs.
+- A janela opcional do MCP permite recuperar o inventário sem repetir
+  parâmetros. O roteamento vinculado valida a seleção do projeto.
+- A publicação futura verifica também os dois ZIPs de skills. Os controles de
+  publicação continuam separados da geração e dos testes.
+
 ## 0.2.0 — Primeira versão distribuível
 
 Esta versão reúne as entregas integradas desde a fundação 0.1.0. A presença

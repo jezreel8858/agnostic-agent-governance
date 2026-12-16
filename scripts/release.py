@@ -16,6 +16,8 @@ import zipfile
 from email.parser import BytesParser
 from pathlib import Path
 
+from scripts import build_skills
+
 REPO = "jezreel8858/agnostic-agent-governance"
 REF = "refs/heads/main"
 WORKFLOW = f"{REPO}/.github/workflows/release.yml@{REF}"
@@ -120,14 +122,28 @@ def build(info, dist):
     output("wheel_sha", sha)
 
 
-def proof(info, os_name, py, wheel_sha, kits):
+def proof(info, os_name, py, wheel_sha, kits, skills):
     return {**revision(info), "os": os_name, "python": py, "wheel_sha256": wheel_sha,
             "managers": ["uv", "pipx", "pip"], "profiles": list(PROFILES),
-            "kit_shells": list(SHELLS[py]) if os_name == "windows" else [], "kits": kits}
+            "kit_shells": list(SHELLS[py]) if os_name == "windows" else [], "kits": kits,
+            "skills": skills}
+
+
+def skill_hashes(info, wheel):
+    """Check the expected canonical bytes without executing or extracting the wheel."""
+    prefix = "aag/packs/software-engineering/"
+    with zipfile.ZipFile(wheel) as package:
+        def read(path):
+            return package.read(prefix + path).decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+
+        resources = build_skills.contents(info["version"], json.loads(read("manifest.json")), read)
+    return {name: hashlib.sha256(build_skills.archive(files)).hexdigest()
+            for name, files in resources.items()}
 
 
 def seal(info, dist, proofs, wheel_sha):
     wheel = verify_wheel(dist, info, wheel_sha)
+    skills = skill_hashes(info, wheel)
     rows = []
     for os_name, py in MATRIX:
         folder = proofs / f"proof-{os_name}-{py}"
@@ -142,17 +158,23 @@ def seal(info, dist, proofs, wheel_sha):
                         require(hashlib.file_digest(entry, "sha256").hexdigest() == wheel_sha,
                                 "Kit contains a different wheel")
         report = json.loads((folder / "report.json").read_bytes())
-        require(report == proof(info, os_name, py, wheel_sha, kits)
-                and {p.name for p in folder.iterdir()} == {"report.json", *kits},
+        require(report == proof(info, os_name, py, wheel_sha, kits, skills)
+                and {p.name for p in folder.iterdir()} == {"report.json", "skills", *kits}
+                and {p.name: digest(p) for p in (folder / "skills").iterdir()} == skills,
                 "Incomplete or mismatched proof")
+        if not rows:
+            for name in skills:
+                shutil.copyfile(folder / "skills" / name, dist / name)
         for name in kits:
             shutil.copyfile(folder / name, dist / name)
         rows.append(report)
     save(dist / "compatibility.json", rows)
     notes = (f"AAG {info['tag']} · {info['commit']}\n\n"
-             f"Wheel Python e kits Windows x64 3.12/3.13 (minimal e MCP). "
+             f"Wheel Python, skill initialize-aag, pacote de skills e kits Windows x64 "
+             f"3.12/3.13 (minimal e MCP). "
              f"Confira SHA256SUMS por canal independente antes de executar.\n\n"
              f"[Instalação](https://github.com/{REPO}/blob/{info['commit']}/docs/how-to/installation.md)"
+             f" · [Inicialização](https://github.com/{REPO}/blob/{info['commit']}/docs/how-to/initialize-aag.md)"
              f" · [Mudanças](https://github.com/{REPO}/blob/{info['commit']}/CHANGELOG.md)"
              f" · [Provas](https://github.com/{REPO}/actions/runs/{os.environ['GITHUB_RUN_ID']})")
     (dist / "release-notes.md").write_text(notes, encoding="utf-8", newline="\n")
@@ -171,6 +193,7 @@ def checksums(dist):
 
 def verify_bundle(info, dist, sums_sha, wheel_sha):
     expected = {"release.json", "release-notes.md", "compatibility.json", "SHA256SUMS",
+                *build_skills.names(info["version"]),
                 wheel_name(info), *(kit_name(info, py, p) for py in SHELLS for p in PROFILES)}
     require({p.name for p in dist.iterdir()} == expected and
             all(p.is_file() and not p.is_symlink() for p in dist.iterdir()), "Unexpected release files")

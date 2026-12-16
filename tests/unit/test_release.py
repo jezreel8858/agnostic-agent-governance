@@ -12,7 +12,8 @@ import yaml
 
 from aag.contracts import distribution
 from aag.interfaces.cli import main
-from scripts import publish, release
+from aag.packs import load_manifest, read_pack_file
+from scripts import build_skills, publish, release
 
 ROOT = Path(__file__).resolve().parents[2]
 PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"]
@@ -94,8 +95,13 @@ def inputs(tmp_path, monkeypatch):
     with zipfile.ZipFile(wheel, "w") as archive:
         archive.writestr("test.dist-info/METADATA", f"Name: {INFO['name']}\nVersion: {INFO['version']}\n")
         archive.writestr("aag/contracts/build.json", json.dumps(INFO))
-        for folder in ("contracts/v1", "packs/software-engineering", "adapters/skills/seeds"):
+        for folder in ("contracts/v1", "adapters/skills/seeds"):
             archive.writestr(f"aag/{folder}/file.json", "{}")
+        paths = ["manifest.json"]
+        for skill in load_manifest()["skills"]:
+            paths.extend((skill["path"], *skill.get("references", [])))
+        for path in paths:
+            archive.writestr("aag/packs/software-engineering/" + path, read_pack_file(path))
     sha = release.digest(wheel)
     for os_name, py in release.MATRIX:
         folder = tmp_path / f"proof-{os_name}-{py}"
@@ -107,7 +113,8 @@ def inputs(tmp_path, monkeypatch):
                 with zipfile.ZipFile(kit, "w") as archive:
                     archive.write(wheel, "wheels/" + wheel.name)
                 kits[kit.name] = release.digest(kit)
-        release.save(folder / "report.json", release.proof(INFO, os_name, py, sha, kits))
+        skills = build_skills.build(folder / "skills")
+        release.save(folder / "report.json", release.proof(INFO, os_name, py, sha, kits, skills))
     return dist, tmp_path, sha
 
 
@@ -116,7 +123,11 @@ def test_only_promote_original_run_and_exact_bytes(inputs, monkeypatch):
     sums = release.seal(INFO, *inputs)
     wheel = release.verify_bundle(INFO, dist, sums, sha)
     assert release.digest(wheel) == sha
-    assert len(list(dist.glob("*.zip"))) == 4
+    assert len(list(dist.glob("*.zip"))) == 6
+    for name in build_skills.names(INFO["version"]):
+        digest = release.digest(dist / name)
+        assert json.loads((dist / "release.json").read_bytes())["files"][name] == digest
+        assert f"{digest}  {name}\n" in (dist / "SHA256SUMS").read_text("utf-8")
     with monkeypatch.context() as m:
         m.setenv("GITHUB_RUN_ID", "124")
         with pytest.raises(ValueError, match="workflow run"):
@@ -130,6 +141,24 @@ def test_kit_failure_blocks_sealing(inputs):
     dist, folder, _ = inputs
     report = folder / "proof-windows-3.13/report.json"
     release.save(report, {})
+    with pytest.raises(ValueError, match="proof"):
+        release.seal(INFO, *inputs)
+    assert not (dist / "SHA256SUMS").exists()
+
+
+@pytest.mark.parametrize("all_jobs", [False, True])
+def test_skill_archives_must_match_wheel_even_if_reports_agree(inputs, all_jobs):
+    dist, folder, _ = inputs
+    for os_name, py in release.MATRIX:
+        job = folder / f"proof-{os_name}-{py}"
+        kit = job / "skills" / build_skills.names(INFO["version"])[0]
+        kit.write_bytes(b"different bootstrap")
+        report = job / "report.json"
+        data = json.loads(report.read_bytes())
+        data["skills"][kit.name] = release.digest(kit)
+        release.save(report, data)
+        if not all_jobs:
+            break
     with pytest.raises(ValueError, match="proof"):
         release.seal(INFO, *inputs)
     assert not (dist / "SHA256SUMS").exists()

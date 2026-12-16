@@ -58,6 +58,16 @@ def check_parameters(project: dict, digest: str, name: str) -> dict:
             "configuration_digest": digest}
 
 
+def project_template(project_id: str) -> bytes:
+    config = {"schema_version": "1", "project_id": project_id,
+              "pack": "software-engineering", "checks": {}}
+    raw = yaml.safe_dump(config, sort_keys=False, allow_unicode=True).encode("utf-8")
+    if len(raw) > MAX_FILE_BYTES:
+        raise GovernanceError("invalid_project_config", "Project config exceeds size limit")
+    parse_project(raw)
+    return raw
+
+
 def initialize(root: Path, project_id: str | None = None) -> dict:
     folder = root / ".aag"
     if folder.is_symlink() or (folder.exists() and getattr(folder, "is_junction", lambda: False)()):
@@ -68,12 +78,7 @@ def initialize(root: Path, project_id: str | None = None) -> dict:
     if target.exists():
         config, digest = load_project(root)
         return {"status": "unchanged", "path": str(target), "project": config, "digest": digest}
-    config = {"schema_version": "1", "project_id": root.name if project_id is None else project_id,
-              "pack": "software-engineering", "checks": {}}
-    raw = yaml.safe_dump(config, sort_keys=False, allow_unicode=True).encode("utf-8")
-    if len(raw) > MAX_FILE_BYTES:
-        raise GovernanceError("invalid_project_config", "Project config exceeds size limit")
-    parse_project(raw)
+    raw = project_template(root.name if project_id is None else project_id)
     folder.mkdir(parents=True, exist_ok=True)
     try:
         with target.open("xb") as stream:

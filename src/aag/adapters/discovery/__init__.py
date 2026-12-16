@@ -81,11 +81,14 @@ def discover(
     admitted: dict[str, Path], allowed: list[Path], admit: str | None = None,
     dry_run: bool = False, initialize: Callable, load_project: Callable,
     check_root: Callable[[Path], None] | None = None, context: dict | None = None,
+    preview_workspace=None, preview_inventory=None, expected_batch=None,
 ) -> dict:
     """Detect, preview, and optionally materialize. Only ready rows can enter the index."""
     anchor = Path(os.path.abspath(anchor))
-    workspace = read_workspace(anchor, descriptor=descriptor)
-    entries, issues = collect(anchor, source, admitted, inventory, folders, jetbrains)
+    workspace = (preview_workspace if dry_run and preview_workspace else
+                 read_workspace(anchor, descriptor=descriptor))
+    entries, issues = collect(anchor, source, admitted, inventory, folders, jetbrains,
+                              preview_inventory if dry_run else None)
     if len(entries) > MAX_FOLDERS:
         raise GovernanceError("discovery_limit", "At most 128 folders")
     deadline = time.monotonic() + 30
@@ -167,6 +170,8 @@ def discover(
                               inventory=os.path.abspath(inventory) if inventory else None, issues=issues)
     if admit is not None and admit != digest:
         raise GovernanceError("workspace_admission_changed", "Review a fresh workspace sync --dry-run")
+    if expected_batch is not None and expected_batch != (rows, sorted(set(issues))):
+        raise GovernanceError("workspace_admission_changed", "Review a fresh onboarding plan")
     if not dry_run:
         for row in rows:
             if row["status"] == "would_initialize" or row["status"] == "needs_admission" and admit:

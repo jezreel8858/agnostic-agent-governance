@@ -1,5 +1,23 @@
 # Referência de configuração
 
+## Perfil de onboarding
+
+Na implementação posterior a 0.2.0, `--config` e `AAG_CONFIG_FILE` têm
+precedência sobre `--home/config/config.toml`. Use um TOML externo e caminhos
+absolutos para as opções de onboarding. O TOML criado com `--home` usa o
+runtime dessa instalação, respeitadas as substituições explícitas.
+Uma configuração nova habilita `parallel` e `collaboration`. Uma seleção
+existente é preservada e a prévia propõe as capacidades necessárias.
+O transporte recebe os argumentos de janela e escopo no perfil do operador.
+A seção de instruções do projeto permanece portátil.
+
+Em `state/onboarding/`, recibos por execução e cópias anteriores permitem
+recuperação. Mantenha todo o runtime privado, inclusive os backups que podem
+conter credenciais preexistentes. `state/inventories/` guarda seleções
+explícitas por conteúdo. `onboarding-profiles/` e `onboarding-selections/`
+em state registram uso compartilhado e versões externas selecionadas.
+Consulte [inicialização e reversão](../how-to/initialize-aag.md).
+
 O manifesto descreve o projeto. A configuração local da máquina define
 caminhos, ecossistemas e conexões opcionais. O descritor de janela identifica
 o agrupamento escolhido e não concede permissões.

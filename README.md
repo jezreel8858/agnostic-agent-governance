@@ -1,5 +1,21 @@
 # Agnostic Agent Governance (AAG)
 
+## Comece pela IDE
+
+**Na versão em desenvolvimento após 0.2.0**, o agente pode preparar o
+ambiente sem uma sequência de comandos manuais quando o host e as
+permissões permitirem.
+
+1. Disponibilize a [skill initialize-aag](docs/how-to/initialize-aag.md) verificada uma vez.
+2. Abra o projeto principal na IDE.
+3. Invoque `/initialize-aag` ou peça ao agente que use essa skill.
+4. Confira os projetos, as mudanças e as permissões. Decida quais admitir.
+5. Reinicie o MCP se indicado e abra um chat novo para trabalhar.
+
+Para a distribuição **0.2.0**, siga a [instalação manual](docs/how-to/installation.md).
+O [piloto de onboarding](docs/how-to/onboarding-pilot.md) separa o teste
+local do transporte das evidências que exigem a IDE.
+
 **Governança local e portátil para engenharia de software assistida por IA.**
 
 Use a IDE, o agente e o modelo de sua escolha. O AAG complementa os recursos

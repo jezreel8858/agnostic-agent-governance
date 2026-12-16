@@ -108,13 +108,18 @@ def read_settings(config: Path) -> dict:
     try:
         with config.open("rb") as stream:
             raw = stream.read(1_048_577)
-        if len(raw) > 1_048_576:
-            raise GovernanceError("invalid_local_config", "Local configuration exceeds 1 MiB")
-        values = tomllib.loads(raw.decode("utf-8-sig"))
     except FileNotFoundError as exc:
         raise GovernanceError("invalid_local_config", "File missing. Check --config or AAG_CONFIG_FILE") from exc
     except OSError as exc:
         raise GovernanceError("invalid_local_config", "Cannot open file. Check read permissions") from exc
+    return parse_settings(raw)
+
+
+def parse_settings(raw: bytes) -> dict:
+    if len(raw) > 1_048_576:
+        raise GovernanceError("invalid_local_config", "Local configuration exceeds 1 MiB")
+    try:
+        values = tomllib.loads(raw.decode("utf-8-sig"))
     except UnicodeError as exc:
         raise GovernanceError("invalid_local_config", "Save the operator file as UTF-8") from exc
     except (tomllib.TOMLDecodeError, RecursionError) as exc:

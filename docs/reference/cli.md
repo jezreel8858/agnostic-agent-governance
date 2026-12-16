@@ -1,5 +1,35 @@
 # Referência da CLI
 
+## Onboarding em desenvolvimento após 0.2.0
+
+`aag [--workspace ABS | --ecosystem ID] [--config ABS] [--runtime-dir ABS] onboard AÇÃO --host HOST [opções]`
+
+| Ação | Decisão e saída |
+|---|---|
+| `inspect` | Observa instalação, destinos, estado e impedimentos. Sem gravação. |
+| `plan` | Devolve o contrato da prévia e `plan_digest`. |
+| `apply --plan-digest SHA --authorize [--admit]` | Recalcula a mesma prévia. A última opção registra a decisão separada de admissão quando `admission_required`. |
+| `verify [--probe]` | Compara arquivos e inventário. O probe inicia stdio usando o executável verificado. |
+| `rollback --run-id ID --authorize` | Reverte apenas alterações pertencentes à execução, com conferência do conteúdo. |
+
+Use `--host copilot-jetbrains|copilot-vscode|copilot-cli|codex|claude`,
+`--scope user|project` (padrão pessoal), `--profile` e `--window` (ambos
+`default`), `--format json|human` (JSON por padrão). `--home` aponta para
+a instalação AAG e `--user-home` para a base pessoal do cliente.
+`--executable`, `--skills-dir`, `--instructions-file` e `--mcp-file` recebem
+caminhos absolutos. Em ecossistema informe `--anchor ABS`. Sem ecossistema
+ou workspace explícito usa-se a âncora informada ou o diretório atual.
+
+`--source registry|inventory|code-workspace|jetbrains|roots` seleciona
+descoberta. Use `--inventory ABS` ou repita `--root ABS` e, se necessário,
+`--alias NOME=ABS`. Com `--source roots` a cobertura é consultiva.
+`--allow ABS` amplia a leitura apenas nessa execução. Repita
+`--skill ID@DIGEST` para uma seleção externa aprovada de projeto.
+Veja o [procedimento completo](../how-to/initialize-aag.md).
+
+`mcp [--window ID] [--skill-scope user|project]` permite vincular uma janela
+existente ao processo. Omitir a nova opção de janela preserva o modo legado.
+
 ## Distribuição local
 
 | Comando | Efeito |

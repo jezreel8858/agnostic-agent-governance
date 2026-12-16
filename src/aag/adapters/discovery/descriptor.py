@@ -64,12 +64,14 @@ def read_workspace(anchor: Path, *, descriptor: Path | None = None) -> dict:
     return data
 
 
-def setup(anchor: Path, *, descriptor: Path | None = None, dry_run: bool = False) -> dict:
+def setup(anchor: Path, *, descriptor: Path | None = None, dry_run: bool = False,
+          preview_id: str | None = None) -> dict:
     anchor = Path(os.path.abspath(anchor))
     target = _location(anchor, descriptor)
     result = {"descriptor": str(target), "status": "unchanged", "diff": ""}
     if not direct(target, missing_ok=True):
-        data = {"schema_version": "1", "workspace_id": "wsp-" + uuid.uuid4().hex,
+        data = {"schema_version": "1", "workspace_id": (preview_id if dry_run and preview_id
+                                                       else "wsp-" + uuid.uuid4().hex),
                 "anchor": ".", "discovery": "ide"}
         validate("workspace", data)
         content = yaml.safe_dump(data, sort_keys=False)

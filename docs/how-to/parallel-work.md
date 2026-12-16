@@ -62,6 +62,24 @@ de proposta, libere a reserva e faça uma nova seleção.
 
 ## Retomar depois de reiniciar o MCP
 
+Com [initialize-aag](initialize-aag.md) e o
+[servidor vinculado](workspace-discovery.md#vincular-o-mcp-à-janela),
+o agente recupera o contexto mesmo em um chat novo. Quando precisar da
+seleção, consulte `workspace_inventory()`, identifique o projeto e reutilize
+o contexto enquanto for válido. Uma consulta MCP de demandas pode usar
+`work_context(request={"schema_version":"1","action":"list","reference":"BUG-123"})`.
+O transporte completa a janela omitida antes de validar o pedido v1.
+Recupere a demanda com `status`. Para um plano conhecido, use `plan_status`
+com `view="resume"` e o contexto do destino. A sessão e a reserva ainda
+precisam ser válidas para trabalhar na worktree.
+
+Em `inventory_conflict`, consulte o inventário vigente uma vez, sem
+redescobrir os projetos. Reconfirme a identidade do alvo, a demanda, a
+sessão e o destino. Pare se houver ambiguidade. Não repita efeitos
+automaticamente. Se o resultado anterior for incerto, reconcilie primeiro.
+
+Pela CLI, continue informando as referências explícitas.
+
 1. Com IDs conhecidos, use `work status WORK --window loja --session-ref SESSION`.
    Caso contrário, localize a demanda por `work list --window loja --reference BUG-123`.
    Havendo mais de uma, selecione explicitamente. O operador pode localizar
