@@ -60,7 +60,9 @@ def plan_risk(plan, scope, reason, observed):
     assessment = assess_risk(
         scope=scope, migration=bool(plan.get("migration")),
         complexity="high" if plan.get("risks") and plan.get("open_decisions") else None,
+        controls_available=reason not in {"control_unavailable", "operation_denied"},
         uncertain=reason in {"stale", "inconsistent", "needs_reconciliation", "failed",
+                             "protected_target", "observation_unavailable",
                              "running", "inconclusive", "plan_superseded"},
     )
     if not observed or assessment["profile"] != "high":

@@ -8,6 +8,11 @@ from aag.domain.serialization import canonical_digest
 
 # Role, safe next step, and explanation. Codes are stable across CLI and MCP.
 _ACTIONS = {
+    "protected_target": ("planning", "revise_scope", "O escopo inclui um alvo protegido pela política."),
+    "operation_denied": ("operator", "inspect_read_controls", "A leitura do escopo não está autorizada."),
+    "observation_unavailable": ("operator", "inspect_target", "Não foi possível observar o escopo declarado."),
+    "planned_creation": ("implementation", "review_creation", "O escopo inclui arquivo novo em diretório válido."),
+    "control_unavailable": ("operator", "restore_controls", "Falta um controle obrigatório para a operação."),
     "implementation_pending": ("implementation", "implement_within_scope", "A implementação está pendente."),
     "pending": ("implementation", "inspect_progress", "Há pendências no último relato de progresso."),
     "review_pending": ("review", "review_current_implementation", "A implementação atual exige revisão."),
@@ -49,14 +54,23 @@ def _entry(summary: dict, details: dict, current: bool, blocker: str | None,
            missing: list, complete: bool) -> dict:
     state = summary["state"]
     bounded = summary.get("bounded_status")
-    reusable = details.get("reuse", {}).get("reusable", False)
+    reuse = details.get("reuse", {})
+    reusable = reuse.get("reusable", False)
     blocked = []
     if not current:
         blocked.append("plan_superseded")
     if blocker:
         blocked.append(blocker)
+    if "control_unavailable" in reuse.get("invalidations", ()):
+        blocked.append("control_unavailable")
     if "unavailable" in summary and not blocker:
-        blocked.append("inconsistent")
+        failure = summary["unavailable"]
+        if failure in {"protected_target", "operation_denied"}:
+            blocked.append(failure)
+        elif summary["mode"] == "guided" and failure != "review_binding_mismatch":
+            blocked.append("observation_unavailable")
+        else:
+            blocked.append("inconsistent")
     if missing:
         blocked.append("dependency_unsatisfied")
     if bounded in _BLOCKING and bounded not in blocked:
@@ -69,7 +83,9 @@ def _entry(summary: dict, details: dict, current: bool, blocker: str | None,
     elif complete and reusable:
         reason = "governed_verified"
     elif state == "implementation_pending":
-        if reusable:
+        if details.get("planned_creation"):
+            reason = "planned_creation"
+        elif reusable:
             reason = "record_implementation"
         elif bounded == "ready":
             reason = "ready"

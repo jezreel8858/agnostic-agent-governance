@@ -69,6 +69,7 @@
     "status":{"enum":[null,"pending_approval","ready","running","needs_reconciliation","failed","incomplete","completed","superseded","stale"]},
     "state":{"$ref":"urn:aag:contracts:v1:plan-resume#/$defs/summary/properties/state"},
     "reason":{"enum":["pending","implementation_pending","review_pending","changes_requested","inconclusive","pending_approval","ready","incomplete",
+                      "protected_target","operation_denied","observation_unavailable","planned_creation","control_unavailable",
                       "stale","superseded","dependency_unsatisfied","running","failed","needs_reconciliation","plan_superseded","inconsistent",
                       "reported","governed_verified","record_implementation","no_eligible_task"]},
     "evidence":{

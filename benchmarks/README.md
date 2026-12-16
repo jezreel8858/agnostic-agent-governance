@@ -262,16 +262,20 @@ os checks e a validade detalhada da tarefa.
 | --- | ---: | ---: | ---: | ---: |
 | Base, plano completo e tarefa | 2 | 12.601 | 21 | 8 |
 | Evolution, plano completo e tarefa | 2 | 12.688 | 21 | 8 |
-| Evolution, resume com reuse | 1 | 1.938 | 14 | 4 |
-| Evolution, guidance com elegibilidade de todas as tarefas | 1 | 7.315 | 16 | 4 |
+| Base e Evolution, `resume` v1 | 1 | 1.162 | 14 | 4 |
+| Base, `resume` e tarefa | 2 | 10.659 | 21 | 8 |
+| Evolution, `resume` e tarefa | 2 | 10.746 | 21 | 8 |
+| Evolution, `resume_with_reuse` | 1 | 1.970 | 14 | 4 |
+| Evolution, `guidance` com elegibilidade de todas as tarefas | 1 | 7.315 | 16 | 5 |
 
-O plano completo isolado mediu 3.104 bytes em ambas as versões. O
-`resume` da base mediu 1.162 bytes. A informação adicional de reutilização
-aumentou a resposta individual. A referência `handoff` mediu 572 bytes e
-sua revalidação com orientação focal em outro processo, 2.903 bytes.
-Cada uma exigiu uma chamada. A inicialização até o handshake durou
-3.157 e 3.120 ms na base e 4.241 e 3.389 ms na árvore de trabalho. Uma
-execução por versão sob carga não permite concluir ganho de latência.
+O plano completo isolado mediu 3.104 bytes em ambas as versões. A visão
+`resume_with_reuse` reúne o mesmo `resume` v1 e a avaliação de cobertura
+do check. O ensaio confere a igualdade dos resumos e os IDs dos runs.
+Na orientação, as tarefas guiadas passam pela política de leitura e
+compartilham observações de arquivos dentro da consulta. A referência
+`handoff` mediu 572 bytes e sua revalidação com orientação focal em outro
+processo, 2.903 bytes. Cada uma exigiu uma chamada. As amostras sob carga
+não permitem concluir ganho de latência.
 As medições não incluem tokens, créditos nem validação nativa de IDE.
 
 ## Avaliação comportamental
@@ -308,8 +312,10 @@ abertura para leitura dentro da fixture. Não são todos os acessos nativos.
 Na árvore Evolution sobre `f0b55e3`, uma execução em Windows com Python
 3.12.4 reconheceu 14 casos do núcleo e distinguiu os 14 controles negativos.
 Neste plano de três tarefas, a referência sem anexos mediu 546 bytes,
-frente a 923 de full, 1.282 de resume e 1.963 de guidance. A revalidação
-com documentos e orientação mediu 3.255 bytes. Memória e especificação
+frente a 923 de full, 1.282 de resume e 1.963 de guidance. Nesse corpus,
+resume usou 14 consultas e 6 aberturas. Guidance e handoff usaram 16 consultas
+e 8 aberturas cada. A revalidação com documentos e orientação mediu
+3.255 bytes, 24 consultas e 10 aberturas. Memória e especificação
 por ID usaram uma abertura cada. Auditoria e comparação em três versões
 usaram 39 e 28 aberturas. São custos de operações distintas, sem inferência
 de latência, economia em créditos ou desempenho do modelo.
