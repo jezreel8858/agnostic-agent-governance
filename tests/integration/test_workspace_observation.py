@@ -118,6 +118,95 @@ def test_reviewed_removal_and_reappearance_preserve_exact_previous_binding(opene
     assert window.selected()["projects"] == before["projects"]
 
 
+@pytest.mark.parametrize("operation", ["roots", "refresh", "sync"])
+def test_history_is_not_authority_to_restore_a_retired_project(opened, operation):
+    window, file, a, d = opened
+    before = window.selected()
+    inventory(file, a, a / "B")
+    window.sync(confirm=window.sync(dry_run=True)["selection_digest"])
+    retired = window.selected()
+    assert retired["generation"] == 3 and retired["admitted"] == before["admitted"]
+    if operation == "roots":
+        result = window.refresh(folders=[a, d])
+    else:
+        inventory(file, a, a / "B", d)
+        result = window.refresh() if operation == "refresh" else window.sync()
+    assert window.selected() == retired
+    assert result["generation"] == 3 and not result["complete"]
+    if operation != "sync":
+        assert result["candidates"] == [{"alias": "D", "path": str(d), "status": "previously_admitted"}]
+        assert "--confirm" in result["operator_action"]
+    inventory(file, a, a / "B", d)
+    review = window.sync(dry_run=True)
+    assert review["selection_digest"] and not review["admission_digest"]
+    assert review["projects"][1]["status"] == "previously_admitted"
+    window.sync(confirm=review["selection_digest"])
+    assert window.selected()["projects"] == before["projects"]
+    with pytest.raises(GovernanceError, match="Review a fresh"):
+        window.sync(confirm=review["selection_digest"])
+
+
+def test_concurrent_confirmation_cannot_overwrite_newer_modules_or_restore_history(opened, monkeypatch):
+    window, file, a, d = opened
+    inventory(file, a)
+    window.sync(confirm=window.sync(dry_run=True)["selection_digest"])
+    inventory(file, a, d)
+    reviewed = window.sync(dry_run=True)["selection_digest"]
+    publish = window.index.publish
+
+    def concurrent(*args, **kwargs):
+        monkeypatch.setattr(window.index, "publish", publish)
+        inventory(file, a, a / "C")
+        assert window.sync()["generation"] == 3
+        inventory(file, a, d)
+        return publish(*args, **kwargs)
+
+    monkeypatch.setattr(window.index, "publish", concurrent)
+    with pytest.raises(GovernanceError) as failure:
+        window.sync(confirm=reviewed)
+    assert failure.value.code == "inventory_conflict"
+    with pytest.raises(GovernanceError) as failure:
+        window.sync(confirm=reviewed)
+    assert failure.value.code == "workspace_admission_changed"
+    current = window.selected()
+    assert current["generation"] == 3 and len(current["projects"]) == 1
+    assert list(current["modules"].values()) == [["C"]]
+
+
+def test_retired_checkout_cannot_be_replaced_or_bypass_new_admission(opened, tmp_path):
+    window, file, a, d = opened
+    original = window.selected()
+    inventory(file, a)
+    window.sync(confirm=window.sync(dry_run=True)["selection_digest"])
+    retired = window.selected()
+    inventory(file, a, d)
+    reviewed = window.sync(dry_run=True)["selection_digest"]
+    (d / ".git").rename(d / "saved")
+    replacement = repository(tmp_path / "replacement") / ".git"
+    replacement.rename(d / ".git")
+    assert observe(window)["changes"] == [
+        {"alias": "D", "status": "identity_changed", "reason": "checkout_changed"}]
+    result = window.refresh(folders=[a, d])
+    assert not result["candidates"] and result["pending"] == [{"folder": "D", "reason": "checkout_changed"}]
+    with pytest.raises(GovernanceError) as failure:
+        window.sync(confirm=reviewed)
+    assert failure.value.code == "workspace_admission_changed" and window.selected() == retired
+    (d / ".git").rename(replacement)
+    (d / "saved").rename(d / ".git")
+    e = repository(tmp_path / "E")
+    inventory(file, a, d, e)
+    assert [p["status"] for p in window.refresh()["candidates"]] == ["previously_admitted", "needs_admission"]
+    assert not (e / ".aag").exists() and window.selected() == retired
+    with pytest.raises(GovernanceError) as failure:
+        window.sync(confirm=reviewed)
+    assert failure.value.code == "workspace_admission_changed"
+    review = window.sync(dry_run=True)
+    assert review["admission_digest"] and not review["selection_digest"]
+    assert window.sync(admit=review["admission_digest"])["complete"]
+    active = window.selected()["projects"]
+    assert len(active) == 3 and all(active[ref] == row for ref, row in original["projects"].items())
+
+
 def test_no_implicit_target_or_fallback_for_ambiguous_or_unavailable_checkout(opened, tmp_path):
     window, file, a, d = opened
     assert "target" not in observe(window)

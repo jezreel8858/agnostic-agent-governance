@@ -67,9 +67,17 @@ agente. O AAG não procura outros repositórios ao lado da âncora.
 Ao fechar D, `not_observed` indica apenas ausência na resposta. Com
 cobertura completa pode haver uma retirada a revisar na prévia. Sem
 retirada autorizada, a reabertura com a mesma identidade reutiliza o
-vínculo. Após retirada, `previously_admitted` pode indicar um retorno
-a confirmar pela CLI. Já `unavailable`, `identity_changed` ou suspensão
-exigem verificar o checkout e o banco. Nunca redirecione a análise para A.
+vínculo. Após a retirada, a janela conserva a identidade histórica de D.
+Se essa identidade voltar, `previously_admitted` indica um candidato à
+readmissão. Já `unavailable`, `identity_changed` ou suspensão exigem
+verificar o checkout e o banco. Nunca redirecione a análise para A.
+
+Mesmo após reiniciar o servidor, `workspace_roots()` e
+`workspace_inventory(refresh=true)` mantêm D fora dos projetos ativos.
+Quando a janela permite exibir o candidato, ele aparece em `candidates`
+sem contexto ou referência operacional. Uma janela vinculada a um
+ecossistema continua ocultando os projetos fora da seleção. Um inventário
+explícito recusa `workspace_roots()` com `inventory_restricted`.
 
 ### Escolher a evidência disponível
 
@@ -197,8 +205,9 @@ novos, repita a prévia e a confirmação. O AAG preserva configurações e
 perfis existentes. O inicializador de projeto só cria manifestos ausentes
 e usa checks vazios. Revise manifestos inválidos no próprio projeto.
 
-O digest vincula janela, âncora, geração, projetos ativos, fonte, arquivo
-de inventário, cobertura e composição observada. Inclui destinos físicos,
+O digest vincula o estado anterior da janela, inclusive o histórico,
+a seleção ativa, a geração e os módulos, à fonte, ao arquivo de inventário,
+à cobertura e à composição observada. Inclui destinos físicos,
 módulos, aliases e digests dos manifestos, inclusive dos projetos já
 admitidos. A ordem das pastas e o avanço de HEAD não alteram o lote.
 Confira em `removals` os aliases que sairão da janela se a sincronização
@@ -217,11 +226,19 @@ na janela. Autorizações de efeitos e reservas de edição seguem separadas.
 
 Consulte `observation.changes`. Para um candidato da fonte configurada,
 execute `aag workspace sync --window loja --dry-run`. Reveja a seleção física
-em ambiente privado. Use `--admit` com o digest dessa prévia somente após
-aprovação do lote e das admissões. Se `observation.source` for `roots`,
-confira os caminhos absolutos na IDE e informe explicitamente as raízes que
-deseja revisar. Por exemplo, ao acrescentar E à janela de A, use o mesmo
-TOML e ecossistema do servidor.
+em ambiente privado e confirme somente após autorização do operador.
+
+| Resultado da prévia | Decisão na mesma CLI |
+|---|---|
+| D voltou com `previously_admitted` e não há projeto novo | Use `--confirm` com `selection_digest`. A referência original de D volta em um contexto da nova geração. |
+| Há um `needs_admission`, inclusive junto com o retorno de D | Confira o lote inteiro e use `--admit` com `admission_digest`. |
+| Identidade alterada ou prévia desatualizada | Restaure o vínculo original quando necessário e gere outra prévia. |
+
+Uma sincronização sem digest mantém D retirado. Se a única evidência do
+retorno vier de `roots/list` e o arquivo salvo continuar sem D, decida se
+vai atualizar o arquivo ou revisar uma lista explícita de raízes. Para a
+lista, confira os caminhos absolutos na IDE e use o mesmo TOML e ecossistema
+do servidor. O exemplo a seguir acrescenta o novo projeto E à janela de A.
 
 ```powershell
 $roots = @('--window', 'loja', '--source', 'roots', '--root', 'D:/workspace/A', '--root', 'D:/workspace/E')
@@ -230,8 +247,8 @@ $preview.projects | Format-Table alias, path, status, reason, diff
 $preview.admission_digest
 ```
 
-Após revisar, repita os mesmos argumentos com `--admit` e o digest da
-prévia local, por exemplo `aag workspace sync @roots --admit $preview.admission_digest`.
+Para admitir o novo E, repita os mesmos argumentos com
+`aag workspace sync @roots --admit $preview.admission_digest`.
 Essa lista tem cobertura parcial, conserva os projetos ausentes e mantém a
 fonte configurada. Consulte `workspace_inventory(observe="auto")` na mesma
 conexão para obter os contextos da geração atual.

@@ -15,6 +15,7 @@ from aag.adapters.storage.paths import config_location, parse_settings, private_
 from aag.adapters.storage.preflight import inspect_pack, parallel_readiness
 from aag.contracts.capabilities import groups, tool_names
 from aag.contracts.distribution import embedded_root, identity, provenance, standalone_entry
+from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
 from aag.domain.work import require
 
@@ -148,14 +149,31 @@ def inspect_environment(options, paths, raw):
     return environment, candidate, settings, args, tools, problems, readiness
 
 
-def inventory_file(roots, aliases, state, window):
+def inventory_file(roots, aliases, state, window, *, previous, read):
+    """Keep an equivalent legacy file in place. Only recognize our content-addressed format."""
     entries = []
-    for root in roots:
+    for root in sorted(roots, key=str):
         checked(root)
         alias = aliases.get(str(root))
         entries.append({"path": str(root), **({"alias": alias} if alias else {})})
     if aliases.keys() - {str(r) for r in roots} or len(set(roots)) != len(roots):
         raise GovernanceError("invalid_workspace_inventory", "Select each named path once")
-    raw = json.dumps({"schema_version": "1", "complete": True, "folders": entries},
-                     ensure_ascii=False, sort_keys=True).encode()
-    return state / "inventories" / window / (digest(raw) + ".json"), raw
+    directory = state / "inventories" / window
+
+    def serialize(folders):
+        return json.dumps({"schema_version": "1", "complete": True, "folders": folders},
+                          ensure_ascii=False, sort_keys=True).encode()
+
+    raw = serialize(entries)
+    target = directory / (digest(raw) + ".json")
+    if previous and previous.parent == directory and re.fullmatch(r"[0-9a-f]{64}\.json", previous.name):
+        prior = read(previous)
+        if prior is not None:
+            require(digest(prior) == previous.stem, "inventory_conflict", "Restore the private inventory file")
+            data = validate("workspace_inventory", json.loads(prior))
+            if (prior == serialize(data["folders"])
+                    and all(Path(row["path"]).is_absolute() for row in data["folders"])):
+                if sorted(data["folders"], key=lambda item: item["path"]) == entries:
+                    return previous, prior, True
+                return target, raw, True
+    return target, raw, False

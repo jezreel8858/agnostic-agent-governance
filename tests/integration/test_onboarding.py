@@ -1,18 +1,21 @@
 """One CLI for preview, application, diagnostics and partial recovery on local files."""
 
+import asyncio
 import json
 import os
 import subprocess
 from pathlib import Path
 
 import pytest
+from test_workspace_discovery import inventory, repository
 
-from aag.adapters.storage.onboarding import OnboardingFiles
+from aag.adapters.storage.onboarding import OnboardingFiles, digest
 from aag.application.service import import_seeds, parallel_runtime, skill_library
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
 from aag.domain.serialization import canonical_digest
 from aag.interfaces.cli import main
+from aag.interfaces.mcp import create_server
 from aag.packs import load_manifest
 
 
@@ -173,6 +176,168 @@ def test_assisted_inventory_focal_repair_and_stale_selection(session):
     reference.write_bytes(b"private edit")
     assert run("plan", status=1)["conflicts"]
     assert reference.read_bytes() == b"private edit"
+
+
+def roots(*folders):
+    return [item for path in folders for item in ("--root", path)]
+
+
+@pytest.mark.parametrize("count", [2, 11])
+def test_reordered_private_roots_preserve_aliases_without_writes(session, count):
+    run, apply, _, a, tools = session
+    others = [repository(a.parent / f"repo-{i}") for i in range(1, count)]
+    names = ["--alias", f"api={a}", "--alias", f"web={others[-1]}"]
+    options = [*roots(*others, a), *names]
+    plan = run("plan", *options)
+    assert apply(plan, *options)["generation"] == 2
+    config = tools / "config/config.toml"
+    window = parallel_runtime(config_file=config, workspace=a).windows
+    first = window.selected()
+    stamps = {p: p.stat().st_mtime_ns for p in tools.rglob("*") if p.is_file()}
+    reverse = [*roots(a, *reversed(others)), *names]
+    again = run("plan", *reverse)
+    assert not again["admission_required"] and not again["changes"]
+    assert again["plan_digest"] == run("plan", *options)["plan_digest"]
+    assert again["anchor"] == str(a) and len(again["projects"]) == count
+    aliases = {row["path"]: row["alias"] for row in again["projects"]}
+    assert aliases[str(a)] == "api" and aliases[str(others[-1])] == "web"
+    result = run("apply", *reverse, "--authorize", "--plan-digest", again["plan_digest"])
+    assert result["status"] == "unchanged" and result["run_id"] is None and result["generation"] == 2
+    assert stamps == {p: p.stat().st_mtime_ns for p in tools.rglob("*") if p.is_file()}
+    assert first == window.selected()
+    if count == 11 and plan["environment"]["mcp"]:
+        from test_mcp_windows import call
+
+        async def check():
+            server = create_server(a, config_file=config, window="default")
+            await call(server, "workspace_roots", "inventory_restricted")
+            assert len((await call(server, "workspace_inventory", refresh=True))["projects"]) == 11
+
+        asyncio.run(check())
+
+
+def test_private_module_updates_keep_generation_and_pending_after_restart(session):
+    run, apply, _, a, tools = session
+    config = tools / "config/config.toml"
+    config.parent.mkdir(parents=True)
+    config.write_text(f"runtime_dir='{(tools / 'runtime').as_posix()}'\n"
+                      "[mcp]\ncapabilities=['parallel','collaboration','operations']\n", encoding="utf8")
+    subprocess.run(["git", "init", "-q", str(a)], check=True)
+    d = repository(a.parent / "D")
+    b, c = a / "B", a / "C"
+    b.mkdir()
+    c.mkdir()
+    initial = run("plan", *roots(a, d))
+    assert apply(initial, *roots(a, d))["generation"] == 2
+    window = parallel_runtime(config_file=config, workspace=a).windows
+    first = window.selected()
+    context = next(row["context"] for row in window.inventory(first)["projects"] if row["alias"] != "D")
+    if initial["environment"]["mcp"]:
+        server = create_server(a, config_file=config, window="default")
+    generations, decisions = [], []
+    for modules in ([b], [b, c], [c]):
+        options = roots(a, *modules, d)
+        plan = run("plan", *options)
+        assert [row["kind"] for row in plan["changes"]] == ["inventory"]
+        args = [*options, "--plan-digest", plan["plan_digest"]]
+        assert run("apply", *args, status=2) == "operator_authorization_required"
+        decisions.append(plan["admission_required"])
+        result = apply(plan, *options) if plan["admission_required"] else run("apply", *args, "--authorize")
+        generations.append(result["generation"])
+        assert result["status"] == "applied"
+        current = window.selected()
+        assert current["projects"] == first["projects"] and current["admitted"] == first["admitted"]
+        assert current["modules"] == {context["project_ref"]: [folder.name for folder in modules]}
+    assert generations == [2, 2, 2] and decisions == [False, False, False]
+    assert not any((folder / ".aag").exists() for folder in (b, c))
+    assert len(list(tools.rglob("runs.sqlite3"))) == 2
+    if initial["environment"]["mcp"]:
+        from test_mcp_windows import call
+
+        async def check():
+            for client in (server, create_server(a, config_file=config, window="default")):
+                assert not (await call(client, "pending", work_context=context))["items"]
+                result = await call(client, "workspace_inventory", observe="force", modules=True)
+                assert len(result["projects"]) == 2 and not result["observation"]["changed"]
+                assert ["C"] in result["observation"]["modules"].values()
+
+        asyncio.run(check())
+    # The first inventory already exists. Publishing the change still matters.
+    back = run("plan", *roots(d, a))
+    assert not back["changes"] and not back["admission_required"]
+    assert "inventory_update" in back["diagnostics"]
+    assert not run("verify", *roots(d, a), status=1)["evidence"]["inventory"]
+    assert run("apply", *roots(d, a), "--authorize", "--plan-digest", back["plan_digest"])["generation"] == 2
+    assert not window.selected().get("modules") and window.selected()["inventory"] == first["inventory"]
+
+
+def test_legacy_private_inventory_is_reused_only_with_verified_content(session):
+    run, apply, _, a, tools = session
+    d = repository(a.parent / "D")
+    args = [*roots(a, d), "--alias", f"front={d}"]
+    assert apply(run("plan", *args), *args)["status"] == "applied"
+    window = parallel_runtime(config_file=tools / "config/config.toml", workspace=a).windows
+    canonical = Path(window.selected()["inventory"])
+    rows = [{"path": str(d), "alias": "front"}, {"path": str(a)}]
+    raw = json.dumps({"folders": rows, "complete": True, "schema_version": "1"},
+                     ensure_ascii=False, sort_keys=True).encode()
+    legacy = canonical.with_name(digest(raw) + ".json")
+    assert legacy != canonical
+    legacy.write_bytes(raw)
+    assert window.sync(source="inventory", inventory=legacy)["complete"]
+    previous = window.selected()
+    plan = run("plan", *args)
+    assert not plan["changes"] and not plan["admission_required"]
+    assert apply(plan, *args)["status"] == "unchanged" and window.selected() == previous
+    legacy.write_bytes(raw + b" ")
+    assert run("plan", *args, status=2) == "inventory_conflict"
+    assert window.selected() == previous
+
+
+def test_private_selection_still_requires_review_for_projects_and_policy(session):
+    run, apply, _, a, tools = session
+    d = repository(a.parent / "D")
+    initial = roots(a)
+    assert apply(run("plan", *initial), *initial)["generation"] == 2
+    runtime = parallel_runtime(config_file=tools / "config/config.toml", workspace=a)
+    window = runtime.windows
+    original = window.selected()
+    old = window.inventory(original)["projects"][0]["context"]
+    both = roots(a, d)
+    addition = run("plan", *both)
+    assert addition["admission_digest"] and addition["admission_required"]
+    assert apply(addition, *both)["generation"] == 3
+    active = window.selected()
+    with pytest.raises(GovernanceError) as failure:
+        runtime.route(old)
+    assert failure.value.code == "inventory_conflict"
+    removal = run("plan", *initial)
+    assert removal["removals"] == ["D"] and removal["admission_required"]
+    assert run("apply", *initial, "--authorize", "--plan-digest", removal["plan_digest"],
+               status=2) == "admission_required"
+    assert window.selected() == active
+    assert apply(removal, *initial)["generation"] == 4
+    restored = run("plan", *both)
+    assert restored["admission_required"] and not restored["admission_digest"]
+    assert restored["projects"][1]["status"] == "previously_admitted"
+    assert run("apply", *both, "--authorize", "--plan-digest", restored["plan_digest"],
+               status=2) == "admission_required"
+    assert apply(restored, *both)["generation"] == 5
+    assert window.selected()["projects"] == active["projects"]
+    copied = inventory(a.parent / "custom.json", a, d)
+    explicit = ["--inventory", copied]
+    policy = run("plan", *explicit)
+    assert policy["admission_required"] and apply(policy, *explicit)["generation"] == 6
+    change_source = [*explicit, "--source", "code-workspace"]
+    source = run("plan", *change_source)
+    assert source["admission_required"] and apply(source, *change_source)["generation"] == 7
+    assert apply(policy, *explicit, status=2) == "onboarding_changed"
+    fresh = run("plan", *both)
+    (d / ".git").rename(d / "original")
+    subprocess.run(["git", "init", "-q", str(d)], check=True)
+    assert apply(fresh, *both, status=2) == "onboarding_changed"
+    assert run("plan", *both, status=1)["suspended"] == [{"alias": "D", "reason": "checkout_changed"}]
+    assert window.selected()["generation"] == 7
 
 
 def test_pending_never_admitted_and_mcp_is_optional(session, monkeypatch):

@@ -293,7 +293,7 @@ class Windows:
         result.update(discovery_source=report["source"], complete=report["complete"], issues=report["issues"],
                       candidates=[], pending=[], outside_policy=[])
         for item in report["projects"]:
-            if item["status"] == "needs_admission":
+            if item["status"] in {"needs_admission", "previously_admitted"}:
                 result["candidates"].append({k: item[k] for k in ("alias", "path", "status")})
             elif item["status"] != "ready":
                 reason = item.get("reason", item["status"])
@@ -301,10 +301,12 @@ class Windows:
                 result[group].append({"folder": Path(item["path"]).name[:64], "reason": reason})
         if result["candidates"]:
             roots = " --source roots --root PATH [--root PATH ...]" if folders is not None else ""
+            new = any(row["status"] == "needs_admission" for row in result["candidates"])
+            option = "--admit" if new else "--confirm"
             result["operator_action"] = (
                 "Operator only. With the same configuration and ecosystem, run "
                 f"aag workspace sync --window={self.index.window}{roots} --dry-run, "
-                "review paths, removals and diffs, then replace --dry-run with --admit DIGEST from that preview.")
+                f"review paths, removals and diffs, then replace --dry-run with {option} DIGEST from that preview.")
         return result
 
     def preview_setup(self, anchor):
@@ -321,8 +323,10 @@ class Windows:
                 "admitted": {}, "projects": {}, "source": "registry", "inventory": None}, report
 
     def sync(self, *, source=None, inventory=None, folders=None, dry_run=False, admit=None, confirm=None,
-             preview_snapshot=None, preview_inventory=None, expected_batch=None, refreshing=False):
+             preview_snapshot=None, preview_inventory=None, expected_batch=None, refreshing=False,
+             managed_from=None):
         current = preview_snapshot if dry_run and preview_snapshot else self.selected()
+        baseline = canonical_digest(current)
         # A roots/list round trip can overlap an operator switching to a restricted inventory.
         if folders is not None and (self.bound or refreshing):
             self.check_roots(current)
@@ -335,10 +339,11 @@ class Windows:
         require(inventory is None or source in {"inventory", "code-workspace", "jetbrains"},
                 "invalid_discovery_source", "Choose an inventory source explicitly")
         descriptor = current["descriptor"]
-        known = current["admitted"]
-        paths = {Path(v["path"]): v for v in known.values()}
+        # History reserves aliases and physical identities. Only projects in the
+        # current selection may reuse that binding without a reviewed digest.
+        paths = {Path(v["path"]): v for v in current["admitted"].values()}
         admitted = {v["alias"]: p for p, v in paths.items()}
-        for entry in known.values():
+        for entry in paths.values():
             self._registration(entry)
         admitted.update(self.registered)
         if self.bound and self.check_registered:
@@ -354,16 +359,24 @@ class Windows:
                         "project_redirected", "Restore the admitted directory")
                 self.check_binding(path, paths[path])
 
+        def returning(path, checkout):
+            previous = paths.get(path)
+            if previous is None:
+                return False
+            require((checkout["workspace_id"], checkout["repository_id"]) ==
+                    (previous["checkout_id"], previous["repository_id"]),
+                    "checkout_changed", "Restore the admitted checkout")
+            return previous["project_ref"] not in current["projects"]
+
         report = self.discovery.discover(
             anchor, descriptor=Path(descriptor) if descriptor else None, source=source,
             inventory=inventory, folders=folders, jetbrains=self.settings.get("jetbrains"),
             active_paths=[Path(item["path"]) for item in current["projects"].values()],
             admitted=admitted, allowed=[Path(p) for p in self.settings.get("allowed", [])],
             admit=admit, confirm=confirm, dry_run=dry_run, initialize=self.initialize, load_project=self.load_project,
-            check_root=check_root, preview_workspace=preview_snapshot, preview_inventory=preview_inventory,
-            expected_batch=expected_batch, context={"window": self.index.window, "scope": current["scope"],
-                                            "generation": current["generation"],
-                                            "active": sorted(current["projects"])})
+            check_root=check_root, returning=returning, preview_workspace=preview_snapshot,
+            preview_inventory=preview_inventory,
+            expected_batch=expected_batch, context={"window": self.index.window, "snapshot": baseline})
         require(report["workspace_id"] == current["workspace_id"],
                 "window_conflict", "Check the workspace descriptor")
         report.update(window=self.index.window, generation=current["generation"])
@@ -416,9 +429,10 @@ class Windows:
         if source != "roots":
             current.update(source=source, inventory=str(inventory.absolute()) if inventory else None)
         self.check_config()
-        report["generation"] = self.index.publish(generation, current)
-        if admit is None and report["generation"] != generation:
-            # The just-published snapshot supersedes any digest based on the previous generation.
+        report["generation"] = self.index.publish(generation, current, baseline=baseline, managed_from=managed_from)
+        if report["admission_digest"] and admit is None and (
+                report["generation"] != generation or canonical_digest({**current, "generation": generation}) != baseline):
+            # The reviewed input also includes the module baseline.
             report["admission_digest"] = None
         return report
 

@@ -71,7 +71,7 @@ class Onboarding:
             require(not plan["conflicts"], "onboarding_blocked", "Resolve all reported conflicts")
             require(not plan["admission_required"] or o.get("admit"), "admission_required",
                     "Review the entire composition and authorize admission separately")
-            if not plan["changes"] and not plan["admission_required"]:
+            if not plan["changes"] and not plan["admission_required"] and not self.replace_inventory:
                 return _result("apply", "unchanged", None, [], [], generation=plan["generation"])
             with self.files.lock():
                 return self._apply(plan)
@@ -85,7 +85,7 @@ class Onboarding:
         require(all(p.is_absolute() and ".." not in p.parts for p in self.inspections),
                 "invalid_discovery_source", "Choose explicit absolute inspection limits")
         if source != "roots":
-            self.inspections.extend(roots)
+            self.inspections.extend(sorted(roots, key=str))
         windows = self.windows(True, self.inspections)
         current, setup = windows.preview_setup(self.anchor)
         self.new_window = setup is not None
@@ -98,10 +98,13 @@ class Onboarding:
             descriptor = current["descriptor"]
             self.files.read(Path(descriptor) if descriptor else self.anchor / ".aag" / "workspace.yaml")
         preview = None
+        managed = False
         if roots and source != "roots":
             require(source in (None, "inventory"), "ambiguous_inventory", "Select an explicit inventory")
             source = "inventory"
-            inventory, preview = self.inventory(roots, o["aliases"], self.paths.state, o["window"])
+            previous = Path(current["inventory"]) if current["source"] == "inventory" else None
+            inventory, preview, managed = self.inventory(roots, o["aliases"], self.paths.state, o["window"],
+                                                         previous=previous, read=self.files.read)
             require(self.files.read(inventory) in (None, preview), "inventory_conflict",
                     "Restore the private inventory file")
             self.files.add(inventory, preview, "inventory")
@@ -127,9 +130,14 @@ class Onboarding:
                 path = Path(row["path"]) / ".aag" / "project.yaml"
                 self.files.add(path, self.template(row["alias"]), "project")
                 self.manifests.append(path)
-        return bool(setup or self.manifests or report["removals"] or report["admission_digest"]
-                    or source != current["source"] or (str(inventory) if inventory else None) != current["inventory"]
-                    or set(self.candidates) != {Path(e["path"]) for e in current["projects"].values()})
+        changed_file = (str(inventory) if inventory else None) != current["inventory"]
+        admission = bool(setup or self.manifests or report["removals"] or report["admission_digest"]
+                         or source != current["source"] or (changed_file and not managed)
+                         or set(self.candidates) != {Path(e["path"]) for e in current["projects"].values()})
+        # A previous module selection can already exist on disk. It still has
+        # to become the selected inventory under the reviewed plan.
+        self.replace_inventory = changed_file and not admission
+        return admission
 
     def _plan(self, external):
         o = self.options
@@ -156,6 +164,8 @@ class Onboarding:
             diagnostics.append("mcp_capabilities_missing")
         if self.new_window:
             diagnostics.append("window_missing")
+        if self.replace_inventory:
+            diagnostics.append("inventory_update")
         if self.present["suspended"]:
             conflicts.append("project_suspended")
         if report["issues"] or any(p["status"] == "pending" for p in report["projects"]):
@@ -181,7 +191,7 @@ class Onboarding:
         self.files.track_profile()
         changes = self.files.changes()
         basic = env["available"] and self.raw is not None and not conflicts and config == self.raw
-        inventory = bool(not admission and self.present["projects"] and not conflicts)
+        inventory = bool(not admission and not self.replace_inventory and self.present["projects"] and not conflicts)
         capabilities = groups(self.settings)
         readiness.update(
             initialization="verified" if basic else "not_verified",
@@ -220,7 +230,9 @@ class Onboarding:
             windows.setup(self.anchor)
         require(windows.selected() == self.snapshot, "inventory_conflict", "Review a new inventory")
         batch = (self.report["projects"], self.report["issues"])
-        synced = windows.sync(**self.sync, admit=self.report["admission_digest"], expected_batch=batch)
+        synced = windows.sync(**self.sync, admit=self.report["admission_digest"],
+                              confirm=self.report["selection_digest"], expected_batch=batch,
+                              managed_from=self.snapshot["inventory"] if self.replace_inventory else None)
         current = windows.selected()
         inventory = windows.inventory(current)
         require(synced["complete"] and not inventory["suspended"]
@@ -240,7 +252,7 @@ class Onboarding:
                     continue  # Only workspace sync may initialize an admitted project.
                 self.files.write(row)
                 changed.append(row["path"])
-            if plan["admission_required"]:
+            if plan["admission_required"] or self.replace_inventory:
                 generation = self._publish()
                 changed.extend(map(str, self.manifests))
             self.files.verify_targets()
@@ -258,7 +270,7 @@ class Onboarding:
         conflicts = plan["conflicts"]
         kinds = {kind for _, _, kind in host.targets}
         verified = "skill" in kinds and not changes.intersection({"skill", "reference"}) and not host.conflicts
-        inventory = not plan["admission_required"] and not plan["suspended"] and not plan["issues"]
+        inventory = not (plan["admission_required"] or self.replace_inventory or plan["suspended"] or plan["issues"])
         evidence = {
             "executable": env["available"] and "executable_mismatch" not in conflicts,
             "configuration": "configuration" not in changes,

@@ -159,6 +159,7 @@ def discover(
     admitted: dict[str, Path], allowed: list[Path], admit: str | None = None,
     dry_run: bool = False, initialize: Callable, load_project: Callable,
     check_root: Callable[[Path], None] | None = None, context: dict | None = None,
+    returning: Callable[[Path, dict], bool] | None = None,
     preview_workspace=None, preview_inventory=None, expected_batch=None, confirm=None, active_paths=(),
 ) -> dict:
     """Detect, preview, and optionally materialize. Only ready rows can enter the index."""
@@ -201,6 +202,8 @@ def discover(
                            diff=f"+ .aag/project.yaml (project_id={alias}, checks={{}})")
             if row["new"]:
                 row.update(status="needs_admission", diff=f"+ {alias} -> {root}\n" + row["diff"])
+            elif returning and returning(root, row):
+                row.update(status="previously_admitted")
             else:
                 row.update(status="ready" if row["manifest_digest"] else "would_initialize")
         except (ValueError, OSError, RecursionError) as exc:
@@ -216,6 +219,8 @@ def discover(
         raise GovernanceError("workspace_admission_changed", "Review a fresh onboarding plan")
     if not dry_run:
         for row in rows:
+            if row["status"] == "previously_admitted" and (confirm or admit):
+                row.update(status="ready")
             if row["status"] == "would_initialize" or row["status"] == "needs_admission" and admit:
                 root = Path(row["path"])
                 try:

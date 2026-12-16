@@ -61,6 +61,27 @@ contextos atualizados. O [guia da janela](workspace-discovery.md) explica as
 fontes, as prévias e os casos em que será preciso selecionar um alvo.
 Uma mudança de pastas, por si só, dispensa reinstalação, `doctor` e `self-test`.
 
+### Reaplicar uma seleção com várias raízes
+
+Em `onboard plan`, repita `--root` para as pastas da seleção completa.
+A âncora continua sendo a de `--workspace` ou `--anchor`. Cada `--alias`
+acompanha o caminho indicado. Se a única diferença for a ordem, a aplicação
+retorna `unchanged`, sem novo recibo ou gravação. Isso vale também para um
+inventário privado íntegro gravado na ordem antiga.
+
+Se A e D têm repositórios próprios e B e C são pastas do Git de A, incluir
+B, incluir C e depois retirar B atualiza os módulos de A. Os dois projetos
+conservam os contextos e a geração. Confira `inventory_update` e os caminhos
+na prévia. Use o novo `plan_digest` e `--authorize` para aplicar a atualização,
+inclusive ao voltar a um arquivo privado que já existe. Nesse caso a lista
+de arquivos a gravar pode estar vazia. Com `admission_required=false`,
+omita `--admit`.
+
+Incluir, retirar ou readmitir um projeto independente, mudar de fonte ou
+selecionar outro inventário externo exige revisar a composição e autorizar
+`--admit` separadamente. Após a mudança, obtenha os novos contextos. Se D
+apenas reapareceu na IDE, siga o [procedimento de readmissão](workspace-discovery.md#admitir-uma-pasta-descoberta-pelo-mcp).
+
 ## Instalação pessoal e corporativa
 
 Selecione um único destino. Copilot usa preferencialmente

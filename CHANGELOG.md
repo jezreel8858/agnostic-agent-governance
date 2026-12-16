@@ -10,6 +10,11 @@ de versão não implica publicação automática em um registry.
   observação preserva admissões e reservas. `workspace sync --confirm`
   permite confirmar a composição revisada sem novas admissões. A descoberta
   JetBrains conserva vínculos ausentes da consulta à âncora.
+- Projetos retirados permanecem fora da seleção ativa até a readmissão
+  explícita. A reaparição por MCP conserva o histórico sem conceder acesso.
+- Reordenar `--root` no onboarding reutiliza o inventário privado. Atualizar
+  apenas os módulos do mesmo checkout preserva a geração e os contextos,
+  com autorização para publicar os metadados.
 
 - AAG-Onboarding acrescenta a skill autônoma `initialize-aag`, o pacote de
   skills e os comandos `onboard inspect`, `plan`, `apply`, `verify` e `rollback`.

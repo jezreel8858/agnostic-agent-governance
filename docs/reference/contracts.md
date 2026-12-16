@@ -18,6 +18,12 @@ A CLI conserva o digest de admissão da prévia e o apresenta ao sincronizar.
 Nenhuma ferramenta MCP faz aprovação administrativa. O resultado local
 não atesta o carregamento nativo de uma skill nem a continuidade em outro chat.
 
+Na inspeção e no plano, `projects[].status=previously_admitted` identifica
+um vínculo histórico válido fora da seleção ativa. Readmiti-lo exige a
+decisão de admissão do onboarding. O diagnóstico `inventory_update` indica
+que a seleção de módulos do inventário privado precisa ser aplicada.
+Essa atualização preserva os contextos dos mesmos projetos.
+
 O campo opcional `readiness` é aditivo em inspeção, plano e verificação v1.
 `initialization`, `mcp` e `project_selection` distinguem `verified` de
 `not_verified`. `planning` e `parallel_coordination` informam configuração

@@ -350,6 +350,40 @@ def test_explicit_selection_observes_only_saved_file_and_does_not_write_metrics(
     asyncio.run(scenario())
 
 
+@pytest.mark.parametrize("bound", [False, True])
+def test_ecosystem_roots_do_not_restore_retired_binding(profiles, monkeypatch, bound):
+    a, b, config = profiles
+    eco = Ecosystem("demo", config_file=config)
+    window = eco.parallel("live").windows
+    file = inventory(config.parent / "live.code-workspace", a, b)
+    window.setup(a)
+    window.sync(source="code-workspace", inventory=file)
+    original = window.selected()
+    inventory(file, a)
+    window.sync(confirm=window.sync(dry_run=True)["selection_digest"])
+    retired = window.selected()
+    server = create_server(ecosystem=eco, window="live" if bound else None)
+    host = Roots(a, b)
+    monkeypatch.setattr(server, "get_context", lambda: SimpleNamespace(session=host))
+
+    async def scenario():
+        result = await call(server, "workspace_roots", window="live")
+        assert [row["alias"] for row in result["projects"]] == ["A"]
+        if bound:
+            assert "candidates" not in result
+        else:
+            assert result["candidates"] == [{"alias": "B", "path": str(b), "status": "previously_admitted"}]
+        assert window.selected() == retired
+        options = {"source": "roots", "folders": [a, b]}
+        window.sync(**options, confirm=window.sync(**options, dry_run=True)["selection_digest"])
+        host.folders = (a,)
+        active = await call(server, "workspace_roots", window="live")
+        assert {row["alias"] for row in active["projects"]} == {"A", "B"}
+        assert window.selected()["projects"] == original["projects"]
+
+    asyncio.run(scenario())
+
+
 def test_old_roots_round_trip_cannot_publish_into_new_selection(profiles, monkeypatch):
     a, b, config = profiles
     windows = registry(profiles)
@@ -374,28 +408,97 @@ def test_old_roots_round_trip_cannot_publish_into_new_selection(profiles, monkey
     asyncio.run(scenario())
 
 
-def test_two_live_stdio_windows_restart_and_client_capabilities(profiles):
+@asynccontextmanager
+async def connect_window(config, a, window, host=None):
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
+    async def folders(_):
+        return await host.list_roots()
+
+    params = StdioServerParameters(
+        command=sys.executable, cwd=str(config.parent),
+        args=["-I", "-B", "-m", "aag", "--workspace", str(a), "--config", str(config),
+              "mcp", "--window", window])
+    async with (stdio_client(params, errlog=sys.stderr) as (read, write),
+                ClientSession(read, write, list_roots_callback=folders if host else None) as client):
+        await client.initialize()
+        yield client
+
+
+def test_cli_retirement_survives_stdio_roots_refresh_and_restart(profiles, capfd):
+    a, _, config = profiles
+    a.rmdir()
+    repository(a)
+    d = repository(config.parent / "D")
+    for name in ("B", "C"):
+        (a / name).mkdir()
+    file = inventory(config.parent / "live.code-workspace", a, a / "B", a / "C", d)
+    host = Roots(a, d)
+
+    def cli(*args):
+        code = main(["--workspace", str(a), "--config", str(config), "workspace", *map(str, args),
+                     "--window", "live"])
+        streams = capfd.readouterr()
+        assert code == 0, streams
+        return json.loads(streams.out)
+
+    cli("setup")
+    args = ("sync", "--source", "code-workspace", "--inventory", file)
+    digest = cli(*args, "--dry-run")["admission_digest"]
+    assert cli(*args, "--admit", digest)["generation"] == 2
+
+    async def request(client, tool, error=None, **inputs):
+        result = await client.call_tool(tool, inputs)
+        if error:
+            assert result.isError and result.structuredContent["error"]["code"] == error, result.content
+        else:
+            assert not result.isError, result.content
+        return result.structuredContent
+
+    async def scenario():
+        async with connect_window(config, a, "live", host) as live:
+            first = await request(live, "workspace_inventory")
+            previous = next(row["context"] for row in first["projects"] if row["alias"] == "D")
+            inventory(file, a, a / "B", a / "C")
+            review = cli("sync", "--dry-run")
+            assert review["removals"] == ["D"]
+            assert cli("sync", "--confirm", review["selection_digest"])["generation"] == 3
+            only = cli("status")
+            assert [p["alias"] for p in only["projects"]] == ["A"]
+            result = await request(live, "workspace_roots")
+            assert host.calls == 1 and result["projects"] == only["projects"]
+            assert result["candidates"] == [{"alias": "D", "status": "previously_admitted", "path": str(d)}]
+            assert cli("status") == only
+            assert {"path": str(d)} not in json.loads(file.read_bytes())["folders"]
+            await request(live, "pending", "inventory_conflict", work_context=previous)
+            await request(live, "pending", "project_not_in_window", work_context={**previous, "inventory_generation": 3})
+        async with connect_window(config, a, "live", host) as restarted:
+            result = await request(restarted, "workspace_roots")
+            assert host.calls == 2 and result["projects"] == only["projects"]
+            inventory(file, a, a / "B", a / "C", d)
+            for mode in ("auto", "force"):
+                result = await request(restarted, "workspace_inventory", observe=mode)
+                assert result["projects"] == only["projects"] and result["generation"] == 3
+                assert result["observation"]["changes"] == [{"alias": "D", "status": "previously_admitted"}]
+            refreshed = await request(restarted, "workspace_inventory", refresh=True)
+            assert refreshed["projects"] == only["projects"] and cli("status") == only
+            assert refreshed["candidates"][0]["status"] == "previously_admitted"
+            assert cli("sync", "--confirm", cli("sync", "--dry-run")["selection_digest"])["generation"] == 4
+            restored = await request(restarted, "workspace_inventory")
+            context = next(row["context"] for row in restored["projects"] if row["alias"] == "D")
+            assert context == {**previous, "inventory_generation": 4}
+            await request(restarted, "pending", "inventory_conflict", work_context=previous)
+            await request(restarted, "pending", work_context=context)
+
+    asyncio.run(scenario())
+
+
+def test_two_live_stdio_windows_restart_and_client_capabilities(profiles):
     a, b, config = profiles
     registry(profiles)
     setup(profiles, "fixed", multi=False)
     host = Roots(a)
-
-    @asynccontextmanager
-    async def connect(window, *, negotiate=True):
-        async def folders(_):
-            return await host.list_roots()
-
-        params = StdioServerParameters(
-            command=sys.executable, cwd=str(config.parent),
-            args=["-I", "-B", "-m", "aag", "--workspace", str(a), "--config", str(config),
-                  "mcp", "--window", window])
-        async with (stdio_client(params, errlog=sys.stderr) as (read, write),
-                    ClientSession(read, write, list_roots_callback=folders if negotiate else None) as client):
-            await client.initialize()
-            yield client
 
     async def observe(client, mode="auto"):
         response = await client.call_tool("workspace_inventory", {"observe": mode})
@@ -403,7 +506,8 @@ def test_two_live_stdio_windows_restart_and_client_capabilities(profiles):
         return response.structuredContent
 
     async def scenario():
-        async with connect("live") as live, connect("fixed") as locked:
+        async with (connect_window(config, a, "live", host) as live,
+                    connect_window(config, a, "fixed", host) as locked):
             left, right = await asyncio.gather(observe(live), observe(locked))
             assert left["window"] == "live" and right["window"] == "fixed"
             assert left["observation"]["source"] == "roots" and right["observation"]["source"] == "inventory"
@@ -415,7 +519,7 @@ def test_two_live_stdio_windows_restart_and_client_capabilities(profiles):
             assert {"status": "new_candidate", "alias": "B"} in changed["observation"]["changes"]
             assert host.calls == 2 and changed["generation"] == left["generation"]
             assert changed["projects"] == left["projects"] and not (b / ".aag").exists()
-        async with connect("live", negotiate=False) as restarted:
+        async with connect_window(config, a, "live") as restarted:
             again = await observe(restarted)
             assert again["projects"] == left["projects"] and again["observation"]["source"] == "registry"
             assert not again["observation"]["cached"] and host.calls == 2

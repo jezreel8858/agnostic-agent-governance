@@ -93,13 +93,21 @@ ou referências privadas no relatório compartilhado.
 5. Feche D com uma demanda de teste. Interrompa a fonte de descoberta,
    confira que a ausência de evidência não remove D e restaure a fonte.
    Em arquivo completo, revise a retirada de D com `--confirm`. Confira a
-   recusa do contexto anterior. Reabra D, reveja a seleção e recupere a
-   demanda original. Confira separadamente a validade da reserva.
+   recusa do contexto anterior. Reabra D e verifique que nem a atualização
+   da fonte nem `workspace_roots()`, quando disponível, reativam D.
+   Reinicie o servidor, confirme a ausência de contexto para D e revise a
+   prévia de readmissão. Após autorizar, confira a referência original na
+   nova geração. Recupere a demanda e valide a reserva separadamente.
 6. Reinicie o MCP e a IDE. Alterne entre IntelliJ e VS Code com perfis
    distintos. Observe o processo usado em cada janela. Se o cliente informar
    o arquivo ativo, valide `target` para um módulo, um caminho excluído e uma
    worktree de teste. Confirme a referência da worktree e o destino real
    antes de qualquer edição. Na ausência desse dado, registre a limitação.
+7. Em uma janela de teste com inventário privado, configure A e D com
+   `--root`. Inverta a ordem e procure `unchanged`. Inclua A/B e depois
+   A/C, retire A/B e autorize cada atualização de módulos. Reutilize o
+   contexto inicial de A em `pending` em um perfil com essa ferramenta.
+   Confira a mesma geração e apenas dois projetos.
 
 Em clientes com `roots/list`, teste também uma janela com fonte de registro,
 uma resposta incompleta e uma consulta após anexar uma pasta. Confira que a
@@ -172,6 +180,7 @@ de um novo chat e os sinais disponíveis em cada IDE exigem o piloto acima.
 - J [test_jetbrains_discovery.py](../../tests/integration/test_jetbrains_discovery.py)
 - P [test_parallel_scenario.py](../../tests/integration/test_parallel_scenario.py)
 - W [test_workspace_windows.py](../../tests/integration/test_workspace_windows.py)
+- A [test_onboarding.py](../../tests/integration/test_onboarding.py)
 - I [onboarding_check.py](../../scripts/onboarding_check.py)
 - D [discovery_check.py](../../scripts/discovery_check.py)
 
@@ -217,3 +226,13 @@ de um novo chat e os sinais disponíveis em cada IDE exigem o piloto acima.
 | F11-38 | Sem gravações, inclusive com métricas ativas | D `exercise, M/explicit_selection_observes` |
 | F11-39 | Nenhuma varredura durante as duas observações | D `Counters.audit` |
 | F11-40 | Cliente sem roots usa o inventário e consegue consultar pendências | M `two_live_stdio` |
+| F11-41 | Retirada pela CLI na geração 3, reaparição por roots/list real e reinício do MCP sem reativar D | M `cli_retirement_survives_stdio` |
+| F11-42 | Auto, force e refresh preservam a retirada. Contextos antigo e reconstruído são recusados antes da readmissão | M `cli_retirement_survives_stdio` |
+| F11-43 | Sincronização direta conserva o histórico. A confirmação recupera a referência original na nova geração | O `history_is_not_authority` |
+| F11-44 | Checkout substituído impede retorno. Readmissão junto com projeto novo exige o digest de admissão | O `retired_checkout_cannot_be_replaced` |
+| F11-45 | Servidores de ecossistema com e sem vínculo respeitam a retirada e preservam projetos ativos ausentes de uma lista parcial | M `ecosystem_roots_do_not_restore` |
+| F11-46 | Uma confirmação concorrente não sobrescreve módulos mais recentes, mesmo sem mudança de geração | O `concurrent_confirmation` |
+| F11-47 | Inverter 2 ou 11 raízes preserva aliases, âncora e referências, sem gravações. O inventário de 11 recusa roots/list | A `reordered_private_roots` |
+| F11-48 | A,D → A,B,D → A,B,C,D → A,C,D mantém a geração 2 e o contexto original em pending após reinício | A `private_module_updates` |
+| F11-49 | Arquivo privado na ordem antiga é reutilizado após conferir o digest. Alteração dos bytes é recusada | A `legacy_private_inventory` |
+| F11-50 | Inclusão, retirada, readmissão e troca de fonte ou arquivo explícito avançam a geração. Checkout trocado e plano vencido são recusados | A `private_selection_still_requires_review` |

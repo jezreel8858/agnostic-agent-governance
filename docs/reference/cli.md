@@ -85,9 +85,10 @@ três grupos aceitam `--window NAME` (padrão `default`) e
 Use `workspace sync --dry-run` antes de alterar a seleção. Para admitir
 novos projetos, passe `--admit` com o `admission_digest` revisado. Sem
 novas admissões, `--confirm` aceita o `selection_digest` da prévia, inclusive
-para uma retirada. Ambas as opções recusam uma composição diferente com
-`workspace_admission_changed`. A sincronização direta anterior continua
-disponível para vínculos autorizados.
+para uma retirada ou a readmissão de um vínculo `previously_admitted`.
+Se também houver um projeto novo, `--admit` cobre o lote inteiro. Ambas as
+opções recusam uma composição diferente com `workspace_admission_changed`.
+A sincronização direta preserva a retirada até a confirmação do operador.
 
 Os comandos abaixo recebem `WORK --project-ref REF --worktree-ref WT`.
 

@@ -237,6 +237,7 @@
                   "ready",
                   "would_initialize",
                   "needs_admission",
+                  "previously_admitted",
                   "pending"
                 ]
               }
