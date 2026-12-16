@@ -1,13 +1,34 @@
 # Estado e evolução
 
-Este documento registra as tarefas e consultas disponíveis e as evidências
-pendentes. A presença de código ou de um workflow de CI não comprova seu
-resultado. A [distribuição](how-to/installation.md) inclui provas por índice
-local e ZIPs Windows x64. Identifique a revisão pelo commit e pelos digests
-conferidos. Permanecem pendentes as proteções administrativas, a primeira
-[publicação autorizada](how-to/releases.md) e o piloto corporativo com
-conta comum, caminhos e políticas reais. Um binário sem Python pré-instalado
-depende do [critério do ADR 0014](architecture/decisions/0014-python-distribution.md).
+Este documento distingue funcionalidades implementadas, evidências de teste,
+publicação oficial e homologação operacional. A presença de código ou de um
+workflow de CI não comprova seu resultado. Identifique a revisão e os artefatos
+pelos commits e digests efetivamente conferidos.
+
+## Situação da versão 0.2.0
+
+A versão candidata reúne a fundação e as entregas abaixo, já integradas em
+`develop` e promovidas a `main` pelo
+[PR #20](https://github.com/jezreel8858/agnostic-agent-governance/pull/20).
+A [matriz Foundation quality de main@d9928f5](https://github.com/jezreel8858/agnostic-agent-governance/actions/runs/49730981278)
+passou nos seis jobs. Essa evidência pertence a essa revisão, não a commits
+posteriores nem a uma publicação oficial.
+
+| Entrega | Estado e referência |
+|---|---|
+| Fundação, tarefas delimitadas, colaboração, ecossistemas, conhecimento e skills | Implementados; consultar [changelog](../CHANGELOG.md), [tutoriais](tutorials/README.md) e [ADRs](architecture/decisions/README.md). |
+| AAG-DX | Integrado ([PR #14](https://github.com/jezreel8858/agnostic-agent-governance/pull/14)); [prontidão operacional](how-to/operational-readiness.md). |
+| AAG-Evolution | Integrado ([PR #15](https://github.com/jezreel8858/agnostic-agent-governance/pull/15)); [continuidade de engenharia](how-to/evolution.md). |
+| AAG-Parallel | Integrado ([PR #17](https://github.com/jezreel8858/agnostic-agent-governance/pull/17)); [demandas e worktrees](how-to/parallel-work.md). |
+| AAG-Distribution | Integrado ([PR #19](https://github.com/jezreel8858/agnostic-agent-governance/pull/19)); [instalação e kits](how-to/installation.md). |
+| Primeira release oficial | Pendente de verificação das proteções efetivas, tag assinada e publicação autorizada segundo o [guia](how-to/releases.md). |
+| Piloto corporativo | Pendente: instalação real, Copilot IntelliJ/VS Code, descoberta, retomada e destino da edição nativa. |
+| AAG-Insights | Proposta ainda não implementada ([issue #18](https://github.com/jezreel8858/agnostic-agent-governance/issues/18)); priorizar com base nas evidências do piloto. |
+
+A distribuição inclui provas por índice local e ZIPs Windows x64 com CPython
+3.12/3.13. A configuração administrativa deve ser conferida antes de cada
+release. Um binário sem Python pré-instalado depende do
+[critério do ADR 0014](architecture/decisions/0014-python-distribution.md).
 
 ## Disponível na base
 
@@ -29,6 +50,9 @@ mudanças de comportamento em fixtures. Permanecem pendentes os
 | Persistência | SQLite por workspace, revisão, lock entre processos e recuperação explícita. | Coordenação cooperativa local; efeitos externos podem ficar incertos. |
 | Paths | Defaults da plataforma e override explícito de runtime. | Permissões do ambiente continuam necessárias. |
 | Pack | Engenharia de software 1.7.0 com planejamento, implementação, revisão e `bounded-change`. | Descoberta e adesão dependem do host e do modelo. |
+| AAG-DX | [Diagnóstico, instalação e self-test](how-to/operational-readiness.md), comparação de bundles e métricas locais opcionais. | A experiência em máquinas e IDEs reais ainda precisa de piloto. |
+| AAG-Evolution | [Retomada](how-to/session-continuity.md), [documentos revisados](how-to/reviewed-documents.md), [integridade dos testes](how-to/test-integrity.md) e verificação de evidências. | Resultados consultivos e cobertura declarada não provam julgamento semântico. |
+| AAG-Distribution | [Wheel e kits offline](how-to/installation.md), proveniência declarada, publicação protegida e lifecycle local. | Primeira publicação oficial e uso no espelho corporativo ainda não comprovados. |
 | AAG-Parallel | [Demandas e worktrees](how-to/parallel-work.md), descoberta opcional por janela e retomada por referência. | Coordenação local cooperante. Faltam pilotos de Copilot em IntelliJ IDEA e VS Code e prova do destino das edições nativas. |
 | Skills externas | [Seis candidatas offline](tutorials/skill-library.md), importação local ou GitHub e distribuição seletiva. | Aprovação local pendente por versão. [Pilotos](how-to/skill-pilots.md) e comportamento de modelos pendentes. |
 | Ecossistemas | Um servidor MCP local, seleção explícita por projeto e [progresso transversal](tutorials/ecosystem.md). | Sem execução coletiva ou visão atômica. Pilotos nativos de múltiplas raízes em IntelliJ e VS Code pendentes. |
@@ -61,6 +85,8 @@ nativas dos hosts.
 
 ## Evidência operacional ainda a produzir
 
+- Concluir a primeira [publicação autorizada](how-to/releases.md) e validar
+  a instalação da distribuição publicada em ambiente limpo.
 - Exercitar a instalação e o override de paths na máquina corporativa real.
 - Executar uma sessão real de cada host/versão que se queira declarar
   suportado, incluindo comportamento de recusa e controles efetivos.

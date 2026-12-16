@@ -9,7 +9,14 @@ testes disponíveis e homologação operacional.
 | Um percurso completo executável | [Tutorial de alteração local](tutorials/local-change.md). |
 | Coordenar projetos com um servidor MCP | [Tutorial de ecossistemas](tutorials/ecosystem.md). |
 | Retomar um plano em outra sessão | [Colaboração por artefatos](tutorials/collaboration.md) e [pilotos em VS Code e IntelliJ](how-to/collaboration-pilots.md). |
-| Instalar sem depender da unidade do sistema | [Instalação e paths](how-to/installation.md). |
+| Instalar pelo nome ou usar um kit corporativo offline | [Instalação e caminhos](how-to/installation.md). |
+| Verificar a instalação e preparar a IDE | [Prontidão operacional](how-to/operational-readiness.md). |
+| Descobrir projetos e módulos da IDE | [Configurar uma janela](how-to/workspace-discovery.md). |
+| Coordenar demandas e worktrees | [Trabalho paralelo](how-to/parallel-work.md), [worktrees](how-to/worktrees.md) e [planos e integração](how-to/parallel-plans.md). |
+| Retomar a entrega após compactação ou troca de modelo | [Continuidade](how-to/session-continuity.md) e [laboratório IntelliJ/Codex](how-to/evolution.md). |
+| Usar memória e especificações revisadas | [Documentos revisados](how-to/reviewed-documents.md). |
+| Conferir risco, testes e evidências | [Integridade dos testes](how-to/test-integrity.md). |
+| Publicar uma versão oficial | [Guia de releases](how-to/releases.md), com autorização e verificação separadas. |
 | Preparar uma integração de IDE/CLI | [Bundles de host](how-to/host-bundles.md). |
 | Avaliar uma skill da comunidade | [Acervo offline](tutorials/skill-library.md), [curadoria e retirada](how-to/skill-imports.md) e [pilotos](how-to/skill-pilots.md). |
 | Exercitar uma tarefa em Codex ou IntelliJ | [Roteiro de pilotos](how-to/bounded-change-host-pilot.md), com homologação nativa ainda pendente. |
@@ -21,7 +28,7 @@ testes disponíveis e homologação operacional.
 | Comandos e saídas exatos | [CLI](reference/cli.md), [configuração](reference/configuration.md) e [contratos](reference/contracts.md). |
 | Entender garantias e limitações | [Confiança](explanation/trust-boundaries.md), [proporcionalidade](explanation/proportionality.md) e [hosts](reference/host-compatibility.md). |
 | Entender organização e decisões | [Arquitetura](explanation/architecture.md), [mapa](architecture/repository-map.md) e [ADRs](architecture/decisions/README.md). |
-| Saber o que falta comprovar | [Estado e roadmap](roadmap.md). |
+| Saber o que foi entregue e o que falta comprovar | [Changelog](../CHANGELOG.md) e [estado e roadmap](roadmap.md). |
 
 ## Organização
 
