@@ -85,10 +85,7 @@ def _entry(summary: dict, details: dict, current: bool, blocker: str | None,
 def guidance(plan: dict, status: dict, focus: str | None, observations: dict,
              blocker: str | None) -> dict:
     """Explain all prerequisites in plan order, including those outside the selector."""
-    # Historical completions without a verifiable scope cannot release new advice.
-    excluded = {key for key, detail in observations.items()
-                if "reuse" in detail and not detail["reuse"]["reusable"]}
-    dependencies, complete = dependency_state(plan["tasks"], status["tasks"], excluded=excluded)
+    dependencies, complete = dependency_state(plan["tasks"], status["tasks"])
     ancestors = {k: _ancestors(k, dependencies) for k in dependencies}
     entries = []
     for summary in status["tasks"]:

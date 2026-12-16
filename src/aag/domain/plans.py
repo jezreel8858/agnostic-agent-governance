@@ -159,10 +159,10 @@ def progress(task: dict, records: list[dict], *, current: bool, verified: dict) 
     return result
 
 
-def dependency_state(tasks: list[dict], summaries: list[dict], *, excluded: set | None = None) -> tuple[dict, set]:
+def dependency_state(tasks: list[dict], summaries: list[dict]) -> tuple[dict, set]:
     dependencies = {task["task_id"]: task.get("depends_on", []) for task in tasks}
     reported = {s["task_id"] for s in summaries if s["state"] == "reported"}
-    complete = satisfied_tasks(dependencies, reported - (excluded or set()))
+    complete = satisfied_tasks(dependencies, reported)
     return dependencies, complete
 
 

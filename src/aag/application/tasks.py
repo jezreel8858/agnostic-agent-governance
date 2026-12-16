@@ -168,20 +168,14 @@ class BoundedChange:
     def _report(self, task: dict) -> dict:
         entries = self.store.task_runs(task["task_id"], task["proposal_revision"])
         context_reasons = self._environment_reasons(task)
-        if task["completion"] is not None:
-            scope = self.store.evidence_scope()
-            for entry in entries:
-                verification = (entry["run"].get("result") or {}).get("verification", {})
-                observed = verification.get("task_inputs", {}).get("workspace_binding")
-                if observed is not None and observed != scope:
-                    context_reasons.append("verification_scope_changed")
         manifest = None
         try:
             manifest = self.observe(self._paths(task))
         except (GovernanceError, OSError) as exc:
             context_reasons.append(getattr(exc, "code", "inputs_unavailable"))
         status, reasons = current_verification(
-            task, entries, manifest, context_reasons, unresolved=self.store.local_blocker() is not None,
+            task, entries, manifest, context_reasons, workspace_binding=self.store.evidence_scope(),
+            unresolved=self.store.local_blocker() is not None,
         )
         return validate("task", {
             **task, "status": status, "runs": entries,
@@ -229,7 +223,8 @@ class BoundedChange:
                 if result["status"] != "succeeded":
                     return self._report(task)
             entries = self.store.task_runs(task_id, proposal_revision)
-            if (completion_reasons(task, entries) or self._environment_reasons(task)
+            if (completion_reasons(task, entries, workspace_binding=self.store.evidence_scope())
+                    or self._environment_reasons(task)
                     or self.observe(paths) != expected):
                 return self._report(task)
             if task["completion"] is None:

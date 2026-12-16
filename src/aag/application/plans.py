@@ -155,7 +155,7 @@ class Plans:
                  allow_missing: bool = False) -> tuple[dict | None, dict]:
         if "bounded_change" in task:
             report = self._governed(task)
-            valid = report["status"] == "completed" and report["current_verification"]["valid"]
+            valid = report["current_verification"]["valid"]
             if detail is not None:
                 detail["reuse"] = self.task_reuse(report)
                 detail["manifest_digest"] = canonical_digest({"manifest": report["current_verification"]["manifest"]})

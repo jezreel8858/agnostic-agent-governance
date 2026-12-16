@@ -196,7 +196,12 @@ A consulta exige a proposta exata, configuração, política, workflow,
 comando efetivo, controles, vínculos dos runs e os manifestos antes e depois
 dos checks. Os checks novos identificam o banco e o workspace por digest
 em `verification.task_inputs.workspace_binding`. Evidência histórica sem
-esse vínculo pode ser lida e recebe `verification_scope_unknown` na avaliação
-de reutilização. A cobertura se limita aos inputs declarados. O ambiente
+esse vínculo continua legível e recebe `verification_scope_unknown` em
+`current_verification.reasons`. Um vínculo diferente gera
+`verification_scope_changed`. Nos dois casos, a conclusão e o parecer
+anteriores permanecem no histórico, sem sustentar novas implementações,
+revisões ou a liberação de dependentes locais ou em outro projeto.
+Para obter evidência atual, revise o estado presente e prepare uma nova
+proposta com aprovação explícita. A cobertura se limita aos inputs declarados. O ambiente
 inteiro e dependências implícitas não foram atestados. Nenhum resultado
 substitui a revalidação imediatamente anterior aos efeitos.

@@ -312,12 +312,14 @@ def test_successful_check_from_different_binding_cannot_satisfy_completion(proje
     report = completed(project)
     entries = copy.deepcopy(report["runs"])
     entries[1]["run"]["result"]["verification"]["task_inputs"]["binding"][field] = value
-    assert "check_input_mismatch:1" in completion_reasons(report, entries)
+    reasons = completion_reasons(report, entries, workspace_binding=project.store.evidence_scope())
+    assert "check_input_mismatch:1" in reasons
 
 
 def test_missing_or_foreign_operation_is_not_adopted_as_task_evidence(project):
     report = completed(project)
-    assert completion_reasons(report, report["runs"][:1]) == ["task_operation_count_mismatch"]
+    scope = project.store.evidence_scope()
+    assert completion_reasons(report, report["runs"][:1], workspace_binding=scope) == ["task_operation_count_mismatch"]
     entries = copy.deepcopy(report["runs"])
     entries[1]["run"]["request"]["request_id"] = "a-different-operation"
-    assert "operation_binding_mismatch:1" in completion_reasons(report, entries)
+    assert "operation_binding_mismatch:1" in completion_reasons(report, entries, workspace_binding=scope)

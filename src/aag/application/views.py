@@ -13,15 +13,9 @@ def verification_reuse(report: dict) -> dict:
     checks = [op["request"]["parameters"]["check"] for op in proposal["operations"]
               if op["role"] == "verify"]
     current = report["current_verification"]
-    reasons = set(current["reasons"])
+    reasons = current["reasons"]
     runs = [entry["run"] for entry in report["runs"] if entry["role"] == "verify"]
-    if report["completion"] and any(
-        not (run["result"] or {}).get("verification", {}).get("task_inputs", {}).get("workspace_binding")
-        for run in runs
-    ):
-        # Old successful completions remain historical; no retroactive attribution.
-        reasons.add("verification_scope_unknown")
-    valid = report["status"] == "completed" and current["valid"] and not reasons
+    valid = current["valid"]
     repeat = (not valid and report["is_current"] and report["completion"] is not None
               and "workspace_has_unresolved_effects" not in reasons
               and report["status"] not in {"running", "needs_reconciliation"})
@@ -31,7 +25,7 @@ def verification_reuse(report: dict) -> dict:
         "scope": {**_pick(proposal, "project_digest", "policy_digest", "workflow_digest"),
                   "file_count": len(proposal["expected_manifest"]["files"]), "checks": checks},
         "run_ids": [run["run_id"] for run in runs] if valid else [],
-        "invalidations": sorted(reasons), "repeat_checks": checks if repeat else [],
+        "invalidations": reasons, "repeat_checks": checks if repeat else [],
         "limitations": ["declared_inputs_only", "no_environment_attestation", "revalidate_before_effect"],
     })
 
