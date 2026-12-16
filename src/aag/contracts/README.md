@@ -8,6 +8,7 @@ registry. Validation does not retrieve schemas from the network.
 
 | Kind | Purpose |
 | --- | --- |
+| `plan_resume`, `plan_resume_with_reuse` | Original v1 continuation and opt-in envelope with a separate verification assessment |
 | `plan_guidance`, `plan_handoff`, `handoff_check` | Eligibility, exact context reference and revalidation |
 | `verification_reuse`, `engineering_risk` | Current evidence coverage and advisory engineering checks |
 | `memory`, `specification`, `reviewed_document_ref` | Reviewed local revisions and digest-bound references |

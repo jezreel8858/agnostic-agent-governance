@@ -23,7 +23,7 @@ TASK = "fix"
 COUNT = 16
 
 
-def fixture(root):
+def prepare(root):
     workspace = root / "project"
     workspace.mkdir()
     (root / "operator.toml").touch()
@@ -53,10 +53,19 @@ def fixture(root):
                   *[{**shared, "task_id": f"follow{i}", "depends_on": [TASK]} for i in range(1, COUNT)]],
         **shared,
     })
+    return service, link
+
+
+def complete(service, link):
     service.approve_task(TASK, 1, link["proposal_digest"])
     report = service.execute_task(TASK, 1)
     if report["status"] != "completed":
         raise RuntimeError("The disposable check did not complete")
+
+
+def fixture(root):
+    service, link = prepare(root)
+    complete(service, link)
     return service
 
 
@@ -87,15 +96,26 @@ def count_reads(service, baseline):
         service.plan_status(PLAN)
         task = service.task_status(TASK, 1)
         results["full_plus_task"] = dict(reads)
+        reads.clear()
+        resumed = service.plan_status(PLAN, view="resume")
+        results["resume"] = dict(reads)
+        service.task_status(TASK, 1)
+        results["resume_plus_task"] = dict(reads)
         if not baseline:
-            for view in ("resume", "guidance"):
+            if "reuse" in resumed:
+                raise RuntimeError("Legacy resume must not include reuse")
+            for view in ("resume_with_reuse", "guidance"):
                 reads.clear()
                 report = service.plan_status(PLAN, view=view)
+                if view == "resume_with_reuse" and report["resume"] != resumed:
+                    raise RuntimeError("Enrichment changed the legacy resume")
                 if report["reuse"]["run_ids"] != task["completion"]["run_ids"][1:]:
                     raise RuntimeError("Missing verification references")
                 results[view] = dict(reads)
-            if results["resume"]["open"] >= results["full_plus_task"]["open"]:
-                raise RuntimeError("Repeated observation in resume")
+            if results["resume_with_reuse"]["open"] >= min(
+                results["full_plus_task"]["open"], results["resume_plus_task"]["open"]
+            ):
+                raise RuntimeError("Repeated observation in resume_with_reuse")
     finally:
         sqlite3.connect = connect
     return results
@@ -140,8 +160,17 @@ async def measure(root: Path, baseline: bool) -> dict:
                 await call(client, "full", "plan_status", {"plan_id": PLAN})
                 task = await call(client, "task", "task_status", {"task_id": TASK, "proposal_revision": 1})
                 runs = task["completion"]["run_ids"][1:]
-                await call(client, "resume", "plan_status", {"plan_id": PLAN, "view": "resume"})
+                resumed = await call(client, "resume", "plan_status", {"plan_id": PLAN, "view": "resume"})
+                for first in ("full", "resume"):
+                    metrics[first + "_plus_task"] = {
+                        key: metrics[first][key] + metrics["task"][key]
+                        for key in ("calls", "structured_bytes")
+                    }
                 if not baseline:
+                    enriched = await call(client, "resume_with_reuse", "plan_status",
+                                          {"plan_id": PLAN, "view": "resume_with_reuse"})
+                    if enriched["resume"] != resumed or enriched["reuse"]["run_ids"] != runs:
+                        raise RuntimeError("Resume, verification and task disagree")
                     advice = await call(client, "guidance", "plan_status", {"plan_id": PLAN, "view": "guidance"})
                     if advice["reuse"]["run_ids"] != runs:
                         raise RuntimeError("Guidance and task disagree")

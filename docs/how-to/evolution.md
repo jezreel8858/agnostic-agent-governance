@@ -78,10 +78,14 @@ $base = (& $aag @eco host register @hostArgs --bundle $bundle --destination $loc
 Peça ao agente para resolver a raiz aberta com `project_resolve`, consultar
 `plan_status` para `cache` com `view="guidance"` e explicar o bloqueio de
 `verify`. Confira a referência qualificada em cada chamada. Consulte somente
-os registros necessários. Para simular a troca de sessão, salve a referência
-em UTF-8 fora do projeto.
+os registros necessários. Para obter o resumo com a cobertura de checks, use
+`plan_status(view="resume_with_reuse")`. A resposta contém o resumo original
+em `resume` e a avaliação em `reuse`. Neste plano guiado, `reuse` vale
+`null`. Para simular a troca de sessão, salve a referência em UTF-8 fora
+do projeto.
 
 ~~~powershell
+& $aag @alvo plan status cache --view resume_with_reuse
 $arquivo = "$lab/troca/retomada.json"
 $json = & $aag @alvo plan status cache --view handoff --task-id boundary
 [IO.File]::WriteAllText($arquivo, ($json -join "`n"))

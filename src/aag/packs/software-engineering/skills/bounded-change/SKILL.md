@@ -36,7 +36,9 @@ Report completion only when `status` is `completed` and
 and verified manifest. A historical `completion` alone is insufficient after an
 edit. Passing checks demonstrate only their declared inputs and tested behavior.
 Use `reuse` in compact status or plan guidance for current run references and
-invalidation reasons. Reuse only verified checks within the exact binding.
+invalidation reasons. For a plan resume plus coverage in one call, request
+`plan_status` with `view=resume_with_reuse`. Read `resume` and `reuse` separately.
+Reuse only verified checks within the exact binding.
 Never transfer approval or skip a precondition based on this view.
 
 For an uncertain effect, use `task_reconcile` to observe it without replay. An

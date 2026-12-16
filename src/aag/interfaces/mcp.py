@@ -16,7 +16,7 @@ from aag.application.service import (
     observation_sink,
     operator_settings,
 )
-from aag.contracts.capabilities import tool_names
+from aag.contracts.capabilities import PlanStatusView, tool_names
 from aag.domain.errors import GovernanceError
 from aag.domain.tasks import MAX_PROPOSAL_REVISION
 from aag.interfaces.documents import register_queries
@@ -248,12 +248,13 @@ def create_server(
         plan_id: str, plan_revision: Annotated[int, Field(strict=True, ge=1)] | None = None,
         task_id: str | None = None, record_id: str | None = None,
         export: Literal["json", "markdown"] | None = None,
-        view: Literal["full", "resume", "guidance", "handoff"] = "full",
+        view: PlanStatusView = "full",
         handoff: dict[str, Any] | None = None,
         document_refs: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         """Resume a plan. Check is_current, version and next_task_id before continuing.
 
+        Use resume_with_reuse for resume and verification coverage in one call.
         Full supports task_id, record_id or export. Guidance explains eligibility.
         Handoff creates a reference. Pass it as handoff in the same view to recheck.
         """

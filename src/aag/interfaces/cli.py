@@ -27,6 +27,7 @@ from aag.application.service import (
     verify_skill_bundle,
     workspace_root,
 )
+from aag.contracts.capabilities import PLAN_STATUS_VIEWS
 from aag.contracts.distribution import VERSION
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
@@ -153,7 +154,7 @@ def _parser() -> argparse.ArgumentParser:
     listing.add_argument("--query", default="")
     listing.add_argument("--after")
     status = _output(actions.add_parser("status"))
-    status.add_argument("--view", choices=("full", "resume", "guidance", "handoff"), default="full")
+    status.add_argument("--view", choices=PLAN_STATUS_VIEWS, default="full")
     status.add_argument("--handoff", type=Path, help="Revalidate a saved handoff reference")
     status.add_argument("--document-ref", type=Path, action="append",
                         help="Include an accepted document reference in the handoff")

@@ -7,12 +7,7 @@ import subprocess
 import sys
 import tempfile
 from contextlib import closing
-from io import BytesIO
 from pathlib import Path
-from zipfile import ZipFile
-
-BASE = "f0b55e383a67997a9789581cd8e6697c6d9d2560"
-ROOT = Path(__file__).resolve().parents[1]
 
 
 def client(source: Path, stage: str):
@@ -49,19 +44,18 @@ def client(source: Path, stage: str):
 
 
 def run():
-    archive = subprocess.check_output(
-        ["git", "archive", "--format=zip", BASE, "src", "pyproject.toml"], cwd=ROOT,
-    )
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from _compatibility import BASE, ROOT, extract_base
+
     if Path(tempfile.gettempdir()).resolve().is_relative_to(ROOT):
         raise RuntimeError("Choose a temporary directory outside the checkout")
     with tempfile.TemporaryDirectory(prefix="aag-docs-") as tmp:
         work = Path(tmp)
-        with ZipFile(BytesIO(archive)) as release:
-            release.extractall(work / "prior")
+        prior = extract_base(work)
         (work / "operator.toml").write_text('runtime_dir="runtime"\n', encoding="utf-8")
 
         def invoke(stage):
-            package = work / "prior" if stage in ("before", "rollback") else ROOT
+            package = prior if stage in ("before", "rollback") else ROOT
             return json.loads(subprocess.check_output(
                 [sys.executable, "-I", "-B", str(Path(__file__).resolve()), str(package / "src"), stage],
                 cwd=work, env={k: v for k, v in os.environ.items() if not k.startswith("AAG_")},

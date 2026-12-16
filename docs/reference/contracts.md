@@ -11,6 +11,7 @@ na rede.
 | [`project_resolution`](../../src/aag/contracts/v1/project_resolution.schema.json) | Uma raiz registrada, inicializada e com identidade válida. |
 | [`plan_list`](../../src/aag/contracts/v1/plan_list.schema.json) | Página de revisões mais recentes com cursor estável por ID. |
 | [`plan_resume`](../../src/aag/contracts/v1/plan_resume.schema.json) | Fatos de retomada, dependências, evidências e referências para detalhe. |
+| [`plan_resume_with_reuse`](../../src/aag/contracts/v1/plan_resume_with_reuse.schema.json) | Retomada v1 e cobertura da verificação da tarefa selecionada em uma única consulta. |
 | [`pending`](../../src/aag/contracts/v1/pending.schema.json) | Referências operacionais históricas limitadas ao projeto. |
 | [`memory`](../../src/aag/contracts/v1/memory.schema.json) | Revisão de conhecimento de engenharia com procedência, condições de validade e referências. |
 | [`specification`](../../src/aag/contracts/v1/specification.schema.json) | Requisitos, regras, critérios e vínculos declarados por revisão funcional. |
@@ -97,11 +98,17 @@ legada `next_task_id` continua separada de `selected_task_id`. A referência
 `handoff_check` devolve a referência reobservada, diferenças e orientação.
 Veja o [procedimento de retomada](../how-to/session-continuity.md).
 
-O campo opcional `reuse` de `plan_resume` e do status compacto da tarefa
-segue `verification_reuse`. O digest `workspace_binding` nas observações
-novas de checks vincula o workspace e o arquivo do banco. Ausência desse
-campo em uma conclusão histórica impede atribuir reutilização nessa visão.
-O diagnóstico nunca autoriza repetir a operação.
+O contrato fechado `plan_resume` v1 exclui `reuse`. Em
+`plan_resume_with_reuse` v1, `resume` segue integralmente o schema original.
+O campo irmão `reuse` segue `verification_reuse` ou vale `null` quando não há
+relatório governado para a tarefa selecionada. O status compacto da tarefa
+mantém seu próprio campo `reuse`.
+
+O digest `workspace_binding` em cada check vincula o workspace e o arquivo
+do banco. A ausência desse campo mantém a conclusão no histórico com
+`current_verification.valid=false`. Essa mesma avaliação governa o reuso,
+os registros de implementação e revisão e a validade dos pré-requisitos
+locais e do ecossistema. O diagnóstico nunca autoriza repetir a operação.
 
 ### Contratos auxiliares de inspeção
 

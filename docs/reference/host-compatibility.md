@@ -277,7 +277,7 @@ continuam sendo ações do operador pela CLI.
 | `task_reconcile` | `task_id`, `proposal_revision` | Reavalia efeitos incertos; não substitui um check por relato |
 | `plan_register` | `plan` | Registra uma revisão imutável sem autorizar efeitos |
 | `plan_list` | `query`, `limit` e `after` opcionais | Descobre revisões recentes de planos por identificador ou objetivo |
-| `plan_status` | `plan_id`, seletores de revisão, tarefa e registro, `export`, `view`, `handoff` e `document_refs` | Consulta progresso e validade. As visões `resume`, `guidance` e `handoff` apoiam a retomada. Referências documentais exigem `documents`. |
+| `plan_status` | `plan_id`, seletores de revisão, tarefa e registro, `export`, `view`, `handoff` e `document_refs` | Consulta progresso e validade. As visões `resume`, `resume_with_reuse`, `guidance` e `handoff` apoiam a retomada. Referências documentais exigem `documents`. |
 | `pending` | `limit` opcional | Consulta pendências locais sem repetir efeitos |
 | `plan_record` | `record` | Registra progresso, implementação ou parecer, sem promover relatos a checks |
 | `consultation_prepare` | `request` no contrato `consultation_request` | Resolve aliases e revisões e prepara a consulta sem transmitir a pergunta ou aprová-la |

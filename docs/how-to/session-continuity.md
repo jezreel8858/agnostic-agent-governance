@@ -88,6 +88,35 @@ ou exportação. Ao alternar de modelo, transfira só a referência, plano,
 revisão, digest e fatos relevantes. Revalide antes de agir. Progresso e
 pareceres nunca aprovam nem executam operações.
 
+### Consultar retomada e verificações juntas
+
+Use `resume_with_reuse` quando também precisar conferir a cobertura da
+verificação da tarefa selecionada. A CLI e a ferramenta MCP `plan_status`
+produzem o contrato `plan_resume_with_reuse` v1 com a mesma observação.
+
+```powershell
+$response = & $aag @target plan status cache --view resume_with_reuse | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw 'Confira a seleção do plano' }
+$data = if ($response.PSObject.Properties['result']) { $response.result } else { $response }
+$data.resume.next_task_id
+$data.reuse | ConvertTo-Json -Depth 20
+```
+
+No MCP, envie `{"plan_id":"cache","view":"resume_with_reuse"}` e acrescente
+`project_ref` em ecossistema. O campo `resume` preserva a resposta original
+de `view="resume"`. O campo `reuse` vale `null` para tarefa guiada, ausência
+de próxima tarefa ou relatório governado indisponível. Se houver relatório,
+confira `reusable`, `scope` e `invalidations`. Uma evidência válida não
+autoriza efeitos. Os seletores de tarefa e registro e a exportação continuam
+reservados às visões que os aceitam.
+
+Para repetir a prova do contrato original, execute
+`python scripts/check_resume_compatibility.py` em um clone com `f0b55e3`
+disponível. O script extrai o validador dessa revisão por `git archive` e
+confere em outro processo as respostas atuais para uma tarefa guiada e
+uma governada pendente, concluída e obsoleta. Tudo ocorre em diretório
+temporário externo.
+
 ## Investigar pendências
 
 A consulta `pending` v1 lista até 50 referências do projeto selecionado,

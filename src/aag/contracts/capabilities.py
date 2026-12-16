@@ -1,6 +1,11 @@
 """Closed MCP inventory shared by transports, projections and preflight."""
 
+from typing import Literal, get_args
+
 from aag.domain.errors import GovernanceError
+
+PlanStatusView = Literal["full", "resume", "resume_with_reuse", "guidance", "handoff"]
+PLAN_STATUS_VIEWS = get_args(PlanStatusView)
 
 GROUPS = {
     "documents": ("memory_query", "specification_query"),

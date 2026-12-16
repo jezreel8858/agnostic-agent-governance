@@ -217,7 +217,9 @@ def test_approval_scope_and_external_input_change_invalidate_reuse(project):
     reuse = changed["guidance"]["reuse"]
     assert not reuse["reusable"] and "task_inputs_changed" in reuse["invalidations"]
     assert reuse["run_ids"] == [] and reuse["repeat_checks"] == ["focused"]
-    assert project.plan_status("answer", view="resume")["reuse"] == reuse
+    enriched = project.plan_status("answer", view="resume_with_reuse")
+    assert enriched["reuse"] == reuse
+    assert enriched["resume"] == project.plan_status("answer", view="resume")
     assert project.task_status("fix-answer", 1)["completion"] == original["completion"]
     assert (project.workspace / "executions.txt").read_bytes() == b"x"
 

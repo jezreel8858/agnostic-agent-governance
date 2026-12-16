@@ -71,7 +71,7 @@ incluem `request`, `operation_request`, `policy`, `host`, `host_capabilities`,
 `operation_result`, `task_request`, `input_manifest`, `task`, `plan`, `plan_record`, `ecosystem_plan`,
 `consultation_request`, `consultation_report`, `citation_proposals` e
 `citation_report`, além de `skill_manifest`, `doctor`, `project_resolution`,
-`plan_list`, `plan_resume` e `pending`. Os schemas disponíveis são a fonte exata desses
+`plan_list`, `plan_resume`, `plan_resume_with_reuse` e `pending`. Os schemas disponíveis são a fonte exata desses
 contratos. O diagnóstico de `doctor` é local e não autentica nem consulta
 um provedor externo.
 
@@ -80,7 +80,9 @@ Para gerar ou conferir projeções com caminho absoluto, passe
 `skills verify-bundle` aceita `--host HOST` opcional. Confira a seleção completa
 no [guia dos bundles](../how-to/host-bundles.md).
 
-Em `plan status`, use `--view resume` para retomar uma revisão. Em `status`,
+Em `plan status`, use `--view resume` para retomar uma revisão. Para obter
+também a cobertura das verificações em uma chamada, use
+`--view resume_with_reuse` e leia `resume` e `reuse`. Em `status`,
 `task status` e `consultation status`, use `--view compact` para reduzir o
 volume. Sem a opção, a resposta continua completa. Veja
 [como trocar de sessão ou modelo](../how-to/session-continuity.md).

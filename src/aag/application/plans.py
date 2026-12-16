@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from aag.application.operations import Operations
+from aag.contracts.capabilities import PLAN_STATUS_VIEWS
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
 from aag.domain.guidance import guidance, handoff_check, handoff_reference
@@ -77,7 +78,7 @@ def _task(plan: dict, task_id: str) -> dict:
     raise GovernanceError("plan_task_not_found", task_id)
 
 
-def _resume(plan: dict, status: dict, records: list[dict], observations: dict) -> dict:
+def _resume(plan: dict, status: dict, records: list[dict]) -> dict:
     """Reduce an already observed status. Keep exceptions, even outside the selected task."""
     selected = status["next_task_id"]
     summaries = status["tasks"]
@@ -95,8 +96,6 @@ def _resume(plan: dict, status: dict, records: list[dict], observations: dict) -
                     "selectors": ["task_id", "record_id"], "export": "json"},
     }
     facts = {r["record_id"]: r for r in records}
-    if reuse := observations.get(selected, {}).get("reuse"):
-        result["reuse"] = reuse
     for summary in summaries:
         if summary["task_id"] != selected and (
             summary["state"] not in {"implementation_pending", "reported"}
@@ -117,7 +116,7 @@ def _resume(plan: dict, status: dict, records: list[dict], observations: dict) -
                     "task_id": summary["task_id"], **review,
                     "findings": len(record["findings"]), "limitations": len(record["limitations"]),
                 })
-    return validate("plan_resume", result)
+    return result
 
 
 @dataclass(kw_only=True)
@@ -286,9 +285,9 @@ class Plans:
                record_id: str | None, export: str | None, view: str = "full",
                handoff: dict | None = None, document_refs: list[dict] | None = None) -> dict:
         advisory = view in ("guidance", "handoff")
-        if (view not in ("full", "resume", "guidance", "handoff")
+        if (view not in PLAN_STATUS_VIEWS
                 or view != "full" and (record_id is not None or export is not None)
-                or view == "resume" and task_id is not None
+                or view in ("resume", "resume_with_reuse") and task_id is not None
                 or view != "handoff" and (handoff is not None or document_refs is not None)):
             raise GovernanceError("invalid_plan_selection", "Use full for records, exports and focal detail")
         check_identity(plan_id, revision, task_id, record_id)
@@ -343,7 +342,7 @@ class Plans:
                 by_task.setdefault(fact["task_id"], []).append(fact)
             for task in tasks:
                 key = task["task_id"]
-                detail = observations.setdefault(key, {}) if view != "full" else None
+                detail = observations.setdefault(key, {}) if advisory or view == "resume_with_reuse" else None
                 summaries.append(self._summary(task, by_task.get(key, []), reference, is_current,
                                                cache, detail, risk=advisory))
             result.update(tasks=summaries, baseline=plan["baseline"])
@@ -373,4 +372,12 @@ class Plans:
             else:
                 result["record_ids"] = [r["record_id"] for r in records]
             return result
-        return _resume(plan, result, records, observations) if view == "resume" else result
+        if view == "resume":
+            return validate("plan_resume", _resume(plan, result, records))
+        if view == "resume_with_reuse":
+            selected = result["next_task_id"]
+            return validate("plan_resume_with_reuse", {
+                "schema_version": "1", "resume": _resume(plan, result, records),
+                "reuse": observations.get(selected, {}).get("reuse"),
+            })
+        return result

@@ -27,7 +27,6 @@
     "pending": {"$ref": "urn:aag:contracts:v1:plan#/$defs/notes"},
     "limitations": {"type": "array", "maxItems": 96, "items": {"$ref": "urn:aag:contracts:v1:plan#/$defs/text"}},
     "evidence": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/summary"}]},
-    "reuse": {"$ref": "urn:aag:contracts:v1:verification-reuse"},
     "attention": {"type": "array", "maxItems": 64, "items": {"$ref": "#/$defs/summary"}},
     "review_refs": {
       "type": "array", "maxItems": 64, "items": {
