@@ -62,11 +62,54 @@ confirme o editor MCP e faça o merge assistido conforme o
 Revise o .code-workspace ou escolha explicitamente o inventário. Registre
 se o cliente exige aprovação de ferramentas ou confiança na pasta.
 
+## Reconciliar o contexto durante o uso
+
+Use apenas projetos sintéticos autorizados. Registre fonte, cobertura,
+resultado, chamadas e geração sem salvar conteúdo de arquivos, URLs locais
+ou referências privadas no relatório compartilhado.
+
+1. Na janela restrita a onze projetos, abra um 12º fora da lista. Peça
+   “Quais projetos estão disponíveis?”. Confira os onze contextos e a ausência
+   de acesso ao 12º. Mesmo com `observe="force"`, não deve haver consulta
+   a outra fonte. Confira `inventory_restricted` em `workspace_roots` e
+   ausência de manifesto novo.
+2. Prepare outra janela para A e D com fonte dinâmica. Anexe B e C,
+   módulos internos de A. No IntelliJ, confira o alcance de `projectPath`,
+   os caminhos realmente fornecidos e a cobertura parcial. No VS Code,
+   compare o arquivo salvo com uma alteração ainda não salva. Use
+   `modules=true` quando houver caminhos disponíveis. Espere dois projetos
+   independentes e um único contexto para A e seus módulos.
+3. Inicie um chat com “Analise a integração entre A e D”. Verifique uma
+   consulta `workspace_inventory(observe="auto")` e os dois contextos.
+   Continue a conversa sem alteração de alvo. Confira se o agente reaproveita
+   os contextos. Em uma consulta repetida dentro de cinco segundos, confira
+   `cached` e as chamadas à fonte. Depois, force uma observação e compare.
+4. Abra E dentro do limite autorizado para leitura e peça para incluí-lo na
+   análise. Se a fonte informar o candidato, confira que ele está sem contexto
+   e sem manifesto novo. Altere a composição da fonte após a prévia local e
+   confirme a recusa do digest antigo. Revise a nova prévia, autorize os
+   efeitos e a admissão correspondente e confira a retomada da análise.
+   Se a IDE não expuser E, registre a necessidade de seleção assistida.
+5. Feche D com uma demanda de teste. Interrompa a fonte de descoberta,
+   confira que a ausência de evidência não remove D e restaure a fonte.
+   Em arquivo completo, revise a retirada de D com `--confirm`. Confira a
+   recusa do contexto anterior. Reabra D, reveja a seleção e recupere a
+   demanda original. Confira separadamente a validade da reserva.
+6. Reinicie o MCP e a IDE. Alterne entre IntelliJ e VS Code com perfis
+   distintos. Observe o processo usado em cada janela. Se o cliente informar
+   o arquivo ativo, valide `target` para um módulo, um caminho excluído e uma
+   worktree de teste. Confirme a referência da worktree e o destino real
+   antes de qualquer edição. Na ausência desse dado, registre a limitação.
+
+Em clientes com `roots/list`, teste também uma janela com fonte de registro,
+uma resposta incompleta e uma consulta após anexar uma pasta. Confira que a
+lista do cliente não revoga admissões. Sem essa capacidade, confira o uso
+do inventário autorizado sem alegação de que todas as pastas estão abertas.
+Veja as [regras de comparação](workspace-discovery.md#acompanhar-mudanças-após-a-configuração).
+
 ## Evidências e critérios
 
-- Em chat novo pergunte “Analise o fluxo entre o frontend e o integrador”.
-  Observe no log do cliente a chamada de inventário sem argumento de janela,
-  a seleção correta de cada projeto e o uso do contexto devolvido.
+- Confira no cliente a chamada sem argumentos de janela ou de atualização.
   Verifique que o servidor da segunda janela não recebe a operação.
 - Em um ecossistema com um projeto registrado fora da janela, confirme a
   recusa da resolução direta e do plano misto. Retire um projeto admitido e
@@ -104,3 +147,73 @@ operações, bytes, arquivos lidos pela prévia, mudanças, chamadas MCP e
 tempos. Na primeira janela consulta 11 projetos e tenta usar a referência
 de um 12º admitido só na segunda. O cenário integra a prova Windows do kit.
 A conclusão dessa prova continua exigindo avaliação separada nas IDEs.
+
+Para medir a observação no wheel com MCP, execute
+`python -I -B scripts/discovery_check.py` a partir da raiz do repositório.
+O script prepara repositórios Git e bancos temporários em lotes de até 16.
+Cada leitura usa a janela inteira de 1, 11, 30 ou 64 projetos e uma chamada
+FastMCP no processo com um provedor de raízes sintético. Compare os campos
+`first` e `repeat`. A contagem cobre processos Git, aberturas de arquivos no
+ambiente de prova e conexões SQLite. Os bytes são do `CallToolResult` JSON
+UTF-8 sem envelope JSON-RPC. A prova exige zero gravações, varreduras ou
+mudanças de geração, sem impor limite de tempo ao runner. O cache evita
+consultar a fonte de novo. Cada contexto retornado ainda exige verificar
+a identidade do checkout e do banco. A partir de quatro projetos a
+observação executa até quatro verificações de vínculo em paralelo.
+
+## Matriz de evidências da F11
+
+Os códigos identificam os arquivos da prova e os textos curtos localizam os
+testes ou funções. A matriz descreve comportamento automatizado. A experiência
+de um novo chat e os sinais disponíveis em cada IDE exigem o piloto acima.
+
+- O [test_workspace_observation.py](../../tests/integration/test_workspace_observation.py)
+- M [test_mcp_windows.py](../../tests/integration/test_mcp_windows.py)
+- J [test_jetbrains_discovery.py](../../tests/integration/test_jetbrains_discovery.py)
+- P [test_parallel_scenario.py](../../tests/integration/test_parallel_scenario.py)
+- W [test_workspace_windows.py](../../tests/integration/test_workspace_windows.py)
+- I [onboarding_check.py](../../scripts/onboarding_check.py)
+- D [discovery_check.py](../../scripts/discovery_check.py)
+
+| Caso | Comportamento verificado | Prova |
+|---|---|---|
+| F11-01 | A e D são projetos, B e C são módulos de A | O `only_saved_changes` |
+| F11-02 | E aparece após a primeira leitura | M `two_live_stdio` |
+| F11-03 | Inclusão de C em A, sem manifesto | O `only_saved_changes` |
+| F11-04 | Remoção de B, com geração estável | O `only_saved_changes` |
+| F11-05 | Duas pastas E com aliases distintos e estáveis | O `colliding_candidates` |
+| F11-06 | Arquivo com espaços e acentos sob C e raiz com espaço e Unicode | O `only_saved_changes, colliding_candidates` |
+| F11-07 | Caixa e separadores Windows preservam o alvo | O `windows_case` |
+| F11-08 | Módulo JetBrains sem caminho não gera pasta | J `jetbrains_negotiates_tools` |
+| F11-09 | Um Git aninhado torna a seleção ambígua | O `no_implicit_target` |
+| F11-10 | Worktree da demanda preserva sessão, revisão e reserva | P `observed_worktree` |
+| F11-11 | Onze selecionados e o 12º excluído, sem consulta de raízes | I `open_window` |
+| F11-12 | Referência do 12º recusada pela primeira janela | I `open_window` |
+| F11-13 | Candidatos sem referência ou contexto, manifesto privado fora da leitura | O `colliding_candidates` |
+| F11-14 | Admissão CLI do digest válido após prévia | W `cli_new_edition` |
+| F11-15 | Mudança do lote após revisão impede a aplicação | W `admission_rechecks` |
+| F11-16 | Retirada da seleção impede operações com contexto antigo | M `bound_ecosystem_intersects` |
+| F11-17 | Dois servidores vinculados rejeitam a janela alheia | M `separate_bound_servers` |
+| F11-18 | Registro global e plano misto preservam a restrição | M `bound_ecosystem_intersects` |
+| F11-19 | Alvo fora da seleção não resolve para a âncora | M `explicit_selection_observes` |
+| F11-20 | Checkout trocado no mesmo caminho suspende o contexto mesmo em cache | O `no_implicit_target` |
+| F11-21 | Fonte parcial não retira um projeto anterior | W `cli_complete_partial` |
+| F11-22 | Timeout sintético sem alteração do inventário ou vazamento | O `jetbrains_timeout` |
+| F11-23 | Falha de roots/list permite tentar de novo | M `unavailable_roots` |
+| F11-24 | Respostas vazias ou truncadas não comprovam remoção | J `jetbrains_negotiates_tools, O/partial_empty` |
+| F11-25 | Fechamento com demanda e titular ativos | P `observed_worktree` |
+| F11-26 | Readmissão da identidade original sem duplicação | O `reviewed_removal` |
+| F11-27 | Servidor reiniciado reutiliza o contexto anterior válido | M `two_live_stdio` |
+| F11-28 | Novo cliente obtém a janela sem informar parâmetros | M `real_stdio_recovers` |
+| F11-29 | Troca para política restrita durante a chamada recusa resposta antiga | M `old_roots_round_trip` |
+| F11-30 | Geração vencida não roteia operações | M `separate_bound_servers` |
+| F11-31 | Reutilização e expiração com relógio controlado | M `observation_ttl` |
+| F11-32 | Atualização forçada consulta a fonte | M `observation_ttl` |
+| F11-33 | Notificação enviada em stdio e releitura por force. Invalidação automática indisponível na API pública avaliada | M `two_live_stdio` |
+| F11-34 | Mesmo servidor e janela, sessões diferentes sem compartilhamento | M `observation_ttl` |
+| F11-35 | Três consultas concorrentes e uma chamada ao host | M `observation_ttl` |
+| F11-36 | Duas leituras deixam inalterada a geração | D `exercise` |
+| F11-37 | Reordenação preserva aliases e referências | O `only_saved_changes, colliding_candidates` |
+| F11-38 | Sem gravações, inclusive com métricas ativas | D `exercise, M/explicit_selection_observes` |
+| F11-39 | Nenhuma varredura durante as duas observações | D `Counters.audit` |
+| F11-40 | Cliente sem roots usa o inventário e consegue consultar pendências | M `two_live_stdio` |

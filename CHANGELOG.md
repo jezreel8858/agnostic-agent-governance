@@ -5,6 +5,12 @@ de versão não implica publicação automática em um registry.
 
 ## Em desenvolvimento após 0.2.0
 
+- A F11 acrescenta observação sob demanda a `workspace_inventory`, com
+  cache curto por conexão, módulos opcionais e indicação de alvo. A
+  observação preserva admissões e reservas. `workspace sync --confirm`
+  permite confirmar a composição revisada sem novas admissões. A descoberta
+  JetBrains conserva vínculos ausentes da consulta à âncora.
+
 - AAG-Onboarding acrescenta a skill autônoma `initialize-aag`, o pacote de
   skills e os comandos `onboard inspect`, `plan`, `apply`, `verify` e `rollback`.
   A instalação pessoal usa nomes próprios do AAG. Bundles de projeto conservam os IDs.

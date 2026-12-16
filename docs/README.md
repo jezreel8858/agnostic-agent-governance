@@ -14,6 +14,7 @@ testes disponíveis e homologação operacional.
 | Instalar pelo nome ou usar um kit corporativo offline | [Instalação e caminhos](how-to/installation.md). |
 | Verificar a instalação e preparar a IDE | [Prontidão operacional](how-to/operational-readiness.md). |
 | Descobrir projetos e módulos da IDE | [Configurar uma janela](how-to/workspace-discovery.md). |
+| Retomar o contexto após mudar de janela ou anexar projetos | [Observar as mudanças](how-to/workspace-discovery.md) e [validar no cliente](how-to/onboarding-pilot.md). |
 | Coordenar demandas e worktrees | [Trabalho paralelo](how-to/parallel-work.md), [worktrees](how-to/worktrees.md) e [planos e integração](how-to/parallel-plans.md). |
 | Retomar a entrega após compactação ou troca de modelo | [Continuidade](how-to/session-continuity.md) e [laboratório IntelliJ/Codex](how-to/evolution.md). |
 | Usar memória e especificações revisadas | [Documentos revisados](how-to/reviewed-documents.md). |

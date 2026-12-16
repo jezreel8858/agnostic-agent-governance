@@ -17,6 +17,10 @@ piloto com políticas corporativas e a promoção assinada produzem evidências
 distintas. A distribuição por wheel e kits continua independente da
 disponibilidade da assinatura Windows.
 
+A F11 permite [observar mudanças da janela](how-to/workspace-discovery.md)
+e retomar o contexto em outra conversa. O [ADR 0017](architecture/decisions/0017-workspace-observation.md)
+registra os limites de cobertura e a separação entre descoberta e admissão.
+
 Este documento distingue funcionalidades implementadas, evidências de teste,
 publicação oficial e homologação operacional. A presença de código ou de um
 workflow de CI não comprova seu resultado. Identifique a revisão e os artefatos

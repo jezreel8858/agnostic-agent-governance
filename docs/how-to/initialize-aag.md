@@ -39,6 +39,28 @@ escolher entre raízes ambíguas ou habilitar recursos do cliente continua
 sendo decisão do usuário. Um agente com shell da mesma conta pode invocar a
 CLI. A separação de decisões não autentica a pessoa.
 
+## Usar a janela no dia a dia
+
+Depois da primeira configuração, peça diretamente “Analise a integração
+entre A e D”. Em um chat novo, o agente usa o servidor vinculado à janela e
+consulta `workspace_inventory(observe="auto")` se precisar de contexto.
+Cada projeto selecionado tem seu próprio contexto. Enquanto a seleção for
+válida e não houver indício de mudança, o agente pode reutilizá-la.
+Você pode trabalhar sem informar a janela, opções de atualização ou digests.
+
+| Pedido | O que conferir |
+|---|---|
+| “Quais projetos estão abertos e quais posso consultar?” | O agente informa a fonte e sua cobertura. Ele separa os projetos disponíveis, suspensos, candidatos e ausentes da resposta. Se a fonte for apenas o registro, não há evidência da IDE. |
+| “Anexei C em A. Analise esse módulo.” | O agente verifica a raiz Git de A e, quando necessário, solicita detalhes dos módulos. C permanece no contexto de A se pertencer ao mesmo checkout. |
+| “Adicione o projeto E que abri.” | O agente observa novamente, identifica o candidato quando a fonte permite e apresenta a prévia local. Revise as mudanças e decida sobre a admissão. Uma lista explícita exige revisão da seleção. |
+| “Configure outra janela no VS Code.” | Confirme o ambiente caso haja dúvida. Reutilize um perfil já comprovado ou autorize uma configuração distinta. Preserve o servidor do IntelliJ. |
+
+A [referência de reconciliação](../../src/aag/packs/software-engineering/skills/initialize-aag/references/reconciliation.md)
+orienta o agente. Ele pode retomar o pedido original após conferir os
+contextos atualizados. O [guia da janela](workspace-discovery.md) explica as
+fontes, as prévias e os casos em que será preciso selecionar um alvo.
+Uma mudança de pastas, por si só, dispensa reinstalação, `doctor` e `self-test`.
+
 ## Instalação pessoal e corporativa
 
 Selecione um único destino. Copilot usa preferencialmente
@@ -119,7 +141,7 @@ Em modo ecossistema selecione `--ecosystem ID` em vez de `--workspace` e passe
 `--anchor ABS`. Veja [opções completas](../reference/cli.md).
 
 Na janela de um ecossistema, use o mesmo `project_ref` e o contexto de
-`workspace_inventory()`. Só ficam acessíveis os projetos registrados,
+`workspace_inventory(observe="auto")`. Só ficam acessíveis os projetos registrados,
 admitidos e disponíveis nessa janela. `ecosystem_projects` e `project_resolve`
 devolvem as referências da janela. Um plano agregado pode usar a referência
 qualificada original, sujeita à mesma validação. A presença de um projeto
@@ -158,10 +180,12 @@ autorizada, com base Git, branch e destino próprios.
 
 ## Atualização, reparo e reversão
 
-Peça “Verifique meu AAG”, “Atualize as skills” ou “Adicione os projetos que
-abri”. Repita a inspeção com o mesmo perfil. Uma prévia sem mudanças dispensa
-aplicação. Para outro servidor use outra janela e outro perfil, confira o
-destino do host e mantenha uma configuração por escopo.
+Peça “Verifique meu AAG”, “Atualize as skills” ou “Repare a associação com o
+MCP”. Para revisar a instalação, repita a inspeção com o mesmo perfil.
+Uma prévia sem mudanças dispensa aplicação. Para outro servidor use outra
+janela e outro perfil, confira o destino do host e mantenha uma configuração
+por escopo. Uma simples mudança na fonte configurada pode ser resolvida
+com a [sincronização da janela](workspace-discovery.md#vs-code-com-copilot).
 
 | Sinal | Ação focal |
 |---|---|

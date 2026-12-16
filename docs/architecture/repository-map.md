@@ -14,6 +14,7 @@ O AAG é um monólito modular em um pacote Python. Altere o componente responsá
 | `src/aag/application/plans.py` | Registro, observação e recuperação focal dos artefatos de colaboração. Regras puras em `domain/plans.py`. |
 | `src/aag/application/project.py` | Leitura e inicialização do YAML local, validação e resolução de checks nomeados. |
 | `src/aag/application/windows.py` e `parallel.py` | Admissão, seleção de janela, demanda, reserva e validação de destinos. |
+| `src/aag/domain/discovery.py` e `src/aag/interfaces/discovery_cache.py` | Reconciliação determinística e cache por conexão, respectivamente. Ver [ADR 0017](decisions/0017-workspace-observation.md). |
 | `src/aag/application/portability.py` | Transporte de planos, retomada e inspeção de integração. |
 | `src/aag/domain/work.py`, `discovery.py` e `portability.py` | Transições, identidade do lote de descoberta, remapeamentos e riscos. |
 | `src/aag/adapters/worktrees.py` e `discovery/` | Git local, descritor, arquivos de inventário, roots e cliente JetBrains opcional. |

@@ -65,16 +65,31 @@ de proposta, libere a reserva e faça uma nova seleção.
 Com [initialize-aag](initialize-aag.md) e o
 [servidor vinculado](workspace-discovery.md#vincular-o-mcp-à-janela),
 o agente recupera o contexto mesmo em um chat novo. Quando precisar da
-seleção, consulte `workspace_inventory()`, identifique o projeto e reutilize
-o contexto enquanto for válido. Uma consulta MCP de demandas pode usar
+seleção, consulte `workspace_inventory(observe="auto")`, identifique cada
+projeto solicitado e reutilize o contexto enquanto for válido. Uma consulta
+MCP de demandas pode usar
 `work_context(request={"schema_version":"1","action":"list","reference":"BUG-123"})`.
 O transporte completa a janela omitida antes de validar o pedido v1.
 Recupere a demanda com `status`. Para um plano conhecido, use `plan_status`
 com `view="resume"` e o contexto do destino. A sessão e a reserva ainda
 precisam ser válidas para trabalhar na worktree.
 
-Em `inventory_conflict`, consulte o inventário vigente uma vez, sem
-redescobrir os projetos. Reconfirme a identidade do alvo, a demanda, a
+Se o host indicar o arquivo ativo de BUG-123, o agente pode passar seu
+caminho absoluto como `target` na mesma consulta de inventário. Com
+`observation.target.status="worktree"`, confira `work_id` e `worktree_ref`
+no `status` da demanda. Valide a sessão, a reserva e a geração antes de
+reutilizar o contexto do destino. A descoberta não transfere a edição, não
+cria outra demanda nem autoriza trabalho no checkout principal. Quando a
+fonte ou a política não permitir resolver o caminho, recupere a demanda
+conhecida pelo vínculo original e esclareça ambiguidades antes de prosseguir.
+
+Fechar um projeto na IDE não encerra a demanda. Uma fonte incompleta pode
+omitir projetos ainda abertos. Mesmo após remoção autorizada da seleção, os
+registros permanecem. Para retomar, use a janela autorizada, confirme a
+identidade e revise a validade da reserva, que pode ter expirado.
+
+Em `inventory_conflict`, consulte o inventário vigente uma vez com
+`workspace_inventory()`. Reconfirme a identidade do alvo, a demanda, a
 sessão e o destino. Pare se houver ambiguidade. Não repita efeitos
 automaticamente. Se o resultado anterior for incerto, reconcilie primeiro.
 
@@ -116,9 +131,10 @@ IDE, Copilot, modelo declarado, AAG, sistema operacional e fonte do inventário.
   ou um inventário explícito. Confira três projetos. Abra uma segunda janela,
   remova B dela e confira B na primeira. Teste também a ausência do servidor.
 - **VS Code** — abra a janela multi-root e confira o arquivo salvo e as
-  pastas ativas. Se o cliente negociar roots, chame `workspace_roots`
-  novamente depois de anexar uma pasta. Confirme a cobertura parcial e
-  compare com uma sincronização completa do arquivo salvo.
+  pastas ativas. Em uma janela de registro com `roots/list` negociado,
+  use `workspace_inventory(observe="force")` após anexar uma pasta.
+  Confirme que a cobertura é desconhecida e compare com uma janela
+  configurada para observar o arquivo salvo.
 - **Ambos** — mantenha duas demandas em A e uma leitura de revisão.
   Abra a worktree correta em janela separada antes de qualquer edição nativa
   sem prova de redirecionamento. Edite um marcador descartável, verifique

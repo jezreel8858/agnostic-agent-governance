@@ -16,8 +16,14 @@ O grupo é optativo. Cada chamada de projeto ganha o parâmetro opcional
 `work_context`. Em ecossistema continue fornecendo o mesmo `project_ref`
 externo. Duas chamadas na mesma conexão podem ter sessões diferentes.
 
-- `workspace_inventory(window, refresh)` lista projetos e seus contextos.
-  Solicitar atualização usa a fonte do operador, sem admitir novos caminhos.
+- `workspace_inventory(window, refresh, observe, modules, target)` lista
+  projetos e contextos. Os argumentos são opcionais. Por padrão
+  `observe="off"` mantém a consulta anterior. `refresh=true` pode
+  inicializar projetos autorizados e publicar a sincronização.
+  Use `observe="auto"` ou `"force"` separadamente de `refresh=true`
+  para [comparar sem publicar](configuration.md#observação-sob-demanda).
+  Apenas nesses dois modos é possível pedir `modules=true` ou informar
+  `target` com um caminho absoluto confiável. AAG não deduz o arquivo ativo.
 - `workspace_roots(window)` consulta `roots/list` se negociado. A lista é
   parcial. Consulte de novo após mudança das pastas. Nenhum agente recebe
   parâmetro de caminho para cadastrar raízes.
@@ -26,6 +32,14 @@ externo. Duas chamadas na mesma conexão podem ter sessões diferentes.
   `collaboration` e, ao referir documentos, `documents`. A configuração,
   admissão, preparação de worktrees, transferência, recuperação administrativa
   e aprovação de efeitos ficam no operador.
+
+O [protocolo de raízes MCP](https://modelcontextprotocol.io/specification/2025-11-25/client/roots)
+permite anunciar `roots.listChanged` e enviar `notifications/roots/list_changed`.
+No [FastMCP 1.30.0](https://github.com/modelcontextprotocol/python-sdk/blob/v1.30.0/src/mcp/server/fastmcp/server.py)
+avaliado, a API pública não expõe um receptor dessas notificações por conexão.
+A implementação consulta sob demanda. Use `force` diante de uma mudança
+durante o prazo do cache. A prova de transporte não homologa eventos ou
+foco de arquivo do IntelliJ, VS Code, Copilot CLI, Codex ou Claude Code.
 
 Confira os [contratos](contracts.md) e os
 [pilotos pendentes](../how-to/parallel-work.md#piloto-com-copilot).
@@ -148,9 +162,9 @@ Os arquivos são candidatos à instalação manual. O pack 1.8.0 distribui cinco
 skills nas projeções de projeto. `planning` acompanha `references/plan-contract.md`
 e `implementation` inclui `references/parallel-work.md`. `code-review` e
 `bounded-change` têm somente o arquivo principal. A nova
-[`initialize-aag`](../how-to/initialize-aag.md) inclui quatro referências
+[`initialize-aag`](../how-to/initialize-aag.md) inclui cinco referências
 em `references/` (`installation.md`, `host-configuration.md`,
-`troubleshooting.md` e `verification.md`). Cada recurso tem digest próprio.
+`reconciliation.md`, `troubleshooting.md` e `verification.md`). Cada recurso tem digest próprio.
 As [instruções de uso](../how-to/host-bundles.md) cobrem a leitura
 explícita onde faltar descoberta automática. O perfil de revisão é opcional.
 

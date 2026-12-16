@@ -68,7 +68,7 @@ três grupos aceitam `--window NAME` (padrão `default`) e
 | Comando | Argumentos e efeito |
 |---|---|
 | `workspace setup` | `[--anchor PATH] [--descriptor FILE] [--dry-run]`. Âncora explícita em ecossistema. No modo individual pode usar `--workspace` ou a raiz atual. |
-| `workspace sync` | `[--source registry\|inventory\|code-workspace\|jetbrains] [--inventory FILE] [--dry-run] [--admit DIGEST]`. Sem fonte retoma a seleção persistida. |
+| `workspace sync` | `[--source registry\|inventory\|code-workspace\|jetbrains\|roots] [--inventory FILE] [--root PATH] [--dry-run] [--admit DIGEST\|--confirm DIGEST]`. Sem fonte retoma a seleção persistida. Repita `--root` para cada pasta em `roots`. |
 | `workspace status` | Projetos admitidos, geração, suspensões e contextos locais da janela. |
 | `work create` | `[--reference REF] [--request-id ID]`. Use ID estável para repetir sem duplicar. |
 | `work list` | `[--reference REF] [--limit N] [--after WORK]`. Filtro exato. Página padrão de 10, máximo de 50. |
@@ -81,6 +81,13 @@ três grupos aceitam `--window NAME` (padrão `default`) e
 | `worktree revalidate WORK` | `--project-ref REF --worktree-ref WT`. Atualiza o HEAD observado na mesma branch. |
 | `work link WORK` | `--project-ref REF [--worktree-ref WT] [--plan-id P --revision N] [--task-id T --proposal-revision N] [--resources KEY] [--dependencies REF]`. Os dois últimos admitem repetição. |
 | `work integration WORK` | `[--compare WORK]` repetível. Consulta riscos e dependências sem alterar branches. |
+
+Use `workspace sync --dry-run` antes de alterar a seleção. Para admitir
+novos projetos, passe `--admit` com o `admission_digest` revisado. Sem
+novas admissões, `--confirm` aceita o `selection_digest` da prévia, inclusive
+para uma retirada. Ambas as opções recusam uma composição diferente com
+`workspace_admission_changed`. A sincronização direta anterior continua
+disponível para vínculos autorizados.
 
 Os comandos abaixo recebem `WORK --project-ref REF --worktree-ref WT`.
 

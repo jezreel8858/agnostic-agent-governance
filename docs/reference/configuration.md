@@ -82,6 +82,26 @@ coordenação. Cada projeto mantém seu próprio `.aag/project.yaml` e banco.
 O [guia de descoberta](../how-to/workspace-discovery.md) descreve admissão,
 permissões externas e armazenamento alternativo do descritor.
 
+### Observação sob demanda
+
+A F11 reutiliza `parallel`, o perfil e a janela vinculada. Não requer
+outra chave TOML. O servidor segue a seleção salva pela CLI.
+
+| Fonte da janela | Evidência consultada em `auto` e `force` |
+|---|---|
+| `inventory` | Exclusivamente o arquivo do operador, inclusive se estiver ausente ou inválido. |
+| `code-workspace` | Pastas salvas em JSONC. Edições pendentes da IDE podem estar ausentes. |
+| `jetbrains` | Ferramentas negociadas para a âncora indicada em `projectPath` e eventual complemento configurado. Cobertura parcial. |
+| `registry` | `roots/list` se negociado. Sem essa capacidade conserva o inventário como referência estática e a cobertura da IDE é desconhecida. |
+
+O servidor usa até oito entradas de cache em memória, separadas por
+conexão e janela, por cinco segundos de relógio monotônico. A chave inclui
+o escopo, a geração, a configuração de descoberta e o digest do arquivo
+quando presente. Releituras não prolongam o prazo. Atualização explícita,
+troca de fonte ou contexto, alvo desconhecido e falhas de identidade
+invalidam ou ignoram a evidência anterior. Identidades e autorizações são
+verificadas a cada uso. A observação não grava métricas no runtime.
+
 ## Manifesto do projeto
 
 Arquivo: `.aag/project.yaml`, criado por `aag --workspace PATH init`.

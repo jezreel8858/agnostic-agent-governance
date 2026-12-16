@@ -140,7 +140,7 @@ Não é necessário um script `.sh` para operar a CLI no Windows.
 | Continuidade de engenharia | Planos portáteis, progresso, elegibilidade, handoff, documentos revisados e reaproveitamento de verificações válidas. |
 | Vários projetos | Um runtime e MCP opcional, com seleção explícita e autorizações independentes por projeto. |
 | Desenvolvimento paralelo | Demandas, worktrees Git, participantes, reservas por geração e análise consultiva de integração. |
-| Descoberta de IDE | Cadastro por âncora e janela, agrupamento de módulos internos, descoberta optativa e admissão pelo operador. |
+| Descoberta de IDE | Comparação sob demanda entre a fonte da janela e os projetos autorizados, com módulos internos e admissão pelo operador. |
 | Integrações e skills | Projeções para os hosts, pack canônico e importação de skills externas com curadoria por digest. |
 | Conhecimento externo | Consulta governada a provedor opcional, fontes e revisões verificáveis, resposta consultiva e conferência focal de citações. |
 | Experiência operacional | Doctor, self-test, comparação de bundles, auditoria de skills e métricas locais opcionais. |
@@ -205,6 +205,13 @@ Escolha o guia correspondente à sua necessidade:
 ## Desenvolver em paralelo
 
 Configure a [janela da IDE](docs/how-to/workspace-discovery.md) uma vez.
+Em outro chat, peça “analise a integração entre A e D”. O agente pode
+recuperar os contextos e as mudanças com `workspace_inventory(observe="auto")`.
+Se abrir E, peça “inclua E na análise”. A skill `initialize-aag` orienta
+a conferir a fonte e revisar a seleção antes de admitir um novo projeto.
+Uma lista explícita continua restrita às pastas escolhidas. Quando faltar
+evidência da janela ou do alvo, o agente pede uma seleção assistida.
+
 O AAG agrupa módulos internos e mantém repositórios separados. Uma demanda
 pode atravessar sessões, projetos e modelos. Para editar, o operador prepara
 uma worktree por demanda e repositório. O índice local coordena os escritores

@@ -37,6 +37,7 @@ referência exige conferência no serviço selecionado.
 |---|---|
 | [workspace](../../src/aag/contracts/v1/workspace.schema.json) | Descritor YAML v1 com âncora relativa e ID portátil. |
 | [workspace_inventory](../../src/aag/contracts/v1/workspace_inventory.schema.json) | Inventário explícito de pastas e sinal de cobertura. |
+| [workspace_observation](../../src/aag/contracts/v1/workspace_observation.schema.json) | Resumo de diferenças no campo `observation` da ferramenta MCP. Não altera `workspace_context`. |
 | [workspace_context](../../src/aag/contracts/v1/workspace_context.schema.json) | Seleção de projeto por janela e geração para leitura ou planejamento. |
 | [work_request](../../src/aag/contracts/v1/work_request.schema.json) | Ações e campos aceitos pelo serviço. O MCP oferece um subconjunto. |
 | [work_context](../../src/aag/contracts/v1/work_context.schema.json) | Seleção de demanda, sessão, projeto, worktree e gerações. |
@@ -76,6 +77,28 @@ Na [descoberta por MCP](../how-to/workspace-discovery.md), a atualização
 distingue `projects`, `candidates`, `pending`, `outside_policy` e `suspended`.
 `operator_action` orienta a prévia local quando houver candidatos. O digest
 confirmável vem da CLI. A alteração da composição revisada exige nova prévia.
+
+Em `observe="auto"` ou `"force"`, os contextos autorizados permanecem
+em `projects` e as suspensões em `suspended`. O objeto `observation` v1
+contém `source`, `coverage`, `available`, `cached`, `changed`, `issues`,
+`changes` e `operator_required`. A cobertura vale para a fonte consultada.
+Uma observação indisponível pode retornar `changed=false` sem comprovar
+estabilidade. Uma ausência parcial não encerra a autorização.
+
+| Evidência | Interpretação |
+|---|---|
+| `new_candidate`, `previously_admitted` | Rever nova admissão ou reativação de um vínculo. Nenhum desses itens fornece contexto. |
+| `module_added`, `module_removed` | Diferença em relação à sincronização, com contagem. A remoção exige cobertura completa. |
+| `not_observed` | Projeto ainda autorizado que faltou na resposta. Confira cobertura e disponibilidade. |
+| `identity_changed`, `ambiguous`, `outside_policy`, `pending`, `unavailable` | Verificar o código em `reason`. A observação não corrige o problema. |
+| `worktree` | Consultar `work_context` com a ação `status` da demanda e confirmar a worktree e a sessão. |
+
+`modules=true` acrescenta `modules`, que associa aliases a caminhos
+relativos observados. Quando o cliente indica um arquivo ou diretório
+local, `target` pode retornar `resolved` com um alias, `worktree` com
+`work_id` e `worktree_ref`, ou um impedimento. O agente seleciona o
+contexto de cada projeto solicitado em `projects`. Um alvo sinalizado
+como worktree exige a rota própria da demanda.
 
 Os schemas JSON Schema 2020-12 ficam em
 [`src/aag/contracts/v1/`](../../src/aag/contracts/v1/) e são distribuídos no
