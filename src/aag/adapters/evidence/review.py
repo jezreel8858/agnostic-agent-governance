@@ -21,14 +21,16 @@ _RULES = {
     "new_skip": "A new skip marker or call can bypass execution.",
     "new_xfail": "A new expected failure can mask regressions.",
     "constant_assertion": "An assertion uses a truthy constant.",
-    "collection_disabled": "Test collection has been disabled.",
+    "collection_disabled": "A literal __test__ = False can disable pytest collection.",
+    "discovery_changed": "The class may no longer follow the test runner's discovery conventions.",
     "failure_suppressed": "A handler or suppression context may hide a failure.",
     "portable_signal": "A portable test marker disappeared or a disabling marker appeared.",
     "check_removed": "A named check is absent.",
     "inputs_reduced": "A named check no longer observes all previous inputs.",
     "command_changed": "The effective command or execution conditions changed.",
 }
-_SUSPECT = {"less_specific", "portable_signal", "failure_suppressed", "parameters_reduced"}
+_SUSPECT = {"less_specific", "portable_signal", "failure_suppressed", "parameters_reduced",
+            "discovery_changed"}
 _PORTABLE = re.compile(r"\b(?:skip|disabled|ignore|xfail|xit)\b", re.I)
 _ASSERT = re.compile(r"\b(?:test|it|assert\w*|expect)\s*\(", re.I)
 
@@ -67,27 +69,49 @@ def _added_markers(before, after):
             yield name, line
 
 
+def _pairs(before, after):
+    """Disambiguate identical methods by owner, allow moves, then compare changed bodies."""
+    available = dict(enumerate(after))
+    for key in (lambda c: (c.path, c.name, c.signature), lambda c: (c.name, c.signature),
+                lambda c: c.signature, lambda c: (c.path, c.name), lambda c: c.name):
+        index = defaultdict(list)
+        for i, item in available.items():
+            index[key(item)].append(i)
+        remaining = []
+        for old in before:
+            matches = index.get(key(old))
+            if matches:
+                yield old, available.pop(matches.pop())
+            else:
+                remaining.append(old)
+        before = remaining
+    for old in before:
+        yield old, None
+    for new in available.values():
+        yield None, new
+
+
 def _cases(before, after):
-    """Match equivalent bodies first, then compare surviving names across files."""
-    by_body, by_name = defaultdict(list), defaultdict(list)
-    for i, item in enumerate(after):
-        by_body[item.signature].append(i)
-    used, remaining = set(), []
-    for item in before:
-        if by_body[item.signature]:
-            used.add(by_body[item.signature].pop())
-        else:
-            remaining.append(item)
-    for i, item in enumerate(after):
-        if i not in used:
-            by_name[item.name].append(i)
-    for old in remaining:
-        if not by_name[old.name]:
+    compared = set()
+    for old, new in _pairs(before, after):
+        if new is None:
             yield _finding("test_removed", old.path, old.line, "base definition unmatched")
             continue
-        key = by_name[old.name].pop()
-        used.add(key)
-        new = after[key]
+        prior, owner = old.owner if old else None, new.owner
+        if owner and (prior, owner) not in compared:
+            compared.add((prior, owner))
+            compared.add((None, owner))
+            for rule, line in _added_markers(prior.signals if prior else [], owner.signals):
+                yield _finding(rule, new.path, line, "class marker")
+            if (old and (not prior or prior.conventional or prior.name != owner.name)
+                    and owner.conventional is False
+                    and not any(rule == "collection_disabled" for rule, _ in owner.signals)):
+                yield _finding("discovery_changed", new.path, owner.line,
+                               "matched test now in a class without a Test prefix or known TestCase base")
+        if old is None:
+            for rule, line in new.signals:
+                yield _finding(rule, new.path, line, "marker in new case")
+            continue
         for field, rule in (("assertions", "assertions_removed"), ("specific", "less_specific"),
                             ("parameters", "parameters_reduced")):
             previous, current = getattr(old, field), getattr(new, field)
@@ -95,10 +119,6 @@ def _cases(before, after):
                 yield _finding(rule, new.path, new.line, f"{field}: {previous} -> {current}")
         for rule, line in _added_markers(old.signals, new.signals):
             yield _finding(rule, new.path, line, "new syntax in matched test")
-    for i, item in enumerate(after):
-        if i not in used:
-            for rule, line in item.signals:
-                yield _finding(rule, item.path, line, "marker in new case")
 
 
 def _check_changes(before, after):
@@ -129,13 +149,15 @@ def compare_tests(base, candidate, *, incomplete=(), uncertain=False, controls_a
                 findings.append(_finding("portable_signal", path, None, "portable markers changed"))
             continue
         try:
-            first, old_marks = parse_tests(path, left)
-            last, new_marks = parse_tests(path, right)
+            first, old_marks, old_unknown = parse_tests(path, left)
+            last, new_marks, new_unknown = parse_tests(path, right)
         except (SyntaxError, ValueError, OverflowError, RecursionError):
             gaps.add("invalid_or_complex_syntax")
             continue
         before.extend(first)
         after.extend(last)
+        if old_unknown or new_unknown:
+            gaps.add("uncertain_collection")
         for rule, line in _added_markers(old_marks, new_marks):
             findings.append(_finding(rule, path, line, "module or class marker"))
     findings.extend(_cases(before, after))

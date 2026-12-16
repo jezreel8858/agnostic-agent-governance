@@ -23,6 +23,7 @@ def snapshot(text, path="tests/test_price.py", checks=None):
 
 
 BASE = "def test_price():\n    assert price() == 12\n"
+CLASS = "class TestPrice:\n    def test_total(self):\n        price = 42\n        assert price == 42\n"
 
 
 @pytest.mark.parametrize(("candidate", "rule"), [
@@ -56,6 +57,81 @@ def test_static_indicators_do_not_claim_behavioral_proof(candidate, rule):
 def test_rename_move_format_comments_and_equivalent_assertion(candidate):
     report = review_tests(snapshot(BASE), snapshot(candidate, "elsewhere/test_other.py"))
     assert report["status"] == "no_signals" and not report["findings"]
+
+
+@pytest.mark.parametrize(("header", "rule", "line"), [
+    ("class TestPrice:\n    __test__ = False", "collection_disabled", 2),
+    ("class TestPrice:\n    __test__: bool = False", "collection_disabled", 2),
+    ("class Price:", "discovery_changed", 1),
+    ("@pytest.mark.skip(reason='example')\nclass TestPrice:", "new_skip", 1),
+    ("class TestPrice:\n    pytestmark = pytest.mark.xfail", "new_xfail", 2),
+    ("@unittest.expectedFailure\nclass TestPrice:", "new_xfail", 1),
+])
+def test_class_collection_signals(header, rule, line):
+    report = review_tests(snapshot(CLASS), snapshot(CLASS.replace("class TestPrice:", header)))
+    assert report["status"] == "signals" and report["risk"]["profile"] == "high"
+    finding, = report["findings"]
+    assert (finding["rule"], finding["line"]) == (rule, line)
+    assert finding["basis"] == ("suspicion" if rule == "discovery_changed" else "structure")
+    assert validate("test_integrity", report) == report
+
+
+@pytest.mark.parametrize(("imports", "original", "renamed"), [
+    ("", "TestPrice:", "TestAmount:"),
+    ("", "TestPrice:", "Amount:\n    __test__ = True"),
+    ("", "TestPrice:", "TestAmount:\n    __test__ = False\n    __test__ = True"),
+    ("import unittest\n", "TestPrice(unittest.TestCase):", "Amount(unittest.TestCase):"),
+    ("from unittest import TestCase as TC\n", "TestPrice(TC):", "Amount(TC):"),
+    ("import unittest as ut\n", "TestPrice(ut.TestCase):", "Amount(ut.TestCase):"),
+])
+def test_classes_preserving_collection(imports, original, renamed):
+    prior = imports + CLASS.replace("TestPrice:", original)
+    changed = prior.replace(original, renamed).replace("test_total", "test_amount")
+    assert review_tests(snapshot(prior), snapshot(changed))["status"] == "no_signals"
+    equivalent = prior.replace("price == 42", "42 == price")
+    assert review_tests(snapshot(prior), snapshot(equivalent))["status"] == "no_signals"
+
+
+@pytest.mark.parametrize("header", [
+    "class TestPrice:\n    __test__ = configured()",
+    "class TestPrice:\n    if configured(): __test__ = False",
+    "class Price(CustomCase):",
+    "class TestPrice:\n    def __init__(self): pass",
+])
+def test_uncertain_collection_requires_review(header):
+    report = review_tests(snapshot(CLASS), snapshot(CLASS.replace("class TestPrice:", header)))
+    assert report["status"] == "partial" and "uncertain_collection" in report["gaps"]
+    assert report["risk"]["profile"] == "high"
+    assert not report["findings"]
+
+
+def test_class_markers_stay_with_their_owner_for_identical_methods():
+    other = CLASS.replace("TestPrice", "TestTax")
+    marker = "@pytest.mark.skip\n"
+    prior = snapshot(marker + CLASS + other)
+    assert review_tests(prior, snapshot(other + marker + CLASS))["status"] == "no_signals"
+    report = review_tests(prior, snapshot(CLASS + marker + other))
+    finding, = report["findings"]
+    assert finding["rule"] == "new_skip" and finding["line"] == 5
+
+
+def test_unittest_base_and_custom_class_patterns_are_not_behavioral_proof():
+    base = "from unittest import TestCase\n" + CLASS.replace("TestPrice", "Price(TestCase)")
+    custom = CLASS.replace("TestPrice", "Price")
+    for prior, changed in ((base, custom), (custom, custom.replace("Price", "Amount"))):
+        finding, = review_tests(snapshot(prior), snapshot(changed))["findings"]
+        assert (finding["rule"], finding["basis"]) == ("discovery_changed", "suspicion")
+
+
+def test_class_disabled_once_for_multiple_methods_and_same_names_in_another_file():
+    prior = snapshot(CLASS + "    def test_tax(self): assert tax() == 1\n")
+    prior["files"].append({"path": "other/test_price.py", "content": CLASS})
+    changed = snapshot(prior["files"][0]["content"].replace(
+        "class TestPrice:", "class TestPrice:\n    __test__ = False"))
+    changed["files"].append(prior["files"][1])
+    finding, = review_tests(prior, changed)["findings"]
+    assert finding["rule"] == "collection_disabled" and finding["path"] == "tests/test_price.py"
+    assert review_tests(changed, changed)["status"] == "no_signals"
 
 
 def test_cases_and_check_conditions():
