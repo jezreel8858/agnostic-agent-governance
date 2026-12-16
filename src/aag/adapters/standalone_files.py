@@ -13,7 +13,7 @@ import tempfile
 from pathlib import Path
 
 from aag.adapters.storage.onboarding import checked, read_file
-from aag.adapters.storage.paths import directory_id, parse_settings, resolve_paths
+from aag.adapters.storage.paths import directory_id, parse_settings, private_path, resolve_paths
 from aag.adapters.storage.schema import inspect_state
 from aag.domain.work import require
 
@@ -61,7 +61,7 @@ def verify(root, expected):
 
 
 def write(path, value):
-    checked(path)
+    private_path(checked(path))
     data = value if isinstance(value, bytes) else json.dumps(value, sort_keys=True).encode()
     if path.exists():
         digest(path)
@@ -77,10 +77,8 @@ def write(path, value):
 
 
 def local_root(path):
-    checked(path)
-    ensure(path.parent != path and not any((parent / name).exists()
-           for parent in (path, *path.parents) for name in (".git", ".aag/project.yaml")),
-           "Use um diretório pessoal fora de projetos.")
+    private_path(checked(path))
+    ensure(path.parent != path, "Use um diretório pessoal fora de projetos.")
     if os.name == "nt":
         ensure(ctypes.windll.kernel32.GetDriveTypeW(path.anchor) == 3,
                "Escolha uma unidade local fixa.")
@@ -96,8 +94,7 @@ def inspect_home(home, needed=0):
     ancestor = next(p for p in (home, *home.parents) if p.exists())
     ensure(ancestor.is_dir() and shutil.disk_usage(ancestor).free > needed,
            "Verifique o destino e o espaço livre.")
-    with tempfile.TemporaryFile(dir=ancestor):
-        pass
+    ensure(os.access(ancestor, os.W_OK), "Confirme a permissão de escrita no destino.")
     state = home / "state"
     receipt = read_file(state / "standalone.json")
     pending = read_file(state / "installing.json")
@@ -106,9 +103,10 @@ def inspect_home(home, needed=0):
         ensure(receipt or pending or owner, "Pasta não gerenciada. Use uma pasta vazia fora do uv, pipx, venv ou kit.")
     if owner:
         ensure(json.loads(owner) == {"schema": 1, "home": directory_id(home.stat())})
-    for name in ("bin", "bin/aag.exe", "runtime", "runtime/state", "versions", "installation.lock",
+    for name in ("bin", "bin/aag.exe", "runtime", "runtime/state", "runtime/tmp", "runtime/logs",
+                 "runtime/cache", "versions", "installation.lock",
                  "state/guard", "config/config.toml", "backups", "bundles"):
-        checked(home / name)
+        private_path(checked(home / name))
     ensure(not (home / "entry").exists() and not (home / "pyvenv.cfg").exists())
     for name in ("installation.lock", "state/guard"):
         if (home / name).exists():
@@ -129,11 +127,12 @@ def inspect_home(home, needed=0):
 
 def version_root(home, key, item):
     root = checked(home / "versions" / key)
-    ensure(directory_id(root.stat()) == item["physical"])
+    ensure(root.is_dir() and directory_id(root.stat()) == item["physical"],
+           "Versão ausente ou substituída sem registro de remoção. Preserve e confira os arquivos.")
     return root
 
 
-def remove_version(root, expected):
+def remove_version(root, expected, *, finishing=None):
     """Use the actual directory enumeration, preserving foreign files and edited leaves."""
     manifest = checked(root / "manifest.json")
     if not manifest.exists() or digest(manifest) != expected:
@@ -152,10 +151,62 @@ def remove_version(root, expected):
             preserved.append(str(path))
         elif any(name.startswith(key + "/") for name in managed) and not any(path.iterdir()):
             checked(path).rmdir()
+    if finishing:
+        finishing(preserved)
     manifest.unlink()
     if not any(root.iterdir()):
         root.rmdir()
     return preserved
+
+
+def removal_state(home, current):
+    """Only an observed, committed finalization can explain an absent version."""
+    raw = read_file(home / "state/removing.json")
+    progress = json.loads(raw) if raw else None
+    if progress:
+        ensure(progress["home"] == directory_id(home.stat()) and progress["schema"] == 1)
+        ensure((current and current["transaction"] == progress["transaction"])
+               or (not current and progress.get("complete")),
+               "Confira o recibo e o diário de remoção antes de continuar.")
+    if current:
+        for key, item in current["versions"].items():
+            if progress and key in progress["done"]:
+                continue
+            if progress and key == progress.get("finishing") and not (home / "versions" / key).exists():
+                continue
+            version_root(home, key, item)
+    return progress
+
+
+def retire(home, current, progress):
+    """Retire inactive versions first. Keep the manifest until the last managed leaf."""
+    journal = home / "state/removing.json"
+    for key in sorted(current["versions"], key=lambda k: k == current["active"]):
+        if key in progress["done"]:
+            continue
+        record = current["versions"][key]
+
+        def finishing(preserved, key=key):
+            progress.update(finishing=key, kept=progress["kept"] + preserved)
+            write(journal, progress)
+
+        if key == progress.get("finishing"):
+            if checked(home / "versions" / key).exists():
+                root = version_root(home, key, record)
+                manifest = checked(root / "manifest.json")
+                if manifest.exists():
+                    ensure(digest(manifest) == record["manifest"])
+                    manifest.unlink()
+                if not any(root.iterdir()):
+                    root.rmdir()
+        else:
+            root = version_root(home, key, record)
+            preserved = remove_version(root, record["manifest"], finishing=finishing)
+            if not progress.get("finishing"):
+                progress["kept"].extend(preserved)
+        progress.pop("finishing", None)
+        progress["done"].append(key)
+        write(journal, progress)
 
 
 def migration(config, home):
@@ -167,6 +218,9 @@ def migration(config, home):
     ensure(raw, "Selecione o config.toml de origem.")
     settings = parse_settings(raw)
     ensure("runtime_dir" in settings, "A origem precisa de runtime_dir explícito.")
+    configured = Path(settings["runtime_dir"]).expanduser()
+    selected = configured if configured.is_absolute() else config.parent / configured
+    ensure(selected.resolve() == Path(os.path.abspath(selected)), "Escolha o runtime original sem redirecionamentos.")
     source = resolve_paths(None, config, {}).state
     local_root(source)
     ensure(source.is_dir() and not home.is_relative_to(source.parent)
@@ -178,23 +232,27 @@ def migration(config, home):
                   raw.decode("utf-8-sig"), count=1)
     ensure(parse_settings(text.encode()) == dict(settings, runtime_dir="../runtime"),
            "Revise o runtime_dir no TOML antes de copiar.")
-    inspect_state(source)
-    selected = {key: value for key, value in inventory(source).items()
+    inspect_state(source, migrating=True)
+    contents = {key: value for key, value in inventory(source).items()
                 if not key.startswith(("onboarding/", "onboarding-")) and not key.endswith(".lock")}
-    return {"config": text, "state": str(source), "files": selected}
+    identities = {key: directory_id((source / key).stat()) for key in contents if key.endswith(".sqlite3")}
+    return {"config": text, "state": str(source), "files": contents, "databases": identities,
+            "source_id": directory_id(source.stat()), "config_id": directory_id(config.stat()),
+            "config_digest": hashlib.sha256(raw).hexdigest()}
 
 
 def transfer(snapshot, home):
     source = Path(snapshot["state"])
     for name, expected in snapshot["files"].items():
         path = checked(source / name)
-        target = checked(home / "runtime/state" / name)
+        target = private_path(checked(home / "runtime/state" / name))
         target.parent.mkdir(parents=True, exist_ok=True)
         if not target.exists():
             with path.open("rb") as src, target.open("xb") as dest:
                 shutil.copyfileobj(src, dest)
         ensure(digest(target) == expected == digest(path), "Origem mudou. Interrompa os servidores.")
-    inspect_state(source)
+    inspect_state(source, migrating=True)
+    inspect_state(home / "runtime/state", migrating=True)
     path = home / "config/config.toml"
     path.parent.mkdir(parents=True, exist_ok=True)
     if not path.exists():

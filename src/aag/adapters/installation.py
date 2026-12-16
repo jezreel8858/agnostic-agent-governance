@@ -62,10 +62,14 @@ def _local(home: Path, path: Path) -> Path:
 
 
 def _setup(home: Path, *, check: bool, dry_run: bool) -> dict:
+    from aag.adapters.storage.paths import private_path
+
     config = _local(home, home / "config" / "config.toml")
+    private_path(config)
     planned = []
     for name in ("config", "bundles", "backups"):
         directory = _local(home, home / name)
+        private_path(directory)
         if directory.exists() and not directory.is_dir():
             raise _conflict()
         if not directory.exists():
@@ -89,6 +93,8 @@ def _setup(home: Path, *, check: bool, dry_run: bool) -> dict:
         planned.append(config)
     if runtime.exists() and not runtime.is_dir():
         raise _conflict()
+    for name in ("state", "tmp", "cache", "logs"):
+        private_path(runtime / name)
     if not check and not dry_run:
         for item in planned:
             if item == config:
@@ -404,6 +410,9 @@ def manage(*, command: str, home: Path | None, wheel: Path | None = None,
     if command == "uninstall" and home.expanduser().absolute() != home.expanduser().resolve():
         raise _conflict()
     home = home.expanduser().resolve()
+    from aag.adapters.storage.paths import private_path
+
+    private_path(home)
     try:
         if command == "setup":
             return _setup(home, dry_run=bool(dry_run), check=check)

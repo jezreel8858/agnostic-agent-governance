@@ -188,7 +188,7 @@ def _check_coordination_records(conn: sqlite3.Connection) -> None:
             raise ValueError
 
 
-def _inspect(database: Path, *, coordination: bool) -> None:
+def _inspect(database: Path, *, coordination: bool, migrating: bool = False) -> None:
     if any(os.path.lexists(str(database) + ext) for ext in ("-wal", "-shm", "-journal")):
         raise GovernanceError("installation_busy", "Stop writers and resolve pending SQLite journals")
     if not _direct(database):
@@ -215,18 +215,32 @@ def _inspect(database: Path, *, coordination: bool) -> None:
                 raise ValueError
             if conn.execute("PRAGMA quick_check(1)").fetchone() != ("ok",):
                 raise ValueError
+            if migrating:
+                # A new config changes the coordination namespace. A copied database
+                # also has a new physical evidence scope, even for the same checkout.
+                tables = (("windows", "works", "sessions", "trees", "links") if coordination else
+                          ("runs", "events", "tasks", "task_runs", "plans", "plan_bindings", "plan_records")
+                          + (("aag_docs", "aag_doc_events") if docs else ()))
+                if any(conn.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone() for table in tables):
+                    raise GovernanceError(
+                        "migration_identity_bound",
+                        "Estado vinculado à configuração ou ao banco original. Preserve a instalação "
+                        "anterior e use-a para continuar o trabalho. Instale separadamente, sem migrar, "
+                        "com outro runtime e sem compartilhar servidores ou edições em andamento.")
+    except GovernanceError:
+        raise
     except (sqlite3.Error, ValueError, TypeError, OSError, RecursionError) as exc:
         raise GovernanceError("incompatible_state", f"Expected readable {expected}. "
                               "State left untouched.") from exc
 
 
-def inspect_state(state: Path) -> None:
+def inspect_state(state: Path, *, migrating: bool = False) -> None:
     """No creation, recovery, binding or migration of customer databases."""
     if not _direct(state, directory=True):
         return
-    _inspect(state / "coordination.sqlite3", coordination=True)
+    _inspect(state / "coordination.sqlite3", coordination=True, migrating=migrating)
     projects = state / "workspaces"
     if _direct(projects, directory=True):
         for project in projects.iterdir():
             if _direct(project, directory=True):
-                _inspect(project / "runs.sqlite3", coordination=False)
+                _inspect(project / "runs.sqlite3", coordination=False, migrating=migrating)

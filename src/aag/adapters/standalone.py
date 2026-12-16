@@ -84,8 +84,15 @@ def plan(home, payload, expected, selected, mode, source):
     metadata = verify(payload, expected)
     ensure(metadata["state_contract"] == STATE_CONTRACT)
     current, pending = inspect_home(home, sum(p.stat().st_size for p in payload.rglob("*") if p.is_file()))
-    if pending:
+    if pending and pending.get("rollback") and current and current["transaction"] == pending["rollback"]:
+        ensure(mode in ("rollback", "repair"),
+               "Reversão incompleta. Selecione Reverter ou Reparar para concluir.")
+        mode = "rollback"
+    elif pending:
         return {"mode": "recover", "pending": pending, "current": current}
+    removal = disk.removal_state(home, current)
+    ensure(not removal or mode == "repair",
+           "Desinstalação interrompida. Repita a remoção ou escolha Reparar com o instalador confiável.")
     _preflight(home)
     ensure(not current or (home / "config/config.toml").exists(),
            "Recupere o config.toml antes de trocar de versão.")
@@ -107,10 +114,27 @@ def plan(home, payload, expected, selected, mode, source):
             mode = "update"
     launcher = home / "bin/aag.exe"
     if launcher.exists():
-        ensure(current and digest(launcher) == current["launcher_sha256"],
+        ensure(current and (digest(launcher) == current["launcher_sha256"]
+                            or pending and digest(launcher) == pending["launcher_sha256"]),
                "Launcher alterado. Preserve o arquivo separadamente antes de reparar.")
-    report = hosts.plan(home, Path.home(), selected)
-    return {"mode": mode, "current": current, "metadata": metadata, "host": report,
+    resources = current["versions"][current["active"]].get("resources", {}) if current and not removal else {}
+    report = hosts.plan(home, Path.home(), selected, resources)
+    if current and mode in {"update", "repair"} and not removal:
+        omitted = set(current["versions"][current["active"]].get("hosts", [])) - set(selected)
+        if omitted:
+            pending_hosts = hosts.plan(home, Path.home(), sorted(omitted), resources)
+            ensure(not pending_hosts["changes"] and not pending_hosts["conflicts"],
+                   "Selecione também os hosts já gerenciados para atualizar as skills ou resolva os conflitos.")
+        ensure(not any(Path(name).is_relative_to(Path(folder))
+                       for folder in report["conflicts"] for name in resources),
+               "Preserve as edições e reconcilie as skills gerenciadas antes de atualizar.")
+    if mode == "rollback":
+        tail = current["versions"][current["active"]]["start"]
+        report["changes"] = hosts.revert_version(
+            home, current["runs"][tail:], current["versions"][current["previous"]].get("resources", {}),
+            preview=True)
+    return {"mode": mode, "current": current, "metadata": metadata, "host": report, "removal": removal,
+            "resume": pending, "resources": resources,
             "transfer": transfer, "config": hashlib.sha256(read_file(home / "config/config.toml") or b"").hexdigest()}
 
 
@@ -124,18 +148,21 @@ def _undo(home, runs):
 
 def _recover(home, current, pending):
     state = home / "state"
+    if current and current["transaction"] == pending["transaction"] and pending.get("repair_removal"):
+        (state / "removing.json").unlink(missing_ok=True)
     if not current or current["transaction"] != pending["transaction"]:
         if pending.get("run"):
-            ensure(not _undo(home, [pending["run"]]), "Revise as skills preservadas antes de recuperar.")
+            _, conflicts = hosts.rollback(home, pending["run"], reconcile=True)
+            ensure(not conflicts, "Revise as skills preservadas antes de recuperar.")
         launcher = home / "bin/aag.exe"
         if launcher.exists() and digest(launcher) == pending["launcher_sha256"]:
-            if current:
+            if current and not pending.get("repair_removal"):
                 old = current["versions"][current["active"]]
                 original = version_root(home, current["active"], old) / "aag.exe"
                 if current["launcher_sha256"] != pending["launcher_sha256"]:
                     ensure(digest(original) == current["launcher_sha256"])
                     write(launcher, original.read_bytes())
-            else:
+            elif not current:
                 launcher.unlink()
         if "candidate" in pending:
             key = pending["candidate"]
@@ -171,12 +198,18 @@ def apply(home, payload, expected, selected, mode, source, authorization):
             ensure(json.loads(read_file(journal)) == preview["pending"])
             message = _recover(home, current, preview["pending"])
             raise GovernanceError("installation_recovered", message)
-        ensure(not journal.exists())
+        ensure((json.loads(read_file(journal)) if journal.exists() else None) == preview["resume"])
+        removal = preview["removal"]
+        ensure(removal == disk.removal_state(home, current))
         item = preview["metadata"]
         mode = preview["mode"]
         report = preview["host"]
         pending = {"schema": 1, "home": directory_id(home.stat()), "transaction": uuid4().hex,
                    "launcher_sha256": item["files"]["aag.exe"], "manifest": expected}
+        if removal:
+            pending["repair_removal"] = True
+        if mode == "rollback":
+            pending["rollback"] = current["transaction"]
         write(journal, pending)
 
         def remember(run):
@@ -185,6 +218,7 @@ def apply(home, payload, expected, selected, mode, source, authorization):
 
         try:
             if preview["transfer"]:
+                ensure(disk.migration(source, home) == preview["transfer"], "A origem mudou. Revise a migração.")
                 disk.transfer(preview["transfer"], home)
                 ensure(disk.migration(source, home) == preview["transfer"], "A origem mudou durante a migração.")
             manage(command="setup", home=home)
@@ -192,6 +226,15 @@ def apply(home, payload, expected, selected, mode, source, authorization):
             versions = dict(current["versions"]) if current else {}
             runs = list(current["runs"]) if current else []
             previous = current["active"] if current else None
+            if removal:
+                # A partially retired version is never a rollback candidate. Keep
+                # residual manifests for selective cleanup on a later uninstall.
+                previous = None
+                for retired in [*removal["done"], removal.get("finishing")]:
+                    if retired and (retired in removal["done"] or
+                                    not (home / "versions" / retired / "manifest.json").exists()):
+                        versions.pop(retired, None)
+                report["conflicts"].extend(removal["kept"])
             if mode in ("rollback", "reuse"):
                 key = current["previous" if mode == "rollback" else "active"]
                 candidate, _ = _chosen(home, current, key)
@@ -210,19 +253,27 @@ def apply(home, payload, expected, selected, mode, source, authorization):
             _diagnose(candidate, item["version"], full=mode != "reuse")
             if mode == "rollback":
                 tail = versions[current["active"]]["start"]
-                report["conflicts"].extend(_undo(home, runs[tail:]))
+                hosts.revert_version(home, runs[tail:], versions[key].get("resources", {}), preview=False)
                 runs = runs[:tail]
                 previous = None
             elif selected:
-                run = hosts.apply(home, Path.home(), selected, report["digest"], remember)
+                run = hosts.apply(home, Path.home(), selected, report["digest"], remember, preview["resources"])
                 if run:
                     runs.append(run)
+            if mode != "rollback":
+                prior_hosts = (current["versions"][current["active"]].get("hosts", [])
+                               if current and not removal else [])
+                versions[key] = {**versions[key], "resources": report["resources"],
+                                 "hosts": sorted(set(prior_hosts).union(selected))}
             _preflight(home)
             verify(candidate, versions[key]["manifest"])
+            if preview["transfer"]:
+                ensure(disk.migration(source, home) == preview["transfer"], "A origem mudou durante a migração.")
             launcher = checked(home / "bin/aag.exe")
             launcher.parent.mkdir(exist_ok=True)
             if launcher.exists():
-                ensure(current and digest(launcher) == current["launcher_sha256"])
+                ensure(current and (digest(launcher) == current["launcher_sha256"] or
+                                    preview["resume"] and digest(launcher) == pending["launcher_sha256"]))
             if not launcher.exists() or digest(launcher) != pending["launcher_sha256"]:
                 write(launcher, (candidate / "aag.exe").read_bytes())
             ensure(digest(launcher) == pending["launcher_sha256"])
@@ -230,8 +281,11 @@ def apply(home, payload, expected, selected, mode, source, authorization):
                 write(receipt, {"schema": 1, "home": pending["home"], "transaction": pending["transaction"],
                                 "launcher_sha256": pending["launcher_sha256"], "active": key,
                                 "previous": previous, "versions": versions, "runs": runs})
+                if removal:
+                    (state / "removing.json").unlink()
         except Exception:
-            _recover(home, current, pending)
+            if mode != "rollback":
+                _recover(home, current, pending)
             raise
         journal.unlink()
     return (f"AAG {item['version']}   {launcher}\n"
@@ -243,8 +297,10 @@ def apply(home, payload, expected, selected, mode, source, authorization):
 
 def remove(home, work, *, stage=False):
     current, pending = inspect_home(home)
-    ensure(current and not pending, "Conclua o reparo antes de desinstalar.")
+    progress = disk.removal_state(home, current)
+    ensure((current or progress) and not pending, "Conclua o reparo antes de desinstalar.")
     if stage:
+        ensure(current)
         candidate, _ = _chosen(home, current, current["active"])
         shutil.copytree(candidate, checked(work / "aag"))
         verify(work / "aag", current["versions"][current["active"]]["manifest"])
@@ -252,22 +308,43 @@ def remove(home, work, *, stage=False):
     with WorkspaceLock(home / "installation.lock"), (home / "state/guard").open("a+b"):
         ensure(inspect_home(home) == (current, None))
         ensure(not Path(sys.executable).resolve().is_relative_to(home))
-        kept = _undo(home, current["runs"])
+        journal = home / "state/removing.json"
+        ensure(progress == disk.removal_state(home, current))
+        if not progress:
+            progress = {"schema": 1, "home": current["home"], "transaction": current["transaction"],
+                        "done": [], "kept": [], "report": uuid4().hex}
+            write(journal, progress)
+        if not current:
+            journal.unlink()
+            return "Remoção concluída. Consulte o relatório na pasta de instalação."
+        if not progress.get("hosts"):
+            progress["kept"].extend(_undo(home, current["runs"]))
+            progress["hosts"] = True
+            write(journal, progress)
+        disk.retire(home, current, progress)
         launcher = checked(home / "bin/aag.exe")
-        if launcher.exists() and digest(launcher) == current["launcher_sha256"]:
-            launcher.unlink()
-        else:
-            kept.append(str(launcher))
-        for key, record in current["versions"].items():
-            root = version_root(home, key, record)
-            kept.extend(disk.remove_version(root, record["manifest"]))
-        (home / "state/standalone.json").unlink()
+        if not progress.get("launcher"):
+            if not launcher.exists() or digest(launcher) != current["launcher_sha256"]:
+                progress["kept"].append(str(launcher))
+            progress["launcher"] = True
+            write(journal, progress)
+        kept = progress["kept"]
         text = ("Removidos os componentes íntegros do AAG. Preservados configuração, histórico, "
                 "projetos, worktrees e vínculos posteriores de onboarding.\n"
                 + "\n".join("Revise: " + p for p in kept))
-        report = checked(home / f"uninstall-{uuid4().hex}.txt")
-        with report.open("x", encoding="utf-8") as dest:
-            dest.write(text)
+        ensure(re_full_id(progress["report"]))
+        report = checked(home / f"uninstall-{progress['report']}.txt")
+        if not report.exists():
+            with report.open("xb") as dest:
+                dest.write(text.encode())
+        ensure(read_file(report) == text.encode())
+        if str(launcher) not in kept and launcher.exists():
+            ensure(digest(launcher) == current["launcher_sha256"])
+            launcher.unlink()
+        progress["complete"] = True
+        write(journal, progress)
+        (home / "state/standalone.json").unlink()
+        journal.unlink()
         return text + "\nRelatório: " + str(report)
 
 
@@ -290,6 +367,8 @@ def execute(action, home, work, *args):
     labels = {"install": "Instalar", "reuse": "Conferir", "repair": "Reparar",
               "update": "Atualizar", "rollback": "Reverter"}
     return "\n".join([f"{labels[preview['mode']]} AAG {preview['metadata']['version']} em {home}",
+                      *(["Reparar remoção interrompida. Selecione novamente os hosts desejados."]
+                        if preview["removal"] else []),
                       "Runtime privado, CLI bin/aag.exe, MCP e todas as skills canônicas.",
                       "Gerenciar versions, state e config/config.toml. Reinicie a IDE após concluir.",
                       "Copiar estado e configuração de " + path if path else "Manter dados separados.",
@@ -305,9 +384,11 @@ if __name__ == "__main__":
     try:
         result = execute(command, Path(target), Path(temporary), *extra)
     except (OSError, ValueError, TypeError, RuntimeError, KeyError, subprocess.SubprocessError) as exc:
-        result = (str(exc) if isinstance(exc, GovernanceError) else
+        result = (exc.code + " - " + str(exc) if isinstance(exc, GovernanceError) else
                   f"{type(exc).__name__} ({getattr(exc, 'winerror', '-')}) "
                   "Feche os processos AAG e confira espaço, acesso e integridade.")
+        if command in ("stage", "remove"):
+            result += " Remoção incompleta. Feche o AAG e repita. Se necessário, use Reparar no instalador confiável."
         output.write_text(result, encoding="utf-8-sig")
         sys.exit(1)
     output.write_text(result, encoding="utf-8-sig")

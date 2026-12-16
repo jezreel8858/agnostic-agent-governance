@@ -57,6 +57,9 @@ internal static class Aag {
                     Direct(exe);
                 }
                 bool stage = args.Length == 2 && args[0] == "--stage-aag-uninstall";
+                if (File.Exists(Path.Combine(state, "installing.json")) ||
+                    (!stage && File.Exists(Path.Combine(state, "removing.json"))))
+                    throw new IOException();
                 string command = stage ? "-m aag.adapters.standalone stage " + Quote(home) + " " + Quote(args[1])
                     : "-m aag " + String.Join(" ", args.Select(Quote));
                 var start = new ProcessStartInfo(exe, "-I -B -X utf8 " + command) { UseShellExecute = false };

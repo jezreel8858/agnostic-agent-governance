@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import base64
+import csv
 import json
 import os
+import shutil
 import sqlite3
 import subprocess
 import tempfile
@@ -71,8 +74,32 @@ def cleanup(temporary, timeout=120):
 
 # This child runs under the installed private interpreter. Use the same wheel
 # for a distinct test build. Never modify, reseal or publish the candidate.
+def trial_pack(active, payload):
+    """A separate disposable build fixture, never an artifact for distribution."""
+    shutil.copytree(active, payload)
+    manifest = payload / "manifest.json"
+    data = json.loads(manifest.read_bytes())
+    data["fixture"] = "synthetic pack upgrade"
+    packages = payload / "packages"
+    record, = packages.glob("agnostic_agent_governance-*.dist-info/RECORD")
+    with record.open(encoding="utf8", newline="") as stream:
+        rows = list(csv.reader(stream))
+    for suffix in ("SKILL.md", "references/installation.md"):
+        resource = "aag/packs/software-engineering/skills/initialize-aag/" + suffix
+        path = packages / resource
+        path.write_bytes(path.read_bytes() + b"\nSynthetic test update.\n")
+        entry, = [row for row in rows if row[0] == resource]
+        encoded = base64.urlsafe_b64encode(bytes.fromhex(digest(path))).decode().rstrip("=")
+        entry[1:] = ["sha256=" + encoded, str(path.stat().st_size)]
+        data["files"]["packages/" + resource] = digest(path)
+    with record.open("w", encoding="utf8", newline="") as stream:
+        csv.writer(stream).writerows(rows)
+    data["files"][record.relative_to(payload).as_posix()] = digest(record)
+    manifest.write_text(json.dumps(data), encoding="ascii")
+
+
 LIFECYCLE = """
-import json, os, shutil, stat, sys, time, uuid
+import json, stat, sys, time, uuid
 from pathlib import Path
 from aag.adapters import standalone as install
 from aag.adapters.standalone_files import digest, inspect_home, verify
@@ -82,12 +109,9 @@ home, payload = map(Path, sys.argv[1:])
 state = home / 'state'
 receipt = state / 'standalone.json'
 initial = json.loads(receipt.read_bytes())
-active = home / 'versions' / initial['active']
-shutil.copytree(active, payload)
+skill = Path.home() / ".copilot/skills/initialize-aag"
+previous = {p: digest(p) for p in (skill / "SKILL.md", skill / "references/installation.md")}
 manifest = payload / 'manifest.json'
-data = json.loads(manifest.read_bytes())
-data['fixture'] = 'another candidate from the identical wheel'
-manifest.write_text(json.dumps(data), encoding='ascii')
 expected = digest(manifest)
 
 def denied(call):
@@ -98,7 +122,7 @@ def denied(call):
     raise AssertionError('Expected refusal')
 
 def execute(mode):
-    options = home, payload, expected, [], mode, None
+    options = home, payload, expected, ['copilot-jetbrains'], mode, None
     preview = install.plan(*options)
     if mode == 'install' and preview['mode'] != 'recover':
         assert preview['mode'] == 'update'
@@ -140,6 +164,7 @@ execute('install')
 duration = (time.monotonic_ns() - start) // 1000000
 current = json.loads(receipt.read_bytes())
 assert initial['active'] == current['previous'] and current['active'] != initial['active']
+assert all(digest(path) != sha for path, sha in previous.items())
 
 # W35–36. Incompatible state never gets restored or migrated.
 bad = home / 'runtime/state/coordination.sqlite3'
@@ -150,7 +175,27 @@ assert bad.read_bytes() == b'unknown schema' and current == json.loads(receipt.r
 bad.unlink()
 execute('rollback')
 assert json.loads(receipt.read_bytes())['active'] == initial['active']
+assert all(digest(path) == sha for path, sha in previous.items())
 print(duration)
+"""
+
+INTERRUPT = """
+import json, stat, sys
+from pathlib import Path
+from aag.adapters.standalone import remove
+home = Path(sys.argv[1])
+current = json.loads((home / "state/standalone.json").read_bytes())
+old, = set(current["versions"]) - {current["active"]}
+locked = home / "versions" / old / "aag.exe"
+locked.chmod(stat.S_IREAD)
+try:
+    remove(home, Path.cwd())
+except PermissionError:
+    assert (home / "state/removing.json").exists() and (home / "bin/aag.exe").is_file()
+else:
+    raise AssertionError("A failed deletion was reported as successful")
+finally:
+    locked.chmod(stat.S_IWRITE)
 """
 
 
@@ -231,8 +276,10 @@ def exercise(args, base):
             raise AssertionError("Running launcher allowed maintenance")
         server.stdin.close()
         assert server.wait(timeout=90) == 0
-    python = active / "python/python.exe"
-    update = subprocess.check_output([python, "-I", "-B", "-c", LIFECYCLE, home, base / "fixture"],
+    fixture = base / "fixture"
+    trial_pack(active, fixture)
+    python = fixture / "python/python.exe"
+    update = subprocess.check_output([python, "-I", "-B", "-c", LIFECYCLE, home, fixture],
                                      cwd=work, env=env, timeout=900)
     assert all(digest(p) == sha for p, sha in saved.items())
     reports = {"schema": 1, "commit": args.commit, "wheel_sha256": args.wheel_sha,
@@ -247,7 +294,9 @@ def exercise(args, base):
     foreign = put(home / "worktrees/personal/note", b"local")
     uninstaller, = home.glob("unins*.exe")
     assert signature(uninstaller) == signer
+    subprocess.run([python, "-I", "-B", "-c", INTERRUPT, home], env=env, cwd=work, timeout=300, check=True)
     run(uninstaller)
+    assert not (home / "state/removing.json").exists()
     assert registered() is None and not launcher.exists() and not active.exists()
     assert all(digest(p) == sha for p, sha in saved.items()) and edited.read_bytes() == b"user edits"
     assert foreign.read_bytes() == b"local" and not (skill / "SKILL.md").exists()

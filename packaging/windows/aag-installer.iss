@@ -204,7 +204,7 @@ begin
   Result := Exec(Home + '\bin\aag.exe', '--stage-aag-uninstall' + Arg(ExpandConstant('{tmp}')),
     ExpandConstant('{tmp}'), SW_HIDE, ewWaitUntilTerminated, Status) and (Status = 0);
   if not Result then begin
-    Message := 'Feche o AAG e repare a instalação antes de remover.' + #13#10 + Report;
+    Message := 'Remoção incompleta. Feche o AAG e tente novamente. Se necessário, use Reparar no instalador confiável e repita a remoção.' + #13#10 + Report;
     Log(Message);
     if not UninstallSilent then MsgBox(Message, mbError, MB_OK);
   end;
