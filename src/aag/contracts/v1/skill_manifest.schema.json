@@ -1,0 +1,151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:skill-manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version","skill_id","source","source_revision","source_resources","source_digest","source_findings","snapshot_digest","method","curated_resources","curated_digest","license","attribution","admission_policy_version","review","findings"],
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "skill_id": {"type":"string","minLength":1,"maxLength":64,"pattern":"^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$"},
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind","origin","path"],
+      "properties": {
+        "kind": {"type":"string","minLength":1,"maxLength":64},
+        "origin": {"type":"string","minLength":1,"maxLength":4096},
+        "path": {"type":"string","minLength":1,"maxLength":4096}
+      }
+    },
+    "source_revision": {"type":"string","minLength":1,"maxLength":256},
+    "source_resources": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": {"$ref":"#/$defs/resource"}
+    },
+    "source_digest": {"$ref":"#/$defs/digest"},
+    "source_findings": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 320,
+      "items": {"$ref":"#/$defs/finding"}
+    },
+    "snapshot_digest": {"$ref":"#/$defs/digest"},
+    "method": {
+      "enum": ["direct","adapted"]
+    },
+    "curated_resources": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 19,
+      "items": {
+        "$ref": "#/$defs/resource",
+        "properties": {
+          "kind": {
+            "const": "text"
+          }
+        }
+      }
+    },
+    "curated_digest": {"$ref":"#/$defs/digest"},
+    "license": {"type":"string","minLength":1,"maxLength":128},
+    "attribution": {"type":"string","minLength":1,"maxLength":512},
+    "admission_policy_version": {
+      "const": "1"
+    },
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["changes","dependencies","risks","compatibility","decisions"],
+      "properties": {
+        "changes": {"type":"string","minLength":1,"maxLength":2000},
+        "dependencies": {"type":"string","minLength":1,"maxLength":2000},
+        "risks": {"type":"string","minLength":1,"maxLength":2000},
+        "compatibility": {"type":"string","minLength":1,"maxLength":2000},
+        "decisions": {
+          "type": "object",
+          "maxProperties": 128,
+          "propertyNames": {
+            "pattern": "^(source|final)/[a-z0-9_]+$"
+          },
+          "additionalProperties": {"type":"string","minLength":1,"maxLength":1000}
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 256,
+      "items": {"$ref":"#/$defs/finding"}
+    }
+  },
+  "$defs": {
+    "digest": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "resource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path","kind","size","oid"],
+      "properties": {
+        "path": {"type":"string","minLength":1,"maxLength":240},
+        "kind": {
+          "enum": ["text","excluded"]
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2097152
+        },
+        "oid": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{40})?$"
+        },
+        "sha256": {"$ref":"#/$defs/digest"}
+      },
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "text"
+          }
+        }
+      },
+      "then": {
+        "required": ["sha256"],
+        "properties": {
+          "size": {
+            "maximum": 65536
+          }
+        }
+      },
+      "else": {
+        "not": {
+          "required": ["sha256"]
+        }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code","severity","resource","line","reason"],
+      "properties": {
+        "code": {"type":"string","minLength":1,"maxLength":128},
+        "severity": {
+          "enum": ["blocking","incompatible","risk","info"]
+        },
+        "resource": {"type":"string","minLength":1,"maxLength":240},
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "reason": {"type":"string","minLength":1,"maxLength":512}
+      }
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:host-registration",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version","target","checked_files","status","inventory_digest"],
+  "properties": {
+    "schema_version": {"const":"1"},
+    "target": {"enum":["codex","claude","copilot-cli","copilot-vscode","copilot-jetbrains"]},
+    "checked_files": {"type":"integer","minimum":1,"maximum":512},
+    "status": {"const":"registered"},
+    "inventory_digest": {"type":"string","pattern":"^[a-f0-9]{64}$","maxLength":64}
+  }
+}

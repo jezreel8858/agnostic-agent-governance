@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:pending",
+  "title": "Historical references requiring inspection",
+  "type": "object", "additionalProperties": false,
+  "required": ["schema_version", "items", "validity", "has_more"],
+  "properties": {
+    "schema_version": {"const": "1"},
+    "validity": {"const": "historical"},
+    "has_more": {"type": "boolean"},
+    "items": {
+      "type": "array", "maxItems": 50,
+      "items": {
+        "type": "object", "unevaluatedProperties": false,
+        "required": ["kind", "status"],
+        "properties": {"task_id": {"type": "string", "minLength": 1, "maxLength": 128}},
+        "oneOf": [
+          {
+            "required": ["run_id"],
+            "dependentRequired": {"task_id": ["proposal_revision"], "proposal_revision": ["task_id"]},
+            "properties": {
+              "kind": {"const": "run"},
+              "status": {"enum": ["running", "needs_reconciliation", "pending_approval", "ready"]},
+              "run_id": {"type": "string", "minLength": 1},
+              "proposal_revision": {"type": "integer", "minimum": 1}
+            }
+          },
+          {
+            "required": ["task_id", "proposal_revision"],
+            "properties": {
+              "kind": {"const": "task"},
+              "status": {"enum": ["pending_approval", "completion_missing"]},
+              "proposal_revision": {"type": "integer", "minimum": 1}
+            }
+          },
+          {
+            "required": ["plan_id", "plan_revision", "task_id", "record_id"],
+            "properties": {
+              "kind": {"const": "plan_record"},
+              "status": {"const": "reported_pending"},
+              "plan_id": {"$ref": "urn:aag:contracts:v1:plan#/$defs/id"},
+              "plan_revision": {"$ref": "urn:aag:contracts:v1:plan#/$defs/revision"},
+              "record_id": {"$ref": "urn:aag:contracts:v1:plan#/$defs/id"}
+            }
+          }
+        ]
+      }
+    }
+  }
+}

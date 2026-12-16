@@ -1,0 +1,18 @@
+{
+  "schema_version": "1",
+  "files": [
+    {
+      "path": "tests/test_cache.py",
+      "content": "def test_boundary():\n    assert lookup(5) == 42\n"
+    }
+  ],
+  "checks": [
+    {
+      "name": "cache",
+      "inputs": [
+        "tests/test_cache.py",
+        "cache.py"
+      ]
+    }
+  ]
+}

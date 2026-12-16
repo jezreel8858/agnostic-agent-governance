@@ -1,0 +1,361 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:work-request",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "window": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-zA-Z0-9_-]+$"
+    },
+    "work_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 37,
+      "pattern": "^work-[0-9a-f]{32}$"
+    },
+    "project_ref": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 129,
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}@[a-f0-9]{64}$"
+    },
+    "worktree_ref": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 35,
+      "pattern": "^wt-[0-9a-f]{32}$"
+    },
+    "session_ref": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "pattern": "^session-[0-9a-f]{32}$"
+    },
+    "generation": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "action": {
+      "enum": ["create","list","join","sessions","status","pause","resume","close","link","integration","import","handoff","claim","transfer","renew","release","recover"]
+    },
+    "request_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9_.:-]+$"
+    },
+    "reference": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "\\S"
+    },
+    "correlation": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "\\S"
+    },
+    "role": {
+      "enum": ["planning","implementation","review"]
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50
+    },
+    "after": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 37,
+      "pattern": "^work-[0-9a-f]{32}$"
+    },
+    "plan_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "\\S"
+    },
+    "task_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "\\S"
+    },
+    "proposal_revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "resources": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 64,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256,
+        "pattern": "\\S"
+      }
+    },
+    "dependencies": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 64,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 129,
+        "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}@[a-f0-9]{64}$"
+      }
+    },
+    "compare": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 31,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 37,
+        "pattern": "^work-[0-9a-f]{32}$"
+      }
+    },
+    "remap": {
+      "type": "object",
+      "maxProperties": 128,
+      "patternProperties": {
+        "^.{1,128}$": {
+          "$ref": "urn:aag:contracts:v1:plan#/$defs/task/properties/bounded_change"
+        }
+      },
+      "additionalProperties": false
+    },
+    "previous": {
+      "$ref": "urn:aag:contracts:v1:work-handoff"
+    },
+    "document_refs": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 8,
+      "items": {
+        "$ref": "urn:aag:contracts:v1:reviewed-document-ref"
+      }
+    },
+    "to_session": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "pattern": "^session-[0-9a-f]{32}$"
+    },
+    "expected_version": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    }
+  },
+  "required": ["schema_version","action","window"],
+  "oneOf": [
+    {
+      "properties": {"action": {"const": "sessions"}},
+      "propertyNames": {"enum": ["action","schema_version","window","work_id"]},
+      "required": ["work_id"]
+    },
+    {
+      "properties": {
+        "action": {
+          "const": "create"
+        }
+      },
+      "propertyNames": {
+        "enum": ["action","schema_version","window","request_id","reference"]
+      },
+      "required": ["request_id"]
+    },
+    {
+      "properties": {
+        "action": {
+          "const": "list"
+        }
+      },
+      "propertyNames": {
+        "enum": ["action","schema_version","window","reference","limit","after"]
+      },
+      "required": []
+    },
+    {
+      "properties": {
+        "action": {
+          "const": "join"
+        }
+      },
+      "propertyNames": {
+        "enum": ["action","schema_version","window","work_id","request_id","role","correlation"]
+      },
+      "required": ["work_id","request_id","role"]
+    },
+    {
+      "properties": {
+        "action": {
+          "const": "status"
+        }
+      },
+      "propertyNames": {
+        "enum": ["action","schema_version","window","work_id","session_ref"]
+      },
+      "required": ["work_id"]
+    },
+    {
+      "properties": {
+        "action": {
+          "const": "pause"
+        }
+      },
+      "propertyNames": {
+        "enum": ["action","schema_version","window","work_id"]
+      },
+      "required": ["work_id"]
+    },
+    {
+      "properties": {
+        "action": {
+          "const": "resume"
+        }
+      },
+      "propertyNames": {
+        "enum": ["action","schema_version","window","work_id"]
+      },
+      "required": ["work_id"]
+    },
+    {
+      "properties": {
+        "action": {
+          "const": "close"
+        }
+      },
+      "propertyNames": {
+        "enum": ["action","schema_version","window","work_id"]
+      },
+      "required": ["work_id"]
+    },
+    {
+      "properties": {
+        "action": {
+          "const": "link"
+        }
+      },
+      "propertyNames": {
+        "enum": ["action","schema_version","window","work_id","project_ref","worktree_ref","plan_id","revision","task_id","proposal_revision","resources","dependencies"]
+      },
+      "required": ["work_id","project_ref"],
+      "dependentRequired": {
+        "plan_id": ["revision"],
+        "task_id": ["proposal_revision"]
+      }
+    },
+    {
+      "properties": {
+        "action": {
+          "const": "integration"
+        }
+      },
+      "propertyNames": {
+        "enum": ["action","schema_version","window","work_id","compare"]
+      },
+      "required": ["work_id"]
+    },
+    {
+      "properties": {
+        "action": {
+          "const": "import"
+        }
+      },
+      "propertyNames": {
+        "enum": ["action","schema_version","window","work_id","project_ref","worktree_ref","plan_id","revision","remap"]
+      },
+      "required": ["work_id","project_ref","worktree_ref","plan_id","revision"]
+    },
+    {
+      "properties": {
+        "action": {
+          "const": "handoff"
+        }
+      },
+      "propertyNames": {
+        "enum": ["action","schema_version","window","work_id","project_ref","worktree_ref","plan_id","revision","task_id","previous","document_refs"]
+      },
+      "required": ["work_id","project_ref","worktree_ref","plan_id"]
+    },
+    {
+      "properties": {
+        "action": {
+          "const": "claim"
+        }
+      },
+      "propertyNames": {
+        "enum": ["action","schema_version","window","work_id","project_ref","worktree_ref","session_ref","generation","task_id","plan_id","revision","expected_version"]
+      },
+      "required": ["work_id","project_ref","worktree_ref","session_ref","generation"],
+      "dependentRequired": {
+        "plan_id": ["task_id","revision","expected_version"],
+        "revision": ["plan_id"],
+        "expected_version": ["plan_id"]
+      }
+    },
+    {
+      "properties": {
+        "action": {
+          "const": "transfer"
+        }
+      },
+      "propertyNames": {
+        "enum": ["action","schema_version","window","work_id","project_ref","worktree_ref","session_ref","generation","to_session"]
+      },
+      "required": ["work_id","project_ref","worktree_ref","session_ref","generation","to_session"]
+    },
+    {
+      "properties": {
+        "action": {
+          "const": "renew"
+        }
+      },
+      "propertyNames": {
+        "enum": ["action","schema_version","window","work_id","project_ref","worktree_ref","session_ref","generation"]
+      },
+      "required": ["work_id","project_ref","worktree_ref","session_ref","generation"]
+    },
+    {
+      "properties": {
+        "action": {
+          "const": "release"
+        }
+      },
+      "propertyNames": {
+        "enum": ["action","schema_version","window","work_id","project_ref","worktree_ref","session_ref","generation"]
+      },
+      "required": ["work_id","project_ref","worktree_ref","session_ref","generation"]
+    },
+    {
+      "properties": {
+        "action": {
+          "const": "recover"
+        }
+      },
+      "propertyNames": {
+        "enum": ["action","schema_version","window","work_id","project_ref","worktree_ref","session_ref","generation"]
+      },
+      "required": ["work_id","project_ref","worktree_ref","session_ref","generation"]
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:plan-record",
+  "title": "Append a collaboration fact",
+  "type": "object",
+  "unevaluatedProperties": false,
+  "required": ["schema_version", "plan_id", "plan_revision", "record_id", "expected_version", "task_id", "kind", "summary"],
+  "properties": {
+    "schema_version": {"const": "1"},
+    "plan_id": {"$ref": "urn:aag:contracts:v1:plan#/$defs/id"},
+    "plan_revision": {"$ref": "urn:aag:contracts:v1:plan#/$defs/revision"},
+    "record_id": {"$ref": "urn:aag:contracts:v1:plan#/$defs/id"},
+    "expected_version": {"type": "integer", "minimum": 0, "maximum": 255},
+    "task_id": {"$ref": "urn:aag:contracts:v1:plan#/$defs/id"},
+    "summary": {"$ref": "urn:aag:contracts:v1:plan#/$defs/text"},
+    "declared_tests": {"$ref": "urn:aag:contracts:v1:plan#/$defs/notes"},
+    "limitations": {"$ref": "urn:aag:contracts:v1:plan#/$defs/notes"},
+    "git_revision": {"type": "string", "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$", "not": {"pattern": "\\s"}}
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "kind": {"const": "progress"},
+        "pending": {"$ref": "urn:aag:contracts:v1:plan#/$defs/notes"}
+      }
+    },
+    {"properties": {"kind": {"const": "implementation"}}},
+    {
+      "required": ["implementation_id", "binding_digest", "verdict", "origin", "findings", "limitations", "declared_tests"],
+      "properties": {
+        "kind": {"const": "review"},
+        "implementation_id": {"$ref": "urn:aag:contracts:v1:plan#/$defs/id"},
+        "binding_digest": {"$ref": "urn:aag:contracts:v1:plan#/$defs/digest"},
+        "verdict": {"enum": ["PASS", "CHANGES_REQUESTED", "INCONCLUSIVE"]},
+        "origin": {"enum": ["self_review", "other_session", "native_subagent", "external", "unspecified"]},
+        "findings": {"$ref": "urn:aag:contracts:v1:plan#/$defs/notes"}
+      },
+      "if": {"properties": {"verdict": {"const": "CHANGES_REQUESTED"}}},
+      "then": {"properties": {"findings": {"minItems": 1}}}
+    }
+  ]
+}

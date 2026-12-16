@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:citation-report",
+  "title": "Supplemental mechanical verification of caller-proposed citation coordinates",
+  "type": "object", "additionalProperties": false,
+  "required": ["schema_version", "run_id", "request_digest", "proposal_digest", "authority", "semantic_support", "citations", "observed_at", "truncated", "citations_omitted"],
+  "properties": {
+    "schema_version": {"const": "1"},
+    "run_id": {"type": "string", "minLength": 1},
+    "request_digest": {"$ref": "#/$defs/digest"},
+    "proposal_digest": {"$ref": "#/$defs/digest"},
+    "authority": {"const": "consultative_only"},
+    "semantic_support": {"const": "not_evaluated"},
+    "citations": {"type": "array", "maxItems": 64, "items": {"type": "object"}},
+    "observed_at": {"type": "string", "minLength": 1},
+    "truncated": {"type": "boolean"},
+    "citations_omitted": {"type": "integer", "minimum": 0, "maximum": 64}
+  },
+  "$defs": {"digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}
+}

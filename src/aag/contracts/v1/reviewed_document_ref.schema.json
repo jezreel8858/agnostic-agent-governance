@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:reviewed-document-ref",
+  "title": "Workspace-bound document revision",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "kind", "id", "revision", "digest"],
+  "properties": {
+    "schema_version": {"const": "1"},
+    "kind": {"enum": ["memory", "specification"]},
+    "id": {"$ref": "#/$defs/id"},
+    "revision": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+    "digest": {"type": "string", "pattern": "^[a-f0-9]{64}$", "maxLength": 64}
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$"},
+    "text": {"type": "string", "minLength": 1, "maxLength": 1024, "pattern": "\\S"},
+    "label": {"type": "string", "minLength": 1, "maxLength": 160, "pattern": "\\S"},
+    "links": {"type": "array", "maxItems": 16, "uniqueItems": true,
+              "items": {"type": "string", "minLength": 1, "maxLength": 256, "pattern": "\\S"}},
+    "inputs": {"type": "array", "maxItems": 8, "uniqueItems": true,
+               "items": {"type": "string", "minLength": 1, "maxLength": 256}}
+  }
+}

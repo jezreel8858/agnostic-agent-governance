@@ -1,4 +1,161 @@
-# Recuperar uma operação interrompida
+# Recuperar uma tarefa ou operação interrompida
+
+## Trabalho paralelo
+
+1. Interrompa edições nativas. Confira `aag workspace status --window JANELA`,
+   `aag work sessions WORK --window JANELA` no terminal do operador e
+   `aag work status WORK --window JANELA --session-ref SESSION`. Use a
+   geração do titular original. Verifique o caminho e o HEAD. Se uma
+   pasta deixou a janela, restaure a mesma raiz e sincronize o inventário.
+2. Salve o objeto `context` selecionado como JSON fora do projeto. Consulte
+   `aag --work-context FILE pending`. Para um run em curso ou incerto, use
+   `reconcile`, `task reconcile` ou a resolução explícita documentada abaixo
+   no mesmo contexto. O titular pode reconciliar após o prazo. O operador
+   precisa conferir a evidência original antes de resolver. A passagem do
+   tempo não libera o efeito. Não repita um envio ou um comando incerto.
+3. Após a reconciliação e a expiração, use `aag work recover WORK --window
+   JANELA --project-ref REF --worktree-ref WT --session-ref NOVA --generation N`.
+   Em transferência normal use `transfer`. Atualize o contexto. Em caso de
+   conflito de revisão, releia o plano e confira fatos e inputs antes de
+   registrar progresso. Não repita a implementação automaticamente.
+4. Para mudar o HEAD deliberadamente, libere antes a reserva, faça o commit e
+   use [revalidate](worktrees.md). A troca de branch exige restaurar o vínculo
+   original. Uma intenção incompleta deve ser inspecionada e retomada com o
+   mesmo destino. Preserve modificações e bancos em caso de divergência.
+
+### Reserva anterior sem identidade completa
+
+O diagnóstico `reservation_scope_unknown` indica que o índice não comprova
+o alcance do pedido original. Preserve o banco e identifique o titular com
+`work sessions`. Use a sessão e a geração atuais para reconciliar qualquer
+efeito pendente, mesmo após expirar. Sem pendências, o titular pode usar
+`work release`. Se a sessão foi abandonada, o operador deve recuperar a
+reserva expirada com `work recover` antes de liberá-la. A recuperação
+conserva a restrição. Releia o status e faça um novo `claim` explícito
+para retomar a edição. Aprovações e fatos anteriores continuam no destino.
+
+### Adoção interrompida com operação direta pendente
+
+Se a [adoção](worktrees.md) retornar `needs_reconciliation`, mantenha o
+checkout, o manifesto e o runtime originais. Uma tentativa nova deixa a
+operação acessível diretamente por `--workspace CAMINHO --runtime-dir RUNTIME`.
+
+Se uma versão anterior deixou `registration_pending` e o acesso direto
+retorna `work_context_required`, verifique a procedência do banco e repita
+`worktree adopt` com a mesma janela, demanda, projeto e caminho. Confira
+as alterações antes de usar `--allow-dirty`. A intenção antiga identificava
+apenas a worktree. A retomada exige o banco v4 já
+vinculado à pasta e o projeto esperado. Se houver operação ativa, fixa a
+identidade física observada do banco e retorna `needs_reconciliation`.
+Uma cópia feita antes dessa conferência pode ser indistinguível do original.
+Se faltar o banco ou houver dúvida sobre a origem, interrompa a retomada
+e confira o backup com o runtime parado.
+
+Consulte `pending` no destino original. Use `reconcile`, `task reconcile`
+ou, depois de verificar o efeito e interromper o executor, `resolve` com o
+digest exato. A exceção para essa intenção permite apenas a recuperação.
+Até finalizar a adoção, continuam bloqueadas novas escritas, inclusive
+as já aprovadas. Verifique o resultado e repita a adoção para obter o vínculo.
+
+### Reverter a instalação
+
+Para reverter a instalação, primeiro suspenda os clientes, resolva as
+incertezas e libere as reservas. Preserve um backup consistente de todo o
+runtime parado, incluindo `state/coordination.sqlite3`, e das worktrees com
+seus vínculos Git. Remova o grupo MCP e a tabela opcional do TOML antes de
+usar uma versão anterior. Restaure o wheel anterior pelo procedimento de
+[instalação](installation.md). Essa versão ignora o índice e não oferece
+exclusão de escritores. Não remova locks, bancos, branches ou diretórios
+para contornar uma disputa.
+
+## Diagnóstico
+
+Antes de repetir uma operação, confira `aag pending --format table` no projeto
+selecionado e consulte a referência atual. O código da aplicação aparece
+em `error.code` na CLI e em `structuredContent.error.code` no MCP. O envelope
+também fornece mensagem, categoria, orientação, possibilidade de nova tentativa,
+necessidade de intervenção e correlação. Uma indicação de tentativa possível
+nunca concede aprovação. Erros do parser e do transporte podem anteceder a
+aplicação e usam o formato do respectivo host.
+
+| Código ou situação | Procedimento |
+|---|---|
+| `workspace_busy` | Aguarde o proprietário e inspecione o estado. Preserve os locks. |
+| `workspace_identity_required` | Verifique a origem e siga a [adoção explícita](../reference/configuration.md#adoção-de-estado-v1-a-v3) apenas no diretório original. |
+| `workspace_identity_mismatch` | Restaure a raiz física original. Mantenha separado o novo checkout. |
+| `runtime_inside_workspace`, `workspace_unavailable` | Confirme raiz e runtime originais antes de executar o probe. |
+| `invalid_local_config` | Confira caminho, leitura, TOML e codificação UTF-8. Preserve o arquivo anterior. |
+| `plan_not_found`, `plan_superseded` | Confira o projeto e consulte `plan list` e `plan status ID --view resume`. |
+| `task_approval_required` | Inspecione a revisão e solicite ao operador a decisão exata pela CLI. |
+| `needs_reconciliation` | Observe e reconcilie o efeito existente sem o repetir. |
+| `stale` | Reveja entradas, configuração e revisão. Uma proposta nova exige decisão própria. |
+| `optional_dependency_missing` | Confira o executável absoluto e o perfil instalado. |
+| `runtime_probe_failed`, `mcp_probe_failed`, `mcp_probe_timeout` | Confira diretórios, espaço, processos e stdio e refaça apenas o [ensaio sintético](operational-readiness.md). |
+
+## Tarefa bounded-change
+
+Após perder contexto, use `aag plan status ID --view handoff --handoff ARQUIVO`
+ou localize o plano com `plan list`. Confira `changes`, `workspace_blocker`
+e `reuse.invalidations` na orientação. Em projeto ou banco diferente, volte
+à origem e confirme a identidade. Não edite o vínculo para aceitar uma cópia.
+Se o armazenamento original não estiver mais disponível, use apenas artefatos
+portáteis como referência e obtenha evidência nova com os controles vigentes.
+Confira os [documentos revisados](reviewed-documents.md) e preserve o
+banco completo ao [reverter o executável](installation.md).
+
+Execute `aag task inspect TASK_ID --revision 1 --format human` no projeto.
+Confira objetivo, arquivos, entradas observadas, comandos e digest completo.
+Diferenças exigem a preimagem original disponível e idêntica. A prévia limita
+cada comparação a 131.072 caracteres e 4.000 quebras de linha somando os lados.
+Se a comparação não for possível, consulte `task status` e revise a proposta
+completa localmente. A inspeção não aprova, executa ou reconcilia efeitos.
+Proteja a saída local, que pode conter código e argumentos dos checks.
+
+
+Preserve a identidade da tarefa e consulte a proposta original:
+
+```console
+aag --workspace WORKSPACE --runtime-dir RUNTIME task status TASK_ID --revision N
+```
+
+Leia `proposal_digest`, `approval`, `runs`, `completion` e
+`current_verification`. O estado pertence à proposta indicada; `N` é a
+`proposal_revision`, não a revisão CAS de um run. Não reconstrua o progresso
+pela memória do agente ou por uma mensagem de chat.
+
+Se a consulta retornar `workspace_busy`, outro processo pode estar mantendo
+o lock durante a execução ou observação. Não crie uma segunda raiz de runtime
+para contornar a coordenação. Após um crash, o lock do SO pode ser liberado
+enquanto o run continua `running`; esse registro ainda impede novos efeitos
+até a resolução apropriada.
+
+| Situação observada | Como continuar |
+|---|---|
+| Proposta ainda não aprovada | Revise o pedido efetivo e aprove seu digest no contexto do operador. |
+| Operações concluídas e próximas operações ainda não iniciadas | `task execute` pode continuar as elegíveis, após revalidar proposta e inputs; não repete as concluídas. |
+| Um run falhou | Preserve o resultado. Uma nova tentativa exige nova proposta/revisão e autorização; repetir a execução não apaga a falha. |
+| Um efeito ficou incerto | Inspecione os runs e use reconciliação; não crie uma repetição sob outro ID para contornar a incerteza. |
+| `completion` presente, validade atual falsa | O histórico permanece. Revise as mudanças observadas e prepare uma nova proposta quando necessário. |
+| Proposta substituída por uma revisão posterior | Consulte a revisão atual para agir; a anterior continua sendo histórico. |
+
+Para observar os efeitos incertos da tarefa:
+
+```console
+aag --workspace WORKSPACE --runtime-dir RUNTIME task reconcile TASK_ID --revision N
+```
+
+A reconciliação não repete escrita ou check e não promove uma observação de
+bytes a resultado de teste. Se um run continuar `running`, ele pode ainda
+pertencer a um processo vivo. A liberação de um lock local também não comprova
+que todos os processos filhos terminaram. Investigue antes de usar a resolução
+do operador descrita abaixo.
+
+Um run resolvido manualmente pode registrar o desfecho conhecido, mas seu
+`operator_report` não substitui evidência observada de check. Não use esse
+relato para transformar a tarefa em verificada. A próxima proposta deve
+partir dos arquivos efetivamente observados e definir os checks necessários.
+
+## Consultar um run
 
 Comece consultando a tentativa original:
 
@@ -10,13 +167,13 @@ Os termos em maiúsculas são valores a substituir. Preserve `run_id`,
 `request_digest`, estado, resultado e eventos. Não prepare outra operação
 para repetir um efeito antes de entender o que ocorreu.
 
-## Estado terminal
+### Estado terminal
 
 `succeeded` e `failed` são estados finais. Uma nova chamada de `execute`
 retorna o resultado persistido e não repete a ação. Se for necessário realizar
 uma nova operação, crie um novo pedido com identidade própria.
 
-## Estado `needs_reconciliation`
+### Estado `needs_reconciliation`
 
 ```console
 aag --workspace WORKSPACE --runtime-dir RUNTIME reconcile RUN_ID
@@ -31,7 +188,7 @@ A reconciliação não reexecuta a escrita. Para um comando, observar apenas
 arquivos não comprova todos os efeitos; pode ser necessária uma resolução
 do operador.
 
-## Estado `running` e resolução do operador
+### Estado `running` e resolução do operador
 
 Uma tentativa `running` pode pertencer a um executor ainda ativo. Verifique
 o processo e interrompa-o, se necessário, antes de declarar uma resolução.
@@ -52,7 +209,9 @@ exposto pelo MCP.
 ## Limites
 
 O banco protege transições locais. Ele não torna atômicos uma operação externa
-e seu registro final. Atualizar um arquivo existente usa staging e `replace`
+e seu registro final. O lock entre processos serializa efeitos e observações
+do AAG no workspace, mas não isola editores nem programas fora do serviço.
+Atualizar um arquivo existente usa staging e `replace`
 por arquivo. Criar um arquivo novo usa criação exclusiva (`O_EXCL`), que impede
 sobrescrever um criador concorrente, mas pode deixar bytes parciais se houver
 interrupção durante a escrita.
@@ -61,3 +220,26 @@ O readback e a reconciliação verificam esse conteúdo. Uma operação com vár
 arquivos também pode terminar parcialmente aplicada: não existe uma transação
 abrangendo todo o workspace. Veja
 [fronteiras de confiança](../explanation/trust-boundaries.md).
+
+## Consulta externa
+
+Use `consultation status RUN_ID` com a mesma configuração para obter histórico
+e observação atual. Em `needs_reconciliation`, `consultation reconcile RUN_ID`
+só pode observar ou recuperar a mesma operação identificada, quando o provedor
+suportar essa capacidade e os vínculos, prazo e orçamento ainda permitirem.
+Os checkpoints preservam o progresso. Não reenvie a pergunta ao perder uma
+resposta. Sem evidência suficiente, o efeito permanece incerto.
+
+Qualquer `running` ou efeito local incerto continua bloqueando o workspace.
+Apenas uma consulta exclusivamente remota e íntegra em `needs_reconciliation`
+permite operações e tarefas locais independentes. Ela permanece no histórico e
+bloqueia novos envios até resolução.
+
+No adaptador NotebookLM, o transporte HTTP admite retomar a observação de
+um identificador válido. Identificadores de uma sessão stdio encerrada
+não são retomáveis.
+
+Se o run continuar `running` após uma interrupção, confirme que o executor
+parou antes da resolução pelo operador. O relato `operator_report` não
+substitui uma resposta observada para continuar uma conversa ou conferir
+citações. O [guia de consulta](governed-knowledge.md) detalha esses casos.

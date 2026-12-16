@@ -1,5 +1,25 @@
 # Compatibilidade dos hosts
 
+## Grupo MCP parallel
+
+O grupo é optativo. Cada chamada de projeto ganha o parâmetro opcional
+`work_context`. Em ecossistema continue fornecendo o mesmo `project_ref`
+externo. Duas chamadas na mesma conexão podem ter sessões diferentes.
+
+- `workspace_inventory(window, refresh)` lista projetos e seus contextos.
+  Solicitar atualização usa a fonte do operador, sem admitir novos caminhos.
+- `workspace_roots(window)` consulta `roots/list` se negociado. A lista é
+  parcial. Consulte de novo após mudança das pastas. Nenhum agente recebe
+  parâmetro de caminho para cadastrar raízes.
+- `work_context(request)` aceita `list`, `status`, `create`, `join`, `claim`,
+  `renew`, `release`, `handoff` e `integration`. Para handoff habilite
+  `collaboration` e, ao referir documentos, `documents`. A configuração,
+  admissão, preparação de worktrees, transferência, recuperação administrativa
+  e aprovação de efeitos ficam no operador.
+
+Confira os [contratos](contracts.md) e os
+[pilotos pendentes](../how-to/parallel-work.md#piloto-com-copilot).
+
 AAG tem um serviço de aplicação compartilhado pela CLI e pelo servidor MCP. As
 projeções de host geram arquivos para revisão; os tradutores de eventos são
 funções puras. **Esta versão não instala hooks nem afirma interceptar todas as
@@ -17,10 +37,14 @@ entre hosts.
 
 | Componente | Evidência nesta base | Limite |
 | --- | --- | --- |
-| Projeção de quatro targets | Testes determinísticos de arquivos, sintaxe JSON/TOML, origem canônica, repetição, conflitos, symlinks e simulação de junction/reparse Windows | Não inicia o host nem verifica que ele carregou os arquivos |
+| Projeção de cinco targets | Testes determinísticos de arquivos, sintaxe JSON/TOML, origem canônica, referências de skills, repetição, conflitos, symlinks e simulação de junction/reparse Windows | Não inicia o host nem verifica que ele carregou os arquivos |
 | Tradução de eventos Claude/Codex/Copilot CLI | Fixtures sintéticas com os formatos documentados e avaliação pelo núcleo | Não são eventos capturados de sessões reais |
 | Transporte MCP stdio | Handshake e chamadas com cliente/servidor oficiais do SDK Python | Não é uma sessão de um cliente Codex/Claude/Copilot |
 | Aprovação pela aplicação | O teste MCP confirma leitura executável, escrita pendente e rejeição de execução sem aprovação | Não autentica identidade humana; o operador local e a instalação são confiáveis |
+| Tarefa bounded-change | Casos de uso compartilhados de preparação, execução, consulta e reconciliação, com contrato de inputs e conclusão | Não comprova execução de uma sessão nativa de Codex ou Copilot JetBrains |
+| Consulta governada via MCP AAG | Fixtures de aplicação e protocolo exercitam preparação, recusa sem aprovação, execução, relatório e conferência suplementar | Não usam uma conta NotebookLM nem uma sessão nativa de IDE |
+| Cliente MCP para NotebookLM | Fixtures controladas de stdio e HTTP exercitam start/polling, checkpoints, limites e falhas | Não provam login, quota disponível ou qualidade semântica do provider real |
+| Fontes do sincronizador | Arquivos sintéticos no formato real exercitam joins, publicação, revisão, hashes e spans | Não representam nova publicação remota observada |
 | Hooks nativos ativos | Não implementado nesta versão | Não há comando `aag hook` nem configuração de hooks gerada |
 | Homologação por host, versão e SO | Pendente | Nenhum host recebe selo de produção com base nestas fixtures |
 
@@ -30,6 +54,18 @@ implementação foi executado com 1.30.0; a dependência opcional declara
 fornece `FastMCP`, cliente e protocolo. AAG não mantém uma implementação própria
 de JSON-RPC.
 
+## Skills externas
+
+Os cinco targets usam as mesmas raízes das skills canônicas. Codex recebe
+`.agents/skills`, Claude recebe `.claude/skills` e Copilot recebe
+`.github/skills`. Somente os IDs selecionados por digest acrescentam conteúdo.
+O host decide quando descobrir descrições, carregar corpos ou abrir referências.
+O AAG não projeta metadados de ativação ou permissões do fornecedor.
+Na análise de arquitetura, a exigência de pedido explícito está no texto e
+na descrição. Se precisar de bloqueio preventivo, deixe-a fora do bundle
+até verificar uma restrição equivalente no host. Consulte os
+[pilotos pendentes](../how-to/skill-pilots.md).
+
 ## Gerar um bundle
 
 ```sh
@@ -37,38 +73,86 @@ aag --workspace /caminho/projeto render --host codex --output /caminho/bundles/c
 aag --workspace /caminho/projeto render --host claude --output /caminho/bundles/claude
 aag --workspace /caminho/projeto render --host copilot-cli --output /caminho/bundles/copilot-cli
 aag --workspace /caminho/projeto render --host copilot-jetbrains --output /caminho/bundles/jetbrains
+aag --workspace /caminho/projeto render --host copilot-vscode --output /caminho/bundles/vscode
 ```
 
-`--host-version` registra a versão informada pelo operador; não detecta nem
-certifica uma instalação. A API Python permite informar `os_name`, enquanto a CLI
-registra o sistema do processo de renderização. Esses valores identificam a
-combinação a validar; não a tornam homologada.
+`--host-version` registra a versão informada pelo operador. A API de projeção
+individual permite informar `os_name`, enquanto a CLI registra o sistema do
+processo de renderização. Esses valores identificam a combinação a validar.
 
-O destino é obrigatório e deve ser diferente da raiz do workspace. A renderização
-faz preflight dos arquivos gerados: conteúdo diferente, symlink, junction ou
-reparse point sob o destino provoca
-conflito antes da escrita inicial. Arquivos idênticos permanecem intactos e a
+O destino é obrigatório, exclusivo do bundle e separado de cada workspace
+selecionado. Não pode ser igual, ancestral ou descendente. O preflight
+recusa conteúdo diferente ou inesperado, links, junctions e pontos de
+reanálise no caminho de saída, inclusive nos ancestrais, antes da escrita inicial.
+Arquivos idênticos permanecem intactos e a
 criação exclusiva impede sobrescrita concorrente. Não há merge automático nem
 proteção contra um proprietário hostil alterando diretórios durante a operação.
 
 Cada bundle contém `BUNDLE.md`, `compatibility.json` e `bundle-manifest.json`. O
-manifesto associa o pack e sua versão aos digests das fontes e dos arquivos
-gerados. Instruções e skills vêm do manifesto explícito de
+manifesto associa o pack e sua versão aos digests SHA-256 das fontes
+canônicas em UTF-8 com quebras LF e dos bytes projetados. Instruções e
+skills vêm do manifesto explícito de
 `aag.packs/software-engineering`; não são descobertas por busca e não há download
 de extensões. Após mudança de conteúdo, gere outro destino para revisão e merge.
+
+Nos cinco targets, `--executable` aceita um caminho absoluto para arquivo
+executável local (`.exe` ou `.com` no Windows), sem expansão de variáveis.
+O gerador grava esse valor como `command` e mantém `args` como lista.
+O operador responde pela procedência do executável. A verificação não o inicia.
+O padrão continua sendo `aag`. As listas `tools` do CLI e do VS Code seguem
+os grupos MCP do operador.
+
+`host verify` deriva novamente os arquivos das fontes locais confiáveis e das
+opções explícitas, inclusive `--host`, a seleção externa e os argumentos MCP.
+Confere a projeção inteira e o manifesto byte a byte, sem usar o manifesto
+recebido para descobrir arquivos. Portanto versão, sistema e opções devem
+coincidir. `host diff` exige essa conferência e restringe a comparação aos
+caminhos gerenciados. Sem base confiável, o relatório `two_way` reconhece a
+origem indisponível e compara o candidato com as cópias locais.
+
+Nos cinco targets, `host register` guarda o inventário da distribuição
+verificada no runtime local, vinculado ao host, contexto e diretório físico de
+destino. Com `--base DIGEST`, a [comparação de três versões](../how-to/host-bundles.md#comparar-três-versões)
+inclui os caminhos da base e do candidato. Nenhum arquivo é integrado ou
+removido automaticamente. A comparação é textual por bytes, sem deduzir a
+configuração efetiva de uma IDE a partir de um trecho mesclado, como o
+`jetbrains-mcp.json`. A proteção depende do controle local do runtime e da
+guarda do digest pelo operador. Diretórios alterados concorrentemente por
+um proprietário hostil ficam fora da garantia.
+
+O mesmo inventário permite [auditar cópias de skills](../how-to/skill-imports.md#auditar-o-catálogo-e-as-cópias-instaladas),
+inclusive após a revogação. A auditoria cobre apenas os recursos conhecidos
+e suas pastas declaradas. Scripts ou instruções recebidos nunca são executados.
+Para conferir somente as cópias externas, `skills verify-bundle` aceita o
+`--host` esperado. Se omitido, mantém a seleção pelo recibo para compatibilidade.
 
 | Target | Instruções e skills | Perfil nativo | Configuração MCP no bundle |
 | --- | --- | --- | --- |
 | `codex` | `AGENTS.md`, `.agents/skills/*/SKILL.md` | `.codex/agents/aag-reviewer.toml` | `.codex/config.toml`, tabela `mcp_servers.aag` |
 | `claude` | `AGENTS.md`, `CLAUDE.md` com import explícito, `.claude/skills/*/SKILL.md` | `.claude/agents/aag-reviewer.md` | `.mcp.json`, objeto `mcpServers` |
-| `copilot-cli` | `.github/copilot-instructions.md`, `.github/skills/*/SKILL.md` | `.github/agents/aag-reviewer.agent.md` | `.github/mcp.json`, `mcpServers`, tipo `local` |
+| `copilot-cli` | `.github/copilot-instructions.md`, `.github/skills/*/SKILL.md` | `.github/agents/aag-reviewer.agent.md` | `.github/mcp.json` individual ou `mcp-config.json` de usuário para ecossistema, `mcpServers`, tipo `local` |
 | `copilot-jetbrains` | `.github/copilot-instructions.md`, `.github/skills/*/SKILL.md` | `.github/agents/aag-reviewer.agent.md` | `jetbrains-mcp.json`, objeto `servers`, para merge no editor da IDE |
+| `copilot-vscode` | `.github/copilot-instructions.md`, `.github/skills/*/SKILL.md` | `.github/agents/aag-reviewer.agent.md` | `.mcp.json` individual ou `mcp-config.json` de usuário para ecossistema, `mcpServers`, tipo `stdio` |
 
-Os arquivos são candidatos à instalação manual. Em particular, o snippet do
-JetBrains não pressupõe descoberta automática por um caminho no repositório. O
-comando MCP gerado é `aag`, com workspace absoluto e as opções de runtime/config
-fornecidas. Instale o extra `[mcp]` no ambiente desse comando e regenere o bundle
-ao mover o projeto. Nenhuma credencial é incluída na configuração.
+Os arquivos são candidatos à instalação manual. Cada projeção distribui
+`planning`, `implementation`, `code-review` e `bounded-change`. A referência
+`planning/references/plan-contract.md` é distribuída junto à skill, com digest
+próprio. As [instruções de uso](../how-to/host-bundles.md) cobrem a leitura
+explícita onde faltar descoberta automática. O perfil de revisão é opcional.
+
+Instale o extra `[mcp]` no ambiente do comando `aag` se usar MCP. Em modo
+individual, os bundles de Codex, Claude, CLI e JetBrains levam o workspace absoluto e os caminhos
+de runtime/config fornecidos. Mantenha esses arquivos locais e regenere-os
+ao mover o projeto. A projeção VS Code usa referências de ambiente.
+Nenhum bundle inclui as credenciais de uma conexão.
+
+Com `--ecosystem`, escolha um destino fora dos projetos cadastrados. Todos os
+targets recebem uma entrada MCP com `--config`, o caminho local absoluto,
+`--ecosystem`, o identificador e `mcp` em argumentos separados. Se houver
+override de runtime, confira também `--runtime-dir`. Caminhos com `${` são
+recusados para evitar expansão pelo cliente. A projeção usa o pack comum,
+sem copiar o TOML, manifestos ou instruções dos projetos. Veja a
+[instalação por IDE](../how-to/host-bundles.md#usar-um-servidor-para-vários-projetos-no-windows).
 
 ## Diferenças documentadas dos hosts
 
@@ -109,8 +193,10 @@ mas seu carregamento e as decisões de confiança continuam a cargo do host.
 ### GitHub Copilot CLI
 
 A [configuração MCP da CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers)
-aceita `.github/mcp.json` no projeto. A projeção restringe a lista ao conjunto
-`prepare`, `run_status`, `execute`, `reconcile` do servidor AAG.
+aceita `.github/mcp.json` no projeto e `~/.copilot/mcp-config.json` no perfil.
+A projeção restringe a lista às
+ferramentas de operação, tarefa, consulta e colaboração do servidor AAG descritas na
+seção [Transporte MCP](#transporte-mcp).
 
 O [contrato de hooks](https://docs.github.com/en/copilot/reference/hooks-reference)
 documenta formatos camelCase e PascalCase distintos. O adaptador cobre apenas
@@ -131,11 +217,35 @@ usam aliases de ferramentas documentados; sua interpretação concreta permanece
 pendente de teste na versão escolhida.
 
 O [procedimento MCP do JetBrains](https://docs.github.com/en/copilot/how-tos/copilot-in-your-ide/customize-copilot/extend-copilot-with-tools-and-context/extend-copilot-chat-with-mcp?tool=jetbrains)
-usa o editor **Add MCP Tools** e objeto `servers`. Ele não compartilha o formato
-de configuração da CLI. O serviço AAG pode governar as chamadas recebidas por
-MCP; ferramentas nativas da IDE permanecem fora desse caminho.
+inclui IntelliJ IDEA e usa o editor **Add MCP Tools** com objeto `servers`.
+O arquivo do bundle é um trecho para integração manual. A
+[matriz de versões do plugin](https://docs.github.com/en/copilot/reference/copilot-feature-matrix?tool=jetbrains)
+indica MCP nas versões 1.5.62 a 1.5.66 e skills em preview de 1.5.64 a 1.5.66.
+Essa evidência documental não comprova o carregamento pelo plugin instalado.
 
-Copilot SDK, Claude Agent SDK, Codex SDK, VS Code e agentes hospedados não são
+### GitHub Copilot no VS Code
+
+A projeção atende ao ambiente **Copilot**, padrão para novas sessões desde
+o [VS Code 1.143](https://code.visualstudio.com/updates/v1_143/). A documentação da
+Microsoft define os caminhos de [instruções](https://code.visualstudio.com/docs/agent-customization/custom-instructions),
+[skills e recursos relativos](https://code.visualstudio.com/docs/agents/reference/agent-skills-reference)
+e [perfis opcionais](https://code.visualstudio.com/docs/agent-customization/custom-agents).
+A [configuração MCP portátil](https://code.visualstudio.com/docs/agents/reference/mcp-configuration)
+usa `mcpServers` no `mcp-config.json` do usuário em `$COPILOT_HOME` ou,
+por padrão, em `~/.copilot`. Para um workspace individual o AAG gera
+`.mcp.json` na raiz, cuja descoberta depende da opção experimental
+`chat.mcp.workspaceRootConfig.enabled`, com argumentos stdio e referências
+como `${AAG_WORKSPACE}`. O ambiente de execução deve fornecer os valores.
+O formulário da IDE pode rejeitar expressões `${...}`. Nesse caso, confira
+o arquivo-fonte e a expansão efetiva no ambiente escolhido.
+
+O formato `.vscode/mcp.json` com objeto `servers` pertence à configuração
+gerida pelo editor para o ambiente Local legado. O AAG não gera essa
+variante nem infere que o editor encaminhará suas entradas. A projeção
+do VS Code não fornece tradução de eventos. Carregamento, permissões e
+chamadas nativas ficam pendentes de piloto.
+
+Copilot SDK, Claude Agent SDK, Codex SDK e agentes hospedados não são
 targets desta implementação. Compartilhar um fornecedor ou protocolo não
 estende automaticamente as declarações acima a essas outras superfícies.
 
@@ -165,24 +275,71 @@ ferramentas nem emite autorização.
 
 ## Transporte MCP
 
-`create_server(workspace, runtime_dir=None, config_file=None)` cria o servidor
-opcional; `serve(...)` inicia somente stdio. A dependência não é carregada ao
-importar domínio ou CLI. As quatro tools delegam diretamente ao mesmo
-`GovernanceService` usado pela CLI:
+`create_server(workspace, ...)` ou `create_server(ecosystem=...)` cria o
+servidor opcional. `serve(...)` inicia somente stdio. O SDK é opcional ao
+importar domínio ou CLI. O inventário abaixo descreve o conjunto padrão.
+O operador pode limitar os grupos pela [configuração local](configuration.md).
+As ferramentas delegam à mesma aplicação usada pela CLI. O grupo opcional
+`documents` acrescenta `memory_query` e `specification_query` somente com
+seleção explícita. As consultas continuam restritas ao projeto e seus
+resultados são consultivos. Registrar inventários e administrar skills
+continuam sendo ações do operador pela CLI.
 
 | Tool | Entrada | Limite |
 | --- | --- | --- |
 | `prepare` | `request` estruturado | Valida operação e cria run; não aprova |
-| `run_status` | `run_id` | Consulta estado/evidências do serviço |
+| `run_status` | `run_id`, opcional `view="compact"` | Consulta estado/evidências do serviço |
 | `execute` | `run_id` | Revalida run e autorização; não aceita comando livre |
 | `reconcile` | `run_id` | Observa evidências disponíveis; não repete a operação |
+| `task_prepare` | `request` no contrato `task_request` | Congela a proposta e os runs; não aprova |
+| `task_status` | `task_id`, `proposal_revision`, opcional `view="compact"` | Observa validade atual e preserva conclusão histórica |
+| `task_execute` | `task_id`, `proposal_revision` | Executa ou retoma o conjunto finito autorizado; não repete falhas |
+| `task_reconcile` | `task_id`, `proposal_revision` | Reavalia efeitos incertos; não substitui um check por relato |
+| `plan_register` | `plan` | Registra uma revisão imutável sem autorizar efeitos |
+| `plan_list` | `query`, `limit` e `after` opcionais | Descobre revisões recentes de planos por identificador ou objetivo |
+| `plan_status` | `plan_id`, seletores de revisão, tarefa e registro, `export`, `view`, `handoff` e `document_refs` | Consulta progresso e validade. As visões `resume`, `resume_with_reuse`, `guidance` e `handoff` apoiam a retomada. Referências documentais exigem `documents`. |
+| `pending` | `limit` opcional | Consulta pendências locais sem repetir efeitos |
+| `plan_record` | `record` | Registra progresso, implementação ou parecer, sem promover relatos a checks |
+| `consultation_prepare` | `request` no contrato `consultation_request` | Resolve aliases e revisões e prepara a consulta sem transmitir a pergunta ou aprová-la |
+| `consultation_status` | `run_id`, opcional `view="compact"` | Retorna análise histórica e observação atual delimitada |
+| `consultation_execute` | `run_id` | Envia somente a consulta aprovada e congelada |
+| `consultation_reconcile` | `run_id` | Tenta observar o mesmo envio, sem repetir a pergunta |
+| `consultation_verify` | `run_id`, `proposals` | Confere coordenadas propostas de referências observadas em uma leitura suplementar |
 
-Não existem tools `approve`, `resolve` ou equivalente. A reconciliação pode
+Em modo ecossistema, cada uma dessas ferramentas exige também
+`project_ref` ao lado dos argumentos originais. O resultado local vem em
+`result` com `ecosystem_id` e `project_ref` no envelope. Há três ferramentas
+adicionais por padrão. `project_resolve(workspace)` procura uma raiz exata
+cadastrada. `ecosystem_projects()` lista os projetos cadastrados e sua
+disponibilidade. Com colaboração, `ecosystem_plan_status(plan)` recebe o conteúdo JSON e
+consulta o progresso dos planos referenciados, sem executar tarefas ou
+alterar registros de colaboração. A referência identifica o destino e
+nunca concede permissão.
+
+Nenhuma ferramenta aprova ou resolve administrativamente um efeito incerto.
+A reconciliação pode
 continuar inconclusiva; ausência de erro ou intenção do modelo não é prova de
 efeito. Identidade e permissões do operador local são pressupostos da instalação,
 não um mecanismo de autenticação humana oferecido pelo protocolo.
 
+O MCP de entrada do AAG continua sendo stdio. `streamable-http` é uma opção
+do **cliente de saída AAG → NotebookLM**. A exposição das ferramentas de
+consulta não habilita uma conexão externa. O operador escolhe provedor e
+catálogo na [configuração](configuration.md) fora do checkout consumidor.
+As operações e tarefas locais independem de ambos.
+
 ## Escopo da próxima homologação
+
+Os pilotos de tarefa em Codex e Copilot JetBrains permanecem pendentes. O
+[roteiro público](../how-to/bounded-change-host-pilot.md) usa uma sessão em
+modo de agente com MCP habilitado; o perfil `aag-reviewer` é somente de
+revisão. A aprovação da proposta ocorre pelo contexto local do operador.
+
+| Combinação da tarefa | Suporte declarado | Evidência nativa |
+|---|---|---|
+| Codex, superfície e versão a registrar | Projeção e serviço MCP disponíveis para ensaio | Pendente |
+| Copilot no IntelliJ IDEA, IDE/plugin/versões a registrar | Projeção e serviço MCP disponíveis para ensaio | Pendente |
+| Copilot no VS Code, IDE/extensão/versões a registrar | Projeção e serviço MCP disponíveis para ensaio | Pendente |
 
 Uma homologação deve registrar a versão exata, sistema operacional, superfície,
 modo interativo ou headless, configurações efetivas e resultado por operação.
@@ -190,3 +347,9 @@ Precisa observar descoberta de instruções/skills, conexão MCP, permissão nat
 negação de escrita sem autorização, comportamento em timeout e limitações das
 ferramentas que não passam pelo serviço. Fixtures existentes continuam úteis
 para regressões de tradução, mas não substituem essas observações.
+
+O [roteiro de consulta governada](../how-to/governed-knowledge.md) cobre
+Codex e Copilot no IntelliJ, incluindo revisão exata do AAG, preparação,
+recusa sem aprovação, fontes divergentes, conferência de citações e
+recuperação. Use modo Agent com o MCP habilitado; `aag-reviewer` continua
+sendo perfil de revisão. Os dois pilotos permanecem pendentes nesta entrega.

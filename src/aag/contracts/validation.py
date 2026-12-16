@@ -15,7 +15,22 @@ from referencing.exceptions import NoSuchResource
 from aag.domain.errors import GovernanceError
 from aag.domain.serialization import json_copy
 
-CONTRACT_KINDS = frozenset({"operation_request", "policy", "host_capabilities", "authorization", "decision", "pack_manifest", "workflow", "operation_result", "run"})
+CONTRACT_KINDS = frozenset({
+    "verification_reuse",
+    "plan_guidance", "plan_handoff", "handoff_check",
+    "reviewed_document_ref", "memory", "specification",
+    "engineering_risk",
+    "workspace", "workspace_inventory", "work_handoff", "plan_transfer", "integration_report",
+    "work_context", "workspace_context", "work_request",
+    "test_snapshot", "test_integrity",
+    "behavior_corpus", "behavior_result",
+    "operation_request", "policy", "host_capabilities", "authorization", "decision",
+    "pack_manifest", "workflow", "operation_result", "run", "task_request", "input_manifest", "task",
+    "consultation_request", "consultation_report", "citation_proposals", "citation_report",
+    "plan", "plan_record", "ecosystem_plan", "skill_manifest",
+    "host_inventory", "host_registration", "host_comparison", "skill_audit",
+    "plan_list", "plan_resume", "plan_resume_with_reuse", "project_resolution", "pending", "doctor",
+})
 _SCHEMA_IDS = frozenset("urn:aag:contracts:v1:" + kind.replace("_", "-") for kind in CONTRACT_KINDS)
 
 

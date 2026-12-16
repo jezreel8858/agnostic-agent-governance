@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:consultation-report",
+  "title": "AAG consultative knowledge report v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "status", "run", "consultation"],
+  "properties": {
+    "schema_version": {"const": "1"},
+    "status": {"enum": ["pending_approval", "ready", "running", "succeeded", "failed", "needs_reconciliation"]},
+    "run": {"$ref": "urn:aag:contracts:v1:run"},
+    "consultation": {
+      "type": "object", "additionalProperties": false,
+      "required": ["task_id", "task_revision", "question_digest", "scope_digest", "provider", "catalog", "provenance", "analysis", "current_verification", "authority"],
+      "properties": {
+        "task_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "task_revision": {"type": ["integer", "null"], "minimum": 1},
+        "question_digest": {"$ref": "#/$defs/digest"},
+        "scope_digest": {"$ref": "#/$defs/digest"},
+        "provider": {"type": "object"},
+        "catalog": {"type": "object"},
+        "provenance": {
+          "type": "object",
+          "required": ["collection_ref", "source_ids", "projects", "sources", "digest"],
+          "properties": {
+            "collection_ref": {"type": "string", "minLength": 1, "maxLength": 512},
+            "source_ids": {"type": "array", "minItems": 1, "maxItems": 256, "uniqueItems": true,
+                           "items": {"type": "string", "minLength": 1, "maxLength": 512}},
+            "projects": {"type": "array", "minItems": 1, "maxItems": 16},
+            "sources": {"type": "array", "minItems": 1, "maxItems": 256},
+            "digest": {"$ref": "#/$defs/digest"}
+          }
+        },
+        "analysis": {
+          "type": ["object", "null"],
+          "required": ["answer", "citations", "gaps", "truncated", "metrics", "semantic_support"],
+          "properties": {
+            "answer": {"type": "string"},
+            "citations": {"type": "array", "maxItems": 64, "items": {"type": "object"}},
+            "continuation_ref": {"type": ["string", "null"], "minLength": 1, "maxLength": 512},
+            "gaps": {"type": "array", "items": {"type": "string"}},
+            "truncated": {"type": "boolean"},
+            "metrics": {"type": "object"},
+            "semantic_support": {"const": "not_evaluated"}
+          }
+        },
+        "current_verification": {
+          "type": "object", "additionalProperties": false,
+          "required": ["kind", "valid", "reasons", "observed_at"],
+          "properties": {
+            "kind": {"const": "configured_sources_and_cited_files"},
+            "valid": {"type": "boolean"},
+            "reasons": {"type": "array", "items": {"type": "string"}},
+            "observed_at": {"type": "string", "minLength": 1}
+          }
+        },
+        "authority": {"const": "consultative_only"}
+      }
+    }
+  },
+  "$defs": {"digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}
+}

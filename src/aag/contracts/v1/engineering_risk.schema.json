@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:engineering-risk",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "profile", "reasons", "recommendations", "authority"],
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "profile": {
+      "enum": ["low", "standard", "high"]
+    },
+    "reasons": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 24,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 160
+      }
+    },
+    "recommendations": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 24,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 160
+      }
+    },
+    "authority": {
+      "const": "guidance_only"
+    }
+  }
+}

@@ -16,13 +16,19 @@ network, subprocess or provider-SDK operations.
   SHA-256 over UTF-8, sorted keys and compact JSON. NaN, infinities, non-string keys
   and non-JSON values are rejected. The request digest uses `request.to_dict()`.
 - `lifecycle.transition()`: validates the single operational state machine.
+- `knowledge.py` defines the remote scope rules for external consultations.
+  Provider protocols and catalog artifact formats belong to adapters.
+- `tasks.py` binds verification to task inputs and evaluates current validity.
 
 `read` can inspect explicitly selected governance files. Effects that may mutate
 cannot target the protected names and prefixes in the policy. `write`, `execute`
 and `external_write` always require a matching authorization, even if a policy's
 approval list is empty. Capabilities, required controls and an explicit target
 scope must be available before admission. The default pack does not allow external
-writes.
+writes for arbitrary capabilities; `knowledge.query` is its explicit remote
+consultation capability, with empty local targets and a bounded `remote` scope.
+It requires exact approval and the controls `remote_scope`, `source_provenance`,
+`response_budget` and `result_observation`.
 
 The application owns the origin of approvals. A model-created authorization object
 is not trusted merely because it passes schema validation. A decision does not

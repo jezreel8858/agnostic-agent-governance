@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:plan-resume-with-reuse",
+  "title": "Plan continuation and reuse of the selected task's verification",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "resume", "reuse"],
+  "properties": {
+    "schema_version": {"const": "1"},
+    "resume": {"$ref": "urn:aag:contracts:v1:plan-resume"},
+    "reuse": {
+      "description": "Null when the selected task has no governed verification report.",
+      "oneOf": [{"type": "null"}, {"$ref": "urn:aag:contracts:v1:verification-reuse"}]
+    }
+  }
+}

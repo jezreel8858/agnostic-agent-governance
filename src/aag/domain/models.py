@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .errors import GovernanceError
+from .knowledge import normalize_remote_scope
 from .serialization import json_copy
 
 SCHEMA_VERSION = "1"
@@ -55,6 +56,7 @@ class OperationRequest:
     parameters: dict[str, Any]
     required_controls: tuple[str, ...] = ()
     schema_version: str = SCHEMA_VERSION
+    remote: dict[str, Any] | None = None
 
     def __post_init__(self) -> None:
         _version(self.schema_version)
@@ -66,16 +68,23 @@ class OperationRequest:
         object.__setattr__(self, "targets", _strings(self.targets, "targets"))
         object.__setattr__(self, "required_controls", _strings(self.required_controls, "required_controls"))
         object.__setattr__(self, "parameters", json_copy(self.parameters))
+        if self.remote is not None:
+            object.__setattr__(self, "remote", normalize_remote_scope(self.remote))
 
     @classmethod
     def from_dict(cls, payload: dict[str, Any]) -> OperationRequest:
-        value = _payload(payload, {"schema_version", "request_id", "capability", "effect", "targets", "parameters"}, {"required_controls"})
+        value = _payload(payload, {"schema_version", "request_id", "capability", "effect", "targets", "parameters"}, {"required_controls", "remote"})
+        if "remote" in value and value["remote"] is None:
+            raise GovernanceError("invalid_remote_scope", "Omit remote for local operations")
         return cls(**value)
 
     def to_dict(self) -> dict[str, Any]:
-        return {"schema_version": self.schema_version, "request_id": self.request_id,
-                "capability": self.capability, "effect": self.effect, "targets": list(self.targets),
-                "parameters": json_copy(self.parameters), "required_controls": list(self.required_controls)}
+        result = {"schema_version": self.schema_version, "request_id": self.request_id,
+                  "capability": self.capability, "effect": self.effect, "targets": list(self.targets),
+                  "parameters": json_copy(self.parameters), "required_controls": list(self.required_controls)}
+        if self.remote is not None:
+            result["remote"] = json_copy(self.remote)
+        return result
 
 
 @dataclass(frozen=True)

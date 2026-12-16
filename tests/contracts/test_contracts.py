@@ -112,7 +112,7 @@ def test_every_schema_is_bundled_and_uses_only_local_references():
 
 @pytest.fixture
 def stored_run(tmp_path):
-    store = RunStore(tmp_path / "runs.sqlite3")
+    store = RunStore(tmp_path / "runs.sqlite3", workspace=tmp_path)
     request = OperationRequest.from_dict(operation_payload()).to_dict()
     policy = load_policy().to_dict()
     row = store.prepare(

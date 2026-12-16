@@ -1,7 +1,68 @@
 # Referência da CLI
 
+## Distribuição local
+
+| Comando | Efeito |
+|---|---|
+| `aag --version` | JSON com o único campo `version` da distribuição Python. |
+| `aag distribution [--manager uv\|pipx\|pip]` | JSON local com `name`, `version`, `schema`, `kind`, `commit`, `tag`, interpretador, executável, prefixo e `installation` (gerenciador, evidência e orientação). A declaração opcional orienta apenas quando a origem é desconhecida. |
+| `aag setup --home PATH [--dry-run\|--check]` | Prepara ou inspeciona os dados sem reescrever o TOML existente. |
+| `aag upgrade [--home PATH] --check` | Inspeciona a seleção gerenciada local. Não consulta índices. |
+| `aag upgrade [--home PATH] --from WHEEL [--wheelhouse DIR]` | Troca gerenciada com validação de estado, candidato e entrada estável. |
+| `aag rollback [--home PATH]` | Restaura a seleção anterior compatível. Admite uma CLI de resgate independente. |
+| `aag uninstall --home PATH [--apply]` | Inspeciona os ambientes gerenciados. Exige confirmação explícita e execução externa ao alvo para removê-los. |
+
+`source_authenticated=false` indica que o comando não atesta procedência.
+Sem recurso de release, `kind=development` e commit e tag são nulos.
+Uma identidade de release inconsistente gera erro. Para verificação externa,
+atualização por kit e preservação de dados consulte o [guia](../how-to/installation.md).
+
+## Workspace, demanda e worktree
+
+Opções globais precedem o comando. Use o mesmo `--config FILE`, runtime e
+modo individual ou `--ecosystem ID` em todas as chamadas. Os comandos dos
+três grupos aceitam `--window NAME` (padrão `default`) e
+`--format json|human|table`. Use uma janela distinta por inventário.
+
+| Comando | Argumentos e efeito |
+|---|---|
+| `workspace setup` | `[--anchor PATH] [--descriptor FILE] [--dry-run]`. Âncora explícita em ecossistema. No modo individual pode usar `--workspace` ou a raiz atual. |
+| `workspace sync` | `[--source registry\|inventory\|code-workspace\|jetbrains] [--inventory FILE] [--dry-run] [--admit DIGEST]`. Sem fonte retoma a seleção persistida. |
+| `workspace status` | Projetos admitidos, geração, suspensões e contextos locais da janela. |
+| `work create` | `[--reference REF] [--request-id ID]`. Use ID estável para repetir sem duplicar. |
+| `work list` | `[--reference REF] [--limit N] [--after WORK]`. Filtro exato. Página padrão de 10, máximo de 50. |
+| `work join WORK` | `--role planning\|implementation\|review [--correlation ID] [--request-id ID]`. Gera uma participação. |
+| `work status WORK` | `[--session-ref SESSION]`. Mostra vínculos, ocupação, geração e próxima ação. |
+| `work sessions WORK` | Localiza participantes e titulares no terminal do operador. |
+| `work pause WORK`, `work resume WORK`, `work close WORK` | Pausa, reabre ou encerra preservando histórico. Libere as reservas primeiro. |
+| `worktree create WORK` | `--project-ref REF --branch NAME`. Usa a referência local atualizada de origin/develop. |
+| `worktree adopt WORK` | `--project-ref REF --path PATH [--allow-dirty]`. Exige worktree vinculada e caminho absoluto. |
+| `worktree revalidate WORK` | `--project-ref REF --worktree-ref WT`. Atualiza o HEAD observado na mesma branch. |
+| `work link WORK` | `--project-ref REF [--worktree-ref WT] [--plan-id P --revision N] [--task-id T --proposal-revision N] [--resources KEY] [--dependencies REF]`. Os dois últimos admitem repetição. |
+| `work integration WORK` | `[--compare WORK]` repetível. Consulta riscos e dependências sem alterar branches. |
+
+Os comandos abaixo recebem `WORK --project-ref REF --worktree-ref WT`.
+
+- `work claim`, `renew`, `release`, `recover` e `transfer` exigem
+  `--session-ref SESSION --generation N`. Use o valor observado, inicialmente
+  zero. `transfer` exige também `--to-session NEW`. `claim` aceita `--task-id T`.
+  Para identificar uma tarefa do plano, inclua também
+  `--plan-id P --revision N --expected-version V` com a versão dos fatos.
+- `work import` exige `--plan-id P --revision N` e aceita `--remap FILE`.
+- `work handoff` exige `--plan-id P` e aceita `--revision N`, `--task-id T` e
+  `--document-refs FILE` repetível. Para conferir use `--previous FILE` com
+  o mesmo plano, sem repetir a seleção opcional.
+
+Passe `--work-context FILE` antes da operação de projeto no lugar de
+`--project`. Salve apenas o objeto `context` retornado. O contexto da janela
+permite leitura e planejamento. O da worktree seleciona o destino exato da
+demanda. `next`, `explain` e `pending` preservam as respostas anteriores.
+Confira também `work status` antes de assumir uma tarefa. O
+[roteiro operacional](../how-to/parallel-work.md) mostra a sequência.
+
 ```console
 aag [--workspace PATH] [--runtime-dir PATH] [--config PATH] COMMAND
+aag --ecosystem ID [--project REF] [--runtime-dir PATH] [--config PATH] COMMAND
 ```
 
 Forneça as opções globais antes do comando. `--workspace` identifica a raiz
@@ -9,21 +70,35 @@ consumidora; para um percurso reproduzível, passe esse valor explicitamente.
 `--runtime-dir` e `--config` seguem a
 [precedência de configuração](configuration.md).
 
-As operações retornam JSON em stdout. Erros de aplicação retornam JSON em
-stderr. A ajuda e os erros de sintaxe de argumentos são texto do parser.
+Por padrão as operações retornam JSON em stdout, salvo a exportação Markdown
+individual. Erros de aplicação seguem para stderr. Use `--format human` ou
+`--format table` no fim de doctor, self-test, projects, project resolve,
+pending, plan list, diagnósticos, task inspect ou consultas de status.
+A tabela é mais útil para listas. A opção de formato preserva os fatos. A ajuda e os erros de sintaxe de argumentos são texto do parser.
 Um JSON de estado deve ser interpretado pelo seu `status` e `result`; a
 presença de uma resposta não significa que o efeito terminou com sucesso.
 
 | Saída | Significado |
 |---|---|
 | `0` | Comando concluído; em `evaluate`, a decisão continua sendo apenas diagnóstica e pode ser `deny`. |
-| `1` | Resultado com estado `failed` ou `needs_reconciliation`, ou conflito de projeção. |
+| `1` | Resultado `failed`, `needs_reconciliation`, `stale`, `incomplete` ou `superseded`, conflito de projeção ou consulta transversal parcial. |
 | `2` | Erro de contrato, configuração, operação ou sintaxe de argumentos. |
 
 | Comando | Argumentos | Resultado e efeito |
 |---|---|---|
 | `init` | `--project-id ID` opcional | Cria o manifesto; preserva um manifesto existente. |
-| `doctor` | `--probe` opcional | Mostra configuração/capacidades; probe exercita escrita e limpeza nos destinos locais. |
+| `bind-legacy-state` | Exige a opção global `--workspace PATH` | O operador confirma a continuidade do [estado v1 a v3](configuration.md#adoção-de-estado-v1-a-v3) uma única vez. |
+| `setup` | `--home DIR` e opcionalmente `--check` ou `--dry-run` | Prepara ou inspeciona a configuração mínima. |
+| `upgrade` | `--check` ou `--from WHEEL [--wheelhouse DIR]` | Inspeciona ou ativa uma instalação candidata. |
+| `rollback` | `--home DIR` opcional | Reativa a versão anterior compatível sem restaurar bancos. |
+| `doctor` | `[--probe] [--mcp] [--host HOST] [--bundle DIR] [--host-version VERSION] [--executable PATH] [--skill ID@DIGEST]` | [Inspeciona o contexto](../how-to/operational-readiness.md). O probe testa os destinos e opcionalmente stdio. |
+| `diagnostics summary` e `diagnostics export` | Export exige `--output FILE` | Resume as métricas locais ou cria pacote JSON sanitizado. |
+| `self-test` | `--offline` | Exercita o pacote em fixtures temporárias. |
+| `project resolve` | `--path ROOT` | Em ecossistema, resolve uma única raiz absoluta registrada. |
+| `pending` | `[--limit N]` | Consulta pendências históricas do projeto. |
+| `plan list` | `[--query TEXTO] [--limit N] [--after ID]` | Lista as revisões mais recentes em ordem de ID. |
+| `task inspect` | `TASK_ID --revision N` | Exibe proposta, comandos efetivos, aprovação e diferenças disponíveis. |
+| `host verify` e `host diff` | `--host HOST --bundle DIR` e opções da projeção. Diff exige `--destination DIR` | Confere o staging e compara a instalação sem atualizá-la. |
 | `validate` | `--kind KIND --file PATH` | Valida um documento contra o schema empacotado. |
 | `evaluate` | `--file PATH` | Retorna decisão diagnóstica, pedido normalizado e digests; não reserva execução. |
 | `prepare` | `--file PATH` | Persiste uma tentativa, pronta ou aguardando aprovação. |
@@ -32,14 +107,152 @@ presença de uma resposta não significa que o efeito terminou com sucesso.
 | `status` | `RUN_ID` | Consulta a tentativa e seu histórico de eventos. |
 | `reconcile` | `RUN_ID` | Observa uma operação incerta sem repetir o efeito. |
 | `resolve` | `RUN_ID --digest DIGEST --outcome failed\|succeeded --note TEXT` | Registra uma resolução explícita do operador. |
-| `render` | `--host HOST --output PATH`, `--host-version VERSION` opcional | Gera a projeção declarada para um host, preservando arquivos existentes conforme seu contrato. |
+| `task prepare` | `--file PATH` | Prepara uma tarefa bounded-change com proposta e runs exatos. |
+| `task approve` | `TASK_ID --revision N --digest DIGEST` | Autoriza o conjunto finito da proposta pelo contexto do operador. |
+| `task execute` | `TASK_ID --revision N` | Executa ou retoma operações elegíveis da proposta autorizada. |
+| `task status` | `TASK_ID --revision N` | Retorna histórico e validade atual da conclusão. |
+| `task reconcile` | `TASK_ID --revision N` | Reavalia efeitos incertos sem repetir operações. |
+| `plan register` | `--file PATH` | Registra uma revisão imutável. Retorna ID, revisão e digest. |
+| `plan status` | `PLAN_ID [--plan-revision N] [--task-id ID] [--record-id ID] [--export json\|markdown]` | Consulta progresso, detalhe ou exporta o plano. |
+| `plan record` | `--file PATH` | Acrescenta um fato, retornando posição e referência. |
+| `consultation prepare` | `--file PATH` | Resolve fontes e prepara a consulta sem transmitir a pergunta. |
+| `consultation execute` | `RUN_ID` | Revalida e envia a consulta aprovada, dentro do orçamento congelado. |
+| `consultation status` | `RUN_ID` | Preserva histórico e observa a validade atual de fontes e citações armazenadas. |
+| `consultation reconcile` | `RUN_ID` | Tenta observar o mesmo envio identificado, conforme capacidades, prazo e orçamento. |
+| `consultation verify` | `RUN_ID --file PATH` | Confere coordenadas propostas de referências observadas em uma leitura suplementar. |
+| `render` | `--host HOST --output PATH [--executable PATH] [--host-version VERSION] [--skill ID@DIGEST]...` | Gera uma projeção preservando arquivos divergentes. Cada seleção externa exige aprovação. |
+| `skills` | Subcomandos abaixo | Gerencia o acervo do operador sem abrir o SQLite dos projetos. |
 | `mcp` | Sem argumentos próprios | Inicia o transporte stdio opcional. |
 
 Os nomes disponíveis de host e os limites de cada projeção estão na
 [matriz de compatibilidade](host-compatibility.md). Para `validate`, os kinds
 incluem `request`, `operation_request`, `policy`, `host`, `host_capabilities`,
-`authorization`, `decision`, `pack_manifest`, `workflow`, `run` e
-`operation_result`. Os schemas disponíveis são a fonte exata desses contratos.
+`authorization`, `decision`, `pack_manifest`, `workflow`, `run`,
+`operation_result`, `task_request`, `input_manifest`, `task`, `plan`, `plan_record`, `ecosystem_plan`,
+`consultation_request`, `consultation_report`, `citation_proposals` e
+`citation_report`, além de `skill_manifest`, `doctor`, `project_resolution`,
+`plan_list`, `plan_resume`, `plan_resume_with_reuse` e `pending`. Os schemas disponíveis são a fonte exata desses
+contratos. O diagnóstico de `doctor` é local e não autentica nem consulta
+um provedor externo.
+
+Para gerar ou conferir projeções com caminho absoluto, passe
+`--executable PATH` em `render`, `host verify` ou `host diff`.
+`skills verify-bundle` aceita `--host HOST` opcional. Confira a seleção completa
+no [guia dos bundles](../how-to/host-bundles.md).
+
+Em `plan status`, use `--view resume` para retomar uma revisão. Para obter
+também a cobertura das verificações em uma chamada, use
+`--view resume_with_reuse` e leia `resume` e `reuse`. Em `status`,
+`task status` e `consultation status`, use `--view compact` para reduzir o
+volume. Sem a opção, a resposta continua completa. Veja
+[como trocar de sessão ou modelo](../how-to/session-continuity.md).
+
+## Biblioteca local
+
+Após as opções globais use `skills` e um subcomando. Não passe `--project`.
+Use o SHA-256 hexadecimal minúsculo completo, sem prefixo.
+
+| Subcomando | Argumentos | Resultado |
+|---|---|---|
+| `import` | `--source seed` com `--all` ou `--id ID` | Reconstrói as candidatas do wheel. |
+| `import` | `--source filesystem --id ID --path DIR` | Snapshot local em quarentena. |
+| `import` | `--source github --id ID --repository OWNER/REPO --ref SHA --path DIR` | Snapshot público em quarentena. |
+| `list` | `[--id ID] [--offset N]` | Até 20 versões por página, sem corpos. |
+| `inspect` | `ID --digest HASH [--compare ANTERIOR]` | Textos completos como dados JSON, fatos e diferenças. |
+| `curate` | `ID --digest SNAPSHOT --license NOME --attribution TEXTO --review JSON [--adapted DIR]` | Valida e produz versão revisada. |
+| `approve` | `ID --digest HASH --reviewed --accept-risks` | Registra decisão sobre a versão final. |
+| `revoke` | `ID --digest HASH --reason TEXTO` | Registra retirada irreversível dessa versão. |
+| `verify-bundle` | `--bundle DIR [--host HOST] --skill ID@DIGEST [--skill ID@DIGEST]...` | Confere a seleção externa esperada e as cópias. |
+
+Consulte o [formato de revisão e o tratamento de falhas](../how-to/skill-imports.md).
+
+## Seleção em ecossistemas
+
+`--workspace` e `--ecosystem` são mutuamente exclusivos. Omitir ambos
+seleciona o diretório atual como workspace individual, exceto em
+`bind-legacy-state`, exclusivo do modo individual com raiz explícita. Use o
+[cadastro do operador](configuration.md#ecossistemas) para obter referências.
+
+```console
+aag --config CONFIG --ecosystem seguros projects
+aag --config CONFIG --ecosystem seguros --project REF init
+aag --config CONFIG --ecosystem seguros --project REF plan register --file local.json
+aag --config CONFIG --ecosystem seguros ecosystem-plan status --file shared.json
+aag --config CONFIG --ecosystem seguros --project REF approve RUN_ID --digest REQUEST_DIGEST
+aag --config CONFIG --ecosystem seguros --project REF task approve TASK_ID --revision 1 --digest PROPOSAL_DIGEST
+aag --config CONFIG --ecosystem seguros mcp
+```
+
+No ecossistema, passe `--project` com a referência qualificada em todas as
+operações de projeto, inclusive consultas externas e recuperação. A resposta
+identifica `ecosystem_id` e `project_ref` e conserva o registro em `result`.
+A exportação Markdown fica em `result.markdown`. Confira o destino e o digest
+antes de aprovar. A CLI recusa um alias isolado, caminho ou referência antiga.
+
+Omita `--project` em `projects`, `project resolve`, `ecosystem-plan status`,
+`render`, `host`, `mcp`, `skills`, `doctor`, `diagnostics` e `validate`. O último valida somente o schema. A CLI lê o
+[plano comum](contracts.md#plano-de-ecossistema) pelo caminho indicado
+pelo operador. O MCP recebe apenas o conteúdo. A consulta devolve JSON
+também quando `partial` é verdadeiro e o código de saída é 1.
+
+## Retomada entre sessões
+
+~~~console
+aag next PLANO --format human
+aag explain PLANO --plan-revision 1 --task-id TAREFA
+aag plan status PLANO --view guidance
+aag plan status PLANO --view handoff --task-id TAREFA --document-ref REF.json
+aag plan status PLANO --view handoff --handoff RETOMADA.json
+aag risk --file PEDIDO.json
+aag review-tests --base BASE.json --candidate CANDIDATO.json
+~~~
+
+`next` e `explain` compartilham a decisão de `plan_status(view="guidance")`.
+A referência de retomada pode incluir até oito referências de documentos
+aceitos. Ao revalidá-la, omita revisão e seletores. O [laboratório](../how-to/evolution.md)
+inclui exemplos em ecossistema. Use `risk` com o contrato de operação.
+`review-tests` recebe [snapshots](../how-to/test-integrity.md) da máquina
+local e dispensa a seleção de projeto.
+
+### Documentos e distribuição
+
+~~~console
+aag memory propose --file DECISAO.json --expected-revision 0
+aag memory review ID --revision 1 --digest SHA --note "Procedência conferida"
+aag memory accept ID --revision 1 --digest SHA
+aag memory query --scope core --subject cache --limit 5
+aag spec current ID
+aag spec compare ID --from 1 --to 2
+aag spec export ID --revision 2 --as json
+aag host register --host codex --bundle BASE --destination LOCAL
+aag host diff --host codex --bundle CANDIDATO --destination LOCAL --base DIGEST
+aag skills audit
+aag skills audit --host codex --destination LOCAL --base DIGEST
+~~~
+
+`memory` e `spec` compartilham as [operações de revisão](../how-to/reviewed-documents.md),
+inclusive `inspect`, `replace`, `withdraw` e `revalidate`. A administração fica
+na CLI. O grupo MCP optativo `documents` só consulta. Repita as opções de
+geração de cada [bundle](../how-to/host-bundles.md) ao verificá-lo.
+A [auditoria](../how-to/skill-imports.md) identifica cópias vinculadas ao
+inventário, inclusive após revogação. A retirada é manual.
+
+O [tutorial](../tutorials/collaboration.md) usa os [contratos de colaboração](contracts.md#colaboração).
+No MCP, passe o objeto JSON em `plan_register(plan)` ou `plan_record(record)`.
+Use `plan_status(plan_id, plan_revision?, task_id?, record_id?, export?)`
+para a mesma consulta da CLI. Mantenha workspace e runtime iguais.
+
+Por padrão, a consulta usa a revisão mais recente. O resumo informa
+`version`, `tasks` e `next_task_id`. Confirme `is_current` antes de retomar.
+A seleção por tarefa inclui a definição e `record_ids`. Por ID de fato,
+retorna o registro, a tarefa e seu resumo atual. Combine os dois filtros
+para conferir o vínculo. Uma seleção focal dispensa o histórico de outras
+tarefas e omite o cálculo global da próxima pendência.
+
+Para exportar, omita os filtros de tarefa e fato. `json` devolve o próprio
+plano, pronto para compartilhar. `markdown` escreve a apresentação em
+stdout ou no campo `markdown` do MCP. O histórico e as autorizações
+permanecem locais. Nenhum comando de plano aprova, altera código ou executa checks.
 
 ## Preparação e aprovação
 
@@ -62,7 +275,9 @@ comandos `approve` e `resolve` pertencem à superfície do operador e não são
 ferramentas MCP. Isso pressupõe um contexto local confiável, conforme o
 [modelo de segurança](../../SECURITY.md).
 
-## Estados
+## Estados de run
+
+Consultas externas reutilizam estes estados; não têm um lifecycle paralelo.
 
 | Estado | Significado |
 |---|---|
@@ -77,3 +292,79 @@ ferramentas MCP. Isso pressupõe um contexto local confiável, conforme o
 o resultado existente, sem repetir a operação. Uma tentativa incerta não
 volta automaticamente a `ready`. Consulte o
 [guia de recuperação](../how-to/recovery.md).
+
+## Consultas e citações
+
+`consultation prepare` retorna um envelope com `status`, `run` e
+`consultation`. Use **`run.run_id` e `run.request_digest`** na aprovação
+comum da CLI. O exemplo usa a mesma configuração confiável em cada etapa.
+
+```console
+aag --workspace WORKSPACE --runtime-dir RUNTIME --config CONFIG consultation prepare --file consultation.json
+aag --workspace WORKSPACE --runtime-dir RUNTIME --config CONFIG approve RUN_ID --digest REQUEST_DIGEST
+aag --workspace WORKSPACE --runtime-dir RUNTIME --config CONFIG consultation execute RUN_ID
+aag --workspace WORKSPACE --runtime-dir RUNTIME --config CONFIG consultation verify RUN_ID --file citations.json
+```
+
+`CONFIG` deve apontar para a configuração de conhecimento fora do consumidor.
+O operador seleciona o provedor e o catálogo independentemente. O pedido
+informa a conexão por alias. A seleção efetiva, a pergunta, as revisões,
+o destino, a coleção e as fontes integram o vínculo conferido na execução.
+O [tutorial](../tutorials/knowledge-consultation.md) contém os dois payloads.
+A conferência exige resposta observada `succeeded`; `operator_report` não a
+substitui. Ela retorna `proposal_digest`, citações com origem das coordenadas,
+`truncated` e `citations_omitted`, sem alterar o run original.
+
+Um comando válido de conferência pode retornar `unconfirmed`. Mesmo com
+saída zero, confira quais referências foram confirmadas. Para recuperação
+de transporte e medição, consulte o [guia operacional](../how-to/governed-knowledge.md).
+
+## Preparar, aprovar e executar uma tarefa
+
+```console
+aag --workspace WORKSPACE --runtime-dir RUNTIME task prepare --file task-request.json
+aag --workspace WORKSPACE --runtime-dir RUNTIME task approve TASK_ID --revision 1 --digest PROPOSAL_DIGEST
+aag --workspace WORKSPACE --runtime-dir RUNTIME task execute TASK_ID --revision 1
+aag --workspace WORKSPACE --runtime-dir RUNTIME task status TASK_ID --revision 1
+```
+
+`--revision` seleciona a `proposal_revision`; não é a revisão CAS de um registro
+do banco. O digest do aceite é `proposal_digest` retornado pela preparação.
+A aprovação congela o conjunto exato de operações e os inputs vinculados,
+incluindo o conteúdo que os checks executarão. `task approve` não é uma tool
+MCP e não aceita uma autorização fornecida no pedido pelo modelo.
+
+`task execute` não repete runs terminais e não reinicia automaticamente uma
+falha ou efeito incerto. Para corrigir ou tentar novamente, prepare uma nova
+revisão com escopo explícito. Antes disso, resolva operações cujo efeito
+permaneça incerto conforme o [guia de recuperação](../how-to/recovery.md).
+
+`status: completed` informa conclusão com evidência observada. Leia também
+`completion` e `current_verification`: a conclusão histórica permanece após
+mudança dos arquivos, mas a validade atual pode ser falsa. A consulta da
+tarefa observa os inputs relevantes; ela não executa checks novamente.
+
+Essa observação participa do mesmo lock de workspace usado pelos efeitos.
+Enquanto outro processo executa uma tarefa, a consulta pode retornar
+`workspace_busy`; ela não publica uma validade transitória no meio do check.
+Isso também se aplica às operações avulsas que disputam o mesmo runtime.
+
+O [tutorial](../tutorials/local-change.md) contém comandos completos sobre uma
+fixture. O [contrato de tarefa](contracts.md) define os campos do relatório.
+
+### Estados de tarefa
+
+O estado é derivado da proposta, dos runs, do contexto e da observação atual.
+Ele não substitui os estados históricos de cada operação.
+
+| Estado | Significado |
+|---|---|
+| `pending_approval` | A proposta atual ainda não recebeu o aceite. |
+| `ready` | Os runs preparados estão autorizados e aguardam execução. |
+| `running` | Um run está em execução; também pode exigir investigação após interrupção. |
+| `needs_reconciliation` | Há um efeito incerto que impede prosseguir. |
+| `failed` | Um dos runs terminou em falha; não haverá replay automático. |
+| `incomplete` | Ainda não há conclusão; pode haver passos não iniciados ou evidência insuficiente. |
+| `completed` | Conclusão registrada e verificação atual válida. |
+| `stale` | Inputs ou contexto vinculados divergiram. |
+| `superseded` | Outra revisão da mesma tarefa passou a ser a proposta atual. |

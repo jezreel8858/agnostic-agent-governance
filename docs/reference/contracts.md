@@ -1,5 +1,55 @@
 # Contratos públicos
 
+## Documentos de trabalho paralelo
+
+Os schemas fechados v1 são instalados com o pacote e aceitos por
+`aag validate`. As identidades são locais ao runtime. A validade de uma
+referência exige conferência no serviço selecionado.
+
+| Contrato | Papel |
+|---|---|
+| [workspace](../../src/aag/contracts/v1/workspace.schema.json) | Descritor YAML v1 com âncora relativa e ID portátil. |
+| [workspace_inventory](../../src/aag/contracts/v1/workspace_inventory.schema.json) | Inventário explícito de pastas e sinal de cobertura. |
+| [workspace_context](../../src/aag/contracts/v1/workspace_context.schema.json) | Seleção de projeto por janela e geração para leitura ou planejamento. |
+| [work_request](../../src/aag/contracts/v1/work_request.schema.json) | Ações e campos aceitos pelo serviço. O MCP oferece um subconjunto. |
+| [work_context](../../src/aag/contracts/v1/work_context.schema.json) | Seleção de demanda, sessão, projeto, worktree e gerações. |
+| [work_handoff](../../src/aag/contracts/v1/work_handoff.schema.json) | Referência de handoff, branch, commit observado e divergências. |
+| [plan_transfer](../../src/aag/contracts/v1/plan_transfer.schema.json) | Origem, destino, digests e remapeamentos pendentes. |
+| [integration_report](../../src/aag/contracts/v1/integration_report.schema.json) | Riscos consultivos, limites, lacunas e checks a repetir. |
+
+O validador da CLI recebe a representação JSON dos documentos. A leitura
+de YAML ocorre durante setup e sincronização. Os contratos anteriores de
+plano, orientação, retomada e resposta de tarefa permanecem inalterados.
+
+### Identidade e alcance da edição
+
+O JSON de reserva no índice de coordenação v1 guarda em `claim` a seleção
+original. Inclui demanda, projeto, worktree, revisão do vínculo, identidade
+física do banco e diretório, sessão, geração e modalidade. Para tarefas,
+conserva o ID lógico e, quando aplicáveis, versão esperada dos fatos e
+referências de plano e proposta com ID, revisão e digest. O titular, a geração
+atual e a expiração evoluem separadamente. Somente o pedido original pode
+ser repetido antes de uma transferência ou recuperação. `renew` altera o
+prazo. `release` remove o escopo ativo e avança a geração. Registros antigos
+ocupados sem `claim` exigem [recuperação](../how-to/recovery.md#reserva-anterior-sem-identidade-completa).
+
+As entradas abaixo convergem em `GovernanceService` sob o lock do destino.
+As condições indicadas são adicionais à política, ao vínculo do projeto,
+às aprovações e ao controle de versão. O operador usa a CLI para aprovar
+ou resolver. Essas duas ações ficam fora do MCP.
+
+| Entradas CLI e MCP | Métodos da aplicação | Regra em worktree coordenada |
+|---|---|---|
+| `prepare`, `approve`, `execute` e variantes de consulta externa | `prepare`, `approve`, `execute` | Efeitos avulsos exigem reserva geral. A leitura local `workspace.read` com efeito `read` usa o contexto sem reservar escrita. |
+| `task prepare/approve/execute`, `task_prepare`, `task_execute` | `prepare_task`, `approve_task`, `execute_task` | Reserva geral ou proposta exata da tarefa reservada. Os runs filhos executam pelo fluxo da proposta. |
+| `plan register/record`, `plan_register`, `plan_record` | `register_plan`, `record_plan` | Na reserva específica, a revisão vinculada e os fatos da tarefa selecionada. |
+| `reconcile`, `task reconcile`, `task_reconcile`, `consultation_reconcile`, `resolve` | `reconcile`, `reconcile_task`, `resolve` | Recuperação do efeito existente pelo titular e geração atuais, inclusive após expiração. |
+
+Na [descoberta por MCP](../how-to/workspace-discovery.md), a atualização
+distingue `projects`, `candidates`, `pending`, `outside_policy` e `suspended`.
+`operator_action` orienta a prévia local quando houver candidatos. O digest
+confirmável vem da CLI. A alteração da composição revisada exige nova prévia.
+
 Os schemas JSON Schema 2020-12 ficam em
 [`src/aag/contracts/v1/`](../../src/aag/contracts/v1/) e são distribuídos no
 wheel. A validação usa os recursos empacotados; não depende de buscar schemas
@@ -7,15 +57,35 @@ na rede.
 
 | Contrato | Responsabilidade |
 |---|---|
+| [`doctor`](../../src/aag/contracts/v1/doctor.schema.json) | Contexto efetivo, instalação, inventário e itens de diagnóstico com evidência, impacto e recuperação. |
+| [`project_resolution`](../../src/aag/contracts/v1/project_resolution.schema.json) | Uma raiz registrada, inicializada e com identidade válida. |
+| [`plan_list`](../../src/aag/contracts/v1/plan_list.schema.json) | Página de revisões mais recentes com cursor estável por ID. |
+| [`plan_resume`](../../src/aag/contracts/v1/plan_resume.schema.json) | Fatos de retomada, dependências, evidências e referências para detalhe. |
+| [`plan_resume_with_reuse`](../../src/aag/contracts/v1/plan_resume_with_reuse.schema.json) | Retomada v1 e cobertura da verificação da tarefa selecionada em uma única consulta. |
+| [`pending`](../../src/aag/contracts/v1/pending.schema.json) | Referências operacionais históricas limitadas ao projeto. |
+| [`memory`](../../src/aag/contracts/v1/memory.schema.json) | Revisão de conhecimento de engenharia com procedência, condições de validade e referências. |
+| [`specification`](../../src/aag/contracts/v1/specification.schema.json) | Requisitos, regras, critérios e vínculos declarados por revisão funcional. |
+| [`reviewed_document_ref`](../../src/aag/contracts/v1/reviewed_document_ref.schema.json) | Identidade exata de uma revisão no workspace correspondente. |
 | `operation_request` | Identidade, capability, efeito, alvos e parâmetros do pedido. |
 | `policy` | Efeitos permitidos, paths protegidos, controles e aprovação. |
 | `host_capabilities` | Host, superfície, versão, plataforma, capacidades e controles declarados. |
 | `authorization` | Autorização emitida pela aplicação para o digest de um pedido. |
 | `decision` | Decisão `allow`, `require_approval` ou `deny`, com razões e obrigações. |
 | `pack_manifest` | Identidade e caminhos exatos dos recursos de um pack empacotado. |
+| [`skill_manifest`](../../src/aag/contracts/v1/skill_manifest.schema.json) | Proveniência, regras de admissão e relatório imutável de uma candidata externa. |
 | `workflow` | Sequência declarativa de capabilities, skills e evidências de conclusão. |
 | `run` | Pedido persistido, snapshots, estado, revisão e detalhes opcionais da resposta. |
 | `operation_result` | Resultado observado, evidências, verificação e detalhes de erro. |
+| `consultation_request` | Pergunta, conexão autorizada, aliases de projetos, revisões e orçamento. |
+| `consultation_report` | Run, proveniência, análise consultiva e validade atual delimitada. |
+| `citation_proposals` | Coordenadas explícitas propostas para referências observadas. |
+| `citation_report` | Conferência suplementar de coordenadas, com origem, digest e limites. |
+| `task_request` | Objetivo, revisão da proposta, alterações e checks declarados de uma tarefa. |
+| `input_manifest` | Identidade e hashes dos arquivos abrangidos por uma observação de entradas. |
+| `task` | Proposta preparada, aprovação, runs, conclusão histórica e verificação atual. |
+| `plan` | Plano portátil por revisão, decisões e tarefas com escopo explícito. |
+| `plan_record` | Acréscimo de progresso, implementação ou revisão ao plano registrado. |
+| `ecosystem_plan` | Composição de planos locais exatos e dependências entre suas tarefas. |
 
 Todos os contratos públicos exigem `schema_version` com a string `"1"`,
 inclusive os envelopes `run` e `operation_result`. Essa versão é distinta
@@ -24,6 +94,217 @@ de seus respectivos contratos. Campos desconhecidos são rejeitados.
 Referências entre schemas são resolvidas
 por um registro local empacotado, sem recuperação de schemas na rede. O domínio
 aplica invariantes adicionais; validação de schema não concede permissão.
+
+A [retomada](../how-to/session-continuity.md) e as vistas compactas são
+optativas. Os contratos de pedido, autorização, resultado e os vínculos
+históricos de SQLite v4 permanecem inalterados. A versão da distribuição
+alimenta `--version`, o diagnóstico e as capacidades de execução. Um wheel
+sem revisão comprovada não anuncia SHA. Uma troca de versão não recalcula
+digests persistidos nem transfere autorização.
+
+## Identidade de uma skill
+
+O digest da candidata é `canonical_digest` do manifesto completo, em JSON
+UTF-8 compacto com chaves ordenadas, sem escapes ASCII obrigatórios. O
+`snapshot_digest` identifica o registro de aquisição. `source_digest` e
+`curated_digest` identificam, cada um, um objeto com chave `resources` e a
+respectiva lista ordenada por caminho. Cada texto vincula bytes, tamanho
+e SHA-256. O campo `oid` conserva o identificador Git quando disponível.
+Exclusões preservam caminho, tipo, tamanho e eventual OID, sem hash declarado
+de bytes não obtidos. A revisão local é o digest desse inventário.
+
+O manifesto inclui versão de admissão, licença, atribuição, método, findings
+da origem e do resultado, alterações, dependências resolvidas, compatibilidade,
+riscos e decisões por etapa e código. Nomes e descrições entram pelos bytes
+exatos de `SKILL.md`. Datas, aprovação e revogação são fatos separados.
+O [guia do operador](../how-to/skill-imports.md) descreve a validação semântica.
+
+## Documentos de engenharia
+
+`memory` e `specification` v1 identificam uma revisão imutável por
+`kind`, `id` e `revision`. O ID tem até 96 caracteres. O documento JSON
+canônico tem até 64 KiB. Uma proposta deve suceder a última revisão
+esperada. O runtime observa no máximo oito arquivos relativos em `inputs`.
+
+A referência v1 contém também o digest SHA-256 do objeto canônico
+`{namespace, document, inputs}`. O namespace vincula a localização do
+banco e a identidade física do workspace. Os inputs são observações locais
+e o documento é portátil. Parecer, aceite, substituição e retirada são
+fatos separados, vinculados à revisão e ao digest. Reabrir um documento
+exportado em outro workspace não transporta o aceite.
+
+Em uma especificação, mantenha o ID do requisito e o ID do critério dentro
+dele. A comparação associa `R1/C1` às referências de evidências possivelmente
+afetadas. `validation` é `not_verified`, inclusive quando há nomes de testes
+ou evidências declarados. A aceitação é consultiva. Consulte o
+[guia de revisão e retirada](../how-to/reviewed-documents.md).
+
+## Colaboração
+
+A visão optativa `plan_guidance` informa elegibilidade, dependências, bloqueios,
+papel sugerido, próximo passo e classificação `engineering_risk`. A seleção
+legada `next_task_id` continua separada de `selected_task_id`. A referência
+`plan_handoff` transporta vínculos e IDs sem conteúdo do projeto.
+`handoff_check` devolve a referência reobservada, diferenças e orientação.
+Veja o [procedimento de retomada](../how-to/session-continuity.md).
+
+O contrato fechado `plan_resume` v1 exclui `reuse`. Em
+`plan_resume_with_reuse` v1, `resume` segue integralmente o schema original.
+O campo irmão `reuse` segue `verification_reuse` ou vale `null` quando não há
+relatório governado para a tarefa selecionada. O status compacto da tarefa
+mantém seu próprio campo `reuse`.
+
+O digest `workspace_binding` em cada check vincula o workspace e o arquivo
+do banco. A ausência desse campo mantém a conclusão no histórico com
+`current_verification.valid=false`. Essa mesma avaliação governa o reuso,
+os registros de implementação e revisão e a validade dos pré-requisitos
+locais e do ecossistema. O diagnóstico nunca autoriza repetir a operação.
+
+### Contratos auxiliares de inspeção
+
+| Entrada ou resultado v1 | Interpretação |
+| --- | --- |
+| `host_inventory` e `host_registration` | Inventário local imutável e recibo do registro por digest, vinculados ao host, origem e destino físico. |
+| `host_comparison` | Comparação de duas ou três versões. Sem origem confiável, não atribui autoria das diferenças. |
+| `skill_audit` | Estado do catálogo e achados por regra, gravidade e cópia conhecida. |
+| `test_snapshot` e `test_integrity` | Arquivos e checks explícitos e [sinais estruturais limitados](../how-to/test-integrity.md). Não há execução dos alvos. |
+| `engineering_risk` | Perfil derivado, motivos e recomendações consultivas. Nenhum pedido recebe um campo para substituir o perfil. |
+| `behavior_corpus` e `behavior_result` | Casos versionados e [medições offline](../../benchmarks/README.md) com identidade do corpus, traços e controles sintéticos. |
+
+O manifesto do pack aceita `skills[].references` opcional, com até 16 caminhos
+distintos em `skills/<id>/references/<nome>.md`. O limite de leitura é
+64 KiB por recurso. A [referência de planejamento](../../src/aag/packs/software-engineering/skills/planning/references/plan-contract.md)
+traz um JSON mínimo. O [schema do plano](../../src/aag/contracts/v1/plan.schema.json)
+fecha a estrutura em campos conhecidos, sem objetos recursivos.
+
+### Identidade e escopo
+
+Use `plan_id`, `task_id` e `record_id` de até 64 caracteres ASCII, iniciados
+por letra ou dígito, permitindo também ponto, hífen e sublinhado depois.
+`plan_revision` começa em 1 e avança um inteiro por alteração material.
+O digest SHA-256 cobre o JSON canônico completo, inclusive a ordem das listas.
+Uma revisão nova começa sem fatos herdados. A revisão antiga aceita leitura
+e repetição idêntica de um registro já persistido.
+
+O limite é 256 KiB de JSON canônico UTF-8, 64 tarefas e 128 arquivos no plano.
+Cada tarefa declara até 32 arquivos do plano, com até 256 entradas somadas.
+Use caminhos relativos portáteis e explícitos de até 512 caracteres.
+As dependências em `depends_on` apontam para tarefas do plano e não podem
+formar ciclos. `baseline` identifica a base declarada pelo autor. Confira
+repositório, versão e permissões no host ao retomar.
+
+No modo orientado, o runtime verifica a permissão de leitura e observa arquivos
+regulares existentes de até 1 MiB cada, sem links nem caminhos protegidos.
+Registre arquivos novos depois de criá-los. Para associar uma proposta
+governada, use `bounded_change` com a identidade, revisão e digest exatos da
+proposta já preparada. Inclua no escopo seus arquivos e entradas de checks.
+O runtime acrescenta `.aag/project.yaml` ao manifesto governado.
+A mesma proposta só pode ser referenciada pela mesma tarefa do mesmo plano.
+
+### Fatos e continuidade
+
+Cada [fato](../../src/aag/contracts/v1/plan_record.schema.json) contém
+`schema_version`, `plan_id`, `plan_revision`, `task_id`, `record_id`,
+`expected_version`, `kind` e `summary`. Limites de 16 KiB por fato, até 256
+por revisão, 32 itens por lista de notas e 2.048 caracteres por texto.
+Use a `version` global daquela revisão como `expected_version`, inicialmente
+zero. Em conflito, releia o estado e confira o que mudou. Repetir o mesmo
+ID e conteúdo devolve a posição original, sem renovar a evidência.
+
+| `kind` | Dados e significado |
+|---|---|
+| `progress` | Resumo e lista opcional `pending`. A atualização mais recente substitui a lista e uma nova implementação encerra a pendência anterior. |
+| `implementation` | O serviço observa o escopo da tarefa. Devolve `binding_digest` ligado a plano, revisão, tarefa, fato, manifesto e estado local. No modo governado exige conclusão válida. |
+| `review` | Informe `implementation_id` e `binding_digest` da última implementação, `verdict`, `origin`, `findings`, `limitations` e `declared_tests`. O serviço reconfere os arquivos antes de aceitar o parecer. |
+
+Use `PASS`, `CHANGES_REQUESTED` (com achado) ou `INCONCLUSIVE`. As origens
+declaradas são `self_review`, `other_session`, `native_subagent`, `external`
+ou `unspecified`. A independência permanece `unverified`. Quando disponível,
+informe o hash Git completo em `git_revision` (40 ou 64 dígitos hexadecimais
+minúsculos). A origem é declarada.
+Testes recebidos em `declared_tests` permanecem relatos. Só o percurso
+governado pode fornecer IDs em `observed_check_runs`.
+
+O serviço deriva a identidade local da raiz física do workspace e do caminho
+resolvido do [banco de estado](configuration.md#estado-de-workspace).
+Sessões no mesmo workspace e banco compartilham o vínculo. Os caminhos
+absolutos ficam fora do recibo e o digest do plano continua portátil.
+O vínculo não autentica o autor.
+
+Pareceres de outro workspace ou banco são recusados com
+`review_binding_mismatch`. Ao copiar o banco para outro local ou abrir
+registros experimentais sem vínculo local, a implementação e os pareceres
+continuam no histórico, sem validade atual. Uma repetição idêntica preserva
+a observação original. Para renovar a evidência, registre a implementação
+com outro `record_id` e solicite novo parecer.
+
+### Como ler o resultado
+
+`implementation_current` indica correspondência com a última implementação.
+`review.favorable` descreve o parecer, e `review.current` exige revisão do
+plano vigente, implementação correspondente e observação atual compatível.
+A alteração de conteúdo, uma implementação posterior ou uma verificação
+indisponível impede reutilizar o parecer. O histórico mantém achados e vínculos.
+
+O resumo distingue `implementation_pending`, `pending`, `stale`,
+`review_pending`, `changes_requested`, `inconclusive` e `reported`.
+Uma revisão solicitada ou já iniciada exige novo parecer favorável para
+prosseguir após correções. `reported` indica progresso registrado.
+A conclusão governada continua em `task status`. A primeira pendência com
+pré-requisitos satisfeitos orienta a retomada, sem disparar trabalho.
+
+Ao consultar a revisão vigente, o serviço mantém o lock do workspace durante
+as observações e reconfere a revisão e a versão global dos fatos na mesma
+leitura do banco. Se alguma delas mudou, a consulta devolve `revision_conflict`
+sem sugerir próxima tarefa. Releia o estado, mesmo em consultas por tarefa
+ou registro. Revisões anteriores continuam disponíveis como histórico.
+O lock coordena clientes que usam o mesmo estado. Edições externas podem
+ocorrer durante a leitura dos arquivos.
+
+## Plano de ecossistema
+
+O host mantém o [documento JSON](../../src/aag/contracts/v1/ecosystem_plan.schema.json)
+em local autorizado. A consulta recebe o conteúdo e devolve o SHA-256 canônico
+em `plan_digest`. Guarde o digest junto à referência da revisão para conferir
+a retomada. A cada mudança material, avance `plan_revision` e recalcule o
+digest. Sem um histórico central, a comparação com versões anteriores cabe
+ao host.
+
+| Campo | Regra |
+|---|---|
+| `schema_version`, `ecosystem_id` | Use `"1"` e o identificador do ecossistema selecionado. |
+| `plan_id`, `plan_revision`, `objective` | Identidade, revisão positiva e objetivo transversal, com os limites do plano local. |
+| `projects` | De 1 a 32 projetos distintos. Cada entrada associa `project_ref` ao recibo local exato com `plan_id`, `plan_revision` e `plan_digest`. |
+| `dependencies` | Lista opcional de até 256 relações entre projetos distintos. Cada relação contém `task` e seu pré-requisito `depends_on`. Cada ponta informa `project_ref`, `plan_id` e `task_id`. |
+
+O limite é 256 KiB de JSON canônico e 128 tarefas somando os planos.
+A consulta confere as referências e os limites antes de observar evidências.
+Recusa relações duplicadas, tarefas inexistentes em planos acessíveis e
+ciclos que combinem dependências locais e transversais. As referências
+qualificadas são locais à instalação e ao runtime. Para mudar de máquina,
+registre os planos JSON portáteis e vincule os novos recibos e referências
+em outra revisão. As aprovações e evidências permanecem no estado local.
+
+### Interpretação da consulta
+
+`projects` preserva o vínculo solicitado, a versão observada dos fatos e
+os resumos das tarefas disponíveis, com a mesma procedência da consulta
+local. Uma referência inválida, um plano ausente ou um digest divergente
+deixa o projeto com `unavailable` e sem evidência atribuída. Uma revisão
+substituída fica marcada como `plan_superseded` e só fornece histórico.
+
+`partial` indica observação incompleta ou desatualizada, inclusive evidência
+`stale`. Mesmo com `partial: false` pode haver trabalho pendente. A leitura
+é sequencial por projeto (`atomic: false`), sem conclusão global.
+
+Cada tarefa lista em `blocked_by` os pré-requisitos diretos ainda
+insatisfeitos. Para liberar uma dependência, a tarefa precisa estar
+`reported` no plano vigente, com os próprios pré-requisitos satisfeitos.
+Uma revisão favorável obsoleta impede a continuidade em toda a cadeia,
+preservando os relatos locais. `ready_tasks` sugere pendências acessíveis
+sem esses bloqueios, inclusive em projetos independentes de uma falha.
+Confira cada destino ao retomar. Nenhuma sugestão autoriza efeitos ou
+substitui a verificação de conclusão governada.
 
 ## Pedido de leitura
 
@@ -38,7 +319,7 @@ aplica invariantes adicionais; validação de schema não concede permissão.
 }
 ```
 
-Os alvos são paths lógicos relativos, com `/` como separador. Precisam apontar
+Os alvos das operações locais são paths lógicos relativos, com `/` como separador. Precisam apontar
 para arquivos regulares permitidos no workspace. Caminhos absolutos, traversal
 e links que ultrapassem a fronteira suportada são rejeitados.
 
@@ -104,9 +385,177 @@ host não declara um controle exigido, a política deve negar a operação. O
 cliente não pode converter uma capability ausente em autorização adicionando
 um campo à mensagem.
 
-`external_write` existe no vocabulário público de efeitos, mas não há executor
-de mutação remota na base. A enumeração não representa suporte funcional a
-uma operação.
+`external_write` é suportado para `knowledge.query`. Representa transmissão
+da pergunta, possível histórico e consumo de quota, sem autorizar upload,
+alteração ou exclusão de fontes. Outras capabilities não recebem suporte
+remoto pela presença dessa enumeração.
+
+## Consulta governada
+
+O pedido público `consultation_request` exige `schema_version`, `request_id`,
+`task_id`, `connection_id`, `project_ids`, `target_revisions` e `question`.
+`task_revision`, `mode`, `previous_run_id` e `budget` são opcionais.
+Veja o [payload completo](../tutorials/knowledge-consultation.md).
+
+| Campo | Regra |
+| --- | --- |
+| `request_id` e `task_id` | De 1 a 128 caracteres, conteúdo não vazio e sem controles. |
+| `task_revision` | Inteiro positivo; correlação, sem criar tarefa executável. |
+| `connection_id` | Alias de conexão local confiável. |
+| `project_ids` | De 1 a 16 aliases únicos, presentes na allowlist da conexão. |
+| `target_revisions` | Exatamente uma revisão por projeto selecionado: commit completo de 40/64 hex ou snapshot local sem commit. |
+| `question` | Texto não vazio; até 65.536 caracteres no schema e teto UTF-8 adicional da conexão. |
+| `mode` | `current` por padrão; `historical` também exige correspondência exata de revisão. |
+| `previous_run_id` | Continuação de resposta observada na mesma tarefa, revisão, configuração e escopo. |
+| `budget` | `timeout_seconds`, `max_output_bytes` e `max_calls` (1 a 101, incluindo o envio) limitados pela conexão. |
+
+A aplicação transforma esse documento em uma `OperationRequest` de
+`knowledge.query`, `effect: "external_write"`, `targets: []` e
+`remote: {connection_id, destination_id, collection_ref, source_ids}`.
+O operador configura conexão e destino. O catálogo resolve a coleção e de
+1 a 256 fontes distintas. As referências são opacas, com até 512 caracteres,
+sem espaços ou controles. A entrada genérica também precisa corresponder
+a essa seleção. O modelo não escolhe referências arbitrárias.
+
+O digest cobre pergunta, orçamento, destino, identidades e capacidades dos
+adaptadores, configuração efetiva, fontes, revisões, continuação e controles. O serviço exige
+`remote_scope`, `source_provenance`, `response_budget` e
+`result_observation`, além da aprovação exata. Campos remotos não alteram
+o digest de operações locais que os omitem.
+
+Repetir `request_id` com o mesmo pedido preserva idempotência. Mudar o
+conteúdo exige outra identidade; não reutilize uma autorização para uma
+pergunta ou seleção diferente.
+
+## Resposta consultiva e atualidade
+
+`consultation_report` contém `status`, `run` e `consultation`. Este último
+informa tarefa/revisão de correlação, digests de pergunta e escopo, `provider`, `catalog`,
+proveniência, análise ou `null` e `authority: "consultative_only"`.
+O resultado histórico fica em `run.result`.
+
+`current_verification` declara `kind: "configured_sources_and_cited_files"`,
+`valid`, `reasons` e `observed_at`. O status revalida a configuração e as
+fontes, e confere novamente as citações armazenadas. Uma referência antes
+confirmada que deixou de corresponder acrescenta `cited_content_changed`.
+O histórico continua preservado; essa observação não verifica todo o HEAD
+nem garante que todas as referências tenham coordenadas confirmadas.
+
+`analysis` conserva resposta, citações, `continuation_ref` opcional, truncamento, lacunas e
+métricas. `semantic_support` é `not_evaluated`. O orçamento limita JSON UTF-8
+de resposta e citações após metadados locais; não promete limite de mensagem
+de transporte, memória do SDK ou cobrança.
+
+O progresso fica em `run.result.verification.adapter_progress`. A reserva
+vincula `request_digest`, `deadline`, `phase`, `call_count` e `handle`
+quando observado. A extensão `details` pertence ao adaptador. Estado sem
+identificador recuperável não permite novo envio. O formato experimental
+de `d153dcf` tem [tratamento explícito](../how-to/governed-knowledge.md).
+
+## Coordenadas propostas
+
+`citation_proposals` contém `schema_version: "1"` e de 1 a 64 entradas em
+`citations`. Cada entrada exige `source_id`, `quoted_text`, `path`,
+`start_line` e `end_line`; `repo_identity` e `citation_number` são opcionais.
+O documento completo é limitado a 128 KiB. Semântica de paths, spans e
+literais está na [referência de fontes](knowledge-sources.md).
+
+Só uma consulta `succeeded` com resposta observada aceita a conferência
+suplementar. O ID e, quando informado, o número precisam aparecer nas
+referências persistidas; caso contrário a citação permanece não confirmada.
+O manifesto usado é o congelado no pedido e o hash local precisa coincidir.
+
+`citation_report` associa `run_id`, `request_digest` e `proposal_digest` às
+citações conferidas, com `observed_at`, `truncated` e `citations_omitted`.
+`coordinate_origin: "caller_proposal"` distingue coordenadas propostas das
+referências brutas. O relatório não altera o run nem persiste um novo check.
+Sua autoridade continua consultiva; é necessário repetir a leitura para
+observar mudanças posteriores.
+
+## Pedido de tarefa bounded-change
+
+Uma tarefa reúne alterações e checks em uma proposta revisável. O exemplo
+abaixo pressupõe que `test_calculator.py` e o check `focused-tests` já existam;
+`calculator.py` será criado pela alteração:
+
+```json
+{
+  "schema_version": "1",
+  "task_id": "create-calculator",
+  "proposal_revision": 1,
+  "objective": "Criar a função de soma e verificar seu comportamento focal.",
+  "workflow": "bounded-change",
+  "changes": [
+    {
+      "path": "calculator.py",
+      "before_sha256": null,
+      "content": "def add(left, right):\n    return left + right\n"
+    }
+  ],
+  "checks": [
+    {
+      "name": "focused-tests",
+      "inputs": ["calculator.py", "test_calculator.py"]
+    }
+  ]
+}
+```
+
+Todos esses campos são obrigatórios. `proposal_revision` é inteiro positivo
+e a primeira proposta de um `task_id` usa 1. A mesma identidade com o mesmo
+conteúdo é idempotente; ela não pode designar outro pedido. Uma nova proposta
+usa a revisão seguinte e substitui a anterior como atual, preservando seu
+histórico. Uma autorização não é transportada para a nova revisão.
+
+`changes` usa as mesmas pré-condições e conteúdos da escrita estruturada.
+`checks[].name` referencia a configuração confiável do projeto; `inputs`
+declara arquivos de código, testes e configurações relevantes. O serviço
+forma um manifesto conservador unido com todas as alterações, todos os inputs
+e `.aag/project.yaml`. Não descobre dependências transitivas.
+
+Na proposta normalizada, `operations` contém os pedidos exatos dos runs,
+`input_manifest` registra a situação anterior e `expected_manifest` identifica
+o conteúdo esperado após a aplicação. O digest da proposta vincula os pedidos
+e essas entradas. O comando efetivo e seu timeout estão resolvidos antes do
+aceite. Mudanças de entradas relevantes invalidam o vínculo; não atualizam
+automaticamente uma autorização existente.
+
+Nos checks gerados pela tarefa, `targets` delimita os arquivos alterados.
+Os inputs de evidência podem incluir outros arquivos somente para observação;
+incluí-los no manifesto não concede autorização para modificá-los. O processo
+continua herdando permissões do SO, sem sandbox do AAG.
+
+Cada `input_manifest` contém `schema_version: "1"` e `files`, com entradas
+`path`, `exists`, `sha256` e `bytes`. Um arquivo ausente tem `exists: false`,
+hash `null` e zero bytes; isso representa uma pré-condição de criação, não
+um arquivo vazio existente. Os paths são ordenados e a identidade deriva do
+conteúdo canônico do manifesto. A observação admite até 257 arquivos e 1 MiB
+por arquivo nesta entrega.
+
+## Resultado de tarefa
+
+O relatório apresenta `proposal_digest`, `proposal`, `approval`, `runs`,
+`completion` e `current_verification`, além da identidade e do estado. Cada
+item de `runs` contém `position`, `role` (`apply` ou `verify`) e o `run` completo.
+`approval` identifica o aceite da proposta; cada run mantém sua autorização
+exata derivada desse aceite.
+
+Quando a tarefa termina com evidência suficiente, `status` é `completed` e
+`completion` contém:
+
+- `schema_version: "1"` e `kind: "bounded_change_v1"`.
+- `task_id`, `proposal_revision` e `proposal_digest`.
+- `manifest_digest`, `run_ids` e `verified_at`.
+
+Essa conclusão é histórica. `current_verification` informa `valid`, `reasons`,
+`observed_at` e `manifest` (ou `null` quando indisponível). Um `completion`
+presente não garante `valid: true`: alterações posteriores, nova proposta ou
+evidência insuficiente precisam permanecer distinguíveis.
+
+O sucesso de uma escrita por hash não substitui o resultado observado dos
+checks exigidos. Um relato manual do operador também não é evidência de teste.
+Um check que modifica inputs abrangidos não produz verificação válida daquele
+conteúdo. Veja [a explicação do ciclo](../explanation/bounded-change.md).
 
 ## Resultados e interpretação
 

@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:plan-transfer",
+  "title": "Plan provenance across physical workspace stores",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "status", "source", "destination", "pending"],
+  "properties": {
+    "schema_version": {"const": "1"},
+    "status": {"enum": ["imported", "remapping_required"]},
+    "source": {"$ref": "#/$defs/reference"},
+    "destination": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/reference"}]},
+    "pending": {"type": "array", "maxItems": 64, "uniqueItems": true,
+                "items": {"$ref": "urn:aag:contracts:v1:plan#/$defs/id"}}
+  },
+  "if": {"properties": {"status": {"const": "imported"}}},
+  "then": {"properties": {"destination": {"type": "object"}, "pending": {"maxItems": 0}}},
+  "else": {"properties": {"destination": {"type": "null"}, "pending": {"minItems": 1}}},
+  "$defs": {
+    "reference": {
+      "type": "object", "additionalProperties": false,
+      "required": ["project_binding", "plan_id", "plan_revision", "plan_digest"],
+      "properties": {
+        "project_binding": {"$ref": "urn:aag:contracts:v1:plan#/$defs/digest"},
+        "plan_id": {"$ref": "urn:aag:contracts:v1:plan#/$defs/id"},
+        "plan_revision": {"$ref": "urn:aag:contracts:v1:plan#/$defs/revision"},
+        "plan_digest": {"$ref": "urn:aag:contracts:v1:plan#/$defs/digest"}
+      }
+    }
+  }
+}

@@ -1,24 +1,495 @@
-"""Authoritative application lifecycle shared by CLI and MCP."""
+"""Manual composition of the local runtime and its CLI/MCP compatibility facade."""
 
 from __future__ import annotations
 
-import getpass
 import hashlib
-import json
-import uuid
+import os
+import re
+from contextlib import nullcontext
+from dataclasses import replace
+from functools import partial, wraps
+from inspect import signature
 from pathlib import Path
 
 from aag.adapters.evidence.filesystem import workspace_root
+from aag.adapters.evidence.manifest import observe_manifest, observed_at
 from aag.adapters.execution import local
-from aag.adapters.storage.paths import resolve_paths
-from aag.adapters.storage.sqlite import RunStore
-from aag.application.project import check_parameters, load_project
+from aag.adapters.hosts import TARGETS as HOST_TARGETS
+from aag.adapters.hosts import ecosystem_bundle, project_bundle
+from aag.adapters.hosts.inventory import ProjectionHistory, check_staging
+from aag.adapters.storage.coordination import Coordination
+from aag.adapters.storage.ecosystems import Registry, direct_entry
+from aag.adapters.storage.locking import WorkspaceLock
+from aag.adapters.storage.paths import (
+    RuntimePaths,
+    config_location,
+    directory_id,
+    portable_path,
+    read_settings,
+    resolve_paths,
+    runtime_paths,
+)
+from aag.adapters.storage.sqlite import RunStore, inspect_database
+from aag.application import views
+from aag.application.consultations import (
+    Connection,
+    Consultations,
+    KnowledgeProvider,
+    SourceCatalog,
+)
+from aag.application.documents import Documents
+from aag.application.ecosystem_plans import ecosystem_plan_status
+from aag.application.operations import OperationContext, Operations
+from aag.application.plans import Plans
+from aag.application.project import PROJECT_FILE, check_parameters, initialize, load_project
+from aag.application.tasks import BoundedChange
+from aag.contracts.capabilities import tool_names
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
-from aag.domain.models import Authorization, OperationRequest, Policy
-from aag.domain.policy import evaluate
+from aag.domain.knowledge import KNOWLEDGE_CAPABILITY, KNOWLEDGE_CONTROLS, KNOWLEDGE_EFFECT
+from aag.domain.models import HostCapabilities
+from aag.domain.plans import check_page
+from aag.domain.risk import assess_risk
 from aag.domain.serialization import canonical_digest
-from aag.packs import load_default_policy
+from aag.domain.work import RECOVERY_METHODS, require
+from aag.packs import load_default_policy, load_workflow
+
+__all__ = ["Ecosystem", "GovernanceService", "HOST_TARGETS", "bind_legacy_state", "doctor",
+           "initialize_project", "render_bundle", "workspace_root", "skill_library",
+           "import_seeds", "import_skill", "curate_skill", "verify_skill_bundle",
+           "operator_settings", "observation_sink", "manage_installation", "diagnostics", "inspect_task",
+           "review_tests", "inconclusive_review", "audit_skills"]
+
+
+def _database(workspace: Path, paths: RuntimePaths) -> Path:
+    workspace_id = hashlib.sha256(str(workspace).encode("utf-8")).hexdigest()
+    return paths.state / "workspaces" / workspace_id / "runs.sqlite3"
+
+
+def _check_runtime(workspace: Path, paths: RuntimePaths) -> None:
+    for path in (paths.state, paths.cache, paths.temporary, paths.logs):
+        if portable_path(path.resolve()).is_relative_to(portable_path(workspace)):
+            raise GovernanceError("runtime_inside_workspace", str(path))
+
+
+def bind_legacy_state(workspace: Path, runtime_dir: Path | None, config_file: Path | None) -> dict:
+    """Operator-only assertion of continuity for a database predating workspace IDs."""
+    root = workspace_root(workspace)
+    paths = resolve_paths(runtime_dir, config_file)
+    _check_runtime(root, paths)
+    database = _database(root, paths)
+    if not database.is_file():
+        raise GovernanceError("legacy_state_missing", "Expected an existing legacy workspace database")
+    with WorkspaceLock(database.with_suffix(".sqlite3.lock")):
+        store = RunStore(database, workspace=root, bind_legacy=True)
+    return {"status": "bound", "legacy_version": store.legacy_version}
+
+
+def _registered_project(root: Path) -> str:
+    try:
+        project, _ = load_project(root)
+    except GovernanceError as exc:
+        if exc.code == "target_missing":
+            raise GovernanceError("project_not_initialized", "Initialize this project first") from exc
+        raise
+    except (ValueError, RecursionError, OSError) as exc:
+        raise GovernanceError("invalid_project_config", "Cannot read project manifest") from exc
+    return project["project_id"]
+
+
+def doctor(runtime_dir: Path | None, config_file: Path | None, *, probe: bool,
+           workspace: Path | None = None, ecosystem: Ecosystem | None = None,
+           host: str | None = None, host_version: str = "unknown", bundle: Path | None = None,
+           executable: Path | None = None, skills: list[str] | None = None, mcp: bool = False) -> dict:
+    from aag.adapters.storage.preflight import inspect_context
+
+    projects = {}
+    if ecosystem:
+        registry = ecosystem.registry
+        registry.check()
+        paths, settings = registry.paths, registry.settings
+        for alias, root in registry.roots.items():
+            database = _database(root, paths)
+            projects[alias] = (root, partial(registry.check_project, alias, database))
+    else:
+        paths = resolve_paths(runtime_dir, config_file)
+        if workspace is not None:
+            root = workspace_root(workspace)
+            _check_runtime(root, paths)
+            projects["workspace"] = (root, partial(inspect_database, _database(root, paths), root))
+        settings = operator_settings(paths, root if projects else None)
+
+    def verify():
+        options = dict(host_version=host_version, executable=executable, skills=skills, verify=True)
+        if ecosystem:
+            result = ecosystem.render(host, bundle, **options)
+        else:
+            result = render_bundle(workspace, host, bundle, runtime_dir=runtime_dir,
+                                   config_file=config_file, **options)
+        return {"target": host, "status": result["status"]}
+
+    def selection():
+        with skill_library(None, paths=paths).selection(skills, snapshot=True) as selected:
+            return {"verified": len(selected)}
+
+    if (bundle and (not host or not (ecosystem or workspace))) or (executable and not bundle):
+        raise GovernanceError("invalid_bundle_selection", "Verify an explicit host, bundle and project context")
+    return inspect_context(paths, settings, projects, ecosystem=bool(ecosystem), probe=probe, mcp=mcp,
+                           host=host, host_version=host_version, load_project=load_project,
+                           parameters=check_parameters, verify=verify if bundle else None,
+                           selected=selection if skills and not bundle else None)
+
+
+def observation_sink(runtime_dir, config_file, workspace, ecosystem_id):
+    try:
+        from aag.adapters.storage.observability import writer
+
+        config = config_location(config_file, os.environ)
+        if not config.is_file():
+            return None
+        settings = read_settings(config)
+        if not settings.get("observability", {}).get("enabled"):
+            return None
+        if ecosystem_id is not None:
+            registry = Registry(ecosystem_id, runtime_dir, config_file)
+            return writer(registry.paths.logs, registry.settings)
+        root = workspace_root(workspace or Path.cwd())
+        paths = runtime_paths(runtime_dir, config.resolve(), settings.get("runtime_dir"), os.environ)
+        _check_runtime(root, paths)
+        _require_operator_file(paths, root)
+        return writer(paths.logs, settings)
+    except Exception:
+        return None
+
+
+def diagnostics(runtime_dir, config_file, workspace, ecosystem, output):
+    from aag.adapters.storage.observability import support
+
+    paths = ecosystem.registry.paths if ecosystem else resolve_paths(runtime_dir, config_file)
+    if workspace is not None:
+        _check_runtime(workspace_root(workspace), paths)
+    report = None if output is None else doctor(
+        runtime_dir, config_file, probe=False, workspace=workspace, ecosystem=ecosystem,
+    )
+    return support(paths.logs, report, output)
+
+
+def review_tests(base: dict, candidate: dict) -> dict:
+    from aag.adapters.evidence.review import compare_tests
+
+    return compare_tests(base, candidate)
+
+
+def inconclusive_review(reason: str) -> dict:
+    return validate("test_integrity", {
+        "schema_version": "1", "status": "inconclusive", "authority": "guidance_only",
+        "base_digest": None, "candidate_digest": None, "findings": [], "gaps": [reason],
+        "risk": assess_risk(scope=[], uncertain=True),
+        "limitations": ["Provide two complete, bounded test_snapshot v1 documents."],
+    })
+
+
+def inspect_task(service, task_id, revision):
+    from aag.adapters.evidence.inspection import preview
+    from aag.adapters.evidence.review import proposal_review
+
+    with service.workspace_lock:
+        task = service.task_status(task_id, revision)
+        preimages = {}
+        result = preview(service.workspace, task, _registered_project(service.workspace), preimages=preimages)
+        review = proposal_review(service.workspace, service.store, task, preimages=preimages)
+        return {**result, "test_integrity": review, "risk": review["risk"],
+                "reuse": views.verification_reuse(task)}
+
+
+def manage_installation(**options) -> dict:
+    from aag.adapters import installation
+
+    return installation.manage(**options)
+
+
+def operator_settings(paths: RuntimePaths, workspace: Path | None = None) -> dict:
+    settings = read_settings(paths.config_file) if paths.config_selected else {}
+    if workspace is not None and {"mcp", "observability", "parallel"} & settings.keys():
+        _require_operator_file(paths, workspace)
+    return settings
+
+
+def _require_operator_file(paths, workspace):
+    if portable_path(paths.config_file.resolve()).is_relative_to(portable_path(workspace)):
+        raise GovernanceError("invalid_local_config", "Use operator settings outside the workspace")
+
+
+def initialize_project(workspace: Path, project_id: str | None) -> dict:
+    return initialize(workspace_root(workspace), project_id)
+
+
+def skill_library(runtime_dir: Path | None, config_file: Path | None = None,
+                  workspace: Path | None = None, *, paths: RuntimePaths | None = None):
+    from aag.adapters.skills.storage import SkillStorage
+    from aag.application.skill_imports import SkillImports
+
+    paths = paths or resolve_paths(runtime_dir, config_file)
+    if workspace is not None:
+        _check_runtime(workspace_root(workspace), paths)
+    return SkillImports(SkillStorage(paths.state), observed_at)
+
+
+def import_seeds(library, skill_id: str | None = None) -> dict:
+    from aag.adapters.skills.seeds import SEEDS, SeedSource, load_seed
+
+    versions = []
+    for name in SEEDS if skill_id is None else [skill_id]:
+        seed = load_seed(name)
+        versions.append(library.import_seed(seed, SeedSource(seed)))
+    return {"versions": versions}
+
+
+def import_skill(library, skill_id: str, source: str, path: str,
+                 repository: str | None, revision: str | None) -> dict:
+    if source == "github" and repository and revision:
+        if os.environ.get("AAG_DISABLE_GITHUB_SKILLS"):
+            raise GovernanceError("skill_source_disabled", "GitHub acquisition disabled locally")
+        from aag.adapters.skills.github import GitHubSource
+
+        return library.acquire(skill_id, GitHubSource(repository, revision, path))
+    if source == "filesystem" and repository is None and revision is None:
+        from aag.adapters.skills.filesystem import FilesystemSource
+
+        return library.acquire(skill_id, FilesystemSource(Path(path)))
+    raise GovernanceError("invalid_skill_source", "Only GitHub requires --repository and --ref")
+
+
+def curate_skill(library, skill_id: str, digest: str, review: Path, license_name: str,
+                 attribution: str, adapted: Path | None) -> dict:
+    from aag.adapters.skills.filesystem import FilesystemSource
+    from aag.adapters.skills.storage import read_document
+
+    return library.curate(skill_id, digest, read_document(review), license_name, attribution,
+                          FilesystemSource(adapted) if adapted else None)
+
+
+def verify_skill_bundle(library, bundle: Path, skills: list[str], host: str | None = None) -> dict:
+    from aag.adapters.hosts.projections import verify_external
+    from aag.adapters.skills.storage import read_document
+
+    with library.selection(skills) as selected:
+        return verify_external(bundle.expanduser().absolute(), selected, read_document, host)
+
+
+def audit_skills(workspace: Path | None, runtime_dir: Path | None, config_file: Path | None, *,
+                 host: str | None = None, destination: Path | None = None, base: str | None = None,
+                 no_catalog: bool = False, ecosystem: Ecosystem | None = None) -> dict:
+    """Read-only operator inspection, independent of admission for new projections."""
+    from aag.adapters.hosts.skill_audit import inspect_copies
+    from aag.domain.skill_audit import SkillAudit
+
+    selection = (host, destination, base)
+    if any(x is not None for x in selection) and not all(selection):
+        raise GovernanceError("invalid_skill_audit", "Provide --host, --destination and --base together")
+    if ecosystem:
+        ecosystem.registry.check()
+        paths = ecosystem.registry.paths
+        root = None
+    else:
+        paths = resolve_paths(runtime_dir, config_file)
+        root = workspace_root(workspace or Path.cwd()) if workspace or host else None
+        if root:
+            _check_runtime(root, paths)
+    origin = None
+    if host:
+        history = ProjectionHistory(paths, root, ecosystem.ecosystem_id if ecosystem else None, base)
+        origin = history.load(host, destination)
+    report = SkillAudit()
+    if not no_catalog:
+        try:
+            report = skill_library(None, paths=paths).audit()
+        except ImportError:
+            report = SkillAudit(catalog="unavailable")
+        except (GovernanceError, OSError) as exc:
+            report = SkillAudit(catalog="invalid")
+            rule = "unsafe_path" if getattr(exc, "code", "") == "unsafe_skill_storage" else "catalog_integrity"
+            report.flag(None, None, "invalid", rule, "No stable local catalog snapshot.",
+                        "Check catalog integrity and runtime paths. Retry after concurrent updates.")
+    if origin:
+        inspect_copies(report, destination, origin)
+    return validate("skill_audit", report.result(host, base))
+
+
+def _selected_skills(paths: RuntimePaths, output: Path, skills: list[str], *, snapshot=False):
+    root = paths.state / "skills"
+    dest = output.expanduser().resolve()
+    if root.is_relative_to(dest) or dest.is_relative_to(root):
+        raise GovernanceError("skill_bundle_conflict", "Keep staging separate from library state")
+    return skill_library(None, paths=paths).selection(skills, snapshot=snapshot)
+
+
+def render_bundle(workspace: Path, target: str, output: Path, *, host_version: str,
+                  runtime_dir: Path | None, config_file: Path | None,
+                  skills: list[str] | None = None, executable: Path | None = None,
+                  verify: bool = False, destination: Path | None = None,
+                  register: bool = False, base: str | None = None) -> dict:
+    root = workspace_root(workspace)
+    paths = resolve_paths(runtime_dir, config_file)
+    _check_runtime(root, paths)
+    check_staging(paths, output)
+    history = ProjectionHistory(paths, root, None, base, register) if register or base is not None else None
+    settings = operator_settings(paths, root)
+    selection = nullcontext()
+    if skills:
+        selection = _selected_skills(paths, output, skills, snapshot=(verify or destination is not None) and not register)
+    with selection as selected:
+        return project_bundle(root, target, output, host_version=host_version, external=selected,
+                              executable=executable, verify=verify, destination=destination, history=history,
+                              tools=tool_names(settings=settings), **paths.launch_options())
+
+
+def _provider(settings: dict, base: Path) -> KnowledgeProvider:
+    if settings["adapter"] == "notebooklm-mcp":
+        from aag.adapters.knowledge.notebooklm import NotebookLMClient
+
+        return NotebookLMClient.from_settings(settings, base)
+    raise GovernanceError("knowledge_provider_unavailable", "Unknown provider")
+
+
+def _catalog(settings: dict, base: Path) -> SourceCatalog:
+    if settings["adapter"] == "notebooklm-codebase-sync":
+        from aag.adapters.evidence.sync import SyncCatalog
+
+        return SyncCatalog(settings, base)
+    raise GovernanceError("knowledge_catalog_unavailable", "Unknown catalog")
+
+
+def _connection(workspace: Path, path: Path, connection_id: str) -> Connection:
+    if portable_path(path.resolve()).is_relative_to(portable_path(workspace)):
+        raise GovernanceError("knowledge_config_inside_workspace", "Use an external operator configuration")
+    try:
+        from aag.adapters.knowledge.config import load_connection
+
+        settings = load_connection(path, connection_id)
+        provider = _provider(settings["provider"], path.parent)
+        catalog = _catalog(settings["catalog"], path.parent)
+    except GovernanceError:
+        raise
+    except (ImportError, OSError, RuntimeError, ValueError) as exc:
+        raise GovernanceError("knowledge_unavailable", "Configured adapter unavailable") from exc
+    return Connection(settings["destination_id"], settings["limits"], provider, catalog)
+
+
+def _load_context(workspace: Path, capability: str | None = None) -> OperationContext:
+    project, digest = load_project(workspace)
+    policy = load_default_policy()
+    # Keep the exact local policy snapshot of v2 proposals predating external effects.
+    if capability != KNOWLEDGE_CAPABILITY:
+        policy = replace(policy,
+                         allowed_effects=tuple(e for e in policy.allowed_effects if e != KNOWLEDGE_EFFECT),
+                         required_controls={k: v for k, v in policy.required_controls.items() if k != KNOWLEDGE_EFFECT},
+                         approval_effects=tuple(e for e in policy.approval_effects if e != KNOWLEDGE_EFFECT))
+    return OperationContext(PROJECT_FILE, digest, policy,
+                            partial(check_parameters, project, digest))
+
+
+def parallel_runtime(window="default", runtime_dir=None, config_file=None, *,
+                     ecosystem=None, workspace=None):
+    """Compose removable local capabilities only when explicitly selected."""
+    from aag.adapters import discovery, worktrees
+    from aag.adapters.storage.sqlite import workspace_evidence_scope
+    from aag.application import portability
+    from aag.application.parallel import Parallel
+    from aag.application.windows import Windows
+
+    require(isinstance(window, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", window),
+            "invalid_window", "Choose an explicit portable window identifier")
+    registry = ecosystem.registry if ecosystem else None
+    paths = registry.paths if registry else resolve_paths(runtime_dir, config_file)
+    settings = registry.settings if registry else operator_settings(paths, workspace)
+    namespace = canonical_digest({"config": str(paths.config_file),
+                                  "ecosystem": ecosystem.ecosystem_id if ecosystem else None})
+    index = Coordination(paths.state, namespace, window)
+
+    def check_config():
+        if registry:
+            registry.check()
+        require(operator_settings(paths) == settings, "ecosystem_changed", "Restart after TOML changes")
+
+    def check(path):
+        _check_runtime(path, paths)
+        _require_operator_file(paths, path)
+        direct_entry(path)
+        for folder in (paths.state, paths.temporary, paths.logs, paths.cache):
+            require(not portable_path(path).is_relative_to(portable_path(folder)),
+                    "workspace_inside_runtime", "Separate state and checkouts")
+        database = _database(path, paths)
+        for candidate in (database.parent, database, database.with_suffix(".sqlite3.lock")):
+            direct_entry(candidate)
+
+    def identity(path):
+        info = path.stat()
+        value = directory_id(info)
+        require(value, "workspace_identity_unavailable", "Use a direct local directory")
+        return f"{value}:{getattr(info, 'st_birthtime_ns', '')}"
+
+    def check_binding(path, expected):
+        database = _database(path, paths)
+        require(identity(path) == expected["directory"]
+                and _registered_project(path) == expected["project_id"] and database.is_file(),
+                "project_binding_changed", "Restore the original project and database")
+        require(workspace_evidence_scope(database, path) == expected["database"],
+                "database_changed", "Restore the original physical database")
+
+    def open_project(path, expected=None):
+        check(path)
+        if expected and "candidate" in expected and "checkout" not in expected:
+            # An interrupted adoption must never silently create a replacement store.
+            database = _database(path, paths)
+            require(inspect_database(database, path) == 4, "database_changed",
+                    "Restore the original workspace database")
+            if "database" in expected:
+                require(workspace_evidence_scope(database, path) == expected["database"],
+                        "database_changed", "Restore the original physical database")
+        elif expected:
+            check_binding(path, expected)
+            inspect_database(_database(path, paths), path)
+        service = GovernanceService(path, _paths=paths)
+        if expected and "database" in expected:
+            require(service.store.evidence_scope() == expected["database"],
+                    "database_changed", "Restore the original physical database")
+        return service
+
+    windows = Windows(index, discovery, settings=settings.get("parallel", {}),
+                      registered=registry.roots if registry else {}, check=check,
+                      identity=identity, check_binding=check_binding,
+                      open_project=open_project, initialize=initialize,
+                      load_project=load_project, check_config=check_config,
+                      anchor=workspace_root(workspace) if workspace else None)
+    return Parallel(windows, worktrees, portability)
+
+
+def _writer(method):
+    """Guard direct run/task entry too. Nested effects use the same reentrant lock."""
+    parameters = signature(method)
+
+    @wraps(method)
+    def checked(self, *args, **kwargs):
+        if self.work_guard is None and method.__name__ in {"record_plan", "register_plan"}:
+            # Legacy optimistic appends can race deliberately. Preserve expected_version.
+            Coordination(self.paths.state).require_unmanaged(self.workspace)
+            return method(self, *args, **kwargs)
+        with self.workspace_lock:
+            if self.work_guard is None:
+                pending = Coordination(self.paths.state).require_unmanaged(
+                    self.workspace, recovery=method.__name__ in RECOVERY_METHODS)
+                if pending:
+                    from aag.adapters import worktrees
+
+                    worktrees.validate_checkout(pending["candidate"])
+                    require(self.store.evidence_scope() == pending["database"]
+                            and _registered_project(self.workspace) == pending["project_id"],
+                            "project_binding_changed", "Restore the original project and database")
+            else:
+                self.work_guard(method.__name__, parameters.bind(self, *args, **kwargs).arguments)
+            return method(self, *args, **kwargs)
+    return checked
 
 
 class GovernanceService:
@@ -30,147 +501,271 @@ class GovernanceService:
     """
 
     def __init__(self, workspace: Path, runtime_dir: Path | None = None,
-                 config_file: Path | None = None):
+                 config_file: Path | None = None, *, _paths: RuntimePaths | None = None):
         self.workspace = workspace_root(Path(workspace))
-        self.paths = resolve_paths(runtime_dir, config_file)
-        for path in (self.paths.state, self.paths.cache, self.paths.temporary, self.paths.logs):
-            if path.resolve().is_relative_to(self.workspace):
-                raise GovernanceError("runtime_inside_workspace", str(path))
+        if _paths is not None and self.workspace != workspace:
+            raise GovernanceError("project_redirected", "Workspace binding changed")
+        self.paths = _paths or resolve_paths(runtime_dir, config_file)
+        _check_runtime(self.workspace, self.paths)
         self.paths.ensure()
-        workspace_id = hashlib.sha256(str(self.workspace).encode("utf-8")).hexdigest()
-        self.store = RunStore(self.paths.state / "workspaces" / workspace_id / "runs.sqlite3")
-        self.host = local.capabilities()
+        self.store = RunStore(_database(self.workspace, self.paths), workspace=self.workspace)
+        self.workspace_lock = WorkspaceLock(self.store.database.with_suffix(".sqlite3.lock"))
+        self.work_guard = None
 
-    def _request(self, payload: dict) -> tuple[OperationRequest, str]:
-        validate("request", payload)
-        project, project_digest = load_project(self.workspace)
-        request = OperationRequest.from_dict(payload)
-        # Resolve a named check BEFORE approval; argv/configuration are part of the digest.
-        if request.capability == "process.execute":
-            params = request.parameters
-            if set(params) not in ({"check"}, {"check", "argv", "timeout_seconds", "configuration_digest"}):
-                raise GovernanceError("invalid_operation_parameters", "Provide a named check")
-            name = params.get("check")
-            if not isinstance(name, str):
-                raise GovernanceError("invalid_operation_parameters", "check must be a string")
-            bound = check_parameters(project, project_digest, name)
-            if set(params) != {"check"} and params != bound:
-                raise GovernanceError("check_configuration_mismatch", name)
-            enriched = request.to_dict()
-            enriched["parameters"] = bound
-            request = OperationRequest.from_dict(enriched)
-        if len(json.dumps(request.to_dict(), ensure_ascii=False).encode("utf-8")) > 4_194_304:
-            raise GovernanceError("request_too_large", "Maximum normalized request size is 4 MiB")
-        local.validate_operation(self.workspace, request)
-        return request, project_digest
+        observe = partial(observe_manifest, self.workspace)
+        self._consultations = Consultations(
+            partial(_connection, self.workspace, self.paths.config_file), self.store.get,
+        )
+        host = local.capabilities()
+        query_host = replace(host, capabilities=(KNOWLEDGE_CAPABILITY,), controls=KNOWLEDGE_CONTROLS)
+        self._operations = Operations(
+            store=self.store, lock=self.workspace_lock, workspace=self.workspace,
+            temporary=self.paths.temporary, executor=local, host=host,
+            query=self._consultations, query_host=query_host,
+            context=partial(_load_context, self.workspace), observe=observe,
+        )
+        self._tasks = BoundedChange(
+            operations=self._operations, store=self.store, lock=self.workspace_lock,
+            observe=observe, now=observed_at, workflow=partial(load_workflow, "bounded-change"),
+        )
+        namespace = {"workspace_id": self.store.database.parent.name, "database": str(self.store.database.resolve())}
+        # Preserve existing v3 reviews on explicit adoption. Fresh stores also
+        # distinguish a new checkout if an operator archives the old database.
+        if self.store.legacy_version != 3:
+            namespace["directory"] = self.store.workspace_identity
+        self.documents = Documents(
+            store=self.store.document_store(),
+            lock=self.workspace_lock, observe=observe, now=observed_at,
+            protected=lambda: load_default_policy().protected_paths,
+        )
+        self._plans = Plans(
+            store=self.store, operations=self._operations, task_status=self._tasks.status,
+            task_risk=self.task_risk, task_reuse=views.verification_reuse,
+            document_current=self.documents.reference_current,
+            namespace=canonical_digest(namespace),
+        )
+
+    @property
+    def host(self) -> HostCapabilities:
+        return self._operations.host
+
+    @host.setter
+    def host(self, value: HostCapabilities) -> None:
+        self._operations.host = value
 
     def evaluate_request(self, payload: dict) -> dict:
-        request, project_digest = self._request(payload)
-        policy = load_default_policy()
-        decision = evaluate(request, policy, self.host)
-        return {"request": request.to_dict(), "request_digest": canonical_digest(request.to_dict()),
-                "policy_digest": canonical_digest(policy.to_dict()), "project_digest": project_digest,
-                "decision": decision.to_dict(), "host": self.host.to_dict(), "diagnostic_only": True}
+        return self._operations.evaluate_request(payload)
 
-    def prepare(self, request: dict) -> dict:
-        evaluated = self.evaluate_request(request)
+    def request_risk(self, payload: dict) -> dict:
+        evaluated = self.evaluate_request(payload)
         decision = evaluated["decision"]
-        if decision["status"] == "deny":
-            raise GovernanceError("operation_denied", ", ".join(decision["reasons"]))
-        row = self.store.prepare(
-            request=evaluated["request"], request_digest=evaluated["request_digest"],
-            policy=load_default_policy().to_dict(), policy_digest=evaluated["policy_digest"],
-            project_digest=evaluated["project_digest"], host=evaluated["host"],
-            status="ready" if decision["status"] == "allow" else "pending_approval",
-        )
-        return {**row, "decision": decision}
+        request = evaluated["request"]
+        risk = assess_risk(scope=request["targets"], effect=request["effect"],
+                           controls_available=decision["status"] != "deny")
+        return {"decision": decision, "risk": validate("engineering_risk", risk),
+                "request_digest": evaluated["request_digest"], "diagnostic_only": True}
 
-    def status(self, run_id: str) -> dict:
-        row = self.store.get(run_id)
-        return {**row, "events": self.store.events(run_id)}
+    def task_risk(self, report: dict) -> dict:
+        from aag.adapters.evidence.review import proposal_review
 
-    def approve(self, run_id: str, expected_digest: str) -> dict:
-        row = self.store.get(run_id)
-        if row["request_digest"] != expected_digest:
-            raise GovernanceError("approval_digest_mismatch", "Review the exact prepared request")
-        self._check_current(row)
-        if row["status"] == "ready":
-            return row
-        if row["status"] != "pending_approval":
-            raise GovernanceError("approval_not_pending", row["status"])
-        authorization = Authorization.from_dict({
-            "schema_version": "1", "authorization_id": str(uuid.uuid4()),
-            "request_digest": expected_digest, "actor": getpass.getuser(), "source": "local_operator",
+        return proposal_review(self.workspace, self.store, report)["risk"]
+
+    @_writer
+    def prepare(self, request: dict) -> dict:
+        return self._operations.prepare(request)
+
+    def status(self, run_id: str, view: str = "full") -> dict:
+        if views.compact(view):
+            return views.run_summary(self.store.get(run_id))
+        return self._operations.status(run_id)
+
+    def pending(self, limit: int = 10) -> dict:
+        check_page(limit)
+        items = self.store.pending(limit + 1)
+        return validate("pending", {
+            "schema_version": "1", "validity": "historical",
+            "items": items[:limit], "has_more": len(items) > limit,
         })
-        decision = evaluate(OperationRequest.from_dict(row["request"]),
-                            Policy.from_dict(row["policy"]), self.host, authorization)
-        if decision.status != "allow":
-            raise GovernanceError("operation_denied", ", ".join(decision.reasons))
-        return self.store.advance(run_id, row["revision"], "ready",
-                                  authorization=authorization.to_dict(),
-                                  evidence={"source": "local_operator", "request_digest": expected_digest})
 
-    def _check_current(self, row: dict) -> None:
-        _, current = load_project(self.workspace)
-        if current != row["project_digest"]:
-            raise GovernanceError("project_changed", "Prepare a new request after reviewing project changes")
-        if canonical_digest(load_default_policy().to_dict()) != row["policy_digest"]:
-            raise GovernanceError("policy_changed", "Prepare a new request against the current policy")
-        if canonical_digest(row["request"]) != row["request_digest"]:
-            raise GovernanceError("stored_request_mismatch", "Stored request digest differs")
+    @_writer
+    def approve(self, run_id: str, expected_digest: str) -> dict:
+        return self._operations.approve(run_id, expected_digest)
 
+    @_writer
     def execute(self, run_id: str) -> dict:
-        row = self.store.get(run_id)
-        if row["status"] in ("succeeded", "failed"):
-            return row
-        if row["status"] != "ready":
-            raise GovernanceError("run_not_ready", row["status"])
-        self._check_current(row)
-        request, _ = self._request(row["request"])
-        auth = Authorization.from_dict(row["authorization"]) if row["authorization"] else None
-        decision = evaluate(request, Policy.from_dict(row["policy"]), self.host, auth)
-        if decision.status != "allow":
-            raise GovernanceError("operation_denied", ", ".join(decision.reasons))
-        running = self.store.advance(run_id, row["revision"], "running")
-        try:
-            result = local.execute(self.workspace, request, self.paths.temporary)
-        except (GovernanceError, OSError, ValueError) as exc:
-            # The durable running marker precedes effects; unknown writes/commands cannot replay.
-            code = getattr(exc, "code", "execution_error")
-            result = {"schema_version": "1", "outcome": "unknown", "error": {"code": code, "message": str(exc)}}
-            state = "failed" if request.effect == "read" else "needs_reconciliation"
-            return self.store.advance(run_id, running["revision"], state, result=result)
-        return self.store.advance(run_id, running["revision"], result["outcome"], result=result,
-                                  evidence={"source": "reference_executor", "verification": result["verification"]})
+        return self._operations.execute(run_id)
 
+    @_writer
     def reconcile(self, run_id: str) -> dict:
-        row = self.store.get(run_id)
-        if row["status"] in ("succeeded", "failed"):
-            return row
-        if row["status"] == "running":
-            # Running may still be owned by a live process. Only an operator may declare it interrupted.
-            raise GovernanceError("execution_may_be_active", "Use operator resolve after stopping the executor")
-        if row["status"] != "needs_reconciliation":
-            raise GovernanceError("reconciliation_not_required", row["status"])
-        result = local.reconcile(self.workspace, OperationRequest.from_dict(row["request"]))
-        if result["outcome"] == "unknown":
-            return {**row, "reconciliation": result}
-        return self.store.advance(run_id, row["revision"], result["outcome"], result=result,
-                                  evidence={"source": "filesystem_observation", "observed": result})
+        return self._operations.reconcile(run_id)
 
+    @_writer
     def resolve(self, run_id: str, expected_digest: str, outcome: str, note: str) -> dict:
-        """Record an explicit local-operator recovery; never exposed as an agent tool."""
-        row = self.store.get(run_id)
-        if (row["request_digest"] != expected_digest or outcome not in {"succeeded", "failed"}
-                or not isinstance(note, str) or not note.strip() or len(note) > 4096):
-            raise GovernanceError("invalid_resolution", "Exact digest, final outcome and note are required")
-        if row["status"] == "running":
-            row = self.store.advance(run_id, row["revision"], "needs_reconciliation",
-                                     evidence={"source": "local_operator", "note": note})
-        if row["status"] != "needs_reconciliation":
-            raise GovernanceError("reconciliation_not_required", row["status"])
-        evidence = {"source": "local_operator", "actor": getpass.getuser(), "note": note,
-                    "request_digest": expected_digest}
-        result = {"schema_version": "1", "outcome": outcome, "evidence": [evidence],
-                  "verification": {"kind": "operator_report", "independently_verified": False}}
-        return self.store.advance(run_id, row["revision"], outcome, result=result, evidence=evidence)
+        return self._operations.resolve(run_id, expected_digest, outcome, note)
+
+    def prepare_consultation(self, payload: dict) -> dict:
+        request = self._consultations.compile(payload)
+        return self._consultations.report(self.prepare(request.to_dict()))
+
+    def consultation_status(self, run_id: str, view: str = "full") -> dict:
+        self._consultations.require_run(run_id)
+        if views.compact(view):
+            return views.consultation_summary(self._consultations.report(self.store.get(run_id)))
+        return self._consultations.report(self.status(run_id))
+
+    def execute_consultation(self, run_id: str) -> dict:
+        self._consultations.require_run(run_id)
+        return self._consultations.report(self.execute(run_id))
+
+    def reconcile_consultation(self, run_id: str) -> dict:
+        self._consultations.require_run(run_id)
+        return self._consultations.report(self.reconcile(run_id))
+
+    def verify_consultation_citations(self, run_id: str, proposals: dict) -> dict:
+        return self._consultations.verify(run_id, proposals)
+
+    @_writer
+    def prepare_task(self, payload: dict) -> dict:
+        return self._tasks.prepare(payload)
+
+    @_writer
+    def approve_task(self, task_id: str, proposal_revision: int, expected_digest: str) -> dict:
+        return self._tasks.approve(task_id, proposal_revision, expected_digest)
+
+    @_writer
+    def execute_task(self, task_id: str, proposal_revision: int) -> dict:
+        return self._tasks.execute(task_id, proposal_revision)
+
+    def task_status(self, task_id: str, proposal_revision: int, view: str = "full") -> dict:
+        compact = views.compact(view)
+        report = self._tasks.status(task_id, proposal_revision)
+        return views.task_summary(report) if compact else report
+
+    @_writer
+    def reconcile_task(self, task_id: str, proposal_revision: int) -> dict:
+        return self._tasks.reconcile(task_id, proposal_revision)
+
+    @_writer
+    def register_plan(self, plan: dict) -> dict:
+        return self._plans.register(plan)
+
+    def import_plan(self, plan: dict) -> dict:
+        return self._plans.register(plan, imported=True)
+
+    @_writer
+    def record_plan(self, record: dict) -> dict:
+        return self._plans.record(record)
+
+    def plan_list(self, query: str = "", limit: int = 10, after: str | None = None) -> dict:
+        return self._plans.list_plans(query, limit, after)
+
+    def plan_status(self, plan_id: str, plan_revision: int | None = None, task_id: str | None = None,
+                    record_id: str | None = None, export: str | None = None, view: str = "full",
+                    handoff: dict | None = None, document_refs: list[dict] | None = None) -> dict:
+        return self._plans.status(plan_id, plan_revision, task_id, record_id, export,
+                                  view, handoff, document_refs)
+
+
+class Ecosystem:
+    """Resolve one explicit local destination per call, never an active project."""
+
+    def __init__(self, ecosystem_id: str, runtime_dir: Path | None = None,
+                 config_file: Path | None = None):
+        self.ecosystem_id = ecosystem_id
+        self.registry = Registry(ecosystem_id, runtime_dir, config_file)
+        self._services: dict[str, GovernanceService] = {}
+
+    def parallel(self, window: str):
+        return parallel_runtime(window, ecosystem=self)
+
+    def _reference(self, alias: str) -> str:
+        database = _database(self.registry.roots[alias], self.registry.paths)
+        digest = canonical_digest({"ecosystem_id": self.ecosystem_id, "alias": alias,
+                                   "directory": self.registry.identities[alias],
+                                   "workspace_id": database.parent.name, "database": str(database)})
+        return f"{alias}@{digest}"
+
+    def resolve(self, project_ref: str) -> Path:
+        if not isinstance(project_ref, str) or len(project_ref) > 129:
+            raise GovernanceError("invalid_project_ref", "Supply a qualified project reference")
+        alias, _, _ = project_ref.partition("@")
+        root = self.registry.roots.get(alias)
+        if root is None or self._reference(alias) != project_ref:
+            raise GovernanceError("invalid_project_ref", "Unknown or stale reference; inspect projects")
+        self.registry.check()
+        self.registry.check_project(alias, _database(root, self.registry.paths))
+        return root
+
+    def project_resolve(self, workspace: str) -> dict:
+        """Only compare absolute roots. Never probe an arbitrary client-supplied path."""
+        if (not isinstance(workspace, str) or not 1 <= len(workspace) <= 4096
+                or "\x00" in workspace or not Path(workspace).is_absolute()):
+            raise GovernanceError("invalid_project_path", "Supply one absolute registered workspace root")
+        matches = [alias for alias, root in self.registry.roots.items() if root == Path(workspace)]
+        if len(matches) != 1:
+            raise GovernanceError("unknown_project", "Select one registered root or inspect projects")
+        alias = matches[0]
+        ref = self._reference(alias)
+        root = self.resolve(ref)
+        project_id = _registered_project(root)
+        return validate("project_resolution", {
+            "schema_version": "1", "ecosystem_id": self.ecosystem_id, "alias": alias,
+            "project_ref": ref, "project_id": project_id, "available": True, "initialized": True,
+        })
+
+    def projects(self) -> dict:
+        self.registry.check()
+        projects = []
+        for alias in sorted(self.registry.roots):
+            ref = self._reference(alias)
+            item = {"alias": alias, "project_ref": ref, "project_id": None,
+                    "available": False, "initialized": False}
+            try:
+                root = self.registry.roots[alias]
+                self.registry.check_project(alias, _database(root, self.registry.paths))
+                item.update(available=True, initialized=True, project_id=_registered_project(root))
+            except GovernanceError as exc:
+                item.update(available=exc.code == "project_not_initialized", reason={"code": exc.code})
+            projects.append(item)
+        return {"ecosystem_id": self.ecosystem_id, "projects": projects}
+
+    def service(self, project_ref: str) -> GovernanceService:
+        root = self.resolve(project_ref)
+        if project_ref not in self._services:
+            # Concurrent first use may construct two equivalent facades. SQLite serializes
+            # opening the same store. Never hold an ecosystem lock across project I/O.
+            try:
+                instance = GovernanceService(root, _paths=self.registry.paths)
+            except OSError as exc:
+                raise GovernanceError("workspace_unavailable", "Cannot open project state") from exc
+            self._services.setdefault(project_ref, instance)
+        return self._services[project_ref]
+
+    def envelope(self, project_ref: str, result: dict) -> dict:
+        return {"ecosystem_id": self.ecosystem_id, "project_ref": project_ref, "result": result}
+
+    def plan_status(self, plan: dict) -> dict:
+        def initialized(project_ref: str) -> GovernanceService:
+            service = self.service(project_ref)
+            _registered_project(service.workspace)
+            return service
+
+        return ecosystem_plan_status(self.ecosystem_id, plan, initialized)
+
+    def render(self, target: str, output: Path, host_version: str, skills: list[str] | None = None,
+               executable: Path | None = None, verify: bool = False,
+               destination: Path | None = None, register: bool = False, base: str | None = None) -> dict:
+        self.registry.check()
+        output = output.expanduser().absolute()
+        self.registry.require_external(output)
+        paths = self.registry.paths
+        check_staging(paths, output)
+        history = ProjectionHistory(paths, None, self.ecosystem_id, base, register) if register or base is not None else None
+        snapshot = (verify or destination is not None) and not register
+        selection = _selected_skills(paths, output, skills, snapshot=snapshot) if skills else nullcontext()
+        with selection as selected:
+            return ecosystem_bundle(
+                self.ecosystem_id, target, output, host_version=host_version, **paths.launch_options(),
+                external=selected, executable=executable, verify=verify, destination=destination, history=history,
+                tools=tool_names(True, self.registry.settings),
+            )

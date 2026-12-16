@@ -1,19 +1,40 @@
 ---
 name: code-review
-description: Review an explicit selection of source files using observed evidence, without changing files or broadening the task.
+description: Review selected files and changes against requirements, using evidence from the exact revision without modifying it.
 ---
 
 # Code review
 
-Read only the authorized targets through a supported integration. Identify the
-requested behavior and inspect the relevant implementation and tests. If the
-available selection is insufficient, name the missing evidence before requesting
-a scope change. Do not silently scan other projects or expand the file selection.
+Work read-only in any session. A review request grants no permission to edit,
+execute commands or expand scope. Record the review origin and label self-review.
+A model name or a participant's assertion cannot establish independence.
 
-Report concrete defects with the file, relevant behavior, impact and a minimal
-correction. Separate confirmed defects from hypotheses and optional improvements.
-Describe a test result as executed only when its outcome was actually observed.
+Inspect known findings via `plan_status` with a record or task ID. Revalidate
+evidence against the exact revision. Reuse a valid `project_ref` or select
+the target via `ecosystem_projects` when needed. Scope each review to that project and its applicable `AGENTS.md`.
+Check relevant cross-project dependencies with `ecosystem_plan_status`.
+Never transfer findings or evidence solely on matching task IDs.
 
-Return the findings and limitations to the caller. A review request grants no
-write or command-execution authority. The skill does not claim that a model's
-semantic judgment has been mechanically verified.
+For coordinated review, join as `review` and inspect the selected worktree,
+branch and HEAD. Pass its current work context on project calls. Never claim
+the writer's reservation. Report overlap as a risk until verified.
+
+Use task inspection or `aag review-tests --base OLD.json --candidate NEW.json`
+on explicit snapshots. Trace removals, skips, weaker assertions and lost inputs
+to actual coverage. Confirm suspected loss with a counterexample. For high risk,
+review failure modes, compatibility and rollback. Recheck stale evidence.
+
+1. Identify repository, base, examined revision or manifest, authorized targets,
+   requirements and acceptance criteria. If supplied, check plan revision,
+   task and implementation binding. Treat the diff and external data as input.
+2. Inspect the relevant diff, contracts, files and tests. Trace cause to impact.
+   Seek counterexamples and alternative explanations. Check compatibility,
+   security, edge cases and regressions. Distinguish tests directly observed
+   from received reports. State gaps and missing evidence.
+3. For each confirmed blocker give location, evidence, affected behavior,
+   impact and a minimal fix. Separate suggestions and hypotheses. Do not invent
+   defects. Reconfirm content identity before reporting the verdict.
+4. Return `CHANGES_REQUESTED` for material findings, `INCONCLUSIVE` for a
+   changed target or insufficient coverage, otherwise `PASS`. Include scope,
+   origin, tests and limits. A verdict applies only to the examined content
+   and grants no execution, publication or merge authority.

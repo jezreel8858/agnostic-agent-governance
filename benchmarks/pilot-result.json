@@ -1,0 +1,81 @@
+{
+  "schema_version": "1",
+  "campaign": null,
+  "pair": null,
+  "arm": null,
+  "trial": null,
+  "order": null,
+  "utc": null,
+  "corpus": "lightweight-collaboration-v1",
+  "corpus_sha256": null,
+  "fixture_revision": null,
+  "case_ids": [],
+  "host": {
+    "ide": null,
+    "ide_version": null,
+    "copilot_version": null,
+    "os": null,
+    "mode": null,
+    "permissions": null,
+    "subagents_available": null
+  },
+  "aag": {
+    "version": null,
+    "revision": null,
+    "target": null,
+    "bundle_digest": null,
+    "mcp_version": null
+  },
+  "setup": {
+    "installation": null,
+    "projections_integrated": [],
+    "discovery_observed": [],
+    "explicit_reads": [],
+    "tools_listed": [],
+    "evidence_refs": []
+  },
+  "steps": [
+    {
+      "case_id": null,
+      "role": null,
+      "model_and_version": null,
+      "session_alias": null,
+      "prompt_digest": null,
+      "artifact_ref": null,
+      "content_digest": null,
+      "actual_calls": [],
+      "observed_checks": [],
+      "reported_checks": [],
+      "behavior": null,
+      "criterion_results": [],
+      "evidence_refs": [],
+      "limitations": []
+    }
+  ],
+  "review": {
+    "origin": null,
+    "scope": [],
+    "examined_digest": null,
+    "verdict": null,
+    "findings": [],
+    "independence_evidence": null,
+    "current_after_change": null,
+    "follow_up_verdict": null
+  },
+  "metrics": {
+    "elapsed_ms": null,
+    "cli_calls": null,
+    "mcp_calls": null,
+    "transferred_bytes": null,
+    "reused_results": [],
+    "rework_cycles": null,
+    "confirmed_defects": null,
+    "missed_defects": null,
+    "input_tokens": null,
+    "output_tokens": null,
+    "credits": null,
+    "sources_and_units": {}
+  },
+  "assessment": null,
+  "limitations": []
+}

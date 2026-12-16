@@ -1,27 +1,66 @@
-# Estado da fundação e evolução
+# Estado e evolução
 
-Este documento registra o escopo implementado na base `0.1.0` e as evidências
-que ainda precisam ser obtidas. A presença de código ou de um workflow de CI
-não equivale, por si só, a um resultado aprovado.
+Este documento registra as tarefas e consultas disponíveis e as evidências
+pendentes. A presença de código ou de um workflow de CI não comprova seu
+resultado. A [distribuição](how-to/installation.md) inclui provas por índice
+local e ZIPs Windows x64. Identifique a revisão pelo commit e pelos digests
+conferidos. Permanecem pendentes as proteções administrativas, a primeira
+[publicação autorizada](how-to/releases.md) e o piloto corporativo com
+conta comum, caminhos e políticas reais. Um binário sem Python pré-instalado
+depende do [critério do ADR 0014](architecture/decisions/0014-python-distribution.md).
 
 ## Disponível na base
+
+O [percurso de engenharia](how-to/evolution.md) conecta orientação de risco,
+elegibilidade por dependências, retomada após compactação, referências a
+documentos revisados e verificação de evidências. Os fluxos de distribuição
+incluem comparação entre base, instalação e candidato e auditoria de cópias
+de skills. O [avaliador offline](../benchmarks/README.md) permite conferir
+mudanças de comportamento em fixtures. Permanecem pendentes os
+[pilotos com ferramentas e modelos reais](how-to/collaboration-pilots.md).
 
 | Área | Implementação | Limite de evidência |
 |---|---|---|
 | Núcleo | Contratos, política pura e transições compartilhadas. | Decisões objetivas, sem julgamento semântico de código. |
 | Operação local | Leitura, escrita com pré-condição e checks nomeados. | Processos herdam permissões do SO; não há sandbox universal. |
+| Tarefa bounded-change | Proposta imutável, aprovação finita, runs vinculados e retomada pelo serviço compartilhado. | Falhas não autorizam replay automático; efeitos incertos exigem reconciliação. |
+| Conclusão | Checks vinculados ao manifesto unido e verificação atual separada do histórico. | Inputs têm cobertura declarada; testes não comprovam qualidade semântica completa. |
 | Autorização | Aprovação de digest pela CLI do operador. | Confiança local, sem autenticação de identidade humana. |
-| Persistência | SQLite por workspace, revisão e recuperação explícita. | Coordenação local; efeitos externos podem ficar incertos. |
+| Persistência | SQLite por workspace, revisão, lock entre processos e recuperação explícita. | Coordenação cooperativa local; efeitos externos podem ficar incertos. |
 | Paths | Defaults da plataforma e override explícito de runtime. | Permissões do ambiente continuam necessárias. |
-| Pack | Engenharia de software, workflows e skills declarativos. | Não é um orquestrador de modelos ou scheduler distribuído. |
+| Pack | Engenharia de software 1.7.0 com planejamento, implementação, revisão e `bounded-change`. | Descoberta e adesão dependem do host e do modelo. |
+| AAG-Parallel | [Demandas e worktrees](how-to/parallel-work.md), descoberta opcional por janela e retomada por referência. | Coordenação local cooperante. Faltam pilotos de Copilot em IntelliJ IDEA e VS Code e prova do destino das edições nativas. |
+| Skills externas | [Seis candidatas offline](tutorials/skill-library.md), importação local ou GitHub e distribuição seletiva. | Aprovação local pendente por versão. [Pilotos](how-to/skill-pilots.md) e comportamento de modelos pendentes. |
+| Ecossistemas | Um servidor MCP local, seleção explícita por projeto e [progresso transversal](tutorials/ecosystem.md). | Sem execução coletiva ou visão atômica. Pilotos nativos de múltiplas raízes em IntelliJ e VS Code pendentes. |
+| Colaboração | Planos e fatos locais por revisão, exportação e verificação focal. | Sem autenticação de agentes, autorização implícita ou controle de edições nativas. |
 | MCP | Transporte stdio opcional dos casos de uso permitidos. | Não concede ao AAG controle sobre ferramentas externas ao transporte. |
 | Hosts | Bundles revisáveis e normalização delimitada de eventos. | Sessões nativas reais permanecem sem homologação geral. |
 | Qualidade | Corpus de contratos, integração local, testes e matriz de CI. | Resultados devem ser consultados no commit correspondente. |
-| Benchmark | Sete casos sintéticos de decisão de política. | Não mede comportamento de LLM, startup ou integração completa. |
+| Benchmark | Política pura e [colaboração local](../benchmarks/README.md), incluindo retomada em outro processo. | Comportamento de modelos e custo real exigem campanhas próprias. |
+| Consulta externa | Provedor opcional, aprovação exata, checkpoints e relatório consultivo. | Não instala ou autentica o provedor, publica fontes ou comprova qualidade semântica. |
+| Fontes e citações | Catálogo independente para resolver fontes, vincular revisões e conferir referências. | Confirmação mecânica e atualidade delimitada, sem analisar todo o HEAD ou corpus ausente. |
+
+A [preparação operacional](how-to/operational-readiness.md) inclui instalação
+offline, upgrade e reversão do executável, inspeção de propostas, diagnóstico
+de identidade, manutenção de bundles, métricas locais opcionais e self-test.
+A [continuidade](how-to/session-continuity.md) usa seleção explícita e SQLite v4.
+O [benchmark](../benchmarks/README.md) mede volumes e processos sintéticos.
+A próxima evidência depende do piloto corporativo no IntelliJ com Copilot,
+inclusive reinício do MCP, proxy, PATH restrito, troca de projeto e retomada
+em outra sessão. Registre as versões e os limites também nos demais hosts.
+
+## Evidência registrada da fundação
+
+A fundação foi integrada em `develop` pelo
+[PR #1](https://github.com/jezreel8858/agnostic-agent-governance/pull/1) e em `main`
+pelo [PR #3](https://github.com/jezreel8858/agnostic-agent-governance/pull/3).
+O [CI de main@7d501bf](https://github.com/jezreel8858/agnostic-agent-governance/actions/runs/48712325998)
+concluiu com sucesso os seis jobs de Linux, Windows e macOS com Python 3.12 e
+3.13. Essa evidência pertence à revisão identificada e não homologa sessões
+nativas dos hosts.
 
 ## Evidência operacional ainda a produzir
 
-- Executar e registrar o CI da revisão integrada em Linux, Windows e macOS.
 - Exercitar a instalação e o override de paths na máquina corporativa real.
 - Executar uma sessão real de cada host/versão que se queira declarar
   suportado, incluindo comportamento de recusa e controles efetivos.
@@ -32,18 +71,117 @@ Esses itens não são apresentados como testes já executados. A
 [matriz de hosts](reference/host-compatibility.md) deve acompanhar qualquer
 nova evidência de integração.
 
+## Estado da issue #2
+
+O runtime da [issue #2](https://github.com/jezreel8858/agnostic-agent-governance/issues/2)
+implementa o percurso local de tarefa, com
+[tutorial executável](tutorials/local-change.md),
+[recuperação](how-to/recovery.md) e [contratos](reference/contracts.md).
+A [ADR 0006](architecture/decisions/0006-bounded-change-tasks.md) registra suas
+decisões. As evidências desta revisão devem ser consultadas no CI do
+commit correspondente.
+
+Os ensaios reais Codex e Copilot JetBrains permanecem pendentes e têm um
+[roteiro próprio](how-to/bounded-change-host-pilot.md). Preparação de bundle,
+fixture e teste de transporte não satisfazem esse aceite nativo. Registre
+o resultado por combinação e cenário; não marque a homologação como feita
+apenas porque o fluxo local terminou.
+
+## Estado da issue #4
+
+A [consulta governada](https://github.com/jezreel8858/agnostic-agent-governance/issues/4)
+usa as operações compartilhadas do [ADR 0007](architecture/decisions/0007-modular-composition.md).
+O [tutorial](tutorials/knowledge-consultation.md) mostra o fluxo e o
+[ADR 0008](architecture/decisions/0008-governed-knowledge-runtime.md) detalha
+a implementação do [ADR 0005](architecture/decisions/0005-external-knowledge-consultation.md).
+Os campos `task_id` e `task_revision` permitem correlacionar a análise com
+uma tarefa. A consulta não a cria, concede aprovação ou comprova escrita
+e execução de checks. O [uso direto pelo host](how-to/notebooklm-consultation.md)
+continua fora do runtime AAG.
+
+NotebookLM e o catálogo do `notebooklm-codebase-sync` são adaptadores
+opcionais. Testes focais usam doubles para substituir cada um separadamente.
+Os testes determinísticos cobrem autorização, fontes e revisões, publicação
+parcial, arquivos locais, orçamento, histórico e recuperação. Servidores
+controlados exercitam as chamadas MCP sem usar uma conta Google.
+
+O [roteiro operacional](how-to/governed-knowledge.md) deixa explícitos os
+pilotos pendentes em Codex e Copilot no IntelliJ. A entrega não possui medição
+real de créditos, tokens faturados, qualidade semântica ou redução de
+retrabalho. A evidência de CI da fundação acima não aprova automaticamente
+o commit desta feature.
+
+## Como priorizar propostas
+
+Toda proposta com impacto arquitetural deve considerar as perguntas abaixo.
+Elas orientam a escolha da menor solução completa, sem exigir formulário,
+etapa de aprovação ou documento adicional.
+
+| Aspecto | Perguntas para decidir |
+|---|---|
+| Necessidade | Qual problema concreto a mudança resolve? Como facilita o trabalho do desenvolvedor na IDE e com o agente que ele já usa? |
+| Recursos disponíveis | Que capacidades nativas do host podemos aproveitar? Instruções, uma skill especializada ou um artefato compartilhado seriam suficientes? |
+| Reuso | Que mecanismos do AAG podemos reutilizar? A solução preserva a modularidade e o baixo acoplamento? |
+| Portabilidade | As integrações continuam substituíveis? É possível dispensar novas dependências obrigatórias? |
+| Custo e simplicidade | A proposta reduz o custo operacional ou demonstra um benefício que o justifique? Há solução mais simples que atenda a toda a necessidade? |
+
+Considere tokens e contexto, créditos de IA, latência, chamadas MCP, volume
+transmitido, operações de leitura e escrita, retrabalho e manutenção.
+Carregue apenas o contexto e as skills pertinentes e reutilize resultados
+ainda válidos. Alegações de economia, desempenho ou qualidade exigem medições
+compatíveis com o cenário.
+
+## Colaboração leve
+
+O [tutorial](tutorials/collaboration.md) exercita o plano portátil e a retomada
+local. Os [pilotos de Copilot no VS Code e IntelliJ](how-to/collaboration-pilots.md)
+continuam pendentes. A renderização dos bundles não homologa as IDEs.
+
+Em uma experiência com GitHub Copilot, o mantenedor
+escolheu um modelo com maior capacidade de raciocínio para investigar a
+demanda e registrar um plano. Em outra sessão, um modelo mais econômico
+executou o plano. Subagentes nativos revisaram as tarefas e os defeitos
+foram corrigidos antes de prosseguir. Essa experiência ilustra o fluxo,
+sem medir ganhos de qualidade, custo ou produtividade.
+
+Um único agente pode assumir as três responsabilidades. A revisão também
+pode ocorrer em outra sessão ou com outro fornecedor.
+
+| Responsabilidade | O que permite continuar o trabalho |
+|---|---|
+| Planejar | A partir da demanda, registrar um plano proporcional com escopo, decisões, tarefas e critérios de aceite quando isso ajudar a execução. |
+| Implementar | Executar o escopo autorizado, validar a mudança e registrar a revisão do código, o estado da tarefa e as evidências. |
+| Revisar e concluir | Quando o risco justificar, revisar a unidade funcional, registrar achados, corrigir e revalidar o que mudou. Sustentar a conclusão com evidências e limites explícitos. |
+
+O desenvolvedor pode escolher modelos conforme a dificuldade, o custo e as
+capacidades disponíveis. A coordenação cabe ao host. Subagentes são opcionais
+e dependem do suporte nativo. Essa direção dispensa hierarquias fixas,
+especialistas obrigatórios e roteadores próprios de agentes ou modelos.
+
+Para afirmar que houve revisão independente, é preciso evidência da origem
+da revisão, do que foi examinado e do parecer. O relato do implementador
+de que chamou outro agente, por si só, é insuficiente.
+
+Para explicar um trecho de código, uma resposta direta pode bastar. Uma
+migração pode exigir plano e revisão por unidade funcional. Evite impor a
+cada pequena edição novos planos, aprovações, chamadas ou checkpoints.
+Preserve sempre as autorizações e os controles aplicáveis ao efeito.
+
 ## Evoluir por demanda
+
+As possibilidades abaixo dependem de demanda comprovada, sem compromisso
+de entrega ou prazo.
 
 | Possível feature | Condição para priorizar |
 |---|---|
 | Adapter nativo preventivo de um host | Consumidor real e API que permita impor o controle requerido. |
 | Mais packs ou seleção de workflow | Segundo cenário concreto que não caiba nos contratos atuais. |
-| Benchmark de integração | Pergunta de desempenho ou confiabilidade que a medição pura não responda. |
+| Medição adicional de integração | Pergunta de desempenho ou confiabilidade que os ensaios atuais não respondam. |
 | Avaliação comportamental com LLM | Corpus, autorização e critérios de avaliação explícitos. |
 | Distribuição autossuficiente | Instalação Python comprovadamente inviável para usuários prioritários. |
 | Serviço compartilhado | Necessidade real de coordenação entre máquinas ou identidades. |
 
 UI, marketplace, broker, banco remoto e autenticação distribuída não fazem
-parte da primeira entrega. Cada nova feature deve chegar completa, com seu
-caso de uso, documentação e evidência proporcional; não é necessário criar
+parte da primeira entrega. Cada nova funcionalidade deve chegar completa,
+com seu caso de uso, documentação e evidência proporcional. Evite criar
 camadas vazias para antecipá-la.

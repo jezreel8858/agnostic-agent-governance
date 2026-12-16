@@ -1,0 +1,232 @@
+{
+  "curated": {
+    "ATTRIBUTION": "Matt Pocock — mattpocock/skills @ 4cf254eb8ad1036500595515332f8b3030c25cce / skills/engineering/tdd. Adaptação técnica para AAG.\n",
+    "LICENSE": "MIT License\n\nCopyright (c) 2026 Matt Pocock\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.\n",
+    "SKILL.md": "---\nname: mattpocock-tdd\ndescription: \"Desenvolvimento orientado a testes para uma funcionalidade ou regressão, em incrementos pequenos com resultados observáveis.\"\n---\n\n# Um comportamento por vez\n\nEscolha o caso de maior risco dentro da mudança autorizada. Descreva a entrada, a ação pública e o resultado esperado na linguagem do projeto. Consulte a regra que sustenta essa expectativa. Se houver ambiguidade decisiva, esclareça o comportamento antes de fixá-lo no teste.\n\n1. **Red**. Escreva um teste focal que exercite o caso pela interface do consumidor. Quando permitido, confira se ele falha pela razão prevista. Um erro de configuração ou uma fixture inválida ainda deixa a hipótese em aberto. Se o código já mudou, preserve o trabalho existente e informe se a falha anterior ficou sem demonstração. Não desfaça alterações para encenar a falha.\n2. **Green**. Implemente a menor mudança que resolva o caso inteiro. Confira o resultado do teste e um caso vizinho quando houver risco de regressão. Use o que aprendeu para escolher o próximo comportamento.\n3. **Refactor**. Com as regressões cobertas, avalie na revisão se vale simplificar a parte modificada. Preserve o contrato. Valide novamente o que a simplificação afetar, dentro do escopo.\n\nEscolha a [superfície de teste](references/interfaces.md), consulte [exemplos de expectativas independentes](references/testes.md) ou calibre o [uso de doubles](references/doubles.md) conforme a dificuldade.\n\nRespeite o fluxo autorizado de implementação e revisão, inclusive os limites de uma proposta congelada. Faça verificações locais focais e reserve a suíte completa ao CI. Informe o comportamento demonstrado e o que ainda depende de integração.\n",
+    "references/doubles.md": "# Quando substituir uma dependência\n\nUse a lógica real para regras locais determinísticas. Se a regra depende do instante atual, fixe o relógio na borda. Para testar transações, prefira um banco descartável compatível quando disponível e permitido.\n\nNa fronteira com pagamentos, um double da operação de cobrança pode retornar uma recusa documentada. Confira a resposta do pedido e se a recusa impede a entrega. Mantenha o formato de erro e a semântica do provedor alinhados a um contrato verificável.\n\nPrefira substituir a operação pública pertinente a simular toda a pilha de transporte. Um double demonstra a reação do sistema à resposta simulada. A interoperabilidade com o serviço real precisa de evidência própria.\n",
+    "references/interfaces.md": "# Onde observar a regra\n\nEscolha a menor interface pública que consiga expor a falha. Para um cálculo, basta a função usada pelo chamador. Para a durabilidade de um pedido, observe a gravação e a consulta pelo contrato do serviço, com persistência descartável. Uma asserção em memória deixaria a durabilidade sem teste.\n\nInclua no contrato o que o consumidor precisa saber sobre ordem, invariantes e falhas. Se o teste depende de uma sequência de detalhes privados, compare a interface atual com uma operação de domínio que concentre a regra. Pergunte onde cada alternativa localiza uma futura mudança e que falha permite observar. Proponha uma nova abstração apenas diante de uma necessidade concreta.\n\nSe houver duplicação aparente, identifique a regressão que cada teste protege antes de sugerir qualquer remoção.\n",
+    "references/testes.md": "# Expectativas independentes\n\nPara a regra de frete grátis a partir de 100 reais, use exemplos derivados da regra. Com 99,99 o frete continua devido. Com 100,00 ele é zero. Confira o valor no orçamento apresentado ao consumidor. Calcular o esperado com a função de frete esconderia o mesmo erro dos dois lados.\n\nEm uma correção de cadastro, crie o registro pela interface pública e consulte o identificador recebido. Verifique o dado recuperado. Trocar o mecanismo de armazenamento deve preservar o teste se o comportamento permanecer igual.\n\nContagens e ordem de chamadas só são úteis quando expressam uma obrigação observável, como evitar uma segunda cobrança após uma repetição.\n"
+  },
+  "digest": "b262100c99866be71ff0cd46b950315aa08912cfdbdb9b386c0fe487b764b001",
+  "manifest": {
+    "admission_policy_version": "1",
+    "attribution": "Matt Pocock — mattpocock/skills @ 4cf254eb8ad1036500595515332f8b3030c25cce / skills/engineering/tdd. Adaptação técnica para AAG.",
+    "curated_digest": "bbac057d6d944078befe00b3d5574610c94f0967b6f8eaa6403b098a5d0f1824",
+    "curated_resources": [
+      {
+        "kind": "text",
+        "oid": "",
+        "path": "ATTRIBUTION",
+        "sha256": "28165b6d654bfccf0748e7f765c786017b15cfab6e394773c007cca475598aaa",
+        "size": 134
+      },
+      {
+        "kind": "text",
+        "oid": "",
+        "path": "LICENSE",
+        "sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
+        "size": 1068
+      },
+      {
+        "kind": "text",
+        "oid": "",
+        "path": "SKILL.md",
+        "sha256": "e24612b07098525107627aefcaf317a236db405a56c08b7516d81a9f2148fe8c",
+        "size": 1741
+      },
+      {
+        "kind": "text",
+        "oid": "",
+        "path": "references/doubles.md",
+        "sha256": "8337794dbe3ffe74ab46ecebafdd66a030ac000ab9c66dd4456a71344130d31e",
+        "size": 744
+      },
+      {
+        "kind": "text",
+        "oid": "",
+        "path": "references/interfaces.md",
+        "sha256": "efe263ce6a24812629343c6e5f0ece472e0f7981d397d7192f7938c923d04abd",
+        "size": 841
+      },
+      {
+        "kind": "text",
+        "oid": "",
+        "path": "references/testes.md",
+        "sha256": "5359a68ffb868dbf01ed5afbb5b9d656bb7e3f56f0c4e7921e2e53096516f34c",
+        "size": 700
+      }
+    ],
+    "findings": [
+      {
+        "code": "description",
+        "line": 3,
+        "reason": "Review metadata visible before invocation.",
+        "resource": "SKILL.md",
+        "severity": "info"
+      }
+    ],
+    "license": "MIT",
+    "method": "adapted",
+    "review": {
+      "changes": "O ciclo original de um teste por incremento foi preservado. A simplificação fica condicionada à revisão, ao escopo e às verificações afetadas. A confirmação obrigatória de toda fronteira deu lugar ao esclarecimento de ambiguidades relevantes. Os exemplos de tests.md e mocking.md usam cenários locais, sem SDK ou acesso real. A ausência de uma falha prévia observada deve ser declarada, sem reverter código.",
+      "compatibility": "Orientação textual compatível com testes focais e suíte ampla no CI. O ciclo se ajusta às permissões e à revisão da tarefa. A skill não autoriza executar testes, mudar o escopo ou alterar a proposta aprovada.",
+      "decisions": {
+        "source/excluded_resource": "Configuração de agente ou código omitido. As alternativas textuais e a ausência de dependência estão no relatório.",
+        "source/external_transfer": "Passagem no conjunto de origem. Exemplos convertidos para doubles locais, sem transferência de dados.",
+        "source/invalid_skill_reference": "Referências auxiliares restritas ao snapshot. Técnicas incorporadas em texto local.",
+        "source/skill_reference_mismatch": "Reescrita das referências e conferência da lista completa nos bytes finais.",
+        "source/unsafe_skill_markup": "Marcação fora do perfil portátil substituída por orientação textual com exemplos locais."
+      },
+      "dependencies": "tests.md e mocking.md foram adaptados para testes.md e doubles.md. interfaces.md sintetiza a escolha de fronteira, profundidade e alternativas de codebase-design/SKILL.md, DEEPENING.md e DESIGN-IT-TWICE.md. A revisão continua no papel canônico code-review do AAG. Nenhuma instalação, delegação, exclusão de testes ou invocação de outra skill é necessária. agents/openai.yaml ficou fora da projeção.",
+      "risks": "Testes podem repetir a implementação, validar uma falha de ambiente ou usar doubles incompatíveis. A versão exige uma expectativa independente, a conferência do motivo da falha e a declaração do alcance do double. A pertinência dos cenários e a fidelidade à dependência real ainda exigem julgamento."
+    },
+    "schema_version": "1",
+    "skill_id": "mattpocock-tdd",
+    "snapshot_digest": "4468dd2ea2b0a8f96793ce671ee15d742f8033b11937b324cca47dfd6c4cbbe8",
+    "source": {
+      "kind": "github",
+      "origin": "mattpocock/skills",
+      "path": "skills/engineering/tdd"
+    },
+    "source_digest": "26fb2817288004041b17e78e08e0220b160f50aa233ce4481c7dafc9d580c756",
+    "source_findings": [
+      {
+        "code": "skill_reference_mismatch",
+        "line": 1,
+        "reason": "Missing or undeclared references.",
+        "resource": "SKILL.md",
+        "severity": "blocking"
+      },
+      {
+        "code": "description",
+        "line": 3,
+        "reason": "Review metadata visible before invocation.",
+        "resource": "SKILL.md",
+        "severity": "info"
+      },
+      {
+        "code": "unsafe_skill_markup",
+        "line": 1,
+        "reason": "Unsupported markup or external reference.",
+        "resource": "mocking.md",
+        "severity": "blocking"
+      },
+      {
+        "code": "external_transfer",
+        "line": 46,
+        "reason": "Review outbound data transfer.",
+        "resource": "mocking.md",
+        "severity": "risk"
+      },
+      {
+        "code": "invalid_skill_reference",
+        "line": 1,
+        "reason": "Expected an ordinary Markdown reference.",
+        "resource": "skills/engineering/codebase-design/DEEPENING.md",
+        "severity": "blocking"
+      },
+      {
+        "code": "invalid_skill_reference",
+        "line": 1,
+        "reason": "Expected an ordinary Markdown reference.",
+        "resource": "skills/engineering/codebase-design/DESIGN-IT-TWICE.md",
+        "severity": "blocking"
+      },
+      {
+        "code": "invalid_skill_reference",
+        "line": 1,
+        "reason": "Expected an ordinary Markdown reference.",
+        "resource": "skills/engineering/codebase-design/SKILL.md",
+        "severity": "blocking"
+      },
+      {
+        "code": "description",
+        "line": 3,
+        "reason": "Review metadata visible before invocation.",
+        "resource": "skills/engineering/codebase-design/SKILL.md",
+        "severity": "info"
+      },
+      {
+        "code": "unsafe_skill_markup",
+        "line": 1,
+        "reason": "Unsupported markup or external reference.",
+        "resource": "tests.md",
+        "severity": "blocking"
+      },
+      {
+        "code": "excluded_resource",
+        "line": 1,
+        "reason": "Excluded from text snapshot. Review functional dependency.",
+        "resource": "agents/openai.yaml",
+        "severity": "incompatible"
+      }
+    ],
+    "source_resources": [
+      {
+        "kind": "text",
+        "oid": "f1dd2c09108dde1a5f56097cee8461b3ea834499",
+        "path": "LICENSE",
+        "sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
+        "size": 1068
+      },
+      {
+        "kind": "text",
+        "oid": "2b63efb42ec0ed6884b33a2e4e0bf9eb3383a1dd",
+        "path": "SKILL.md",
+        "sha256": "b180fc844c93498d5b159496f6b6a8c70c91fcf758119b3a1d3137d67c3c55de",
+        "size": 3926
+      },
+      {
+        "kind": "excluded",
+        "oid": "651b838a7663e027b1b8884491e867f26bb9a021",
+        "path": "agents/openai.yaml",
+        "size": 87
+      },
+      {
+        "kind": "text",
+        "oid": "71cbfee674d93244ce81d1830b930ca9a69200bd",
+        "path": "mocking.md",
+        "sha256": "3ceb807fdf4a47d6a93d4d9a891e5ba6d362a6247bd08adc451feebfc17361ef",
+        "size": 1481
+      },
+      {
+        "kind": "text",
+        "oid": "cd94075cfd754d147555c5d747a16431ed4c7dd8",
+        "path": "skills/engineering/codebase-design/DEEPENING.md",
+        "sha256": "f3dd099ce99289bd213914d8ee3e2429b78309c3957ca4583f7659551b1d53c1",
+        "size": 2553
+      },
+      {
+        "kind": "text",
+        "oid": "aebdc9f8c05b40d7832de38e2fd8380e1e5507ac",
+        "path": "skills/engineering/codebase-design/DESIGN-IT-TWICE.md",
+        "sha256": "c222ab5a82e0405672eb9062d62496139a08828e45d07fc5f18e4952c10fac1a",
+        "size": 2699
+      },
+      {
+        "kind": "text",
+        "oid": "3f63c8146dd2604b419c929e9876b90c30d410e9",
+        "path": "skills/engineering/codebase-design/SKILL.md",
+        "sha256": "2c20617f87ec8af6a434859f381b2f061a69b530444e74eb39e78bb016a6d1e2",
+        "size": 6446
+      },
+      {
+        "kind": "text",
+        "oid": "7ab86479f925a1f9e8ba680af33cb3b12e015381",
+        "path": "tests.md",
+        "sha256": "859f9e592c188fda4fc7277dd180e4ce9c7a2e13f6efe1f6f29eccc9d28c106a",
+        "size": 2214
+      }
+    ],
+    "source_revision": "4cf254eb8ad1036500595515332f8b3030c25cce"
+  },
+  "original": {
+    "LICENSE": "MIT License\n\nCopyright (c) 2026 Matt Pocock\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.\n",
+    "SKILL.md": "---\nname: tdd\ndescription: Test-driven development. Use when the user wants to build features or fix bugs test-first, mentions \"red-green-refactor\", or wants integration tests.\n---\n\n# Test-Driven Development\n\nTDD is the red → green loop. This skill is the reference that makes that loop produce tests worth keeping: what a good test is, where tests go, the anti-patterns, and the rules of the loop. Every section applies on every cycle: consult them before and during the loop, not after.\n\nWhen exploring the codebase, read `GLOSSARY.md` (if it exists) so test names and interface vocabulary match the project's domain language, and respect ADRs in the area you're touching.\n\n## What a good test is\n\nTests verify behavior through public interfaces, not implementation details. Code can change entirely; tests shouldn't. A good test reads like a specification: \"user can checkout with valid cart\" tells you exactly what capability exists, and it survives refactors because it doesn't care about internal structure.\n\nSee [tests.md](tests.md) for examples and [mocking.md](mocking.md) for mocking guidelines.\n\n## Seams: where tests go\n\nA **seam** is the public boundary you test at: the interface where you observe behavior without reaching inside. Tests live at seams, never against internals.\n\n**Test only at pre-agreed seams.** Before writing any test, write down the seams under test and confirm them with the user. No test is written at an unconfirmed seam. You can't test everything, so agreeing the seams up front is how testing effort lands on the critical paths and complex logic instead of every edge case.\n\nAsk: \"What's the public interface, and which seams should we test?\" Give each proposed seam a one-line note on what it catches and what it misses.\n\nWhen the shape of that interface is itself in question (how deep the module is, where the seam belongs, what the interface should expose), call the Skill tool with \"codebase-design\" for the vocabulary. It is the shared source of the module, interface, depth, seam, adapter, leverage and locality terms, and it is a reference to consult, not a session to run.\n\n## Anti-patterns\n\n- **Implementation-coupled**: mocks internal collaborators, tests private methods, or verifies through a side channel (querying the database instead of using the interface). The tell: the test breaks when you refactor but behavior hasn't changed.\n- **Tautological**: the assertion recomputes the expected value the way the code does (`expect(add(a, b)).toBe(a + b)`, a snapshot derived by hand the same way, a constant asserted equal to itself), so it passes by construction and can never disagree with the code. Expected values must come from an independent source of truth: a known-good literal, a worked example, the spec.\n- **Mock drift**: a boundary mock returns, raises or writes something the real dependency never would, so the test passes against behaviour that doesn't exist. Take the mock's behaviour from an independent source of truth too: a recorded response, the dependency's docs or types, a contract test.\n- **Horizontal slicing**: writing all tests first, then all implementation. Bulk tests verify _imagined_ behavior: you test the _shape_ of things rather than user-facing behavior, the tests go insensitive to real changes, and you commit to test structure before understanding the implementation. Work in **vertical slices** instead: one test → one implementation → repeat, each test a **tracer bullet** that responds to what the last cycle taught you.\n\n## Rules of the loop\n\n- **Red before green.** Write the failing test first, then only enough code to pass it. Don't anticipate future tests or add speculative features.\n- **One slice at a time.** One seam, one test, one minimal implementation per cycle.\n- **Refactoring is not part of the loop.** It belongs to the review stage (see the `code-review` skill), not the red → green implementation cycle.\n",
+    "mocking.md": "# When to Mock\n\nMock at **system boundaries** only:\n\n- External APIs (payment, email, etc.)\n- Databases (sometimes - prefer test DB)\n- Time/randomness\n- File system (sometimes)\n\nDon't mock:\n\n- Your own classes/modules\n- Internal collaborators\n- Anything you control\n\n## Designing for Mockability\n\nAt system boundaries, design interfaces that are easy to mock:\n\n**1. Use dependency injection**\n\nPass external dependencies in rather than creating them internally:\n\n```typescript\n// Easy to mock\nfunction processPayment(order, paymentClient) {\n  return paymentClient.charge(order.total);\n}\n\n// Hard to mock\nfunction processPayment(order) {\n  const client = new StripeClient(process.env.STRIPE_KEY);\n  return client.charge(order.total);\n}\n```\n\n**2. Prefer SDK-style interfaces over generic fetchers**\n\nCreate specific functions for each external operation instead of one generic function with conditional logic:\n\n```typescript\n// GOOD: Each function is independently mockable\nconst api = {\n  getUser: (id) => fetch(`/users/${id}`),\n  getOrders: (userId) => fetch(`/users/${userId}/orders`),\n  createOrder: (data) => fetch('/orders', { method: 'POST', body: data }),\n};\n\n// BAD: Mocking requires conditional logic inside the mock\nconst api = {\n  fetch: (endpoint, options) => fetch(endpoint, options),\n};\n```\n\nThe SDK approach means:\n- Each mock returns one specific shape\n- No conditional logic in test setup\n- Easier to see which endpoints a test exercises\n- Type safety per endpoint\n",
+    "skills/engineering/codebase-design/DEEPENING.md": "# Deepening\n\nHow to deepen a cluster of shallow modules safely, given its dependencies. Assumes the vocabulary in [SKILL.md](SKILL.md): **module**, **interface**, **seam**, **adapter**.\n\n## Dependency categories\n\nWhen assessing a candidate for deepening, classify its dependencies. The category determines how the deepened module is tested across its seam.\n\n### 1. In-process\n\nPure computation, in-memory state, no I/O. Always deepenable: merge the modules and test through the new interface directly. No adapter needed.\n\n### 2. Local-substitutable\n\nDependencies that have local test stand-ins (PGLite for Postgres, in-memory filesystem). Deepenable if the stand-in exists. The deepened module is tested with the stand-in running in the test suite. The seam is internal; no port at the module's external interface.\n\n### 3. Remote but owned (Ports & Adapters)\n\nYour own services across a network boundary (microservices, internal APIs). Define a **port** (interface) at the seam. The deep module owns the logic; the transport is injected as an **adapter**. Tests use an in-memory adapter. Production uses an HTTP/gRPC/queue adapter.\n\nRecommendation shape: *\"Define a port at the seam, implement an HTTP adapter for production and an in-memory adapter for testing, so the logic sits in one deep module even though it's deployed across a network.\"*\n\n### 4. True external (Mock)\n\nThird-party services (Stripe, Twilio, etc.) you don't control. The deepened module takes the external dependency as an injected port; tests provide a mock adapter.\n\n## Seam discipline\n\n- **One adapter means a hypothetical seam. Two adapters means a real one.** Don't introduce a port unless at least two adapters are justified (typically production + test). A single-adapter seam is just indirection.\n- **Internal seams vs external seams.** A deep module can have internal seams (private to its implementation, used by its own tests) as well as the external seam at its interface. Don't expose internal seams through the interface just because tests use them.\n\n## Testing strategy: replace, don't layer\n\n- Old unit tests on shallow modules become waste once tests at the deepened module's interface exist; delete them.\n- Write new tests at the deepened module's interface. The **interface is the test surface**.\n- Tests assert on observable outcomes through the interface, not internal state.\n- Tests should survive internal refactors, since they describe behaviour, not implementation. If a test has to change when the implementation changes, it's testing past the interface.\n",
+    "skills/engineering/codebase-design/DESIGN-IT-TWICE.md": "# Design It Twice\n\nWhen the user wants to explore alternative interfaces for a chosen deepening candidate, use this parallel sub-agent pattern. Based on \"Design It Twice\" (Ousterhout): your first idea is unlikely to be the best.\n\nUses the vocabulary in [SKILL.md](SKILL.md): **module**, **interface**, **seam**, **adapter**, **leverage**.\n\n## Process\n\n### 1. Frame the problem space\n\nBefore spawning sub-agents, write a user-facing explanation of the problem space for the chosen candidate:\n\n- The constraints any new interface would need to satisfy\n- The dependencies it would rely on, and which category they fall into (see [DEEPENING.md](DEEPENING.md))\n- A rough illustrative code sketch to ground the constraints, not a proposal, just a way to make the constraints concrete\n\nShow this to the user, then immediately proceed to Step 2. The user reads and thinks while the sub-agents work in parallel.\n\n### 2. Spawn sub-agents\n\nSpawn 3+ sub-agents in parallel, each with a fresh context window. Each must produce a **radically different** interface for the deepened module.\n\nPrompt each sub-agent with a separate technical brief (file paths, coupling details, dependency category from [DEEPENING.md](DEEPENING.md), what sits behind the seam). The brief is independent of the user-facing problem-space explanation in Step 1. Give each agent a different design constraint:\n\n- Agent 1: \"Minimize the interface: aim for 1–3 entry points max. Maximise leverage per entry point.\"\n- Agent 2: \"Maximise flexibility: support many use cases and extension.\"\n- Agent 3: \"Optimise for the most common caller: make the default case trivial.\"\n- Agent 4 (if applicable): \"Design around ports & adapters for cross-seam dependencies.\"\n\nInclude both [SKILL.md](SKILL.md) vocabulary and GLOSSARY.md vocabulary in the brief so each sub-agent names things consistently with the architecture language and the project's domain language.\n\nEach sub-agent outputs:\n\n1. Interface (types, methods, params, plus invariants, ordering, error modes)\n2. Usage example showing how callers use it\n3. What the implementation hides behind the seam\n4. Dependency strategy and adapters (see [DEEPENING.md](DEEPENING.md))\n5. Trade-offs: where leverage is high, where it's thin\n\n### 3. Present and compare\n\nPresent designs sequentially so the user can absorb each one, then compare them in prose. Contrast by **depth** (leverage at the interface), **locality** (where change concentrates), and **seam placement**.\n\nAfter comparing, give your own recommendation: which design you think is strongest and why. If elements from different designs would combine well, propose a hybrid. Be opinionated: the user wants a strong read, not a menu.\n",
+    "skills/engineering/codebase-design/SKILL.md": "---\nname: codebase-design\ndescription: Shared vocabulary for designing deep modules. Use when the user wants to design or improve a module's interface, find deepening opportunities, decide where a seam goes, make code more testable or AI-navigable, or when another skill needs the deep-module vocabulary.\n---\n\n# Codebase Design\n\nDesign **deep modules**: a lot of behaviour behind a small interface, placed at a clean seam, testable through that interface. Use this language and these principles wherever code is being designed or restructured. The aim is leverage for callers, locality for maintainers, and testability for everyone.\n\n## Glossary\n\nUse these terms exactly: don't substitute \"component,\" \"service,\" \"API,\" or \"boundary.\" Consistent language is the whole point.\n\n**Module**: anything with an interface and an implementation. Deliberately scale-agnostic: a function, class, package, or tier-spanning slice. _Avoid_: unit, component, service.\n\n**Interface**: everything a caller must know to use the module correctly: the type signature, but also invariants, ordering constraints, error modes, required configuration, and performance characteristics. _Avoid_: API, signature (too narrow, they refer only to the type-level surface).\n\n**Implementation**: what's inside a module, its body of code. Distinct from **Adapter**: a thing can be a small adapter with a large implementation (a Postgres repo) or a large adapter with a small implementation (an in-memory fake). Reach for \"adapter\" when the seam is the topic; \"implementation\" otherwise.\n\n**Depth**: leverage at the interface. The amount of behaviour a caller (or test) can exercise per unit of interface they have to learn. A module is **deep** when a large amount of behaviour sits behind a small interface, **shallow** when the interface is nearly as complex as the implementation.\n\n**Seam** _(Michael Feathers)_: a place where you can alter behaviour without editing in that place; the *location* at which a module's interface lives. Where to put the seam is its own design decision, distinct from what goes behind it. _Avoid_: boundary (overloaded with DDD's bounded context).\n\n**Adapter**: a concrete thing that satisfies an interface at a seam. Describes *role* (what slot it fills), not substance (what's inside).\n\n**Leverage**: what callers get from depth. More capability per unit of interface they learn. One implementation pays back across N call sites and M tests.\n\n**Locality**: what maintainers get from depth. Change, bugs, knowledge, and verification concentrate in one place rather than spreading across callers. Fix once, fixed everywhere.\n\n## Deep vs shallow\n\n**Deep module** = small interface + lots of implementation:\n\n```\n┌─────────────────────┐\n│   Small Interface   │  ← Few methods, simple params\n├─────────────────────┤\n│                     │\n│  Deep Implementation│  ← Complex logic hidden\n│                     │\n└─────────────────────┘\n```\n\n**Shallow module** = large interface + little implementation (avoid):\n\n```\n┌─────────────────────────────────┐\n│       Large Interface           │  ← Many methods, complex params\n├─────────────────────────────────┤\n│  Thin Implementation            │  ← Just passes through\n└─────────────────────────────────┘\n```\n\nWhen designing an interface, ask:\n\n- Can I reduce the number of methods?\n- Can I simplify the parameters?\n- Can I hide more complexity inside?\n\n## Principles\n\n- **Depth is a property of the interface, not the implementation.** A deep module can be internally composed of small, mockable, swappable parts; they just aren't part of the interface. A module can have **internal seams** (private to its implementation, used by its own tests) as well as the **external seam** at its interface.\n- **The deletion test.** Imagine deleting the module. If complexity vanishes, it was a pass-through. If complexity reappears across N callers, it was earning its keep.\n- **The interface is the test surface.** Callers and tests cross the same seam. If you want to test *past* the interface, the module is probably the wrong shape.\n- **One adapter means a hypothetical seam. Two adapters means a real one.** Don't introduce a seam unless something actually varies across it.\n\n## Designing for testability\n\nGood interfaces make testing natural:\n\n1. **Accept dependencies, don't create them.**\n\n   ```typescript\n   // Testable\n   function processOrder(order, paymentGateway) {}\n\n   // Hard to test\n   function processOrder(order) {\n     const gateway = new StripeGateway();\n   }\n   ```\n\n2. **Return results, don't produce side effects.**\n\n   ```typescript\n   // Testable\n   function calculateDiscount(cart): Discount {}\n\n   // Hard to test\n   function applyDiscount(cart): void {\n     cart.total -= discount;\n   }\n   ```\n\n3. **Small surface area.** Fewer methods = fewer tests needed. Fewer params = simpler test setup.\n\n## Relationships\n\n- A **Module** has exactly one **Interface** (the surface it presents to callers and tests).\n- **Depth** is a property of a **Module**, measured against its **Interface**.\n- A **Seam** is where a **Module**'s **Interface** lives.\n- An **Adapter** sits at a **Seam** and satisfies the **Interface**.\n- **Depth** produces **Leverage** for callers and **Locality** for maintainers.\n\n## Rejected framings\n\n- **Depth as ratio of implementation-lines to interface-lines** (Ousterhout): rewards padding the implementation. We use depth-as-leverage instead.\n- **\"Interface\" as the TypeScript `interface` keyword or a class's public methods**: too narrow: interface here includes every fact a caller must know.\n- **\"Boundary\"**: overloaded with DDD's bounded context. Say **seam** or **interface**.\n\n## Going deeper\n\n- **Deepening a cluster given its dependencies**, see [DEEPENING.md](DEEPENING.md): dependency categories, seam discipline, and replace-don't-layer testing.\n- **Exploring alternative interfaces**, see [DESIGN-IT-TWICE.md](DESIGN-IT-TWICE.md): spin up parallel sub-agents to design the interface several radically different ways, then compare on depth, locality, and seam placement.\n",
+    "tests.md": "# Good and Bad Tests\n\n## Good Tests\n\n**Integration-style**: Test through real interfaces, not mocks of internal parts.\n\n```typescript\n// GOOD: Tests observable behavior\ntest(\"user can checkout with valid cart\", async () => {\n  const cart = createCart();\n  cart.add(product);\n  const result = await checkout(cart, paymentMethod);\n  expect(result.status).toBe(\"confirmed\");\n});\n```\n\nCharacteristics:\n\n- Tests behavior users/callers care about\n- Uses public API only\n- Survives internal refactors\n- Describes WHAT, not HOW\n- One logical assertion per test\n\n## Bad Tests\n\n**Implementation-detail tests**: Coupled to internal structure.\n\n```typescript\n// BAD: Tests implementation details\ntest(\"checkout calls paymentService.process\", async () => {\n  const mockPayment = jest.mock(paymentService);\n  await checkout(cart, payment);\n  expect(mockPayment.process).toHaveBeenCalledWith(cart.total);\n});\n```\n\nRed flags:\n\n- Mocking internal collaborators\n- Testing private methods\n- Asserting on call counts/order\n- Test breaks when refactoring without behavior change\n- Test name describes HOW not WHAT\n- Verifying through external means instead of interface\n\n```typescript\n// BAD: Bypasses interface to verify\ntest(\"createUser saves to database\", async () => {\n  await createUser({ name: \"Alice\" });\n  const row = await db.query(\"SELECT * FROM users WHERE name = ?\", [\"Alice\"]);\n  expect(row).toBeDefined();\n});\n\n// GOOD: Verifies through interface\ntest(\"createUser makes user retrievable\", async () => {\n  const user = await createUser({ name: \"Alice\" });\n  const retrieved = await getUser(user.id);\n  expect(retrieved.name).toBe(\"Alice\");\n});\n```\n\n**Tautological tests**: Expected value restates the implementation, so the test passes by construction.\n\n```typescript\n// BAD: Expected value is recomputed the way the code computes it\ntest(\"calculateTotal sums line items\", () => {\n  const items = [{ price: 10 }, { price: 5 }];\n  const expected = items.reduce((sum, i) => sum + i.price, 0);\n  expect(calculateTotal(items)).toBe(expected);\n});\n\n// GOOD: Expected value is an independent, known literal\ntest(\"calculateTotal sums line items\", () => {\n  expect(calculateTotal([{ price: 10 }, { price: 5 }])).toBe(15);\n});\n```\n"
+  }
+}

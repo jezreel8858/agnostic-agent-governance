@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:specification",
+  "title": "Functional specification revision",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "kind", "id", "revision", "scope", "subject", "provenance",
+               "references", "objective", "requirements", "plans", "tasks", "dependencies", "limitations"],
+  "properties": {
+    "schema_version": {"const": "1"},
+    "kind": {"const": "specification"},
+    "validation": {"const": "not_verified", "default": "not_verified"},
+    "id": {"$ref": "urn:aag:contracts:v1:reviewed-document-ref#/$defs/id"},
+    "revision": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+    "scope": {"$ref": "urn:aag:contracts:v1:reviewed-document-ref#/$defs/label"},
+    "subject": {"$ref": "urn:aag:contracts:v1:reviewed-document-ref#/$defs/label"},
+    "provenance": {"$ref": "urn:aag:contracts:v1:reviewed-document-ref#/$defs/text"},
+    "references": {"$ref": "urn:aag:contracts:v1:reviewed-document-ref#/$defs/links"},
+    "inputs": {"$ref": "urn:aag:contracts:v1:reviewed-document-ref#/$defs/inputs"},
+    "objective": {"$ref": "urn:aag:contracts:v1:reviewed-document-ref#/$defs/text"},
+    "requirements": {"type": "array", "minItems": 1, "maxItems": 64,
+                     "items": {"$ref": "#/$defs/requirement"}},
+    "plans": {"$ref": "urn:aag:contracts:v1:reviewed-document-ref#/$defs/links"},
+    "tasks": {"$ref": "urn:aag:contracts:v1:reviewed-document-ref#/$defs/links"},
+    "dependencies": {"$ref": "urn:aag:contracts:v1:reviewed-document-ref#/$defs/links"},
+    "limitations": {"$ref": "urn:aag:contracts:v1:reviewed-document-ref#/$defs/links"}
+  },
+  "$defs": {
+    "requirement": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "text", "rules", "criteria"],
+      "properties": {
+        "id": {"$ref": "urn:aag:contracts:v1:reviewed-document-ref#/$defs/id"},
+        "text": {"$ref": "urn:aag:contracts:v1:reviewed-document-ref#/$defs/text"},
+        "rules": {"type": "array", "maxItems": 16, "uniqueItems": true,
+                  "items": {"$ref": "urn:aag:contracts:v1:reviewed-document-ref#/$defs/text"}},
+        "criteria": {"type": "array", "minItems": 1, "maxItems": 16,
+                     "items": {"$ref": "#/$defs/criterion"}}
+      }
+    },
+    "criterion": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "text", "tests", "evidence"],
+      "properties": {
+        "id": {"$ref": "urn:aag:contracts:v1:reviewed-document-ref#/$defs/id"},
+        "text": {"$ref": "urn:aag:contracts:v1:reviewed-document-ref#/$defs/text"},
+        "tests": {"$ref": "urn:aag:contracts:v1:reviewed-document-ref#/$defs/links"},
+        "evidence": {"$ref": "urn:aag:contracts:v1:reviewed-document-ref#/$defs/links"}
+      }
+    }
+  }
+}

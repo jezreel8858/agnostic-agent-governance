@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:task",
+  "title": "AAG bounded-change task report v1",
+  "type": "object", "additionalProperties": false,
+  "required": ["schema_version", "task_id", "proposal_revision", "revision", "input_digest", "proposal_digest", "proposal", "approval", "completion", "is_current", "created_at", "updated_at", "status", "runs", "current_verification"],
+  "properties": {
+    "schema_version": {"const": "1"},
+    "task_id": {"type": "string", "minLength": 1, "maxLength": 128},
+    "proposal_revision": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807},
+    "revision": {"type": "integer", "minimum": 0},
+    "input_digest": {"$ref": "#/$defs/digest"},
+    "proposal_digest": {"$ref": "#/$defs/digest"},
+    "proposal": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "task_id", "proposal_revision", "objective", "workflow", "workflow_digest", "policy_digest", "project_digest", "input_manifest", "expected_manifest", "operations", "completion_kind"],
+      "properties": {
+        "schema_version": {"const": "1"}, "task_id": {"type": "string"},
+        "proposal_revision": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807},
+        "objective": {"type": "string"}, "workflow": {"const": "bounded-change"},
+        "workflow_digest": {"$ref": "#/$defs/digest"},
+        "policy_digest": {"$ref": "#/$defs/digest"},
+        "project_digest": {"$ref": "#/$defs/digest"},
+        "input_manifest": {"$ref": "urn:aag:contracts:v1:input-manifest"},
+        "expected_manifest": {"$ref": "urn:aag:contracts:v1:input-manifest"},
+        "completion_kind": {"const": "bounded_change_v1"},
+        "operations": {
+          "type": "array", "minItems": 2, "maxItems": 33,
+          "items": {"type": "object", "additionalProperties": false,
+            "required": ["position", "role", "request", "request_digest", "declared_inputs"],
+            "properties": {
+              "position": {"type": "integer", "minimum": 0},
+              "role": {"enum": ["apply", "verify"]},
+              "request": {"$ref": "urn:aag:contracts:v1:operation-request"},
+              "request_digest": {"$ref": "#/$defs/digest"},
+              "declared_inputs": {"type": "array", "items": {"type": "string"}}
+            }}
+        }
+      }
+    },
+    "approval": {"oneOf": [{"type": "null"}, {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "authorization_id", "task_id", "proposal_revision", "proposal_digest", "actor", "source", "approved_at"],
+      "properties": {
+        "schema_version": {"const": "1"}, "authorization_id": {"type": "string"},
+        "task_id": {"type": "string"}, "proposal_revision": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807},
+        "proposal_digest": {"$ref": "#/$defs/digest"}, "actor": {"type": "string"},
+        "source": {"const": "local_operator"}, "approved_at": {"type": "string"}
+      }
+    }]},
+    "completion": {"oneOf": [{"type": "null"}, {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "kind", "task_id", "proposal_revision", "proposal_digest", "manifest_digest", "run_ids", "verified_at"],
+      "properties": {
+        "schema_version": {"const": "1"}, "kind": {"const": "bounded_change_v1"},
+        "task_id": {"type": "string"}, "proposal_revision": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807},
+        "proposal_digest": {"$ref": "#/$defs/digest"}, "manifest_digest": {"$ref": "#/$defs/digest"},
+        "run_ids": {"type": "array", "minItems": 2, "uniqueItems": true, "items": {"type": "string"}},
+        "verified_at": {"type": "string"}
+      }
+    }]},
+    "is_current": {"type": "boolean"},
+    "created_at": {"type": "string"}, "updated_at": {"type": "string"},
+    "status": {"enum": ["pending_approval", "ready", "running", "needs_reconciliation", "failed", "incomplete", "completed", "stale", "superseded"]},
+    "runs": {"type": "array", "items": {
+      "type": "object", "additionalProperties": false,
+      "required": ["position", "role", "run"],
+      "properties": {"position": {"type": "integer", "minimum": 0},
+                     "role": {"enum": ["apply", "verify"]},
+                     "run": {"$ref": "urn:aag:contracts:v1:run"}}
+    }},
+    "current_verification": {
+      "type": "object", "additionalProperties": false,
+      "required": ["valid", "reasons", "observed_at", "manifest"],
+      "properties": {
+        "valid": {"type": "boolean"},
+        "reasons": {"type": "array", "items": {"type": "string"}},
+        "observed_at": {"type": "string"},
+        "manifest": {"oneOf": [{"type": "null"}, {"$ref": "urn:aag:contracts:v1:input-manifest"}]}
+      }
+    }
+  },
+  "$defs": {"digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}
+}

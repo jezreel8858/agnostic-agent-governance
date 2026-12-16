@@ -2,17 +2,31 @@
 
 ## Critério de organização
 
-Um pacote Python, com contextos separados por responsabilidade e dependências voltadas ao domínio. A estrutura foi criada antes da implementação funcional; a fundação mantém o mesmo mapa durante a entrega vertical.
+O AAG é um monólito modular em um pacote Python. Altere o componente responsável pelo comportamento e preserve os contratos dos demais. A [decisão de composição](decisions/0007-modular-composition.md) explica as fronteiras.
 
 | Caminho | Responsabilidade |
 |---|---|
 | `src/aag/domain/` | Regras puras, tipos e decisões de governança. Sem filesystem, rede, SDKs ou dependências de interfaces. |
-| `src/aag/application/` | Casos de uso que coordenam política, autorização, execução, persistência e recuperação. |
+| `src/aag/application/service.py` | Composição manual, fachada compatível e entradas locais de diagnóstico, inicialização e projeção. |
+| `src/aag/application/operations.py` | Contexto de configuração, admissão, autorização, execução e recuperação de runs. |
+| `src/aag/application/consultations.py` | Fronteiras `KnowledgeProvider` e `SourceCatalog`, vínculo da consulta, orçamento e evidências consultivas. |
+| `src/aag/application/tasks.py` | Proposta, aprovação conjunta, coordenação dos filhos e coleta de evidências atuais. |
+| `src/aag/application/plans.py` | Registro, observação e recuperação focal dos artefatos de colaboração. Regras puras em `domain/plans.py`. |
+| `src/aag/application/project.py` | Leitura e inicialização do YAML local, validação e resolução de checks nomeados. |
+| `src/aag/application/windows.py` e `parallel.py` | Admissão, seleção de janela, demanda, reserva e validação de destinos. |
+| `src/aag/application/portability.py` | Transporte de planos, retomada e inspeção de integração. |
+| `src/aag/domain/work.py`, `discovery.py` e `portability.py` | Transições, identidade do lote de descoberta, remapeamentos e riscos. |
+| `src/aag/adapters/worktrees.py` e `discovery/` | Git local, descritor, arquivos de inventário, roots e cliente JetBrains opcional. |
+| `src/aag/adapters/storage/coordination.py` | Índice de coordenação do runtime, separado dos bancos v4. |
 | `src/aag/interfaces/` | Interfaces de entrada CLI e MCP. Traduzem entradas e saídas sem duplicar regras. |
 | `src/aag/adapters/hosts/` | Projeções e tradução de eventos por host. Compatibilidade declarada por operação e controle. |
-| `src/aag/adapters/evidence/` | Coleta delimitada de evidências, com revisão, origem e limitações identificadas. |
+| `src/aag/adapters/evidence/` | Observação de arquivos e manifestos locais. Catálogo opcional do sincronizador e verificação mecânica de referências. |
+| `src/aag/adapters/knowledge/` | Configuração confiável e cliente MCP opcional do provider, com orçamento, checkpoints e resultados consultivos. |
 | `src/aag/adapters/execution/` | Execução de referência e limites efetivamente aplicados às operações. |
 | `src/aag/adapters/storage/` | Persistência SQLite e resolução centralizada dos caminhos locais. |
+| `src/aag/application/skill_imports.py` | Contrato estrutural `SkillSource`, aquisição, curadoria, decisões e seleção da biblioteca. |
+| `src/aag/domain/skill*.py` | Inventário, caminhos, validação do subconjunto textual, scanner e identidades. |
+| `src/aag/adapters/skills/` | Aquisição GitHub e local, JSON do acervo offline em `seeds/`, objetos e índice local. |
 | `src/aag/contracts/` | Contratos públicos JSON Schema versionados, incluídos no pacote distribuído. |
 | `src/aag/packs/software-engineering/` | Workflows e skills canônicos do domínio de engenharia de software. |
 | `docs/tutorials/` | Aprendizado guiado com exemplos executáveis do início ao fim. |
@@ -23,14 +37,58 @@ Um pacote Python, com contextos separados por responsabilidade e dependências v
 | `examples/` | Projetos pequenos, sem credenciais, que demonstram operações permitidas e negadas. |
 | `benchmarks/` | Medições reproduzíveis do núcleo, separadas de avaliações comportamentais de modelos. |
 | `scripts/` | Ferramentas de manutenção do repositório. Nenhuma lógica de runtime indispensável deve ficar aqui. |
+| `scripts/release.py` e `scripts/publish.py` | Identidade, conferência e promoção em `.github/workflows/release.yml`. Política no [guia de release](../how-to/releases.md). |
+| `scripts/build_offline_kit.py` e `scripts/install.py` | Preparação dos ZIPs e bootstrap autônomo. `scripts/distribution_check.py` e `install_check.py` exercitam artefatos fora do checkout. |
+| `src/aag/contracts/distribution.py` | Identidade local e recurso de proveniência gerado no build oficial. |
+| `src/aag/adapters/installation_files.py` e `adapters/storage/schema.py` | Inventário dos ambientes e estruturas SQLite compartilhadas com a inspeção de compatibilidade. |
+
+O [percurso de operação local](../how-to/operational-readiness.md) parte de
+`scripts/install.ps1` e `install.py`. O adaptador `adapters/installation.py`
+prepara ambientes, valida candidatos e ativa versões. Em `adapters/storage/`,
+`preflight.py` inspeciona recursos, `observability.py` mantém métricas opcionais
+e `discovery.py` consulta referências de trabalho. `adapters/hosts/inspection.py`
+compara projeções. `application/views.py` concentra resumos de consultas.
+O inventário de ferramentas em `contracts/capabilities.py` serve ao transporte,
+ao diagnóstico e à projeção. `interfaces/self_test.py` exercita a distribuição
+com dados descartáveis. `benchmarks/experience.py` mede a operação offline.
 
 ## Direção das dependências
 
-`interfaces → application → domain`. Adaptadores implementam as operações usadas pela aplicação. Contratos são dados públicos versionados; packs descrevem regras do domínio consumidor. O núcleo não importa interfaces nem fornecedores.
+| Responsabilidade | Pontos de manutenção em `src/aag/` |
+| --- | --- |
+| Orientação e continuidade | `domain/guidance.py`, `domain/plans.py`, `application/plans.py`, `application/views.py` |
+| Memória e especificações | `domain/documents.py`, `application/documents.py`, `adapters/storage/documents.py`, `interfaces/documents.py` |
+| Risco e revisão estática | `domain/risk.py`, `adapters/evidence/review.py`, `adapters/evidence/python_tests.py` |
+| Distribuição e auditoria | `domain/projections.py`, `domain/skill_audit.py`, `adapters/hosts/inventory.py`, `adapters/hosts/skill_audit.py`, `application/skill_imports.py` |
+
+As provas entre processos e a instrumentação de leitura ficam em
+[`benchmarks/`](../../benchmarks/README.md), fora da aplicação instalada.
+
+Esta matriz descreve imports diretos. Cada linha inclui os módulos do próprio pacote quando aplicável. Uma seta no fluxo de execução pode representar uma chamada a um colaborador recebido pela composição.
+
+| Origem | Dependências permitidas |
+|---|---|
+| `__main__` | CLI. |
+| `interfaces` | Fachada em `application.service`, contratos, erros, modelos e limite da revisão de tarefa. O transporte MCP carrega seus extras sob demanda. |
+| `application.service` | Aplicação, adaptadores, packs, contratos e domínio. É o ponto de escolha das implementações. |
+| `application.ecosystem_plans` | Contratos e domínio. Recebe da composição a resolução de cada serviço local. |
+| `application.project` | Domínio, YAML e acesso delimitado a arquivos em `adapters.evidence.filesystem`. |
+| `application.tasks`, `application.consultations`, `application.plans` e novos coordenadores | Operações compartilhadas, domínio e contratos. Sem dependência da fachada ou de outro coordenador. |
+| `application.operations` | Domínio e contratos. Recebe o efeito de consulta por protocolo estrutural. |
+| `adapters` | Adaptadores, domínio, contratos e packs. `platformdirs` pertence à resolução de caminhos. O descritor usa YAML. Os clientes NotebookLM e JetBrains importam MCP e HTTPX sob demanda. |
+| `packs` | Contratos e domínio. |
+| `contracts` | Domínio e bibliotecas de validação de schemas locais. |
+| `domain` | Domínio e biblioteca padrão para cálculo puro, sem I/O. |
+
+Operações, tarefas e planos podem anotar `RunStore` sob `TYPE_CHECKING`. A composição fornece a instância real. Essa permissão de tipagem é específica e não se estende a SDKs ou à fachada.
+
+[O teste de arquitetura](../../tests/unit/test_architecture.py) resolve imports estáticos locais, relativos e de pacotes, confere a matriz também nas anotações e procura ciclos de execução. A biblioteca padrão é permitida fora do domínio. A análise de imports não demonstra ausência de I/O dinâmico nem isolamento de processos.
 
 ## Fontes canônicas
 
+- Ecossistemas locais: `adapters/storage/ecosystems.py` lê o cadastro confiável. `Ecosystem` em `application/service.py` valida o destino e compõe o serviço sob demanda. Consulte o [ADR 0010](decisions/0010-multi-project-ecosystem.md).
 - Contratos: `src/aag/contracts/`.
+- Biblioteca opcional: [ADR 0011](decisions/0011-governed-skill-imports.md). O catálogo por runtime separa decisões do operador e recursos imutáveis. Apenas a seleção exata entra na projeção.
 - Políticas e workflows: `src/aag/packs/`.
 - Instruções por host: projeções dos packs e do manifesto do projeto.
 - Estado operacional: SQLite no diretório local resolvido, nunca no código-fonte.

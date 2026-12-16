@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:host-comparison",
+  "type": "object",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version","target","checked_files","mode","status","origin","differences","guidance"],
+      "properties": {
+        "schema_version": {"const":"1"},
+        "target": {"enum":["codex","claude","copilot-cli","copilot-vscode","copilot-jetbrains"]},
+        "checked_files": {"type":"integer","minimum":1,"maximum":512},
+        "mode": {"const":"two_way"},
+        "status": {"enum":["identical","differences"]},
+        "origin": {"const":"origin_unavailable"},
+        "differences": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 512,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path","state"],
+            "properties": {
+              "path": {"type":"string","minLength":1,"maxLength":512,"pattern":"^(?:[.]?[A-Za-z0-9_-][A-Za-z0-9._-]*/)*[.]?[A-Za-z0-9_-][A-Za-z0-9._-]*$"},
+              "state": {"enum":["modified","missing"]}
+            }
+          }
+        },
+        "guidance": {"type":"string","minLength":1,"maxLength":512}
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version","target","checked_files","mode","status","inventory_digest","files"],
+      "properties": {
+        "schema_version": {"const":"1"},
+        "target": {"enum":["codex","claude","copilot-cli","copilot-vscode","copilot-jetbrains"]},
+        "checked_files": {"type":"integer","minimum":1,"maximum":512},
+        "mode": {"const":"three_way"},
+        "status": {"enum":["identical","differences"]},
+        "inventory_digest": {"type":"string","pattern":"^[a-f0-9]{64}$","maxLength":64},
+        "files": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1024,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path","classification","base","local","candidate","guidance"],
+            "properties": {
+              "path": {"type":"string","minLength":1,"maxLength":512,"pattern":"^(?:[.]?[A-Za-z0-9_-][A-Za-z0-9._-]*/)*[.]?[A-Za-z0-9_-][A-Za-z0-9._-]*$"},
+              "classification": {
+                "enum": [
+                  "unchanged",
+                  "local_only",
+                  "product_only",
+                  "converged",
+                  "conflict",
+                  "added",
+                  "removed",
+                  "local_missing",
+                  "local_removed_product_changed",
+                  "unsafe_path"
+                ]
+              },
+              "base": {"anyOf":[{"type":"string","pattern":"^[a-f0-9]{64}$","maxLength":64},{"type":"null"}]},
+              "local": {"anyOf":[{"type":"string","pattern":"^[a-f0-9]{64}$","maxLength":64},{"type":"null"}]},
+              "candidate": {"anyOf":[{"type":"string","pattern":"^[a-f0-9]{64}$","maxLength":64},{"type":"null"}]},
+              "guidance": {"type":"string","minLength":1,"maxLength":512}
+            }
+          }
+        }
+      }
+    }
+  ]
+}

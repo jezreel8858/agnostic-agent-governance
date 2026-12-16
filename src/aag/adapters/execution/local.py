@@ -20,21 +20,26 @@ from aag.adapters.evidence.filesystem import (
     read_bounded,
     sha256,
 )
+from aag.contracts.distribution import VERSION
 from aag.domain.errors import GovernanceError
 from aag.domain.models import HostCapabilities, OperationRequest
+
+EXECUTION_SOURCE = "reference_executor"
+RECONCILIATION_SOURCE = "filesystem_observation"
 
 
 def capabilities() -> HostCapabilities:
     return HostCapabilities.from_dict({
         "schema_version": "1", "host": "aag-reference", "surface": "local-cli-mcp",
-        "version": "0.1.0", "platform": platform.system().lower(),
+        "version": VERSION, "platform": platform.system().lower(),
         "capabilities": ["workspace.read", "workspace.write", "process.execute"],
         "controls": ["target_scope", "preimage_digest", "result_observation", "command_allowlist"],
         "evidence_level": "reference",
     })
 
 
-def validate_operation(root: Path, request: OperationRequest) -> None:
+def validate_operation(root: Path, request: OperationRequest, *,
+                       prospective_targets: frozenset[str] = frozenset()) -> None:
     expected_effect = {"workspace.read": "read", "workspace.write": "write",
                        "process.execute": "execute"}.get(request.capability)
     if expected_effect != request.effect:
@@ -44,7 +49,9 @@ def validate_operation(root: Path, request: OperationRequest) -> None:
         if params:
             raise GovernanceError("invalid_operation_parameters", "Read accepts no parameters")
         for target in request.targets:
-            confined_path(root, target)
+            # Only guided preflight supplies prospective read targets. Prepared
+            # operations still require every leaf and all parents to exist.
+            confined_path(root, target, allow_missing=target in prospective_targets)
     elif request.effect == "write":
         if set(params) != {"changes"} or not isinstance(params["changes"], list):
             raise GovernanceError("invalid_operation_parameters", "Write requires changes")
@@ -77,7 +84,7 @@ def validate_operation(root: Path, request: OperationRequest) -> None:
                            for arg in params["argv"])):
             raise GovernanceError("invalid_command", "Check argv must be nonempty strings")
         for target in request.targets:
-            confined_path(root, target)
+            confined_path(root, target, allow_missing=target in prospective_targets)
 
 
 def _preflight_changes(root: Path, request: OperationRequest) -> list[tuple[Path, bytes, int]]:
