@@ -53,6 +53,7 @@ def _release(wheel: Path, work: Path, *, relocated: bool = False) -> Path:
 
 
 def exercise(args, work: Path) -> None:
+    work = work.resolve(strict=True)
     scripts = work / "bootstrap"
     scripts.mkdir()
     for filename in ("install.py", "install.ps1"):
