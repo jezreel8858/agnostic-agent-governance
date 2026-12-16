@@ -6,6 +6,7 @@ testes disponíveis e homologação operacional.
 
 | Preciso de… | Começar por |
 |---|---|
+| Instalar no Windows x64 sem terminal ou Python prévio | [Assistente gráfico em desenvolvimento](how-to/windows-installer.md) e [piloto corporativo](how-to/onboarding-pilot.md). |
 | Começar pelo agente da IDE | [Inicializar o AAG](how-to/initialize-aag.md) e [validar em um chat novo](how-to/onboarding-pilot.md). |
 | Um percurso completo executável | [Tutorial de alteração local](tutorials/local-change.md). |
 | Coordenar projetos com um servidor MCP | [Tutorial de ecossistemas](tutorials/ecosystem.md). |

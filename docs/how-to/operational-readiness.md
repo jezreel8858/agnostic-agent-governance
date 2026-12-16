@@ -14,6 +14,13 @@ Confira versão e revisão com o registro aprovado da instalação. A declaraç�
 local do build não autentica o arquivo recebido. Em uma instalação mínima, omita
 `--mcp` do diagnóstico. O transporte opcional será pulado no ensaio.
 
+Se usou o [assistente do Windows](windows-installer.md), substitua `$aag`
+abaixo por `D:\aag\bin\aag.exe` ou seu caminho real e confira o TOML da
+mesma pasta. Em `distribution`, exija `installation.manager=standalone`,
+o executável estável e o interpretador privado da versão ativa. Um
+comando diferente no PATH pode ser de outra instalação. Use o caminho
+absoluto da instalação escolhida também para o servidor MCP.
+
 ~~~powershell
 $aag = 'D:\aag\entry\Scripts\aag.exe'
 $config = 'D:\aag\config\config.toml'

@@ -9,6 +9,14 @@ deve medir intervenções manuais, descoberta pelo cliente e retomada em chat
 novo no IntelliJ e VS Code. Uma prova sintética por stdio cobre a instalação
 local e o contrato de transporte. A validação de cada superfície permanece pendente.
 
+A F10 acrescenta o [instalador por usuário para Windows x64](how-to/windows-installer.md).
+O [ADR 0016](architecture/decisions/0016-windows-installer.md) complementa o
+ADR 0014 com o runtime privado, o custo de manter o interpretador e a
+política de assinatura. O teste do EXE no Actions, o ensaio em VM limpa, o
+piloto com políticas corporativas e a promoção assinada produzem evidências
+distintas. A distribuição por wheel e kits continua independente da
+disponibilidade da assinatura Windows.
+
 Este documento distingue funcionalidades implementadas, evidências de teste,
 publicação oficial e homologação operacional. A presença de código ou de um
 workflow de CI não comprova seu resultado. Identifique a revisão e os artefatos
@@ -36,8 +44,8 @@ posteriores nem a uma publicação oficial.
 
 A distribuição inclui provas por índice local e ZIPs Windows x64 com CPython
 3.12/3.13. A configuração administrativa deve ser conferida antes de cada
-release. Um binário sem Python pré-instalado depende do
-[critério do ADR 0014](architecture/decisions/0014-python-distribution.md).
+release. O [ADR 0014](architecture/decisions/0014-python-distribution.md)
+registra os critérios que orientaram a escolha dos kits para 0.2.0.
 
 ## Disponível na base
 
@@ -213,7 +221,7 @@ de entrega ou prazo.
 | Mais packs ou seleção de workflow | Segundo cenário concreto que não caiba nos contratos atuais. |
 | Medição adicional de integração | Pergunta de desempenho ou confiabilidade que os ensaios atuais não respondam. |
 | Avaliação comportamental com LLM | Corpus, autorização e critérios de avaliação explícitos. |
-| Distribuição autossuficiente | Instalação Python comprovadamente inviável para usuários prioritários. |
+| Distribuição autossuficiente em outra plataforma | Demanda comprovada e capacidade de manter e validar o runtime privado dessa plataforma. |
 | Serviço compartilhado | Necessidade real de coordenação entre máquinas ou identidades. |
 
 UI, marketplace, broker, banco remoto e autenticação distribuída não fazem

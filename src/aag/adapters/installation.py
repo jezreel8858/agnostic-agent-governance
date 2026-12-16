@@ -50,6 +50,11 @@ def _conflict() -> GovernanceError:
                            "Use a dedicated home with regular files and a valid runtime_dir.")
 
 
+def _exclude_standalone(home: Path) -> None:
+    if any(os.path.lexists(home / name) for name in ("state/standalone.json", "state/installing.json", "bin/aag.exe")):
+        raise GovernanceError("installation_conflict", "Use the Windows setup or a separate managed home")
+
+
 def _local(home: Path, path: Path) -> Path:
     if path.resolve() != path or not path.is_relative_to(home):
         raise _conflict()
@@ -314,11 +319,15 @@ def _manager_receipt(prefix: Path) -> str | None:
 
 
 def installation_origin(*, declared: str | None) -> dict:
+    from aag.contracts.distribution import standalone_entry
+
     prefix = Path(sys.prefix).resolve()
     manager, evidence = "unknown", "No matching local tool receipt"
     try:
         pointer = prefix / _SITE / "aag.pth"
-        if prefix.name == "entry" and pointer.is_file():
+        if standalone_entry():
+            manager, evidence = "standalone", "Active private interpreter, package and matching launcher"
+        elif prefix.name == "entry" and pointer.is_file():
             active, _ = _current(prefix.parent, _local(prefix.parent, pointer))
             selected = prefix.parent / "versions" / active["id"] / _SITE
             if Path(__file__).resolve().is_relative_to(selected):
@@ -335,6 +344,7 @@ def installation_origin(*, declared: str | None) -> dict:
     if manager == "unknown" and declared in ("uv", "pipx", "pip"):
         manager, evidence = declared, "Declared by operator, unverified"
     guidance = {
+        "standalone": "Use the verified Windows setup for maintenance. Keep the stable bin/aag.exe entry.",
         "managed": "Inspect locally with aag upgrade --check. Use a verified kit or wheel.",
         "uv": "Confirm the tool with uv tool list. Use uv tool upgrade or uninstall.",
         "pipx": "Confirm the environment with pipx list. Use pipx upgrade or uninstall.",
@@ -397,6 +407,7 @@ def manage(*, command: str, home: Path | None, wheel: Path | None = None,
     try:
         if command == "setup":
             return _setup(home, dry_run=bool(dry_run), check=check)
+        _exclude_standalone(home)
         if sys.version_info[:2] not in ((3, 12), (3, 13)):
             raise GovernanceError("unsupported_python", "Choose Python 3.12 or 3.13")
         pointer = _local(home, home / "entry" / _SITE / "aag.pth")
@@ -420,6 +431,7 @@ def manage(*, command: str, home: Path | None, wheel: Path | None = None,
         if command == "install":
             _setup(home, dry_run=True, check=False)
         with WorkspaceLock(_local(home, home / "installation.lock")), ExitStack() as pending:
+            _exclude_standalone(home)
             active, previous = _current(home, pointer) if pointer.exists() else (None, None)
             if active is None and (command != "install" or (home / "entry").exists()):
                 raise _conflict()

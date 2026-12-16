@@ -47,6 +47,17 @@ Sem recurso de release, `kind=development` e commit e tag são nulos.
 Uma identidade de release inconsistente gera erro. Para verificação externa,
 atualização por kit e preservação de dados consulte o [guia](../how-to/installation.md).
 
+Na [instalação gráfica Windows](../how-to/windows-installer.md),
+`distribution` informa `installation.manager=standalone` quando o pacote
+privado, a versão ativa e o digest do launcher correspondem. `executable`
+indica `bin\aag.exe` e `interpreter` mostra o Python da versão selecionada.
+O onboarding usa o executável estável para o MCP. Em `executable_mismatch`,
+confira o comando da IDE e repare a instalação antes de tentar novamente.
+Não declare `standalone` via `--manager`. Use o assistente para manutenção
+da instalação e a superfície de aplicativos do Windows para desinstalar.
+Os comandos `upgrade`, `rollback` e `uninstall` acima são do modo gerenciado
+com `entry/`. A reversão de uma execução de `onboard` continua separada.
+
 ## Workspace, demanda e worktree
 
 Opções globais precedem o comando. Use o mesmo `--config FILE`, runtime e

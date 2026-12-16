@@ -7,9 +7,11 @@ description: Set up Agnostic Agent Governance for an IDE or agent, diagnose its 
 
 1. Establish the requested operation, active host, agent surface, terminal,
    workspace anchor and permitted locations. Keep diagnosis read-only.
-   Use a trusted absolute AAG executable. Check `--version`, `distribution`
-   and `onboard --help`. If missing, old or incompatible, follow
-   [installation](references/installation.md) first. No MCP connection is needed.
+   On Windows check [installation](references/installation.md) first for
+   standalone AAG. Reuse its approved `bin/aag.exe` without any package manager
+   or Python setup. Check the trusted absolute executable with `--version`,
+   `distribution` and `onboard --help`. For missing or incompatible tools use
+   the same reference. No MCP connection is needed.
 2. Run `onboard inspect` and use its report. Preserve compatible components.
    For changes use [host configuration](references/host-configuration.md).
    Present the selected projects, destinations, capabilities and conflicts.

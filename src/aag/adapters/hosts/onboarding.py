@@ -27,6 +27,7 @@ class HostProjection:
     diagnostics: list[str] = field(default_factory=list)
     assisted: dict[str, str] = field(default_factory=dict)
     skills: dict[str, str] = field(default_factory=dict)
+    preserved: list[Path] = field(default_factory=list)
 
 
 def _location(home: Path, variable: str, fallback: str) -> Path:
@@ -96,6 +97,7 @@ def _skills(result: HostProjection, scope: str, root: Path, alternatives: set[Pa
         resources[name] = texts
     for name, files in resources.items():
         directory = root / name
+        start, prior_conflicts = len(result.targets), len(result.conflicts)
         for relative, content in files.items():
             validate_relative_target(relative)
             path = directory / relative
@@ -114,6 +116,11 @@ def _skills(result: HostProjection, scope: str, root: Path, alternatives: set[Pa
             check_inventory(directory, files, ".")
         except GovernanceError:
             result.conflicts.append("skill_directory_conflict")
+        if len(result.conflicts) != prior_conflicts:
+            # A skill and its references form a unit. Never patch part of a
+            # customized or third-party skill even if other files are missing.
+            del result.targets[start:]
+            result.preserved.append(directory)
         if name not in external:
             for other in sorted(alternatives - {root}):
                 existing = read(other / name / "SKILL.md")
@@ -122,6 +129,20 @@ def _skills(result: HostProjection, scope: str, root: Path, alternatives: set[Pa
                         result.diagnostics.append("skill_duplicate")
                     else:
                         result.diagnostics.append("skill_version_conflict")
+
+
+def personal_skills(hosts: list[str], home: Path, read, owned) -> HostProjection:
+    """Bootstrap only personal skills. No anchor, external selection or server."""
+    if any(host not in TARGETS for host in hosts):
+        raise GovernanceError("invalid_host_profile", "Select a supported personal host")
+    result = HostProjection()
+    # Multiple Copilot surfaces normally share a single personal directory.
+    roots = {_directories(host, home)[0] for host in hosts}
+    for root in sorted(roots):
+        if not root.is_relative_to(home) or root == home:
+            raise GovernanceError("unsafe_host_path", "Use onboarding for a custom directory outside the profile")
+        _skills(result, "user", root, roots, read, owned, {})
+    return result
 
 
 def project_host(

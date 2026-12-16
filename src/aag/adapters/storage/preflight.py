@@ -14,7 +14,7 @@ from aag.adapters.hosts import compatibility_report
 from aag.adapters.knowledge.config import load_connection
 from aag.contracts.capabilities import tool_names
 from aag.contracts.diagnostics import aggregate, item
-from aag.contracts.distribution import NAME, identity
+from aag.contracts.distribution import NAME, embedded_root, identity
 from aag.domain.errors import GovernanceError
 from aag.packs import load_default_policy, load_manifest, load_workflow, read_pack_file
 
@@ -117,8 +117,10 @@ def inspect_context(paths, settings, projects, *, ecosystem, probe, mcp, host, h
     report = {"schema_version": "1", "paths": paths.to_dict(), "installation": identity(),
               "capabilities": capabilities().to_dict(), "native_hosts_validated": False,
               "mcp_tools": tool_names(ecosystem, settings), "ecosystem": ecosystem, "items": []}
-    item(report, "installation", "python_version", "passed" if sys.version_info[:2] in {(3, 12), (3, 13)}
-         else "warning", {"python": sys.version.split()[0]}, "CI covers Python 3.12 and 3.13.",
+    supported = (sys.version_info[:2] in {(3, 12), (3, 13)}
+                 or sys.version_info[:2] == (3, 14) and sys.platform == "win32" and embedded_root() is not None)
+    item(report, "installation", "python_version", "passed" if supported else "warning",
+         {"python": sys.version.split()[0]}, "Python 3.12 and 3.13, or private Windows 3.14.",
          "Use a supported isolated interpreter.")
     item(report, "config", "runtime_source", "passed", {"source": paths.source,
          "toml": paths.config_file.is_file(), "logging": settings.get("observability", {}).get("enabled", False)},

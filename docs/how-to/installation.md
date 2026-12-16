@@ -1,5 +1,23 @@
 # Instalar e escolher os caminhos locais
 
+## Instalar pelo assistente no Windows x64
+
+Na versão em desenvolvimento após 0.2.0, o
+[instalador gráfico](windows-installer.md) dispensa terminal, Python prévio,
+pip e gerenciadores de pacotes. Use apenas o artefato autorizado para seu
+ambiente. A promoção oficial do EXE ainda está pendente.
+
+Escolha uma pasta local gravável e separada de projetos, outros ambientes e
+instalações. Selecione os clientes nos quais deseja preparar as skills. Após
+a validação, abra a IDE e prossiga no passo 3 abaixo. O assistente já inclui
+o pack com `initialize-aag` e suas referências. Sem cliente selecionado,
+execute o assistente novamente para preparar o perfil desejado.
+
+Para coexistir com uv, pipx, venv ou kit, mantenha a pasta e os dados
+separados. Para copiar o estado compatível, consulte o procedimento de
+migração no guia do assistente. Pare os escritores antes da cópia e confira
+a configuração da IDE na primeira janela.
+
 ## Começar pela IDE
 
 Se seu canal aprovado disponibiliza uma versão com onboarding, use a
@@ -24,8 +42,8 @@ O arquivo `aag-skills-<versão>.zip` contém os diretórios canônicos completos
 para distribuição interna e instalação assistida. Verifique-o da mesma forma.
 Para instalar no escopo pessoal com os nomes protegidos pelo prefixo do AAG,
 use o onboarding. Não extraia esse pacote diretamente sobre skills pessoais.
-Os ZIPs de skills contêm orientação. Para instalar o executável offline, use
-o kit Windows compatível descrito na opção B.
+Os ZIPs de skills contêm orientação. Para instalar o executável offline,
+use o assistente autorizado ou o kit Windows compatível descrito na opção B.
 
 ## Escolher a instalação do executável
 
@@ -439,6 +457,9 @@ adicionais. Em `installation_conflict`, confira manualmente a sintaxe, o
 `runtime_dir` e a existência de links. O doctor verifica a configuração efetiva.
 
 ## Atualizar e reverter o executável
+
+Para a instalação com `bin\aag.exe` abra o [assistente do Windows](windows-installer.md).
+Os comandos abaixo se aplicam ao modo gerenciado com `entry/`.
 
 Pare os servidores MCP e escritores antes da troca. Garanta que não há
 operações em curso. Passe a configuração e os overrides de runtime usados

@@ -14,6 +14,34 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  windows-installer:
+    name: Windows x64 standalone (unsigned development)
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      PYTHONIOENCODING: utf-8
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14.11'
+          architecture: x64
+      - run: python -m pip install --only-binary=":all:" --require-hashes -r .github/wheel-build.txt
+      - run: python -m build --no-isolation --wheel
+      - uses: ./.github/actions/windows-installer
+        with:
+          mode: development
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          if-no-files-found: error
+          name: aag-windows-x64-unsigned-development-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            installer/*.exe
+            installer/checks.json
+
   quality:
     name: Python ${{ matrix.python }} / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}

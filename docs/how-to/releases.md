@@ -77,14 +77,65 @@ git tag -s "$tag" -m "AAG $tag" HEAD
 git verify-tag "$tag"
 test "$(git rev-parse "$tag^{commit}")" = "$(git rev-parse HEAD)"
 git push origin "refs/tags/$tag"
-gh workflow run release.yml --ref main -f tag="$tag"
+gh workflow run release.yml --ref main -f tag="$tag" -f profile=standard
 ~~~
+
+## Escolher o perfil e proteger a assinatura Windows
+
+O perfil padrão `standard` mantém wheel, quatro kits, dois ZIPs de skills,
+relatórios e checksums. Ele rejeita qualquer EXE e dispensa a infraestrutura
+de assinatura. No CI, a [validação Windows](../../.github/workflows/ci.yml)
+gera um instalador de desenvolvimento sem assinatura. O
+[artefato temporário do Actions](https://docs.github.com/en/actions/tutorials/store-and-share-data)
+`aag-windows-x64-unsigned-development-RUN-TENTATIVA` contém esse executável
+e `checks.json`. Confira o hash do EXE e o commit testado do run. Em
+[`pull_request`](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request),
+`GITHUB_SHA` identifica a revisão que combina o PR com a base. O artefato
+de teste não é promovido. A release v0.2.0 continua sem instalador.
+
+Use `-f profile=windows-signed` no lugar de `-f profile=standard` apenas
+quando a publicação do [instalador](windows-installer.md) tiver autorização
+própria. A configuração de assinatura ainda depende do mantenedor.
+
+1. Proteja o environment `windows-signing` para a mesma `main` e workflow,
+   com aprovação humana e sem bypass. Aplique as regras acima de revisão,
+   inclusive o registro explícito de eventual exceção de mantenedor único.
+   Configure uma variável pública de **repositório** `WINDOWS_SIGN_THUMBPRINT`
+   com os 40 dígitos hexadecimais maiúsculos da impressão digital do
+   certificado de assinatura de código aprovado. Configure a variável do
+   **ambiente** `WINDOWS_TIMESTAMP_URL` com a URL HTTPS do serviço RFC 3161.
+   Mantenha ambas estáveis durante todo o run e suas retomadas.
+2. Provisione um runner Windows x64 efêmero e isolado, label `windows`,
+   [grupo restrito](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/manage-access)
+   `aag-windows-signing`, exclusivo deste workflow em `main`. Aplique
+   [isolamento do runner](https://docs.github.com/en/actions/reference/security/secure-use)
+   também fora do YAML. Bloqueie acesso de PRs e outros workflows. Se o
+   plano ou a conta não oferecerem esse controle, mantenha `standard`.
+   Disponibilize no PATH o SignTool do SDK Windows aprovado, o certificado
+   em `CurrentUser\My` e a chave não exportável em provedor protegido.
+   Restrinja seu uso ao job aprovado. Não coloque chaves nos artefatos,
+   no repositório, em variáveis ou em argumentos.
+3. Antes de autorizar `sign`, confira o commit, a tag, o digest do wheel e
+   as seis provas. O [job Windows](../../.github/actions/windows-installer/action.yml)
+   usa esse mesmo wheel, assina o launcher antes do inventário e solicita
+   ao Inno Setup assinatura com SHA-256 e carimbo de tempo antes de calcular
+   o digest do EXE. Um novo worker hospedado, sem acesso à chave, compara
+   esse hash e verifica [Authenticode](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.security/get-authenticodesignature),
+   identidade e [carimbo de tempo](https://learn.microsoft.com/en-us/dotnet/api/system.management.automation.signature)
+   antes de rodar o instalador.
+4. Confira em `proof-windows-installer` os checks, digest do launcher e
+   manifesto, signer, Python privado, tamanhos e tempos. Exija todas as
+   provas do perfil, inclusive outra unidade local (W04). O job de
+   desenvolvimento pode omitir W04 sem uma segunda unidade. A ausência
+   de assinatura ou prova obrigatória interrompe o perfil assinado e não
+   autoriza uma troca de perfil durante uma recuperação.
 
 ## Conferir o candidato
 
 - O build confere repositório, evento, branch protegida, workflow,
   commit e tag. Exporta os fontes desse commit, gera `aag/contracts/build.json`
-  e constrói um único wheel. A proveniência interna é uma declaração.
+  e constrói um único wheel com as [ferramentas fixadas](../../.github/wheel-build.txt).
+  A proveniência interna é uma declaração.
   Verifique o SHA-256 externo antes de confiar no arquivo recebido.
 - Os seis jobs de prova instalam pelo nome via índice local com uv, pipx e
   pip e exercitam os perfis mínimo e MCP. Os jobs Windows x64 constroem e
@@ -104,6 +155,9 @@ gh workflow run release.yml --ref main -f tag="$tag"
   de `SHA256SUMS` no log de `seal`. Em Linux use `sha256sum -c SHA256SUMS`
   na pasta baixada. A matriz descreve runners, sem homologar a rede,
   permissões ou IDEs corporativas.
+  No perfil assinado, confira também a linha `standalone`, o certificado
+  e o digest do `aag-<versão>-windows-x64-setup.exe` após assinatura.
+  Somente o GitHub Releases recebe esse executável.
 - Antes de aprovar cada job confira o mesmo run, revisão e digests. O
   primeiro prepara e verifica um rascunho no GitHub. O segundo envia
   somente o wheel ao PyPI. O último confere o índice, os

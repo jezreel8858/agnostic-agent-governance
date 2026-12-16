@@ -5,6 +5,7 @@ Se for seu primeiro contato, comece pela instalação e pelo
 
 ## Instalação e manutenção
 
+- [Instalar o AAG com o assistente do Windows x64](windows-installer.md).
 - [Inicializar, diagnosticar ou reparar pelo agente](initialize-aag.md).
 - [Executar o piloto do IntelliJ ou VS Code](onboarding-pilot.md).
 

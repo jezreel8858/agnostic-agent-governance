@@ -12,6 +12,11 @@ de versão não implica publicação automática em um registry.
   parâmetros. O roteamento vinculado valida a seleção do projeto.
 - A publicação futura verifica também os dois ZIPs de skills. Os controles de
   publicação continuam separados da geração e dos testes.
+- O [instalador Windows x64](docs/how-to/windows-installer.md) inclui o
+  wheel candidato, MCP e CPython privado. A instalação por usuário prepara
+  as skills dos clientes selecionados. A primeira janela continua responsável
+  pelos projetos e pelo vínculo MCP. A manutenção preserva `bin/aag.exe` como
+  entrada estável. A assinatura e a promoção oficial do EXE estão pendentes.
 
 ## 0.2.0 — Primeira versão distribuível
 

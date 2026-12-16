@@ -14,7 +14,7 @@ from aag.adapters.storage.onboarding import checked, digest, read_file, writable
 from aag.adapters.storage.paths import config_location, parse_settings, runtime_paths
 from aag.adapters.storage.preflight import inspect_pack
 from aag.contracts.capabilities import groups, tool_names
-from aag.contracts.distribution import identity, provenance
+from aag.contracts.distribution import embedded_root, identity, provenance, standalone_entry
 from aag.domain.errors import GovernanceError
 from aag.domain.work import require
 
@@ -53,6 +53,11 @@ def _configuration(raw, runtime, ecosystem):
 
 def _launcher(requested):
     # Only the actual CLI or its interpreter is eligible for an active stdio probe.
+    if embedded_root():
+        stable = standalone_entry()
+        require(stable, "executable_mismatch", "Start the active standalone installation or repair it")
+        entry = checked(requested or stable)
+        return entry, [], entry.is_file() and os.access(entry, os.X_OK), entry == stable
     invocation = Path(sys.argv[0]).absolute()
     if invocation.name.lower() not in {"aag", "aag.exe"} or not invocation.is_file():
         invocation = Path(sys.executable)

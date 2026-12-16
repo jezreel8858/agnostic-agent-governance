@@ -22,6 +22,29 @@ O manifesto descreve o projeto. A configuração local da máquina define
 caminhos, ecossistemas e conexões opcionais. O descritor de janela identifica
 o agrupamento escolhido e não concede permissões.
 
+## Perfil do instalador Windows x64
+
+Na [instalação por usuário](../how-to/windows-installer.md) a pasta escolhida
+é o `HOME` do AAG. O padrão sugerido é `%LOCALAPPDATA%\Programs\AAG`.
+O launcher `HOME\bin\aag.exe` define `AAG_CONFIG_FILE` para
+`HOME\config\config.toml` e remove `AAG_RUNTIME_DIR` do ambiente do
+subprocesso. As opções explícitas da CLI continuam disponíveis.
+Para manutenção, o TOML deve apontar para o runtime próprio da instalação.
+O valor inicial é `runtime_dir = "../runtime"`.
+
+| Local em `HOME` | Finalidade |
+|---|---|
+| `versions/<id>/` | CPython privado 3.14.11, dependências, AAG, metadados e manifesto da versão. |
+| `state/standalone.json` | Seleção ativa e anterior, identidade da instalação e recibos de integração. |
+| `state/installing.json`, `state/guard`, `installation.lock` | Recuperação de manutenção e proteção durante o uso. Não apague esses arquivos manualmente. |
+| `runtime/state/` | Bancos, histórico, inventários e recibos do onboarding, inclusive os das skills pessoais instaladas pelo assistente. |
+
+O interpretador privado executa os subprocessos internos e substitui
+`{python}` nos checks que usam esse marcador. Seus caminhos de importação são
+restritos. Para testes que dependam de bibliotecas ou módulos do projeto,
+configure o executável próprio do projeto no `argv` aprovado e confira o
+ambiente do processo filho. Não injete o checkout no runtime do AAG.
+
 ## Coordenação opcional
 
 Use o TOML externo do operador, separado dos arquivos de configuração da IDE.
@@ -78,6 +101,11 @@ do processo AAG. A aplicação resolve `argv`, timeout e digest da configuraçã
 antes da aprovação de `process.execute`. Mudar o manifesto depois de preparar
 uma tentativa invalida a configuração vinculada; prepare e revise um novo
 pedido.
+
+O exemplo pressupõe que o interpretador importe o módulo de teste no
+diretório atual. O [Python privado no Windows](#perfil-do-instalador-windows-x64)
+restringe essas importações. Nesse caso, indique o Python aprovado do
+projeto no primeiro argumento e valide o check no ambiente do cliente.
 
 Em uma tarefa bounded-change, a proposta referencia esses mesmos checks e
 declara `inputs` para evidência. O serviço inclui `.aag/project.yaml` no

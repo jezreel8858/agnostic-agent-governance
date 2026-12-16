@@ -237,13 +237,20 @@ def test_unsafe_server_input_preserved(tmp_path, document, code):
 
 
 def test_jsonc_and_unknown_ide_location_use_only_a_reviewable_snippet(tmp_path):
-    path = tmp_path / "ide/mcp.json"
-    _put(path, b'{// private\n"servers":{} }')
-    for result in (_prepare(tmp_path), _prepare(tmp_path, mcp_file=None)):
+    # macOS temporary paths legitimately include a /private/ component.
+    root = tmp_path / "private"
+    path = root / "ide/mcp.json"
+    original = b'{// operator-comment-canary\n"servers":{"other":{"env":{"KEY":"secret-canary"}}}}'
+    _put(path, original)
+    for result in (_prepare(root), _prepare(root, mcp_file=None)):
         assert "mcp_editor_required" in result.diagnostics
         assert not any(kind == "mcp" for _, _, kind in result.targets)
-        assert "private" not in result.assisted["mcp"]
-        assert "aag" in json.loads(result.assisted["mcp"])["servers"]
+        assert json.loads(result.assisted["mcp"]) == {"servers": {"aag": {
+            "command": str(root / "program files/aag.exe"),
+            "args": ["--workspace", str(root / "orçamento"), "mcp", "--window", "one",
+                     "--skill-scope", "user"],
+        }}}
+        assert path.read_bytes() == original
 
 
 def test_project_and_user_conflict_and_no_private_fields_in_shared_path(tmp_path):

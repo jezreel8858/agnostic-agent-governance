@@ -39,6 +39,10 @@ O AAG é um monólito modular em um pacote Python. Altere o componente responsá
 | `scripts/` | Ferramentas de manutenção do repositório. Nenhuma lógica de runtime indispensável deve ficar aqui. |
 | `scripts/release.py` e `scripts/publish.py` | Identidade, conferência e promoção em `.github/workflows/release.yml`. Política no [guia de release](../how-to/releases.md). |
 | `scripts/build_offline_kit.py` e `scripts/install.py` | Preparação dos ZIPs e bootstrap autônomo. `scripts/distribution_check.py` e `install_check.py` exercitam artefatos fora do checkout. |
+| `packaging/windows/` | Assistente Inno Setup, launcher estável e versões e digests do runtime privado. Decisão no [ADR 0016](decisions/0016-windows-installer.md). |
+| `scripts/build_windows_installer.py` e `scripts/windows_runtime.py` | Preparação do instalador a partir do wheel candidato. `windows_installer_check.py` e `windows_runtime_check.py` exercitam a instalação e o isolamento. |
+| `src/aag/adapters/standalone.py` e `standalone_files.py` | Ciclo da instalação privada, inventário, ativação, migração, recuperação e remoção por propriedade. |
+| `src/aag/adapters/hosts/standalone.py` | Prepara perfis pessoais selecionados com as projeções e os recibos do onboarding antes da primeira janela. |
 | `src/aag/contracts/distribution.py` | Identidade local e recurso de proveniência gerado no build oficial. |
 | `src/aag/adapters/installation_files.py` e `adapters/storage/schema.py` | Inventário dos ambientes e estruturas SQLite compartilhadas com a inspeção de compatibilidade. |
 

@@ -6,6 +6,12 @@ Use a mesma distribuição aprovada para o agente e o runtime.
 
 ## Primeira vez
 
+No Windows, se a organização disponibilizou o [instalador autossuficiente](windows-installer.md)
+e você selecionou o seu cliente, comece pelo passo 2. Se o assistente
+indicou uma colisão, confira a pasta preservada antes de usar a skill.
+O instalador prepara as skills pessoais. O vínculo com o servidor MCP e a
+admissão dos projetos aguardam a seleção da janela e a sua autorização.
+
 1. Obtenha `aag-initialize-skill-<versão>.zip` do canal aprovado, inclusive
    do espelho interno. Compare o SHA-256 do arquivo com a referência independente
    antes de extrair. Preserve a pasta `initialize-aag` com `SKILL.md` e
@@ -43,7 +49,18 @@ caminho exato no cliente. A inicialização instala todas as skills do
 manifesto e suas referências. As de trabalho recebem prefixo `aag-` no modo
 pessoal. A skill de inicialização mantém o nome original.
 
-No Windows com outro disco, escolha um Python 3.12 ou 3.13 aprovado, uma
+No Windows com o instalador autossuficiente use `bin\aag.exe` do diretório
+aprovado, mesmo quando o terminal encontrar outra instalação. A skill pode
+consultar a localização da instalação por usuário. Confira no relatório de
+`distribution` o campo `installation.manager` com valor `standalone`, o
+`executable` estável e o `interpreter` privado. Mantenha esse executável no
+MCP e use o mesmo diretório em `--home`. Não é necessário instalar Python,
+pip ou uv. Para reparar o runtime, abra o instalador aprovado. Prepare apenas
+os hosts que serão usados. As três superfícies Copilot costumam compartilhar
+uma pasta pessoal. Uma instalação em outro perfil ou gerenciador conserva seu
+próprio inventário e pode exigir conciliação manual.
+
+Nos canais que exigem Python, escolha um Python 3.12 ou 3.13 aprovado, uma
 pasta temporária gravável e um runtime privado fora de todos os checkouts.
 A skill consulta o executável absoluto, inclusive em instalações uv, pipx,
 venv ou kit. Na falta de uma instalação compatível, siga o [procedimento
@@ -73,6 +90,8 @@ das cópias](skill-imports.md) antes de selecionar outra versão.
 Exemplo PowerShell para um agente ou operador sem atalho. As variáveis e
 caminhos abaixo são sintéticos. Substitua pelo executável aprovado da versão
 em desenvolvimento e pelo arquivo informado pelo editor MCP do Copilot.
+Para a instalação gráfica, use o executável em `bin\aag.exe` e seu próprio
+diretório de instalação em `--home`.
 
 ~~~powershell
 $aag = 'D:\Ferramentas AAG\entry\Scripts\aag.exe'

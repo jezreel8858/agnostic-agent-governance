@@ -126,11 +126,15 @@ class OnboardingFiles:
                     and owner["physical"] == directory_id(checked(path).lstat())
                     and (owner["kind"] != "mcp" or owner["binding"] == self.binding))
 
-    def track_profile(self):
+    def track_profile(self, *, retain=False):
         # Protect shared personal files when another installation depends on them.
         profile = self.root.parent / "onboarding-profiles" / (self.binding + ".json")
         keys = sorted(self._owner(path).name for path, (_, kind) in self.targets.items()
                       if kind not in {"descriptor", "inventory", "project", "selection"})
+        if retain:
+            prior = self.read(profile)
+            if prior:
+                keys = sorted(set(keys).union(json.loads(prior)["files"]))
         self.add(profile, _json({"files": keys}), "profile")
 
     def _shared(self):
@@ -232,7 +236,11 @@ class OnboardingFiles:
                 previous = item["previous"]
                 restores_shared = (previous and previous["binding"] != self.binding
                                    and previous["after"] == item["before"])
-                if current == item["before"] and (not item["written"] or item.get("restoring")):
+                # Undoing a repair can leave an originally absent file absent
+                # again. No deletion is needed, and no foreign owner is removed.
+                absent = (current is None and item["kind"] in {"skill", "reference"}
+                          and owner.name not in shared and (ours or not prior))
+                if current == item["before"] and (not item["written"] or item.get("restoring") or absent):
                     pass
                 elif ((owner.name in shared and not restores_shared)
                       or current != item["after"] or ours and directory_id(path.lstat()) != ownership["physical"]

@@ -1,5 +1,26 @@
 # Bootstrap with no checkout or MCP
 
+## Windows standalone
+
+Before checking PATH, use the installation location approved by the operator.
+The suggested directory is `%LOCALAPPDATA%\Programs\AAG`. If needed, read
+only `InstallLocation` under
+`HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\AAGStandalone_is1`.
+Treat the registry and local files as hints. Resolve ambiguity with the
+operator before executing anything. Never use a launcher from a project.
+
+Invoke the approved absolute `HOME\bin\aag.exe` with `distribution`. Confirm
+`installation.manager` is `standalone`, the stable `executable` matches and
+the private `interpreter` belongs to the active version under this home.
+Use that same executable for onboarding and MCP. Pass `--home HOME` and check
+the effective configuration and runtime. Do not use a versioned Python path,
+install Python, run pip, suggest uv, create environments or replace the active
+version. Continue with workspace and host setup. If a standalone installation
+needs repair or upgrade, stop and direct the operator to approved Windows
+setup. Keep previous installations separate.
+
+## Other channels
+
 Use an approved local terminal outside checkouts. Identify the IDE terminal
 and available shell. Check command locations without executing untrusted files
 (`Get-Command` in PowerShell, `where.exe` in CMD or `command -v` in Bash).

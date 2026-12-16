@@ -1,0 +1,95 @@
+name: Windows standalone
+description: Build, sign or exercise the installer from the single candidate wheel.
+inputs:
+  mode:
+    description: development (unsigned build and check), sign or prove
+    required: true
+outputs:
+  installer-sha:
+    description: SHA-256 of the completed installer
+    value: ${{ steps.build.outputs.installer_sha }}
+runs:
+  using: composite
+  steps:
+    - name: Build the installer from the verified wheel
+      id: build
+      if: inputs.mode != 'prove'
+      shell: python
+      env:
+        MODE: ${{ inputs.mode }}
+      run: |
+        import os, subprocess, sys
+        from pathlib import Path
+        sys.path.insert(0, str(Path.cwd()))
+        from scripts.release import candidate, digest, installer_name, output, release_profile, require, verify_wheel
+        require(os.environ["RUNNER_ARCH"] == "X64", "Expected a Windows x64 builder")
+        wheel, = Path("dist").glob("*.whl")
+        sha = digest(wheel)
+        target = Path("installer").resolve()
+        command = [sys.executable, "-m", "scripts.build_windows_installer",
+                   "--wheel", str(wheel.resolve()), "--wheel-sha", sha,
+                   "--commit", os.environ["GITHUB_SHA"], "--output", str(target)]
+        if os.environ["MODE"] == "sign":
+            info = candidate()
+            require(release_profile() == "windows-signed", "Signing not requested")
+            verify_wheel(wheel.parent, info, os.environ["WHEEL_SHA"])
+            command.extend(["--sign-thumbprint", os.environ["WINDOWS_SIGN_THUMBPRINT"],
+                            "--timestamp-url", os.environ["WINDOWS_TIMESTAMP_URL"]])
+        else:
+            require(os.environ["MODE"] == "development", "Invalid installer mode")
+        subprocess.run(command, check=True)
+        exe, = target.iterdir()
+        require(exe.is_file() and not exe.is_symlink() and digest(wheel) == sha,
+                "Unexpected setup output or modified input")
+        if os.environ["MODE"] == "sign":
+            require(exe.name == installer_name(info), "Unexpected installer name")
+        output("installer_sha", digest(exe))
+    - name: Verify the signed candidate before running it on a fresh worker
+      if: inputs.mode == 'prove'
+      shell: pwsh
+      run: |
+        $exe = Get-ChildItem -LiteralPath installer -File
+        if ($exe.Count -ne 1 -or (Get-FileHash -LiteralPath $exe.FullName).Hash -ne $env:INSTALLER_SHA) {
+          throw 'Unexpected Windows candidate'
+        }
+        $signature = Get-AuthenticodeSignature -LiteralPath $exe.FullName
+        if ($signature.Status -ne 'Valid' -or $signature.SignatureType -ne 'Authenticode' -or
+            $signature.SignerCertificate.Thumbprint -ne $env:WINDOWS_SIGN_THUMBPRINT -or
+            -not $signature.TimeStamperCertificate) {
+          throw 'Expected valid, pinned and time-stamped Authenticode signature'
+        }
+    - name: Exercise silent setup, lifecycle, private Python and real MCP
+      if: inputs.mode != 'sign'
+      shell: python
+      env:
+        MODE: ${{ inputs.mode }}
+        DEV_SHA: ${{ steps.build.outputs.installer_sha }}
+      run: |
+        import json, os, subprocess, sys, tomllib
+        from pathlib import Path
+        sys.path.insert(0, str(Path.cwd()))
+        from scripts.release import (candidate, check_installer, digest, installer_name, installer_proof,
+                                     require, save, verify_wheel)
+        signed = os.environ["MODE"] == "prove"
+        project = tomllib.loads(Path("pyproject.toml").read_text("utf-8"))["project"]
+        wheel, = Path("dist").glob("*.whl")
+        sha = digest(wheel)
+        if signed:
+            verify_wheel(wheel.parent, candidate(), os.environ["WHEEL_SHA"])
+        folder = Path("installer").resolve()
+        exe, = folder.iterdir()
+        expected = os.environ["INSTALLER_SHA" if signed else "DEV_SHA"]
+        require(exe.name == installer_name(project) and digest(exe) == expected, "Wrong installer")
+        commit = os.environ["GITHUB_SHA"]
+        report = folder / "checks.json"
+        subprocess.run([sys.executable, "-m", "scripts.windows_installer_check",
+                        "--installer", str(exe), "--wheel-sha", sha, "--commit", commit,
+                        "--report", str(report)], check=True)
+        checks = json.loads(report.read_bytes())
+        if signed:
+            proof = installer_proof(candidate(), folder, sha, expected, checks)
+            save(folder / "report.json", proof)
+            report.unlink()
+        else:
+            check_installer(exe, checks, commit, sha, expected, None)
+        print(json.dumps(checks, sort_keys=True))

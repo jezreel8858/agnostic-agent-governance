@@ -6,9 +6,15 @@
 ambiente sem uma sequência de comandos manuais quando o host e as
 permissões permitirem.
 
+No **Windows x64**, o [instalador gráfico em desenvolvimento](docs/how-to/windows-installer.md)
+inclui Python privado, AAG, MCP e todas as skills canônicas. Após o download,
+a instalação por usuário funciona offline. Escolha a pasta e os clientes no
+assistente e comece pelo passo 2. O EXE de teste sem assinatura exige um
+ambiente autorizado. A publicação oficial continua pendente.
+
 1. Disponibilize a [skill initialize-aag](docs/how-to/initialize-aag.md) verificada uma vez.
 2. Abra o projeto principal na IDE.
-3. Invoque `/initialize-aag` ou peça ao agente que use essa skill.
+3. Peça ao agente que use a skill `initialize-aag`. Se o cliente suportar, use `/initialize-aag`.
 4. Confira os projetos, as mudanças e as permissões. Decida quais admitir.
 5. Reinicie o MCP se indicado e abra um chat novo para trabalhar.
 
@@ -68,6 +74,10 @@ instalar ou executar o núcleo; worktrees e operações que dependem de Git
 exigem o executável Git local.
 
 ### Windows corporativo offline
+
+O [guia do instalador](docs/how-to/windows-installer.md) descreve o novo
+percurso sem terminal e sem Python prévio. Se a organização distribui o
+kit ZIP, siga as instruções abaixo em uma pasta dedicada ao kit.
 
 Obtenha o kit Windows x64 do seu Python e perfil. **Antes de executar**,
 compare o SHA-256 do ZIP com o digest do canal aprovado independente seguindo

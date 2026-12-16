@@ -21,3 +21,4 @@ Mudanças futuras devem atualizar o status ou indicar o registro que as substitu
 | [0013](0013-parallel-work.md) | Identidade da demanda, coordenação local e isolamento da edição. |
 | [0014](0014-python-distribution.md) | Distribuição por wheel e kits com Python aprovado e critérios para reavaliar um executável autossuficiente. |
 | [0015](0015-onboarding.md) | Bootstrap autônomo, configuração determinística e contexto de host. |
+| [0016](0016-windows-installer.md) | Instalador Windows por usuário com Python privado, manutenção local e assinatura. |

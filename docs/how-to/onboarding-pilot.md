@@ -14,6 +14,27 @@ aprovadas. Não envie dados privados para o repositório ou para o PR.
 - Abra onze repositórios sintéticos. Reserve outra raiz para testar exclusão
   e uma segunda janela. Conserve uma cópia privada da configuração anterior.
 
+## Validar a instalação gráfica antes da primeira janela
+
+1. Em uma VM limpa autorizada, use uma conta padrão sem Python, pip, uv ou
+   pipx. Obtenha o [instalador de teste](windows-installer.md) conferido pela
+   equipe responsável e desligue a rede da VM após o download. Mantenha os
+   controles do Windows e as políticas da organização. Registre separadamente
+   bloqueios antes da abertura do assistente e falhas de validação.
+2. Instale pelo assistente em uma unidade local permitida. Selecione o
+   Copilot do cliente avaliado. Confira o resumo, a conclusão, a presença
+   de `initialize-aag` e das referências pessoais. Antes de abrir o projeto,
+   confirme a ausência de novos servidores MCP e manifestos nos projetos.
+   Registre a revisão, o SHA-256, a assinatura observada, o tamanho e o tempo.
+3. Repita em máquina corporativa de teste que já use uv. Preserve o ambiente
+   existente e compare os dados de origem antes e depois. Em ensaio separado,
+   pare todos os escritores e avalie a migração explícita de uma cópia
+   descartável. Confirme o destino do TOML e a leitura do histórico.
+4. Ao retomar a rede conforme a política, abra a IDE. Confira que a skill usa
+   o `bin\aag.exe` esperado e que o agente reconhece `standalone`. Observe o
+   carregamento nativo no cliente antes de continuar. Se a organização bloquear
+   o EXE, interrompa esse ensaio e registre o canal alternativo autorizado.
+
 ## IntelliJ IDEA e Copilot
 
 1. Identifique a versão do Copilot e abra seu editor de configuração MCP.
@@ -58,6 +79,11 @@ se o cliente exige aprovação de ferramentas ou confiança na pasta.
   anterior, as skills independentes, bancos e worktrees.
 - Registre duração, chamadas, reinícios, intervenções e códigos de falha.
   Não deduza consumo de créditos do tamanho das respostas.
+- Para o EXE, confira a recusa de manutenção com o servidor ativo. Após
+  fechá-lo, teste reparo, atualização e reversão compatível com artefatos
+  aprovados. Confirme a estabilidade do caminho MCP e a preservação do TOML,
+  dos inventários e bancos. Desinstale pelo Windows e coteje o relatório com
+  os arquivos alterados e os dados originais.
 
 ## Prova automatizada complementar
 
