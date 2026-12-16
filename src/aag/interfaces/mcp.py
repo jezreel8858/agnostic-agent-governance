@@ -26,6 +26,7 @@ from aag.contracts.capabilities import PlanStatusView, tool_names
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
 from aag.domain.tasks import MAX_PROPOSAL_REVISION
+from aag.interfaces.discovery_cache import DiscoveryCache
 from aag.interfaces.documents import register_queries
 from aag.interfaces.observations import Observation
 
@@ -68,9 +69,10 @@ def instructions(tools: set[str], *, bound=False, skill_scope: str | None = None
                      "Otherwise select explicitly via ecosystem_projects.")
     if bound:
         if not skill_scope:
-            parts.append("Use workspace_inventory() once for the bound window. Select one unambiguous "
-                         "project and pass its context as work_context. Reuse valid references. "
-                         "On inventory_conflict reread once, verify identity and never replay effects.")
+            parts.append('When context is missing use workspace_inventory(observe="auto"). '
+                         'Reuse valid contexts as work_context. For an unknown target observe="force" '
+                         'once. Clarify ambiguous projects or windows. Candidates need CLI admission. '
+                         'On inventory_conflict reread once, verify identity and never replay effects.')
         parts.append("Use work_context status then claim for edits. Never guess sessions or fall back "
                      "to the main checkout. Approvals stay in the operator CLI.")
         if "project_resolve" in tools:
@@ -157,6 +159,14 @@ def create_server(
     guidance = instructions(enabled, bound=bound is not None, skill_scope=skill_scope)
     server = FastMCP("Agnostic Agent Governance", instructions=guidance)
     selection = ContextVar("work_context", default=None)
+    discovery = DiscoveryCache()
+
+    def session():
+        try:
+            return server.get_context().session
+        except ValueError:
+            # Direct FastMCP.call_tool calls have no client connection.
+            return None
 
     def parallel(window):
         if bound is not None:
@@ -191,7 +201,9 @@ def create_server(
 
         @wraps(handler)
         async def routed(**inputs):
-            trace = Observation("mcp", handler.__name__, sink)
+            # Observation is read-only even when the optional local metric writer is enabled.
+            observing = handler.__name__ == "workspace_inventory" and inputs.get("observe", "off") != "off"
+            trace = Observation("mcp", handler.__name__, None if observing else sink)
             token = selection.set(inputs.pop("work_context", None))
             try:
                 if inspect.iscoroutinefunction(handler):
@@ -255,27 +267,19 @@ def create_server(
             raise GovernanceError("documents_disabled", "Enable document queries")
         return parallel(request["window"]).request(request)
 
-    @ecosystem_tool
-    def workspace_inventory(window: str = default_window, refresh: bool = False) -> dict[str, Any]:
-        """List admitted projects and contexts. Only refresh=true consults the configured source."""
-        windows = parallel(window).windows
-        if refresh:
-            return windows.refresh()
-        return windows.inventory(windows.selected())
-
-    @ecosystem_tool
-    async def workspace_roots(window: str = default_window) -> dict[str, Any]:
-        """Refresh admitted folders via negotiated roots/list. Missing roots never remove projects."""
+    def negotiated_roots(client):
         from mcp.types import ClientCapabilities, RootsCapability
 
-        if bound is not None:
-            await asyncio.to_thread(parallel(window).windows.check_roots)
-        session = server.get_context().session
-        if not session.check_client_capability(ClientCapabilities(roots=RootsCapability())):
-            raise GovernanceError("roots_unavailable", "Use the operator inventory or a workspace file")
+        # listChanged is optional. FastMCP 1.x has no public connection-scoped
+        # notification hook for roots, so discovery also works entirely on demand.
+        if client is not None and client.check_client_capability(ClientCapabilities(roots=RootsCapability())):
+            return partial(list_roots, client)
+        return None
+
+    async def list_roots(client):
         try:
             async with asyncio.timeout(10):
-                roots = (await session.list_roots()).roots
+                roots = (await client.list_roots()).roots
         except Exception as exc:
             raise GovernanceError("roots_unavailable", "Check client support for roots") from exc
         if not roots or len(roots) > 128:
@@ -285,8 +289,49 @@ def create_server(
             uri = urlsplit(str(root.uri))
             if uri.scheme != "file" or uri.netloc or uri.query or uri.fragment:
                 raise GovernanceError("invalid_root", "Select direct local folders")
-            folders.append(Path(url2pathname(uri.path)))
-        return await asyncio.to_thread(parallel(window).windows.refresh, folders=folders)
+            try:
+                folders.append(Path(url2pathname(uri.path)))
+            except (OSError, ValueError) as exc:
+                raise GovernanceError("invalid_root", "Select direct local folders") from exc
+        return folders
+
+    @ecosystem_tool
+    async def workspace_inventory(
+        window: str = default_window, refresh: bool = False,
+        observe: Literal["off", "auto", "force"] = "off",
+        modules: bool = False, target: str | None = None,
+    ) -> dict[str, Any]:
+        """List admitted contexts. Observe auto/force adds read-only changes (force bypasses cache).
+        Only when observing, request modules or supply a trusted absolute target path as a hint.
+        Legacy refresh can publish changes and requires observe=off.
+        """
+        if (refresh and observe != "off") or (observe == "off" and (modules or target is not None)):
+            raise GovernanceError("invalid_observation", "Observe separately from refresh")
+        windows = (await asyncio.to_thread(parallel, window)).windows
+        if refresh:
+            discovery.invalidate(session() or server, window)
+            return await asyncio.to_thread(windows.refresh)
+        if observe == "off":
+            inventory = await asyncio.to_thread(lambda: windows.inventory(windows.selected()))
+            if inventory["suspended"]:
+                discovery.invalidate(session() or server, window)
+            return inventory
+        client = session()
+        return await discovery.read(client or server, window, windows,
+                                    negotiated_roots=partial(negotiated_roots, client),
+                                    force=observe == "force", modules=modules, target=target)
+
+    @ecosystem_tool
+    async def workspace_roots(window: str = default_window) -> dict[str, Any]:
+        """Refresh admitted folders via negotiated roots/list. Missing roots never remove projects."""
+        windows = (await asyncio.to_thread(parallel, window)).windows
+        await asyncio.to_thread(windows.check_roots)
+        client = session()
+        roots = negotiated_roots(client)
+        if roots is None:
+            raise GovernanceError("roots_unavailable", "Use the operator inventory or a workspace file")
+        discovery.invalidate(client, window)
+        return await asyncio.to_thread(windows.refresh, folders=await roots())
 
     if "memory_query" in enabled:
         register_queries(project_tool, invoke, Field)
@@ -494,8 +539,13 @@ async def _probe_window(executable, args, timeout, errlog):
         ClientSession(read, write) as client,
     ):
         init = await client.initialize()
-        tools = [tool.name for tool in (await client.list_tools()).tools]
+        discovered = (await client.list_tools()).tools
+        tools = [tool.name for tool in discovered]
         if not init.capabilities.tools or len(tools) != len(set(tools)) or not set(GROUPS["parallel"]) <= set(tools):
+            raise ValueError
+        schema = next(tool.inputSchema for tool in discovered if tool.name == "workspace_inventory")
+        if (schema.get("required") or schema["properties"]["observe"]["default"] != "off"
+                or set(schema["properties"]["observe"]["enum"]) != {"off", "auto", "force"}):
             raise ValueError
         response = await client.call_tool("workspace_inventory", {})
         inventory = response.structuredContent
@@ -605,7 +655,9 @@ async def _probe(root, report, timeout, errlog, phases):
                         raise ValueError("Unexpected tool schema")
                 route = {}
                 if binding:
-                    result = await client.call_tool("workspace_inventory", {})
+                    result = await client.call_tool("workspace_inventory", {"observe": "auto"})
+                    if result.isError or "observation" not in result.structuredContent:
+                        raise ValueError("Read-only observation unavailable")
                     project, = result.structuredContent["projects"]
                     route = {"work_context": project["context"]}
                     if report["ecosystem"]:

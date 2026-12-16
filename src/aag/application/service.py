@@ -469,7 +469,7 @@ def parallel_runtime(window="default", runtime_dir=None, config_file=None, *,
                       registered=registry.roots if registry else {}, check=check,
                       identity=identity, check_binding=check_binding,
                       open_project=open_project, initialize=initialize,
-                      load_project=load_project, check_config=check_config,
+                      load_project=load_project, check_config=check_config, validate_tree=worktrees.validate_checkout,
                       anchor=workspace_root(workspace) if workspace else None,
                       check_registered=(lambda alias, path: registry.check_project(
                           alias, _database(path, paths))) if registry else None)

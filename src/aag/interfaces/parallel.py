@@ -47,7 +47,9 @@ def add_commands(parser, commands, output):
                       help="Repeat for each absolute folder reviewed with --source roots (partial)")
     sync.add_argument("--inventory", type=Path)
     sync.add_argument("--dry-run", action="store_true")
-    sync.add_argument("--admit", metavar="DIGEST")
+    decision = sync.add_mutually_exclusive_group()
+    decision.add_argument("--admit", metavar="DIGEST")
+    decision.add_argument("--confirm", metavar="DIGEST", help="Confirm a preview without new admissions")
     command(workspace, "status")
     for action in ("create", "adopt", "revalidate"):
         child = command(tree, action)
@@ -95,7 +97,7 @@ def dispatch(args, ecosystem, load):
             return windows.setup(anchor, descriptor=args.descriptor, dry_run=args.dry_run)
         if args.action == "sync":
             return windows.sync(source=args.source, inventory=args.inventory, folders=args.root,
-                                dry_run=args.dry_run, admit=args.admit)
+                                dry_run=args.dry_run, admit=args.admit, confirm=args.confirm)
         return windows.inventory(windows.selected())
     if args.command == "worktree":
         options = {k: vars(args)[k] for k in ("branch", "path", "allow_dirty", "worktree_ref")

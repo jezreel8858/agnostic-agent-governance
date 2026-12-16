@@ -2,8 +2,11 @@
 
 import asyncio
 import json
+import os
 import sys
+from contextlib import asynccontextmanager
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from test_ecosystem_plans import artifact, link
@@ -13,6 +16,7 @@ from test_workspace_discovery import inventory, repository
 from aag.application.service import Ecosystem, doctor, initialize_project, parallel_runtime
 from aag.domain.errors import GovernanceError
 from aag.interfaces.cli import main
+from aag.interfaces.discovery_cache import DiscoveryCache
 from aag.interfaces.mcp import create_server, probe_transport, probe_window
 
 
@@ -142,6 +146,9 @@ def test_bound_ecosystem_intersects_every_lookup_and_rechecks_admission(profiles
             for entries in ([lb], [la, lb], [{**lb, "project_ref": original[1]["project_ref"]}]):
                 await call(server, "ecosystem_plan_status", "project_not_in_window", plan=artifact(entries))
         inventory(selected, a, b)
+        observed = await call(server, "workspace_inventory", observe="force", target=str(b))
+        assert observed["projects"] == only and "B" not in str(observed["observation"])
+        assert observed["observation"]["target"]["status"] == "outside_policy"
         assert (await call(server, "workspace_inventory", refresh=True))["projects"][0]["alias"] == "A"
         assert len((await call(server, "ecosystem_projects"))["projects"]) == 1
         (a / ".aag/project.yaml").rename(a / "offline")
@@ -200,3 +207,219 @@ def test_doctor_synthetic_bound_probe_never_opens_real_window(profiles, ecosyste
     assert report["items"][-1]["code"] == "mcp_stdio"
     assert not list(config.parent.rglob("coordination.sqlite3"))
     assert not (a / ".aag/workspace.yaml").exists()
+
+
+def registry(profiles, window="live"):
+    a, _, config = profiles
+    windows = parallel_runtime(window, workspace=a, config_file=config).windows
+    windows.setup(a)
+    windows.sync()
+    return windows
+
+
+class Roots:
+    """A roots-capable session without listChanged. A transport failure is never an empty selection."""
+
+    def __init__(self, *folders):
+        self.calls = 0
+        self.negotiations = 0
+        self.folders = folders
+
+    def check_client_capability(self, capability):
+        self.negotiations += 1
+        return capability.roots is not None and not capability.roots.listChanged
+
+    async def list_roots(self):
+        from mcp.types import ListRootsResult, Root
+
+        self.calls += 1
+        await asyncio.sleep(0)
+        if self.folders is None:
+            raise TimeoutError("must not leak")
+        return ListRootsResult(roots=[Root(uri=p.as_uri()) for p in self.folders])
+
+
+def test_observation_ttl_concurrency_and_connection_isolation(profiles, monkeypatch):
+    a, b, config = profiles
+    registry(profiles)
+    now = 100.0
+    monkeypatch.setattr("aag.interfaces.mcp.DiscoveryCache", lambda: DiscoveryCache(clock=lambda: now))
+    server = create_server(a, config_file=config, window="live")
+    first, second = Roots(a, b), Roots(a)
+    connection = SimpleNamespace(session=first)
+    monkeypatch.setattr(server, "get_context", lambda: connection)
+
+    async def observe(mode="auto", **kwargs):
+        return (await call(server, "workspace_inventory", observe=mode, **kwargs))["observation"]
+
+    async def scenario():
+        nonlocal now
+        baseline = await call(server, "workspace_inventory")
+        assert await call(server, "workspace_inventory", observe="off", refresh=False) == baseline
+        for args in ({"observe": "auto", "refresh": True}, {"observe": "force", "refresh": True},
+                     {"modules": True}, {"target": str(b)}):
+            await call(server, "workspace_inventory", "invalid_observation", **args)
+        assert first.calls == 0
+        results = await asyncio.gather(*(observe() for _ in range(3)))
+        assert first.calls == 1 and sum(item["cached"] for item in results) == 2
+        for item in results:
+            assert item["source"] == "roots" and item["coverage"] != "complete"
+            assert {"status": "new_candidate", "alias": "B"} in item["changes"]
+            assert "project_ref" not in str(item) and str(config.parent) not in str(item)
+        connection.session = second
+        other = await observe()
+        assert not other["cached"] and second.calls == 1 and '"B"' not in json.dumps(other)
+        connection.session = first
+        now += 4.9
+        assert (await observe())["cached"] and first.calls == 1
+        now += 0.2
+        assert not (await observe())["cached"] and first.calls == 2
+        first.folders = (a,)
+        assert not (await observe("force"))["cached"] and first.calls == 3
+        first.folders = (b, a)
+        found = await observe(target=str(b))
+        assert first.calls == 4 and not found["cached"] and found["changed"]
+        assert await call(server, "workspace_inventory") == baseline
+        await call(server, "workspace_inventory", refresh=True)
+        assert not (await observe())["cached"] and first.calls == 5
+        (a / ".aag/project.yaml").rename(a / "suspended")
+        suspended = await call(server, "workspace_inventory", observe="auto")
+        assert not suspended["projects"] and suspended["suspended"][0]["alias"] == "A"
+        (a / "suspended").rename(a / ".aag/project.yaml")
+        assert not (await observe())["cached"] and first.calls == 6
+        assert not (b / ".aag").exists()
+
+    asyncio.run(scenario())
+
+
+def test_unavailable_roots_retry_without_changing_admission(profiles, monkeypatch):
+    a, b, config = profiles
+    registry(profiles)
+    server = create_server(a, config_file=config, window="live")
+    host = Roots()
+    monkeypatch.setattr(server, "get_context", lambda: SimpleNamespace(session=host))
+
+    async def scenario():
+        before = await call(server, "workspace_inventory")
+        for folders in ((), None, (a,) * 129):
+            host.folders = folders
+            result = await call(server, "workspace_inventory", observe="auto")
+            event = result.pop("observation")
+            assert not event["available"] and not event["cached"] and "roots_unavailable" in event["issues"]
+            assert "must not leak" not in str(event)
+            assert result == before
+        host.folders = (a, b)
+        recovered = await call(server, "workspace_inventory", observe="auto")
+        assert recovered.pop("observation")["available"] and recovered == before and host.calls == 4
+
+    asyncio.run(scenario())
+
+
+def test_explicit_selection_observes_only_saved_file_and_does_not_write_metrics(profiles, monkeypatch):
+    a, b, config = profiles
+    config.write_text(config.read_text(encoding="utf-8") + "[observability]\nenabled=true\n", encoding="utf-8")
+    selected = setup(profiles, "locked", multi=False)
+    server = create_server(a, config_file=config, window="locked")
+    host = Roots(a, b)
+    monkeypatch.setattr(server, "get_context", lambda: SimpleNamespace(session=host))
+
+    def state():
+        return {p: p.stat().st_mtime_ns for p in config.parent.rglob("*") if p.is_file()}
+
+    async def scenario():
+        before = state()
+        for mode in ("auto", "force"):
+            report = await call(server, "workspace_inventory", observe=mode, target=str(b))
+            event = report["observation"]
+            assert event["source"] == "inventory" and not event["changes"]
+            assert event["target"]["status"] != "resolved" and '"B"' not in json.dumps(event)
+            assert [row["alias"] for row in report["projects"]] == ["A"]
+        assert state() == before and not (b / ".aag").exists()
+        stamp = selected.stat()
+        inventory(selected, b)
+        os.utime(selected, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+        assert selected.stat().st_size == stamp.st_size and selected.stat().st_mtime_ns == stamp.st_mtime_ns
+        after = (await call(server, "workspace_inventory", observe="auto"))["observation"]
+        assert not after["cached"] and after["changed"]
+        await call(server, "workspace_roots", "inventory_restricted")
+        unbound = create_server(a, config_file=config)
+        monkeypatch.setattr(unbound, "get_context", lambda: SimpleNamespace(session=host))
+        await call(unbound, "workspace_roots", "inventory_restricted", window="locked")
+        assert host.negotiations == host.calls == 0
+
+    asyncio.run(scenario())
+
+
+def test_old_roots_round_trip_cannot_publish_into_new_selection(profiles, monkeypatch):
+    a, b, config = profiles
+    windows = registry(profiles)
+    server = create_server(a, config_file=config, window="live")
+    selected = inventory(config.parent / "restricted.json", a)
+
+    class RacingHost(Roots):
+        async def list_roots(self):
+            await asyncio.to_thread(windows.sync, source="inventory", inventory=selected)
+            return await super().list_roots()
+
+    host = RacingHost(a, b)
+    monkeypatch.setattr(server, "get_context", lambda: SimpleNamespace(session=host))
+
+    async def scenario():
+        await call(server, "workspace_inventory", "inventory_conflict", observe="auto")
+        current = await call(server, "workspace_inventory", observe="auto")
+        assert current["observation"]["source"] == "inventory" and not current["observation"]["cached"]
+        assert host.calls == 1 and "B" not in [row["alias"] for row in current["projects"]]
+        assert not (b / ".aag").exists()
+
+    asyncio.run(scenario())
+
+
+def test_two_live_stdio_windows_restart_and_client_capabilities(profiles):
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
+    a, b, config = profiles
+    registry(profiles)
+    setup(profiles, "fixed", multi=False)
+    host = Roots(a)
+
+    @asynccontextmanager
+    async def connect(window, *, negotiate=True):
+        async def folders(_):
+            return await host.list_roots()
+
+        params = StdioServerParameters(
+            command=sys.executable, cwd=str(config.parent),
+            args=["-I", "-B", "-m", "aag", "--workspace", str(a), "--config", str(config),
+                  "mcp", "--window", window])
+        async with (stdio_client(params, errlog=sys.stderr) as (read, write),
+                    ClientSession(read, write, list_roots_callback=folders if negotiate else None) as client):
+            await client.initialize()
+            yield client
+
+    async def observe(client, mode="auto"):
+        response = await client.call_tool("workspace_inventory", {"observe": mode})
+        assert not response.isError, response.content
+        return response.structuredContent
+
+    async def scenario():
+        async with connect("live") as live, connect("fixed") as locked:
+            left, right = await asyncio.gather(observe(live), observe(locked))
+            assert left["window"] == "live" and right["window"] == "fixed"
+            assert left["observation"]["source"] == "roots" and right["observation"]["source"] == "inventory"
+            assert host.calls == 1
+            host.folders = (b, a)
+            await live.send_roots_list_changed()
+            # The public FastMCP API has no roots callback. Force must work regardless of delivery.
+            changed = await observe(live, "force")
+            assert {"status": "new_candidate", "alias": "B"} in changed["observation"]["changes"]
+            assert host.calls == 2 and changed["generation"] == left["generation"]
+            assert changed["projects"] == left["projects"] and not (b / ".aag").exists()
+        async with connect("live", negotiate=False) as restarted:
+            again = await observe(restarted)
+            assert again["projects"] == left["projects"] and again["observation"]["source"] == "registry"
+            assert not again["observation"]["cached"] and host.calls == 2
+            result = await restarted.call_tool("pending", {"work_context": left["projects"][0]["context"]})
+            assert not result.isError
+
+    asyncio.run(scenario())

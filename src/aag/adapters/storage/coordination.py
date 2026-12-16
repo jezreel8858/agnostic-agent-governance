@@ -76,9 +76,12 @@ class Coordination:
             require(version == expected, "inventory_conflict", "Refresh the window before syncing")
             if current == data:
                 return version
+            # Modules are a comparison baseline, never part of an access binding.
+            updated = version + int({k: v for k, v in current.items() if k != "modules"} !=
+                                    {k: v for k, v in data.items() if k != "modules"})
             conn.execute("INSERT OR REPLACE INTO windows VALUES(?,?,?,?)",
-                         (self.namespace, self.window, version + 1, canonical_json(data)))
-            return version + 1
+                         (self.namespace, self.window, updated, canonical_json(data)))
+            return updated
 
     @contextmanager
     def selected(self, snapshot, write=False):
@@ -168,6 +171,21 @@ class Coordination:
             work["links"] = [json.loads(r[0]) for r in conn.execute(
                 "SELECT data FROM links WHERE work_id=?", (work_id,))]
             return work
+
+    def observed_trees(self, snapshot, paths):
+        """Use the existing unique path index. Do not enumerate other sessions or leases."""
+        result = {}
+        with self.selected(snapshot) as conn:
+            for path in paths:
+                row = conn.execute(
+                    "SELECT trees.data FROM trees JOIN works ON works.work_id=trees.work_id "
+                    "WHERE trees.path=? AND works.scope=?",
+                    (str(portable_path(path)), snapshot["scope"])).fetchone()
+                if row:
+                    tree = json.loads(row[0])
+                    if Path(tree["path"]) == path:
+                        result[path] = tree
+        return result
 
     def link(self, snapshot, work_id, data):
         with self.selected(snapshot, True) as conn:

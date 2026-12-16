@@ -14,7 +14,7 @@ from aag.application.project import initialize, load_project
 from aag.domain.errors import GovernanceError
 
 
-@pytest.mark.parametrize("format", ["structured", "relative", "text", "missing"])
+@pytest.mark.parametrize("format", ["structured", "relative", "text", "missing", "truncated"])
 def test_jetbrains_negotiates_tools_uses_explicit_anchor_and_never_executes_vendor_actions(tmp_path, format):
     pytest.importorskip("mcp")
     anchor = tmp_path / "A"
@@ -56,6 +56,8 @@ def test_jetbrains_negotiates_tools_uses_explicit_anchor_and_never_executes_vend
                         result = {"content": [{"type": "text", "text": json.dumps(roots)}]}
                     elif format == "relative":
                         result = {"content": [], "structuredContent": {"result": roots}}
+                    elif format == "truncated":
+                        result = {"content": [], "structuredContent": {**roots, "truncated": True}}
                     elif format == "missing":
                         result = {"content": [], "structuredContent": {"roots": [{"name": str(anchor)}]}}
                     else:
@@ -89,8 +91,9 @@ def test_jetbrains_negotiates_tools_uses_explicit_anchor_and_never_executes_vend
             thread.join(timeout=5)
     assert calls == [(name, {"projectPath": str(anchor)})
                      for name in ("get_repositories", "get_project_modules")]
-    if format == "missing":
-        assert result["issues"] == ["anchor_not_reported", "modules_paths_missing", "repositories_paths_missing"]
+    if format in ("missing", "truncated"):
+        reason = "repositories_truncated" if format == "truncated" else "repositories_paths_missing"
+        assert result["issues"] == ["anchor_not_reported", "modules_paths_missing", reason]
         assert not result["complete"] and not result["projects"]
         assert not (anchor / ".aag/project.yaml").exists()
         return
