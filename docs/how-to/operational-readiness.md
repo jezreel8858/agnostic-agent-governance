@@ -1,13 +1,17 @@
 # Preparar o AAG antes de abrir a IDE
 
 Comece com a [instalação Windows](installation.md) em um diretório permitido.
-Use a conta que executará o servidor MCP. Em uma instalação mínima, omita
+Use a conta que executará o servidor MCP. O exemplo usa o kit. Para uv,
+pipx ou venv, substitua `$aag` pelo caminho absoluto do comando instalado.
+Confira versão e revisão com o registro aprovado da instalação. A declaração
+local do build não autentica o arquivo recebido. Em uma instalação mínima, omita
 `--mcp` do diagnóstico. O transporte opcional será pulado no ensaio.
 
 ~~~powershell
 $aag = 'D:\aag\entry\Scripts\aag.exe'
 $config = 'D:\aag\config\config.toml'
 & $aag --version
+& $aag distribution
 & $aag --config $config doctor --format human
 & $aag --config $config doctor --mcp --probe
 & $aag self-test --offline

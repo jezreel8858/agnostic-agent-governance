@@ -10,23 +10,11 @@ from uuid import uuid4
 
 from aag.adapters.storage.ecosystems import direct_entry
 from aag.adapters.storage.paths import portable_path
+from aag.adapters.storage.schema import initialize_coordination
 from aag.domain.errors import GovernanceError
 from aag.domain.serialization import canonical_json
 from aag.domain.work import change_lease, check_writer, participation, require, transition
 
-_TABLES = (
-    """CREATE TABLE windows (namespace TEXT, window TEXT, generation INTEGER, data TEXT,
-       PRIMARY KEY(namespace,window))""",
-    """CREATE TABLE works (work_id TEXT PRIMARY KEY, scope TEXT, reference TEXT,
-       request_id TEXT, status TEXT, UNIQUE(scope,request_id))""",
-    """CREATE TABLE sessions (session_ref TEXT PRIMARY KEY, work_id TEXT, role TEXT,
-       correlation TEXT, request_id TEXT, UNIQUE(work_id,request_id))""",
-    """CREATE TABLE trees (worktree_ref TEXT PRIMARY KEY, work_id TEXT, project_ref TEXT,
-       repository TEXT, path TEXT UNIQUE, physical TEXT UNIQUE, data TEXT, lease TEXT,
-       UNIQUE(work_id,repository))""",
-    """CREATE TABLE links (work_id TEXT, project_ref TEXT, worktree_ref TEXT,
-       data TEXT, PRIMARY KEY(work_id,project_ref,worktree_ref,data))""",
-)
 _EMPTY = {"generation": 0, "holder": None, "task_id": None, "expires": 0}
 
 
@@ -59,9 +47,7 @@ class Coordination:
             if version == 0 and write:
                 require(not connection.execute("SELECT 1 FROM sqlite_master").fetchone(),
                         "coordination_unknown", "Use an empty coordination database")
-                for ddl in _TABLES:
-                    connection.execute(ddl)
-                connection.execute("PRAGMA user_version=1")
+                initialize_coordination(connection)
             else:
                 require(version == 1, "coordination_version", "Check the installed AAG version")
             yield connection

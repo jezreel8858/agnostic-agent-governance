@@ -1,0 +1,224 @@
+name: AAG release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing stable tag at protected main HEAD (vMAJOR.MINOR.PATCH)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aag-release
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: ${{ inputs.tag }}
+  PYTHONIOENCODING: utf-8
+  PIP_DISABLE_PIP_VERSION_CHECK: '1'
+
+jobs:
+  build:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'jezreel8858/agnostic-agent-governance' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      github.workflow_ref == 'jezreel8858/agnostic-agent-governance/.github/workflows/release.yml@refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      wheel_sha: ${{ steps.candidate.outputs.wheel_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Refuse a new build for a published version
+        run: python -m scripts.publish preflight
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: python -m pip install "build>=1.2,<2"
+      - id: candidate
+        run: python -m scripts.release build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          if-no-files-found: error
+          name: wheel-${{ github.run_id }}
+          path: dist/*.whl
+
+  prove:
+    needs: build
+    runs-on: ${{ matrix.os }}-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu, macos, windows]
+        python: ['3.12', '3.13']
+    env:
+      WHEEL_SHA: ${{ needs.build.outputs.wheel_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          digest-mismatch: error
+          name: wheel-${{ github.run_id }}
+          path: dist
+      - run: python -m scripts.release verify-wheel
+      - uses: ./.github/actions/prove-distribution
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          if-no-files-found: error
+          name: proof-${{ matrix.os }}-${{ matrix.python }}
+          path: proof/
+
+  seal:
+    needs: [build, prove]
+    runs-on: ubuntu-latest
+    outputs:
+      sums_sha: ${{ steps.seal.outputs.sums_sha }}
+    env:
+      WHEEL_SHA: ${{ needs.build.outputs.wheel_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          digest-mismatch: error
+          name: wheel-${{ github.run_id }}
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          digest-mismatch: error
+          pattern: proof-*
+          path: proofs
+      - id: seal
+        run: python -m scripts.release seal
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          if-no-files-found: error
+          name: sealed-${{ github.run_id }}
+          path: dist/
+
+  stage:
+    needs: [build, seal]
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'jezreel8858/agnostic-agent-governance' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      github.workflow_ref == 'jezreel8858/agnostic-agent-governance/.github/workflows/release.yml@refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: github-release
+    permissions:
+      contents: write
+    env:
+      WHEEL_SHA: ${{ needs.build.outputs.wheel_sha }}
+      SUMS_SHA: ${{ needs.seal.outputs.sums_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          digest-mismatch: error
+          name: sealed-${{ github.run_id }}
+          path: dist
+      - name: Verify and stage
+        id: promote
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m scripts.publish stage
+
+
+  pypi:
+    needs: [build, seal, stage]
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'jezreel8858/agnostic-agent-governance' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      github.workflow_ref == 'jezreel8858/agnostic-agent-governance/.github/workflows/release.yml@refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      WHEEL_SHA: ${{ needs.build.outputs.wheel_sha }}
+      SUMS_SHA: ${{ needs.seal.outputs.sums_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          digest-mismatch: error
+          name: sealed-${{ github.run_id }}
+          path: dist
+      - name: Verify and pypi
+        id: promote
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m scripts.publish pypi
+      - name: Publish only the verified wheel with Trusted Publishing
+        if: steps.promote.outputs.upload == 'true'
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: pypi/
+
+  announce:
+    needs: [build, seal, pypi]
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'jezreel8858/agnostic-agent-governance' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      github.workflow_ref == 'jezreel8858/agnostic-agent-governance/.github/workflows/release.yml@refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: github-release
+    permissions:
+      contents: write
+    env:
+      WHEEL_SHA: ${{ needs.build.outputs.wheel_sha }}
+      SUMS_SHA: ${{ needs.seal.outputs.sums_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          digest-mismatch: error
+          name: sealed-${{ github.run_id }}
+          path: dist
+      - name: Verify and announce
+        id: promote
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m scripts.publish announce

@@ -23,12 +23,21 @@ def add_commands(commands) -> None:
     rollback = commands.add_parser("rollback", help="Activate the compatible previous executable")
     rollback.add_argument("--home", type=Path)
 
+    remove = commands.add_parser("uninstall", help="Inspect removal of managed executables only")
+    remove.add_argument("--home", required=True, type=Path)
+    remove.add_argument("--apply", action="store_true", help="Remove using an independent CLI")
+
+
+def installation_origin(*, declared: str | None = None) -> dict:
+    return manage_installation(command="origin", home=None, declared=declared)
+
 
 def dispatch(args) -> dict:
     if args.workspace or args.ecosystem or args.project:
         raise GovernanceError("invalid_selection", "Installation commands are machine-local")
     return manage_installation(
         command=args.command, home=args.home, config=args.config, runtime=args.runtime_dir,
-        check=getattr(args, "check", False), dry_run=getattr(args, "dry_run", False),
+        check=getattr(args, "check", False),
+        dry_run=not args.apply if args.command == "uninstall" else getattr(args, "dry_run", False),
         wheel=getattr(args, "wheel", None), wheelhouse=getattr(args, "wheelhouse", None),
     )

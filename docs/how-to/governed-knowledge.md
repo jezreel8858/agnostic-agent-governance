@@ -202,8 +202,8 @@ conta NotebookLM real. Registre a evidência de cada piloto separadamente.
 | Outros hosts projetados | Sem inferência de homologação a partir dos dois pilotos. |
 
 Registre commit AAG, versão do pacote, Python, SO, host/IDE/plugin, modelo,
-transporte e versões declarada e observada do provedor. A versão do pacote
-AAG continua `0.1.0` nesta entrega. O commit distingue a implementação.
+transporte e versões declarada e observada do provedor. Confira a revisão
+declarada em `aag distribution` contra o artefato aprovado.
 
 Prepare a configuração fora do consumidor e gere um bundle com `--config`.
 

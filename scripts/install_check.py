@@ -28,7 +28,8 @@ def _release(wheel: Path, work: Path, *, relocated: bool = False) -> Path:
     writer = csv.writer(records)
     with ZipFile(wheel) as source, ZipFile(output, "w", ZIP_DEFLATED) as destination:
         for name in source.namelist():
-            if name == original + "RECORD":
+            # A synthetic local version never inherits the release's source claims.
+            if name in {original + "RECORD", "aag/contracts/build.json"}:
                 continue
             data = source.read(name)
             if name == original + "METADATA":
@@ -61,10 +62,19 @@ def _bootstrap(args, scripts, home, env):
               "--wheel", args.wheel, "--wheelhouse", args.wheelhouse]
     if args.with_mcp:
         python.append("--with-mcp")
-    shell = getattr(args, "shell", None)
-    if not shell and not args.powershell:
-        return python, None
     if args.powershell:
+        python = [scripts / "install.ps1", "-Python", sys.executable, "-Home", home,
+                  "-Wheel", args.wheel, "-Wheelhouse", args.wheelhouse]
+        if args.with_mcp:
+            python.append("-WithMcp")
+    return shell_command(python, scripts, env, args.shell, wrapper=args.powershell)
+
+
+def shell_command(python, scripts, env, shell, *, wrapper=False):
+    """Run the exact bootstrap arguments from either a wheelhouse or a verified ZIP."""
+    if not shell and not wrapper:
+        return python, None
+    if wrapper:
         shell = "windows-powershell"
     witness = scripts / "shell.txt"
     env["CHECK_WITNESS"] = str(witness)
@@ -83,15 +93,10 @@ def _bootstrap(args, scripts, home, env):
     if shell in ("windows-powershell", "pwsh"):
         expected = "5.1" if shell == "windows-powershell" else "7"
         executable = "powershell.exe" if shell == "windows-powershell" else "pwsh.exe"
-        if args.powershell:
-            python = [scripts / "install.ps1", "-Python", sys.executable, "-Home", home,
-                      "-Wheel", args.wheel, "-Wheelhouse", args.wheelhouse]
-            if args.with_mcp:
-                python.append("-WithMcp")
         for index, value in enumerate(python):
             env[f"CHECK_ARG_{index}"] = str(value)
         # Use literal switches for the optional PowerShell script's parameter binder.
-        call = " ".join(str(v) if args.powershell and str(v).startswith("-") else
+        call = " ".join(str(v) if wrapper and str(v).startswith("-") else
                         f"$env:CHECK_ARG_{i}" for i, v in enumerate(python))
         expression = (
             "$ErrorActionPreference='Stop'; "
@@ -124,6 +129,69 @@ def _bootstrap(args, scripts, home, env):
     expression = (check + f' || {{ echo "Unexpected interpreter for {shell}" >&2; exit 7; }}; '
                   f'printf %s {shell} > "$CHECK_WITNESS" || exit 8; exec "$@"')
     return [executable, *flags, "-c", expression, shell, *python], witness
+
+
+def exercise_projects(run, entry: Path, work: Path, home: Path, env: dict) -> dict:
+    """Exercise independent evidence and approvals through fresh CLI processes."""
+    roots = [work / "one", work / "two"]
+    config = home / "config" / "config.toml"
+    state = home / "runtime" / "state"
+    request = work / "request.json"
+    request.write_text(json.dumps({
+        "schema_version": "1", "request_id": "sample", "effect": "write",
+        "capability": "workspace.write", "targets": ["sample.txt"],
+        "parameters": {"changes": [{"path": "sample.txt", "content": "after",
+                                     "before_sha256": hashlib.sha256(b"before").hexdigest()}]},
+    }), encoding="utf-8")
+    runs = []
+    for root in roots:
+        root.mkdir()
+        (root / "sample.txt").write_bytes(b"before")
+        cli = entry, "--config", config, "--workspace", root
+        run(*cli, "init", "--project-id", root.name)
+        prepared = run(*cli, "prepare", "--file", request)
+        assert prepared["status"] == "pending_approval"
+        runs.append((cli, prepared["run_id"], prepared["request_digest"]))
+    assert len(list(state.glob("workspaces/*/runs.sqlite3"))) == 2
+    for index, (cli, run_id, digest) in enumerate(runs):
+        assert run(*cli, "status", run_id)["authorization"] is None
+        run(*cli, "approve", run_id, "--digest", digest)
+        done = run(*cli, "execute", run_id)
+        assert done["status"] == "succeeded"
+        persisted = run(*cli, "status", run_id)
+        assert persisted["result"] == done["result"] and persisted["authorization"]
+        assert (roots[index] / "sample.txt").read_bytes() == b"after"
+        if not index:
+            assert (roots[1] / "sample.txt").read_bytes() == b"before"
+    bundle = home / "bundles" / "codex"
+    run(*runs[0][0], "render", "--host", "codex", "--host-version", "synthetic",
+        "--executable", entry, "--output", bundle)
+    git = shutil.which("git")
+    if git:
+        root = roots[0]
+        previous = env.copy()
+        env.update(PATH=os.pathsep.join([str(Path(git).parent), env["PATH"]]),
+                   GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+        try:
+            for command in (["init", "-b", "develop"], ["add", "."], ["commit", "-m", "fixture"]):
+                subprocess.run([git, "-c", "user.name=AAG", "-c", "user.email=aag@example.invalid",
+                                *command], cwd=root, check=True, capture_output=True, env=env, timeout=30)
+            cli = entry, "--config", config
+            selection = "--window", "proof"
+            run(*cli, "workspace", "setup", *selection, "--anchor", root)
+            assert run(*cli, "workspace", "sync", *selection)["projects"]
+            create = "work", "create", *selection, "--request-id", "proof", "--reference", "PROOF-1"
+            assert run(*cli, *create)["work_id"] == run(*cli, *create)["work_id"]
+            assert (state / "coordination.sqlite3").is_file()
+        finally:
+            env.clear()
+            env.update(previous)
+    print(f"Two independent workspaces, approvals and evidence passed. Git coordination: {bool(git)}.")
+    projection = [p for p in bundle.rglob("*") if p.is_file()]
+    assert projection
+    files = [config, *(root / ".aag/project.yaml" for root in roots), *projection,
+             *state.rglob("*.sqlite3")]
+    return {path: path.read_bytes() for path in files}
 
 
 def exercise(args, work: Path) -> None:
@@ -184,6 +252,7 @@ def exercise(args, work: Path) -> None:
     if args.smoke:
         print("Isolated offline install, repeat, probe and self-test passed.")
         return
+    retained = exercise_projects(run, entry, work, home, env)
     # An explicit home must still match the Python doing the upgrade.
     run(interpreter, "-I", "-c",
         "import sysconfig; sysconfig.get_platform = lambda: 'incompatible'; "
@@ -218,16 +287,17 @@ def exercise(args, work: Path) -> None:
     second = updated["active"]
     assert second["version"] != first["version"] and second["mcp"] == first["mcp"]
     assert run(entry, "--version")["version"] == second["version"]
-    database = home / "runtime" / "state" / "workspaces" / "synthetic" / "runs.sqlite3"
-    database.parent.mkdir(parents=True)
-    with closing(sqlite3.connect(database)) as conn:
-        conn.execute("PRAGMA user_version = 5")
-    newer = database.read_bytes()
-    run(entry, "rollback", error="incompatible_state")
-    assert newer == database.read_bytes()
-    with closing(sqlite3.connect(database)) as conn:
-        conn.execute("PRAGMA user_version = 4")
-    compatible = database.read_bytes()
+    assert run(entry, "distribution")["kind"] == "development"
+    assert all(path.read_bytes() == content for path, content in retained.items())
+    for database in retained:
+        if database.suffix != ".sqlite3":
+            continue
+        with closing(sqlite3.connect(database)) as conn:
+            conn.execute("PRAGMA user_version = 99")
+        newer = database.read_bytes()
+        run(entry, "rollback", error="incompatible_state")
+        assert newer == database.read_bytes()
+        database.write_bytes(retained[database])
     # The active CLI is missing. A separate trusted executable must still be able
     # to roll back without importing or launching the broken release.
     trusted = home / "versions" / first["id"] / interpreter.relative_to(home / "entry")
@@ -249,7 +319,8 @@ def exercise(args, work: Path) -> None:
     assert pointer.read_bytes() == original
     checked = run(entry, "upgrade", "--check")
     assert checked["active"] == first and checked["previous"] == second
-    assert compatible == database.read_bytes() and before == config.read_bytes()
+    assert all(path.read_bytes() == content for path, content in retained.items())
+    assert before == config.read_bytes()
     print("Offline install, repeat, probe, self-test, distinct release, recovery and restoration passed.")
 
 

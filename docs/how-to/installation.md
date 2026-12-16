@@ -1,5 +1,246 @@
 # Instalar e escolher os caminhos locais
 
+Escolha **A** se um índice autorizado já oferece a versão, **B** se recebeu
+um ZIP de procedência confirmada ou **C** para desenvolver a partir do código.
+A primeira [publicação oficial](releases.md) ainda precisa de autorização e
+verificação. Os percursos A e B dispensam checkout. Use uma conta comum e
+um diretório privado, local e gravável fora dos projetos.
+
+## A. Instalar pelo nome com conexão
+
+Com Python compatível, gerenciador já aprovado e índice configurado, escolha
+**uma** linha. Os exemplos com versão fixa pressupõem que o índice contenha
+essa versão. Sem o extra `mcp` a CLI, políticas e armazenamento continuam
+disponíveis. O transporte stdio e o cliente JetBrains opcional usam o extra.
+
+~~~console
+uv tool install agnostic-agent-governance
+uv tool install "agnostic-agent-governance[mcp]"
+uv tool install "agnostic-agent-governance[mcp]==0.2.0"
+pipx install agnostic-agent-governance
+pipx install "agnostic-agent-governance[mcp]"
+pipx install "agnostic-agent-governance[mcp]==0.2.0"
+~~~
+
+### Início rápido no Windows com diretórios autorizados
+
+No PowerShell 5.1 ou 7, em sessão limpa, escolha o Python existente e
+reserve pastas permitidas. O diretório temporário deve existir. Ajuste o
+índice de exemplo ao espelho **único** autorizado, com todos os pacotes
+transitivos. Confira as configurações herdadas antes de prosseguir.
+
+~~~powershell
+$python = 'D:/Python aprovado/python.exe'
+$indice = 'https://pacotes.example.org/simple/'
+$env:UV_TOOL_DIR = 'D:/aag-tools/envs'
+$env:UV_TOOL_BIN_DIR = 'D:/aag-tools/bin'
+$env:UV_CACHE_DIR = 'D:/aag-tools/cache'
+$env:UV_PYTHON_INSTALL_DIR = 'D:/aag-tools/python'
+$env:TEMP = 'D:/aag-tools/tmp'
+$env:TMP = $env:TEMP
+New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
+& 'D:/Ferramentas/uv.exe' --no-config --no-python-downloads tool install --python $python --default-index $indice "agnostic-agent-governance[mcp]==0.2.0"
+$aag = "$env:UV_TOOL_BIN_DIR/aag.exe"
+~~~
+
+`UV_INSTALL_DIR` é uma opção do instalador do próprio uv, quando autorizado.
+`UV_PYTHON_INSTALL_DIR` só se aplica a interpretadores gerenciados. O comando
+acima desativa o download de Python. Consulte as
+[variáveis do uv](https://docs.astral.sh/uv/reference/environment/) e a
+[seleção de índice](https://docs.astral.sh/uv/concepts/indexes/).
+
+Para pipx, use em vez do uv os caminhos abaixo na mesma preparação. A prova
+usa [pipx](https://pipx.pypa.io/stable/reference/cli.html) 1.21.5 com backend
+pip e [uv](https://docs.astral.sh/uv/reference/cli/) 0.13.16. Confira
+`--help` se a sua versão diferir. Inclua o próprio pip no espelho para o
+ambiente compartilhado do pipx.
+
+~~~powershell
+$env:PIPX_HOME = 'D:/aag-tools/pipx'
+$env:PIPX_BIN_DIR = 'D:/aag-tools/pipx-bin'
+$env:PIP_CACHE_DIR = 'D:/aag-tools/pip-cache'
+$env:PIP_INDEX_URL = $indice
+& 'D:/Ferramentas/pipx.exe' install --backend pip --fetch-python never --python $python --index-url $indice "agnostic-agent-governance[mcp]==0.2.0"
+$aag = "$env:PIPX_BIN_DIR/aag.exe"
+~~~
+
+Para pip, use `PIP_INDEX_URL` e `PIP_CACHE_DIR` acima e um ambiente exclusivo.
+Dispensa ativação e instalação global.
+
+~~~powershell
+& $python -m venv D:/aag-tools/venv
+$venv = 'D:/aag-tools/venv/Scripts/python.exe'
+& $venv -m pip install --index-url $indice "agnostic-agent-governance[mcp]==0.2.0"
+$aag = 'D:/aag-tools/venv/Scripts/aag.exe'
+~~~
+
+No CMD, use `set "PIP_INDEX_URL=https://pacotes.example.org/simple/"` e
+`set "PIP_CACHE_DIR=D:/aag-tools/pip-cache"`. No Git Bash use
+`export PIP_INDEX_URL=https://pacotes.example.org/simple/` e
+`export PIP_CACHE_DIR=D:/aag-tools/pip-cache`. Em ambos, execute
+
+~~~console
+"D:/Python aprovado/python.exe" -m venv D:/aag-tools/venv
+"D:/aag-tools/venv/Scripts/python.exe" -m pip install "agnostic-agent-governance[mcp]==0.2.0"
+"D:/aag-tools/venv/Scripts/aag.exe" setup --home D:/aag
+"D:/aag-tools/venv/Scripts/aag.exe" --config D:/aag/config/config.toml doctor --mcp --probe
+"D:/aag-tools/venv/Scripts/aag.exe" self-test --offline
+~~~
+
+Em Bash e Zsh no Linux ou macOS com índice aprovado já configurado, use
+
+~~~sh
+python3 -m venv "$HOME/aag-tools/venv"
+"$HOME/aag-tools/venv/bin/python" -m pip install "agnostic-agent-governance[mcp]==0.2.0"
+aag="$HOME/aag-tools/venv/bin/aag"
+"$aag" setup --home "$HOME/aag"
+"$aag" --config "$HOME/aag/config/config.toml" doctor --mcp --probe
+"$aag" self-test --offline
+~~~
+
+**Isolamento do índice.** Uma opção de índice principal não apaga fontes
+adicionais herdadas. Trabalhe com configuração aprovada sem `extra-index-url`,
+`find-links` ou índices alternativos nas variáveis, arquivos ou argumentos.
+Evite misturar fontes públicas e privadas para o mesmo nome. No pip, em
+sessão dedicada autorizada, `PIP_CONFIG_FILE=NUL` no Windows ou `/dev/null`
+no POSIX desativa [arquivos de configuração](https://pip.pypa.io/en/stable/topics/configuration/).
+Isso não remove variáveis herdadas. Preserve proxy, autenticação protegida e
+CA aprovados pela empresa (por exemplo `HTTPS_PROXY`, `PIP_CERT` ou
+`SSL_CERT_FILE` para uv). Mantenha TLS verificado. Não coloque credenciais
+nas URLs, exemplos ou logs. Se a resolução falhar, confira versão de Python,
+ABI, índice e cobertura do espelho antes de repetir. Use `pip check` pelo
+Python do ambiente, `pipx list` ou `uv tool list` e retire dados privados
+antes de compartilhar diagnósticos.
+
+### Configurar a IDE e os projetos
+
+No PowerShell, depois de escolher `$aag`, execute
+
+~~~powershell
+& $aag --version
+& $aag distribution
+& $aag setup --home D:/aag
+& $aag --config D:/aag/config/config.toml doctor --mcp --probe
+& $aag self-test --offline
+~~~
+
+No perfil mínimo, omita `--mcp`. Localize o comando com `uv tool dir --bin`,
+`pipx environment --value PIPX_BIN_DIR` ou `Scripts/aag.exe` no venv pip.
+Em POSIX use `bin/aag`. Se estiver no PATH, confira `(Get-Command aag).Source`,
+`where.exe aag` ou `command -v aag`. Use o caminho absoluto do executável
+na [projeção da IDE](host-bundles.md). Não altere PATH, registro, perfil do
+shell ou política de execução. O `--home` cria a configuração e os diretórios
+de dados, sem realocar o gerenciador. Use o mesmo executável e configuração
+para vários projetos, com [raízes e módulos explícitos](workspace-discovery.md)
+e autorizações próprias. A projeção não garante roteamento de edições
+nativas do Copilot.
+
+### Atualizar ou remover uma instalação externa
+
+Consulte `aag distribution`, confira os recibos e o inventário do gerenciador.
+`INSTALLER=pip` sozinho não identifica o dono do ambiente. Em caso de
+dúvida, confirme a origem antes de agir. `aag distribution --manager pip`
+apenas orienta com base na declaração do operador. Para consultar o índice
+por ação explícita use `python -m pip index versions agnostic-agent-governance`
+com o Python autorizado e índice exclusivo, inclusive para planejar pins do pipx.
+
+Pare servidores e escritores, resolva efeitos incertos, confirme compatibilidade
+com todos os runtimes e faça backup consistente quando necessário. Mantenha
+o mesmo perfil e índice. Execute somente a operação desejada com o dono do
+ambiente. Exemplos PowerShell para instalações sem pin e perfil MCP
+
+~~~powershell
+uv tool upgrade agnostic-agent-governance
+pipx upgrade agnostic-agent-governance
+& $venv -m pip install --upgrade "agnostic-agent-governance[mcp]"
+~~~
+
+Para fixar ou retornar a uma versão aprovada, prefira instalar em ambiente
+isolado paralelo e validar antes de apontar a IDE para ele. Use os comandos
+de instalação com `==VERSAO` e o mesmo extra. Para reinstalar no mesmo
+destino, remova primeiro pelo gerenciador e instale novamente com o pin.
+Com pip no venv, `& $venv -m pip install "agnostic-agent-governance[mcp]==0.2.0"`
+também seleciona uma versão anterior. Não há garantia de reversão atômica.
+Na remoção do pacote, mantenha home, dados e backups separados do venv.
+
+~~~powershell
+uv tool uninstall agnostic-agent-governance
+pipx uninstall agnostic-agent-governance
+& $venv -m pip uninstall agnostic-agent-governance
+~~~
+
+## B. Instalar o kit corporativo offline
+
+Use Windows x64 com CPython padrão 3.12 ou 3.13 aprovado, venv e pip.
+Escolha o ZIP da mesma versão menor e perfil (`minimal` ou `mcp`). ARM64,
+Python sem GIL e interpretador embutido não fazem parte desta matriz.
+Transfira para área local privada, com espaço para temporários e dois ambientes.
+Escolha TEMP e TMP graváveis como no percurso A.
+
+**Antes de executar qualquer conteúdo**, obtenha o SHA-256 do ZIP por canal
+independente aprovado, vinculado à release, commit, plataforma e perfil
+corretos. Um hash no mesmo ZIP só confere consistência interna. Use uma
+ferramenta já confiável. Mantenha a cópia protegida contra substituição
+entre a verificação e a execução. Em PowerShell
+
+~~~powershell
+$python = 'D:/Python aprovado/python.exe'
+$kit = 'D:/Pacotes/aag-0.2.0-windows-x64-py312-mcp.zip'
+$esperado = (Read-Host 'SHA-256 externo aprovado').Trim()
+if ($esperado -notmatch '^[0-9a-fA-F]{64}$' -or (Get-FileHash -Algorithm SHA256 -LiteralPath $kit -ErrorAction Stop).Hash -ne $esperado) { throw 'ZIP não confirmado' }
+& $python -I -B $kit --home D:/aag
+if ($LASTEXITCODE) { throw 'Verifique o kit e a instalação' }
+$aag = 'D:/aag/entry/Scripts/aag.exe'
+& $aag distribution
+& $aag --config D:/aag/config/config.toml doctor --mcp --probe
+& $aag self-test --offline
+~~~
+
+Em CMD ou Git Bash, confira o digest com o Python aprovado e compare
+manualmente com o valor externo. Só depois de confirmar a igualdade execute
+o segundo comando, sem depender de scripts PowerShell.
+
+~~~console
+"D:/Python aprovado/python.exe" -I -c "import hashlib; print(hashlib.file_digest(open('D:/Pacotes/aag-0.2.0-windows-x64-py312-mcp.zip','rb'),'sha256').hexdigest())"
+"D:/Python aprovado/python.exe" -I -B D:/Pacotes/aag-0.2.0-windows-x64-py312-mcp.zip --home D:/aag
+~~~
+
+Não é necessário extrair o ZIP. Se o canal aprovado já entregou a pasta
+verificada e protegida, use `python -I -B install.py --home D:/aag` nela.
+O bootstrap valida manifesto, arquivos, hashes, identidade e compatibilidade
+em cópia privada antes de importar o wheel. O pip usa apenas wheels locais
+e requisitos com hashes. Em `invalid_kit` confira digest, perfil, diretório,
+arquitetura e Python. Em falta de dependência peça o kit completo.
+Repetir o mesmo comando com o mesmo wheel e perfil preserva a seleção.
+
+### Manutenção do kit
+
+Pare os processos e confira estado e backups como em
+[atualização](#atualizar-e-reverter-o-executável). Para atualizar, repita
+a verificação externa com o **novo** ZIP do mesmo perfil e use
+`& $python -I -B $kit --home D:/aag --upgrade`. Para recuperar a seleção
+anterior compatível use `& $python -I -B $kit --home D:/aag --rollback`
+com kit confiável e Python independente, inclusive com a versão ativa
+danificada. O comando `aag upgrade --check` faz apenas inspeção local.
+
+Para remover, com todos os processos parados, inspecione primeiro com
+`& $python -I -B $kit --home D:/aag --uninstall`. Confira os caminhos antes
+de repetir com `--uninstall --apply`. A alternativa é outra CLI íntegra,
+externa ao home alvo, com `aag uninstall --home D:/aag` e depois `--apply`.
+A remoção exige recibos e inventário local dos ambientes. Se houver
+alterações, links, bloqueios ou instalação antiga sem comprovante, confira os
+recursos restantes manualmente. Preserve o home, `installation.lock`, TOML,
+runtime, bancos, backups, bundles, IDEs e worktrees. O procedimento não
+revoga nem apaga autorizações.
+
+## C. Contribuir no checkout e usar o bootstrap legado
+
+O restante do guia cobre desenvolvimento, wheels avulsos aprovados e detalhes
+do ciclo gerenciado. Para os testes da contribuição siga
+[CONTRIBUTING.md](../../CONTRIBUTING.md). O modo legado depende da procedência
+do próprio bootstrap e dos artefatos fornecidos pelo operador. Não oferece
+o manifesto fechado e o lock com hashes do kit.
+
 Para [trabalho paralelo](parallel-work.md), use o mesmo executável e runtime
 nas janelas. O wheel inclui schemas, pack e adaptadores. A CLI de coordenação
 funciona com a instalação mínima. Instale Git local para isolamento e o
@@ -7,7 +248,7 @@ extra MCP para stdio e para consultar o servidor JetBrains. A instalação
 offline usa a mesma wheelhouse do restante do AAG. Confira `aag doctor` e
 `aag self-test --offline` antes de [configurar a raiz](workspace-discovery.md).
 
-## Início rápido no Windows
+### Bootstrap a partir do checkout no Windows
 
 O mesmo instalador Python aceita caminhos com espaços e acentos. No CMD,
 PowerShell 5.1 e PowerShell 7 execute na raiz do checkout aprovado, com
@@ -191,12 +432,17 @@ inclusive a referência anterior.
 
 Para voltar à seleção imediatamente anterior, execute
 `& $aag --config $config rollback`. A troca requer contrato de estado
-compatível e bancos SQLite v4 legíveis, sem journal ou WAL pendente, nos
+compatível, bancos SQLite de workspace v4 e índice de coordenação v1
+legíveis quando existentes, sem journal ou WAL pendente, nos
 runtimes gerenciado e selecionado. A verificação de estado é repetida antes
 da ativação. O lock da instalação não impede escritas de outros processos
 no runtime entre a última leitura e a troca. Mantenha os escritores parados.
 O comando não conhece runtimes adicionais usados por outras sessões.
-Verifique-os separadamente antes da troca.
+Verifique-os separadamente antes da troca. O bootstrap do kit vê o runtime
+do home. A CLI também verifica o runtime selecionado. O preflight compara
+as estruturas persistidas com os schemas esperados, além da versão.
+Use um instalador atualizado. O rollback para um cliente sem contrato
+explícito de coordenação e documentos é recusado.
 Não apague locks, não adote estado legado nem restaure bancos para contornar
 uma recusa. Nenhuma troca migra dados ou concede autorizações. Ambientes
 publicados anteriormente são conservados em `versions/` e ocupam espaço.
@@ -248,9 +494,14 @@ desenvolvimento. O runtime não depende desse modo editável.
 O [uv](https://docs.astral.sh/uv/guides/tools/) é uma alternativa de instalação
 isolada. O pacote também pode ser instalado por ferramentas Python
 convencionais; o AAG não exige que `uv` esteja disponível ao executar a CLI.
-Não há publicação automática em PyPI nesta entrega.
+O [fluxo de release](releases.md) exige disparo autorizado separado.
 
 ## Verificar o artefato distribuível
+
+`python scripts/distribution_check.py --wheel ARQUIVO` prepara um índice
+PEP 503 local e exercita uv, pipx e pip. Com `--wheelhouse PASTA`, forneça
+as dependências MCP e o pip em wheels locais compatíveis. Para a prova do
+kit, use `--kit ZIP --sha256 DIGEST --shell cmd` em vez da wheelhouse.
 
 `python scripts/install_check.py --wheel ARQUIVO --wheelhouse PASTA --shell cmd --smoke`
 valida a passagem pelo CMD com PATH restrito, repete a instalação e verifica

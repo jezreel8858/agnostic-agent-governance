@@ -37,6 +37,10 @@ O AAG é um monólito modular em um pacote Python. Altere o componente responsá
 | `examples/` | Projetos pequenos, sem credenciais, que demonstram operações permitidas e negadas. |
 | `benchmarks/` | Medições reproduzíveis do núcleo, separadas de avaliações comportamentais de modelos. |
 | `scripts/` | Ferramentas de manutenção do repositório. Nenhuma lógica de runtime indispensável deve ficar aqui. |
+| `scripts/release.py` e `scripts/publish.py` | Identidade, conferência e promoção em `.github/workflows/release.yml`. Política no [guia de release](../how-to/releases.md). |
+| `scripts/build_offline_kit.py` e `scripts/install.py` | Preparação dos ZIPs e bootstrap autônomo. `scripts/distribution_check.py` e `install_check.py` exercitam artefatos fora do checkout. |
+| `src/aag/contracts/distribution.py` | Identidade local e recurso de proveniência gerado no build oficial. |
+| `src/aag/adapters/installation_files.py` e `adapters/storage/schema.py` | Inventário dos ambientes e estruturas SQLite compartilhadas com a inspeção de compatibilidade. |
 
 O [percurso de operação local](../how-to/operational-readiness.md) parte de
 `scripts/install.ps1` e `install.py`. O adaptador `adapters/installation.py`
