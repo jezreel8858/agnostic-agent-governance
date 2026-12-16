@@ -13,10 +13,12 @@ referências verificáveis; e coordenar demandas e projetos sem exigir uma
 hierarquia própria de agentes. Os ganhos de custo e produtividade ainda
 precisam ser medidos em pilotos reais.
 
-**Versão candidata: 0.2.0.** Implementação integrada e testada em CI.
-A primeira publicação oficial no PyPI e nos GitHub Releases ainda depende
-da promoção autorizada dos artefatos. Consulte o
-[estado da entrega](docs/roadmap.md) antes de instalar pelo nome.
+**Versão descrita: 0.2.0 (alpha).** Confira a disponibilidade e a proveniência
+nos [GitHub Releases](https://github.com/jezreel8858/agnostic-agent-governance/releases)
+e na [página do pacote no PyPI](https://pypi.org/project/agnostic-agent-governance/).
+A [documentação completa no GitHub](https://github.com/jezreel8858/agnostic-agent-governance/tree/main/docs)
+e o [estado da entrega](docs/roadmap.md) distinguem implementação,
+publicação e homologação operacional.
 
 [Começar](#começar) · [Capacidades](#o-que-está-disponível-hoje) ·
 [Documentação](docs/README.md) · [Arquitetura](docs/explanation/architecture.md) ·
@@ -28,8 +30,9 @@ da promoção autorizada dos artefatos. Consulte o
 ### Instalar uma vez e usar em vários projetos
 
 Com Python 3.12 ou 3.13, uv e um índice aprovado **que já contenha o
-pacote**, execute os comandos abaixo. A primeira publicação no PyPI ainda
-precisa ser autorizada e verificada.
+pacote**, execute os comandos abaixo. Confirme primeiro a disponibilidade
+da versão no índice aprovado; caso ainda não esteja disponível, utilize a
+demonstração no checkout ou um wheel de desenvolvimento verificado.
 
 ~~~console
 uv tool install "agnostic-agent-governance[mcp]"
