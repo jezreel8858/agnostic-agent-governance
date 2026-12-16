@@ -1,44 +1,170 @@
-# Agnostic Agent Governance
+# Agnostic Agent Governance (AAG)
 
-**Uma camada leve, modular e agnóstica de orientação, colaboração e
-governança para agentes de engenharia de software.**
+**Governança local e portátil para engenharia de software assistida por IA.**
 
-Você escolhe a IDE, o agente e o modelo. O AAG complementa os recursos do
-host com instruções portáveis e controles determinísticos sobre as operações
-que passam pelo runtime. CLI e MCP usam as mesmas regras para decidir o que
-pode ser feito, vincular a autorização ao pedido e registrar o resultado.
+Use a IDE, o agente e o modelo de sua escolha. O AAG complementa os recursos
+do host com instruções portáveis, continuidade entre sessões e controles
+determinísticos sobre as operações integradas. A mesma camada de aplicação
+atende à CLI e ao MCP opcional.
 
-O objetivo é facilitar entregas de qualidade e operações confiáveis, com
-decisões rastreáveis e software fácil de manter. A continuidade entre sessões
-e modelos deve favorecer a produtividade e o uso eficiente de IA.
+O objetivo é reduzir retrabalho e dependência de uma conversa específica:
+preservar decisões, autorizações e evidências; retomar o trabalho com
+referências verificáveis; e coordenar demandas e projetos sem exigir uma
+hierarquia própria de agentes. Os ganhos de custo e produtividade ainda
+precisam ser medidos em pilotos reais.
 
-[Começar](#começar) · [Documentação](docs/README.md) ·
-[Arquitetura](docs/explanation/architecture.md) ·
+**Versão candidata: 0.2.0.** Implementação integrada e testada em CI.
+A primeira publicação oficial no PyPI e nos GitHub Releases ainda depende
+da promoção autorizada dos artefatos. Consulte o
+[estado da entrega](docs/roadmap.md) antes de instalar pelo nome.
+
+[Começar](#começar) · [Capacidades](#o-que-está-disponível-hoje) ·
+[Documentação](docs/README.md) · [Arquitetura](docs/explanation/architecture.md) ·
 [Hosts e limites](docs/reference/host-compatibility.md) ·
-[Contribuir](CONTRIBUTING.md)
+[Changelog](CHANGELOG.md) · [Contribuir](CONTRIBUTING.md)
+
+## Começar
+
+### Instalar uma vez e usar em vários projetos
+
+Com Python 3.12 ou 3.13, uv e um índice aprovado **que já contenha o
+pacote**, execute os comandos abaixo. A primeira publicação no PyPI ainda
+precisa ser autorizada e verificada.
+
+~~~console
+uv tool install "agnostic-agent-governance[mcp]"
+aag setup --home D:/aag
+aag --config D:/aag/config/config.toml doctor --mcp --probe
+aag self-test --offline
+~~~
+
+Para a instalação mínima use `uv tool install agnostic-agent-governance`
+e omita `--mcp`. `aag distribution` mostra a revisão declarada e a origem
+local da instalação quando identificável. O [guia](docs/how-to/installation.md)
+inclui pipx, pip em venv, índice corporativo e caminhos sem PATH global.
+
+Para selecionar uma versão específica, use o pin `==0.2.0` após confirmar
+que ela está disponível no índice autorizado. O AAG não exige Git para
+instalar ou executar o núcleo; worktrees e operações que dependem de Git
+exigem o executável Git local.
+
+### Windows corporativo offline
+
+Obtenha o kit Windows x64 do seu Python e perfil. **Antes de executar**,
+compare o SHA-256 do ZIP com o digest do canal aprovado independente seguindo
+o [procedimento do kit](docs/how-to/installation.md#b-instalar-o-kit-corporativo-offline).
+Com Python 3.12 e o kit MCP já verificado, use
+
+~~~powershell
+& 'D:/Python aprovado/python.exe' -I -B 'D:/Pacotes/aag-0.2.0-windows-x64-py312-mcp.zip' --home D:/aag
+$aag = 'D:\aag\entry\Scripts\aag.exe'
+$config = 'D:\aag\config\config.toml'
+& $aag --version
+& $aag setup --home D:\aag --check
+& $aag --config $config doctor --mcp --probe
+& $aag self-test --offline
+~~~
+
+Depois da [verificação local](docs/how-to/operational-readiness.md),
+configure a [raiz da janela e os módulos](docs/how-to/workspace-discovery.md),
+gere o [bundle do host](docs/how-to/host-bundles.md) e exercite a
+[retomada em outra sessão](docs/how-to/session-continuity.md).
+O cadastro estático de ecossistemas também permanece disponível.
+Os pilotos nativos continuam pendentes.
+
+### Demonstração no checkout
+
+Use Python 3.12 ou posterior em um ambiente dedicado. Na raiz do checkout:
+
+```console
+python -m pip install .
+aag --help
+python examples/local-change/demo.py --workspace ../aag-demo-workspace --runtime-dir ../aag-demo-runtime
+```
+
+A demonstração cria um projeto descartável e prepara uma tarefa de correção
+com seu check focal. Ela para antes da escrita e do teste, permitindo revisar
+a proposta, os inputs e seu digest. O
+[tutorial completo](docs/tutorials/local-change.md) continua com uma aprovação,
+execução, conclusão e consulta da validade atual.
+
+Para o transporte MCP, instale `python -m pip install ".[mcp]"`. Para máquinas
+com restrições de escrita, escolha um diretório permitido usando
+`--runtime-dir`; consulte [instalação e caminhos](docs/how-to/installation.md).
+Não é necessário um script `.sh` para operar a CLI no Windows.
 
 ## O que está disponível hoje
 
-| Capacidade | Comportamento |
+| Capacidade | Benefício e comportamento |
 |---|---|
-| Política determinística | Avalia efeito, capability, alvos, controles e autorização com razões estruturadas. |
-| Autorização vinculada | O operador aprova o digest exato de um pedido preparado. |
-| Tarefa bounded-change | Uma proposta imutável reúne alteração e checks, com aceite único do conjunto finito de operações. |
-| Conclusão verificável | Manifestos vinculam os checks ao conteúdo; a validade atual é separada da conclusão histórica. |
-| Executor local | Lê arquivos, aplica conteúdo com pré-condição e executa checks nomeados. |
-| Estado recuperável | SQLite por workspace, revisão, idempotência e reconciliação explícita de efeitos incertos. |
-| Runtime portátil | Paths resolvidos centralmente, defaults da plataforma e raiz configurável fora do consumidor. |
-| Fontes canônicas | Contratos e pack empacotados, com projeções de host identificadas. |
-| Colaboração entre sessões | Plano JSON exportável, progresso por tarefa e pareceres vinculados aos arquivos examinados. |
-| Integração opcional | MCP stdio e bundles para Codex, Claude, Copilot CLI, VS Code e JetBrains. |
-| Skills externas opcionais | Quarentena, curadoria textual e seleção por digest com aprovação e revogação locais. |
-| Consulta governada | Pergunta, destino e fontes congelados, aprovação exata e provedor opcional. |
-| Proveniência de código | Catálogo independente com revisões, cobertura e conferência focal de referências. |
+| Governança determinística | Política compartilhada, avaliação de risco, autorização por digest e razões estruturadas. |
+| Tarefa bounded-change | Proposta imutável, aprovação de operações delimitadas, escrita com pré-condição e checks nomeados. |
+| Evidências e conclusão | Manifestos vinculam verificações aos inputs; histórico e validade atual são distintos. |
+| Estado recuperável | SQLite por workspace, revisão, idempotência, locks e reconciliação sem replay automático de efeitos incertos. |
+| Continuidade de engenharia | Planos portáteis, progresso, elegibilidade, handoff, documentos revisados e reaproveitamento de verificações válidas. |
+| Vários projetos | Um runtime e MCP opcional, com seleção explícita e autorizações independentes por projeto. |
+| Desenvolvimento paralelo | Demandas, worktrees Git, participantes, reservas por geração e análise consultiva de integração. |
+| Descoberta de IDE | Cadastro por âncora e janela, agrupamento de módulos internos, descoberta optativa e admissão pelo operador. |
+| Integrações e skills | Projeções para os hosts, pack canônico e importação de skills externas com curadoria por digest. |
+| Conhecimento externo | Consulta governada a provedor opcional, fontes e revisões verificáveis, resposta consultiva e conferência focal de citações. |
+| Experiência operacional | Doctor, self-test, comparação de bundles, auditoria de skills e métricas locais opcionais. |
+| Distribuição | Wheel, instalação por nome, kits offline Windows x64, diagnóstico de origem, atualização e rollback gerenciados. |
 
-A base não exige SDK de IA, credenciais de modelo, IDE ou Docker para executar
-o percurso local. A matriz de CI verifica Linux, Windows e macOS com Python
-3.12 e 3.13. A configuração dessa matriz não substitui a consulta do resultado
-do commit que você pretende utilizar.
+A instalação mínima não exige SDK de IA, credenciais de modelo, IDE ou
+Docker. A matriz de CI verifica Linux, Windows e macOS com Python 3.12 e
+3.13; consulte os resultados da revisão efetivamente utilizada.
+
+## Arquitetura em resumo
+
+~~~mermaid
+flowchart TD
+    HOST["IDE ou agente: coordenação e escolha do modelo"] --> CLI["CLI aag"]
+    HOST --> MCP["MCP stdio opcional"]
+    OP["Operador: configuração e decisões autorizadas"] --> CLI
+    CLI --> APP["Aplicação: casos de uso e composição"]
+    MCP --> APP
+    APP --> DOMAIN["Domínio puro: políticas, contratos e transições"]
+    APP --> ADAPTERS["Adaptadores locais e integrações opcionais"]
+    ADAPTERS --> STATE["Runtime externo: SQLite por workspace e coordenação"]
+    ADAPTERS --> PROJECT["Projetos, worktrees e evidências"]
+    ADAPTERS --> KNOW["Provedor e catálogo de conhecimento opcionais"]
+~~~
+
+O AAG é um monólito modular. O domínio permanece independente de
+fornecedores, gerenciadores de pacotes e interfaces. O host coordena as
+conversas; o operador conserva a autoridade sobre aprovações e admissões.
+Consulte o [mapa do repositório](docs/architecture/repository-map.md) e os
+[ADRs](docs/architecture/decisions/README.md).
+
+## Hosts e compatibilidade
+
+| Host | Integração disponível para avaliação |
+|---|---|
+| GitHub Copilot no IntelliJ IDEA | Bundle revisável, MCP opcional e descoberta JetBrains configurável. |
+| GitHub Copilot no VS Code | Bundle revisável, MCP opcional e inventário/roots quando suportados. |
+| GitHub Copilot CLI | Projeção de instruções e integração conforme a superfície do host. |
+| Codex CLI | Projeção de instruções/skills e MCP opcional. |
+| Claude Code | Projeção de instruções/skills e MCP opcional. |
+
+Os mecanismos implementados e os testes de conformidade não equivalem à
+homologação de uma sessão nativa. Confira a
+[matriz de compatibilidade](docs/reference/host-compatibility.md) antes de
+escolher a integração. O AAG não promete interceptar todas as ferramentas
+nativas de edição ou execução do host.
+
+## Percursos de uso
+
+Escolha o guia correspondente à sua necessidade:
+
+| Objetivo | Guia |
+|---|---|
+| Retomar trabalho em outra sessão ou modelo | [Continuidade](docs/how-to/session-continuity.md) |
+| Configurar um ecossistema multiprojeto | [Tutorial](docs/tutorials/ecosystem.md) |
+| Trabalhar com demandas paralelas | [Trabalho paralelo](docs/how-to/parallel-work.md) |
+| Descobrir projetos e módulos da IDE | [Configurar uma janela](docs/how-to/workspace-discovery.md) |
+| Consultar NotebookLM com fontes verificáveis | [Consulta governada](docs/tutorials/knowledge-consultation.md) |
+| Importar skills externas com curadoria | [Importação de skills](docs/how-to/skill-imports.md) |
+| Diagnosticar instalação e integração | [Prontidão operacional](docs/how-to/operational-readiness.md) |
 
 ## Desenvolver em paralelo
 
@@ -80,7 +206,7 @@ diretamente a skill pertinente. As instruções também funcionam sem servidor.
 ## Trabalhar em vários repositórios
 
 Cadastre as raízes no TOML do operador e conecte a IDE a um único servidor
-com `aag --config D:/aag/config.toml --ecosystem seguros mcp`.
+com `aag --config D:/aag/config/config.toml --ecosystem seguros mcp`.
 Use `ecosystem_projects` para obter a referência de cada projeto. Um plano
 compartilhado liga tarefas de repositórios distintos, mantendo aprovações,
 checks e evidências em cada workspace. O [tutorial com dois serviços e um
@@ -96,68 +222,32 @@ O comando não aprova, instala nem ativa o conteúdo. O
 [guia de curadoria](docs/how-to/skill-imports.md) mostra como importar de
 um diretório ou commit público, comparar versões e retirar uma distribuição.
 
-## Começar
+## Investigar com fontes externas
 
-### Instalar uma vez e usar em vários projetos
+O [tutorial de consulta governada](docs/tutorials/knowledge-consultation.md)
+mostra como selecionar projetos e revisões, preparar a pergunta, aprovar
+seu digest, executar e conferir referências. O operador escolhe provedor
+e catálogo de forma independente na [configuração](docs/reference/configuration.md)
+fora do checkout consumidor. O AAG recusa combinações incompatíveis antes do
+envio. O pedido do modelo não fornece destinos remotos arbitrários.
 
-Com Python 3.12 ou 3.13, uv e um índice aprovado **que já contenha o
-pacote**, execute os comandos abaixo. A primeira publicação no PyPI ainda
-precisa ser autorizada e verificada.
+O exemplo usa NotebookLM com o extra `[mcp]` e um servidor instalado e
+autenticado separadamente. O catálogo do exemplo lê os
+[arquivos do notebooklm-codebase-sync](docs/reference/knowledge-sources.md).
+Ambos os adaptadores são opcionais e substituíveis. Operações e tarefas
+locais dispensam esses serviços, credenciais e artefatos.
 
-~~~console
-uv tool install "agnostic-agent-governance[mcp]"
-aag setup --home D:/aag
-aag --config D:/aag/config/config.toml doctor --mcp --probe
-aag self-test --offline
-~~~
+A resposta é consultiva. `consultation verify` confere coordenadas propostas
+de referências observadas, sem transformar essa correspondência em aprovação,
+teste executado ou prova da hipótese. A validade atual distingue fontes e
+arquivos citados do resultado histórico; não representa uma análise de todo
+o HEAD. Consulte o [ADR 0008](docs/architecture/decisions/0008-governed-knowledge-runtime.md).
 
-Para a instalação mínima use `uv tool install agnostic-agent-governance`
-e omita `--mcp`. `aag distribution` mostra a revisão declarada e a origem
-local da instalação quando identificável. O [guia](docs/how-to/installation.md)
-inclui pipx, pip em venv, índice corporativo e caminhos sem PATH global.
-
-### Windows corporativo offline
-
-Obtenha o kit Windows x64 do seu Python e perfil. **Antes de executar**,
-compare o SHA-256 do ZIP com o digest do canal aprovado independente seguindo
-o [procedimento do kit](docs/how-to/installation.md#b-instalar-o-kit-corporativo-offline).
-Com Python 3.12 e o kit MCP já verificado, use
-
-~~~powershell
-& 'D:/Python aprovado/python.exe' -I -B 'D:/Pacotes/aag-0.2.0-windows-x64-py312-mcp.zip' --home D:/aag
-$aag = 'D:\aag\entry\Scripts\aag.exe'
-$config = 'D:\aag\config\config.toml'
-& $aag --version
-& $aag setup --home D:\aag --check
-& $aag --config $config doctor --mcp --probe
-& $aag self-test --offline
-~~~
-
-Depois da [verificação local](docs/how-to/operational-readiness.md), registre
-as raízes no TOML, gere o bundle do IntelliJ e teste a
-[retomada em outra sessão](docs/how-to/session-continuity.md).
-Os pilotos nativos continuam pendentes.
-
-### Demonstração no checkout
-
-Use Python 3.12 ou posterior em um ambiente dedicado. Na raiz do checkout:
-
-```console
-python -m pip install .
-aag --help
-python examples/local-change/demo.py --workspace ../aag-demo-workspace --runtime-dir ../aag-demo-runtime
-```
-
-A demonstração cria um projeto descartável e prepara uma tarefa de correção
-com seu check focal. Ela para antes da escrita e do teste, permitindo revisar
-a proposta, os inputs e seu digest. O
-[tutorial completo](docs/tutorials/local-change.md) continua com uma aprovação,
-execução, conclusão e consulta da validade atual.
-
-Para o transporte MCP, instale `python -m pip install ".[mcp]"`. Para máquinas
-com restrições de escrita, escolha um diretório permitido usando
-`--runtime-dir`; consulte [instalação e caminhos](docs/how-to/installation.md).
-Não é necessário um script `.sh` para operar a CLI no Windows.
+Os testes de protocolo e aplicação usam fixtures determinísticas. Pilotos com
+conta real, Codex ou IntelliJ e economia de créditos permanecem
+[pendentes de medição](docs/how-to/governed-knowledge.md). O
+[uso direto do NotebookLM pelo host](docs/how-to/notebooklm-consultation.md)
+continua sendo um percurso separado, fora da governança AAG.
 
 ## Como a operação progride
 
@@ -234,30 +324,3 @@ avaliam separadamente descoberta, comportamento e consumo real e estão pendente
 O [roadmap](docs/roadmap.md) distingue recursos implementados de evidências
 operacionais ainda não obtidas. O [changelog](CHANGELOG.md) registra a
 evolução. A [publicação](docs/how-to/releases.md) exige autorização separada.
-
-## Investigar com fontes externas
-
-O [tutorial de consulta governada](docs/tutorials/knowledge-consultation.md)
-mostra como selecionar projetos e revisões, preparar a pergunta, aprovar
-seu digest, executar e conferir referências. O operador escolhe provedor
-e catálogo de forma independente na [configuração](docs/reference/configuration.md)
-fora do checkout consumidor. O AAG recusa combinações incompatíveis antes do
-envio. O pedido do modelo não fornece destinos remotos arbitrários.
-
-O exemplo usa NotebookLM com o extra `[mcp]` e um servidor instalado e
-autenticado separadamente. O catálogo do exemplo lê os
-[arquivos do notebooklm-codebase-sync](docs/reference/knowledge-sources.md).
-Ambos os adaptadores são opcionais e substituíveis. Operações e tarefas
-locais dispensam esses serviços, credenciais e artefatos.
-
-A resposta é consultiva. `consultation verify` confere coordenadas propostas
-de referências observadas, sem transformar essa correspondência em aprovação,
-teste executado ou prova da hipótese. A validade atual distingue fontes e
-arquivos citados do resultado histórico; não representa uma análise de todo
-o HEAD. Consulte o [ADR 0008](docs/architecture/decisions/0008-governed-knowledge-runtime.md).
-
-Os testes de protocolo e aplicação usam fixtures determinísticas. Pilotos com
-conta real, Codex ou IntelliJ e economia de créditos permanecem
-[pendentes de medição](docs/how-to/governed-knowledge.md). O
-[uso direto do NotebookLM pelo host](docs/how-to/notebooklm-consultation.md)
-continua sendo um percurso separado, fora da governança AAG.
