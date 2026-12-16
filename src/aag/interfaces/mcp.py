@@ -5,18 +5,24 @@ module does not implement the wire protocol or any independent policy decision.
 """
 
 import asyncio
+import inspect
 from collections.abc import Callable
+from contextvars import ContextVar
 from functools import partial, wraps
 from pathlib import Path
 from typing import Annotated, Any, Literal, Protocol
+from urllib.parse import urlsplit
+from urllib.request import url2pathname
 
 from aag.application.service import (
     Ecosystem,
     GovernanceService,
     observation_sink,
     operator_settings,
+    parallel_runtime,
 )
 from aag.contracts.capabilities import PlanStatusView, tool_names
+from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
 from aag.domain.tasks import MAX_PROPOSAL_REVISION
 from aag.interfaces.documents import register_queries
@@ -55,6 +61,10 @@ def instructions(tools: set[str]) -> str:
     if "project_resolve" in tools:
         parts.append("Supply a known project_ref or use project_resolve with a trusted root. "
                      "Otherwise select explicitly via ecosystem_projects.")
+    if "work_context" in tools:
+        parts.append("Parallel work requires the explicit window and work_context. Use status then claim. "
+                     "Never guess a session or fall back to the main checkout. Open the exact worktree "
+                     "in a separate window before native edits unless the host destination is proven.")
     if "plan_status" in tools:
         parts.append("Resume known plans via plan_status view=resume. Use plan_list only for discovery. "
                      "Use guidance for blockers. Revalidate handoff after context loss.")
@@ -105,31 +115,61 @@ def create_server(
         sink = observation_sink(runtime_dir, paths.config_file, workspace,
                                 ecosystem.ecosystem_id if ecosystem else None)
     server = FastMCP("Agnostic Agent Governance", instructions=instructions(enabled))
+    selection = ContextVar("work_context", default=None)
+
+    def parallel(window):
+        if ecosystem is not None:
+            return ecosystem.parallel(window)
+        if operator_settings(service.paths, service.workspace) != settings:
+            raise GovernanceError("ecosystem_changed", "Restart after configuration changes")
+        return parallel_runtime(window, **service.paths.launch_options(), workspace=service.workspace)
 
     def invoke(project_ref: str, operation: Callable[[Service], dict]) -> dict:
+        context = selection.get()
+        if context is not None:
+            validate("work_context" if "work_id" in context else "workspace_context", context)
+            if ecosystem and project_ref != context["project_ref"]:
+                raise GovernanceError("handoff_project_mismatch", "Select the bound project")
+            instance = parallel(context["window"]).route(context)
+            result = operation(instance)
+            return ecosystem.envelope(project_ref, result) if ecosystem else result
         if ecosystem is None:
             return operation(service)
         result = operation(ecosystem.service(project_ref))
         return ecosystem.envelope(project_ref, result)
 
-    def ecosystem_tool(handler):
+    def ecosystem_tool(handler, *, project=False):
         if handler.__name__ not in enabled:
             return
 
         @wraps(handler)
         async def routed(**inputs):
             trace = Observation("mcp", handler.__name__, sink)
+            token = selection.set(inputs.pop("work_context", None))
             try:
-                result = await asyncio.to_thread(handler, **inputs)
+                if inspect.iscoroutinefunction(handler):
+                    result = await handler(**inputs)
+                else:
+                    result = await asyncio.to_thread(handler, **inputs)
             except Exception as exc:
                 error = trace.error(exc)
                 return CallToolResult(
                     isError=True, structuredContent={"error": error},
                     content=[TextContent(type="text", text=error["code"] + ": " + error["message"])],
                 )
+            finally:
+                selection.reset(token)
             trace.finish(result)
             return result
 
+        if project and "work_context" in enabled:
+            signature = inspect.signature(handler)
+            # Inject only in opt-in mode. ContextVar is scoped to this async request.
+            routed.__signature__ = signature.replace(parameters=[
+                *signature.parameters.values(),
+                inspect.Parameter("work_context", inspect.Parameter.KEYWORD_ONLY,
+                                  annotation=dict[str, Any] | None, default=None),
+            ])
         server.add_tool(routed, description=handler.__doc__, structured_output=True)
 
     def project_tool(handler):
@@ -139,7 +179,62 @@ def create_server(
             bound.__name__ = handler.__name__
             bound.__doc__ = handler.__doc__
             handler = bound
-        ecosystem_tool(handler)
+        ecosystem_tool(handler, project=True)
+
+    @ecosystem_tool
+    def work_context(request: dict[str, Any]) -> dict[str, Any]:
+        """Use work_request v1 with window and action. Create/join need request_id.
+
+        Actions: list, status, create, join, claim, renew, release, handoff, integration.
+        Pass the returned context as work_context on each project tool. A claim needs
+        work_id, session_ref, project_ref, worktree_ref and the observed generation.
+        """
+        validate("work_request", request)
+        if request["action"] not in {"list", "status", "create", "join", "claim", "renew",
+                                     "release", "handoff", "integration"}:
+            raise GovernanceError("operator_required", "Administrative actions require the local CLI")
+        if (request["action"] == "handoff" or "plan_id" in request) and "plan_status" not in enabled:
+            raise GovernanceError("collaboration_disabled", "Enable collaboration for plan access")
+        if ("document_refs" in request or request.get("previous", {}).get("handoff", {}).get("document_refs")
+                ) and "memory_query" not in enabled:
+            raise GovernanceError("documents_disabled", "Enable document queries")
+        return parallel(request["window"]).request(request)
+
+    @ecosystem_tool
+    def workspace_inventory(window: str = "default", refresh: bool = False) -> dict[str, Any]:
+        """Select a window and list admitted projects. Refresh uses the configured source only."""
+        windows = parallel(window).windows
+        if refresh:
+            report = windows.sync()
+            return {**windows.inventory(windows.selected()), "complete": report["complete"],
+                    "issues": report["issues"]}
+        return windows.inventory(windows.selected())
+
+    @ecosystem_tool
+    async def workspace_roots(window: str = "default") -> dict[str, Any]:
+        """Refresh admitted folders via negotiated roots/list. Missing roots never remove projects."""
+        from mcp.types import ClientCapabilities, RootsCapability
+
+        session = server.get_context().session
+        if not session.check_client_capability(ClientCapabilities(roots=RootsCapability())):
+            raise GovernanceError("roots_unavailable", "Use the operator inventory or a workspace file")
+        try:
+            async with asyncio.timeout(10):
+                roots = (await session.list_roots()).roots
+        except Exception as exc:
+            raise GovernanceError("roots_unavailable", "Check client support for roots") from exc
+        if not roots or len(roots) > 128:
+            raise GovernanceError("roots_unavailable", "Select a bounded nonempty inventory")
+        folders = []
+        for root in roots:
+            uri = urlsplit(str(root.uri))
+            if uri.scheme != "file" or uri.netloc or uri.query or uri.fragment:
+                raise GovernanceError("invalid_root", "Select direct local folders")
+            folders.append(Path(url2pathname(uri.path)))
+        windows = parallel(window).windows
+        report = await asyncio.to_thread(windows.sync, source="roots", folders=folders)
+        return {**windows.inventory(windows.selected()), "complete": report["complete"],
+                "issues": report["issues"]}
 
     if "memory_query" in enabled:
         register_queries(project_tool, invoke, Field)
@@ -376,7 +471,8 @@ async def _probe(root, report, timeout, errlog, phases):
                 if not init.capabilities.tools or set(schemas) != expected:
                     raise ValueError("Tool inventory differs")
                 for name, schema in schemas.items():
-                    project_tool = name not in {"ecosystem_projects", "project_resolve", "ecosystem_plan_status"}
+                    project_tool = name not in {"ecosystem_projects", "project_resolve", "ecosystem_plan_status",
+                                                *GROUPS["parallel"]}
                     required = schema.get("required", [])
                     if (schema.get("type") != "object" or not set(required) <= schema["properties"].keys()
                             or ("project_ref" in required) != (project_tool and report["ecosystem"])):
@@ -401,6 +497,8 @@ async def _probe(root, report, timeout, errlog, phases):
                     if listing.isError or not listing.structuredContent:
                         raise ValueError("Synthetic document query failed")
                     tool, args = "memory_query", {}
+                elif "workspace_inventory" in expected:
+                    tool, args, route = "workspace_inventory", {"window": "absent"}, {}
                 else:
                     tool, args, route = "project_resolve", {"workspace": str(root)}, {}
                 error = await client.call_tool(tool, {**route, **args})

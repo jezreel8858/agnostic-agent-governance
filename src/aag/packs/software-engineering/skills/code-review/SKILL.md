@@ -15,6 +15,10 @@ the target via `ecosystem_projects` when needed. Scope each review to that proje
 Check relevant cross-project dependencies with `ecosystem_plan_status`.
 Never transfer findings or evidence solely on matching task IDs.
 
+For coordinated review, join as `review` and inspect the selected worktree,
+branch and HEAD. Pass its current work context on project calls. Never claim
+the writer's reservation. Report overlap as a risk until verified.
+
 Use task inspection or `aag review-tests --base OLD.json --candidate NEW.json`
 on explicit snapshots. Trace removals, skips, weaker assertions and lost inputs
 to actual coverage. Confirm suspected loss with a counterexample. For high risk,

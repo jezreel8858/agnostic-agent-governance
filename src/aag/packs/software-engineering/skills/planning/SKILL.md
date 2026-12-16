@@ -33,6 +33,10 @@ For a portable handoff, use the [plan contract](references/plan-contract.md).
 Share the exact revision and any open decisions. A plan confers no permission
 to execute or publish.
 
+For parallel work, identify the work item, projects, dependencies and shared
+resources. Use the planning role. Hand off the exact source plan for operator
+import into each implementation worktree. Rebind governed tasks locally.
+
 For cross-project work, keep one local plan per target. Save a shared JSON
 document in an authorized location linking project references, plan IDs,
 revisions, digests and cross-project task dependencies. Check it with

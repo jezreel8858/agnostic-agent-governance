@@ -93,7 +93,7 @@ def test_enriched_resume_matches_cli_and_real_mcp_stdio_without_an_extra_tool(pr
     params = StdioServerParameters(command=sys.executable, args=[*common, "mcp"], cwd=cwd, env=env)
 
     async def check():
-        async with stdio_client(params) as streams, ClientSession(*streams) as client:
+        async with stdio_client(params, errlog=sys.stderr) as streams, ClientSession(*streams) as client:
             await client.initialize()
             schemas = {tool.name: tool.inputSchema for tool in (await client.list_tools()).tools}
             assert set(schemas) == set(tool_names())

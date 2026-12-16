@@ -12,6 +12,10 @@ to AAG development. Runtime controls remain in the policy and application.
 Pack 1.4.0 guides these roles across projects. Select the authorized project
 explicitly, load its guidance on demand and keep evidence bound to its local plan.
 
+Pack 1.7.0 adds [parallel work](skills/implementation/references/parallel-work.md)
+for opt-in coordination. Preserve the exact project, worktree and participation
+references across calls. Hosts still own chat routing and native edit targets.
+
 Declare each skill's exact `skills/<id>/SKILL.md` and any optional `references`
 as pack-relative `skills/<id>/references/<name>.md` paths in distribution order.
 Use the existing two-line metadata format and relative Markdown links. Each

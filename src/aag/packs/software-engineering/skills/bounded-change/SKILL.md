@@ -13,6 +13,9 @@ and explicitly identify each check's test files, configuration and dependencies.
 The application includes all changed files and project configuration in the input
 manifest; it does not discover transitive dependencies.
 
+When coordinated, pass the current `work_context` even on direct task or run
+calls. Stop if the reservation changes. Transfer never authorizes a new effect.
+
 Prepare through `task_prepare(request)` or `aag task prepare --file REQUEST` with:
 
 - `schema_version: "1"`, a stable `task_id`, and `proposal_revision: 1` initially.

@@ -1,0 +1,25 @@
+# Parallel work
+
+Use these steps only for coordinated work. Keep short references across calls.
+The operator selects the workspace, admits roots and prepares one worktree
+per work item and edited repository. Discovery supplies candidates only.
+
+1. Use `work_context` with schema version `1`, the explicit `window` and an
+   `action`. Reuse a known `work_id`. Use `list` only to find it. For `create`
+   or `join`, keep a distinct stable `request_id` per request across retries.
+   Join as `implementation` and keep the returned `session_ref` private to this
+   participation. If selection is ambiguous, ask. Never infer it from a connection.
+2. Use `status` for the selected work and session. Confirm the exact `project_ref`,
+   `worktree_ref`, branch, HEAD and reservation. Revalidate a saved work handoff
+   with `handoff` and `previous`. Resolve drift before editing. If native routing
+   is unproven, open that worktree in a separate window and confirm the target.
+3. Use `claim` with the observed generation for each checkout. Stop on contention.
+   Only the operator can transfer or recover a reservation. Use the returned
+   context as `work_context` on project tools or `--work-context FILE` on the CLI.
+   Keep exact local approvals and checks. Never bypass a rejected call.
+4. Renew at useful checkpoints. On a version conflict, refresh facts and recheck
+   evidence before recording with the current `expected_version`. Never replay
+   effects. Reconcile uncertainty in the original workspace before release.
+5. Use `integration` to inspect overlaps, dependencies and shared resources.
+   Repeat affected checks on combined changes. Keep the handoff and `release`
+   when safe. A reservation grants no merge or publication authority.

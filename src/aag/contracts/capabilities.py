@@ -8,6 +8,7 @@ PlanStatusView = Literal["full", "resume", "resume_with_reuse", "guidance", "han
 PLAN_STATUS_VIEWS = get_args(PlanStatusView)
 
 GROUPS = {
+    "parallel": ("work_context", "workspace_inventory", "workspace_roots"),
     "documents": ("memory_query", "specification_query"),
     "operations": ("prepare", "run_status", "execute", "reconcile"),
     "tasks": ("task_prepare", "task_status", "task_execute", "task_reconcile"),
@@ -20,7 +21,7 @@ GROUPS = {
 
 def groups(settings: dict) -> list[str]:
     if "mcp" not in settings:
-        return [name for name in GROUPS if name != "documents"]
+        return [name for name in GROUPS if name not in {"documents", "parallel"}]
     value = settings["mcp"]
     if (not isinstance(value, dict) or set(value) != {"capabilities"}
             or not isinstance(value["capabilities"], list) or not value["capabilities"]

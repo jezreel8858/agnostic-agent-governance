@@ -31,7 +31,7 @@ from aag.contracts.capabilities import PLAN_STATUS_VIEWS
 from aag.contracts.distribution import VERSION
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
-from aag.interfaces import documents, hosts, installation
+from aag.interfaces import documents, hosts, installation, parallel
 from aag.interfaces.observations import Observation
 from aag.interfaces.presentation import human
 
@@ -63,6 +63,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--runtime-dir", type=Path)
     parser.add_argument("--config", type=Path)
     commands = parser.add_subparsers(dest="command", required=True)
+    parallel.add_commands(parser, commands, _output)
     installation.add_commands(commands)
     documents.add_commands(commands)
     hosts.add_commands(commands)
@@ -249,6 +250,19 @@ def _load(path: Path) -> dict:
 
 
 def _dispatch(args: argparse.Namespace) -> dict | None:
+    if args.work_context is not None:
+        from aag.contracts.validation import validate as validate_context
+
+        if args.project or args.command not in {
+            "plan", "next", "explain", "pending", "task", "consultation", "evaluate", "risk",
+            "prepare", "approve", "execute", "reconcile", "resolve", "status",
+        }:
+            raise GovernanceError("ambiguous_workspace", "Use one work context for a project command")
+        context = _load(args.work_context)
+        validate_context("work_context" if "work_id" in context else "workspace_context", context)
+        eco = Ecosystem(args.ecosystem, args.runtime_dir, args.config) if args.ecosystem else None
+        instance = parallel.runtime(args, context["window"], eco)
+        return _project_command(args, instance.route(context))
     if args.ecosystem is None and (args.project is not None or args.command in {"projects", "project", "ecosystem-plan"}):
         raise GovernanceError("ecosystem_required", "Select --ecosystem explicitly")
     if args.project is not None and args.command in {
@@ -277,6 +291,8 @@ def _dispatch(args: argparse.Namespace) -> dict | None:
             raise GovernanceError("workspace_required", "Explicitly select the original --workspace")
         return bind_legacy_state(args.workspace, args.runtime_dir, args.config)
     eco = Ecosystem(args.ecosystem, args.runtime_dir, args.config) if args.ecosystem is not None else None
+    if args.command in {"workspace", "work", "worktree"}:
+        return parallel.dispatch(args, eco, _load)
     if args.command == "doctor":
         report = doctor(args.runtime_dir, args.config, probe=args.probe, workspace=args.workspace,
                         ecosystem=eco, host=args.host, host_version=args.host_version, bundle=args.bundle,
@@ -408,7 +424,7 @@ def main(argv: list[str] | None = None) -> int:
                                                        "skill_action", "plan_action", "host_action") if hasattr(args, field)), "")
     trace = Observation("cli", ".".join(filter(None, (args.command, action))))
     if args.command not in {"doctor", "self-test", "diagnostics", "setup", "upgrade", "rollback",
-                            "mcp", "validate", "review-tests", "init", "bind-legacy-state"}:
+                            "mcp", "validate", "review-tests", "init", "bind-legacy-state", "workspace"}:
         if getattr(args, "host_action", None) != "diff" and getattr(args, "skill_action", None) != "audit":
             trace.sink = observation_sink(args.runtime_dir, args.config, args.workspace, args.ecosystem)
     try:

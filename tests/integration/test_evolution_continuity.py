@@ -365,7 +365,7 @@ def test_fresh_process_and_official_stdio_recover_exact_checks(project):
     params = StdioServerParameters(command=sys.executable, args=[*args, "mcp"], cwd=str(file.parent), env=env)
 
     async def check():
-        async with stdio_client(params) as streams, ClientSession(*streams) as client:
+        async with stdio_client(params, errlog=sys.stderr) as streams, ClientSession(*streams) as client:
             await client.initialize()
             for query, result in [
                 ({"view": "guidance"}, expected["guidance"]),
