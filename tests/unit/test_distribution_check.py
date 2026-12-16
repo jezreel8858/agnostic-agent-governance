@@ -49,11 +49,12 @@ def test_only_selected_package_served_and_hashed_by_normalized_project(check, tm
 
 def test_consumer_isolated_from_parent_env_and_cache(check, tmp_path, monkeypatch):
     for key in ("PIP_EXTRA_INDEX_URL", "PIP_FIND_LINKS", "UV_INDEX", "UV_DEFAULT_INDEX",
-                "PYTHONPATH", "AAG_RUNTIME_DIR", "PIPX_SHARED_LIBS"):
+                "PYTHONPATH", "AAG_RUNTIME_DIR", "PIPX_SHARED_LIBS", "RUNNER_TEMP"):
         monkeypatch.setenv(key, "forbidden")
     child = check.environment(tmp_path)
     assert "forbidden" not in child.values()
     assert child["PIP_CONFIG_FILE"] == os.devnull
+    assert child["TMPDIR"] == child["TEMP"] == child["TMP"] == str(tmp_path / "tmp")
     assert not list((tmp_path / "cache").iterdir())
     user = check.runner(tmp_path, child)(
         sys.executable, "-I", "-B", "-c", "import getpass; print(getpass.getuser())", raw=True
@@ -87,3 +88,24 @@ def test_zip_rejected_before_reading_or_running_bootstrap(check, tmp_path, wheel
     with pytest.raises(ValueError, match="trusted SHA-256"):
         check.offline(tmp_path, wheel, kit, "0" * 64, "cmd")
     assert not (tmp_path / "home").exists()
+
+
+def test_second_kit_requires_its_own_external_digest_and_exact_candidate(check, tmp_path, wheel):
+    from install_check import _release
+
+    candidate = _release(wheel, tmp_path)
+    destination = tmp_path / "consumer"
+    destination.mkdir()
+    second = tmp_path / "second.zip"
+    member = "wheels/" + candidate.name
+    with ZipFile(second, "w") as kit:
+        kit.write(candidate, member)
+    trusted = check._digest(second)
+    received = check.transfer(destination, candidate, second, trusted)
+    assert received.read_bytes() == second.read_bytes()
+    with ZipFile(second, "w") as kit:
+        kit.write(wheel, member)
+    with pytest.raises(ValueError, match="trusted SHA-256"):
+        check.transfer(destination, candidate, second, trusted)
+    with pytest.raises(ValueError, match="expected wheel"):
+        check.transfer(destination, candidate, second, check._digest(second))

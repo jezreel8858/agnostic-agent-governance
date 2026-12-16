@@ -16,6 +16,7 @@ import sys
 import sysconfig
 import tempfile
 import zlib
+from contextlib import contextmanager
 from email.parser import BytesParser
 from pathlib import Path, PureWindowsPath
 from zipfile import BadZipFile, ZipFile
@@ -121,10 +122,19 @@ def documents(root: Path, profile: str, verified: dict | None = None) -> tuple[P
                      "manifest.json": (json.dumps(manifest, sort_keys=True) + "\n").encode()}
 
 
-def local(path: Path) -> None:
-    path = path.absolute()
-    if path.drive.startswith("\\\\"):
-        raise ValueError("Use local paths without redirection")
+class LocalPathError(ValueError):
+    """Only fixed diagnostics from this validator may reach the operator."""
+
+
+def _check_parts(path: Path) -> None:
+    if ".." in path.parts or path.drive.startswith("\\\\"):
+        raise LocalPathError("Invalid local path: no traversal, UNC or device paths")
+    if os.name == "nt":
+        import ctypes
+
+        if (ctypes.windll.kernel32.GetDriveTypeW(path.anchor) not in (2, 3, 6)
+                or any(":" in part or part.endswith((".", " ")) for part in path.parts[1:])):
+            raise LocalPathError("Invalid local drive or path component")
     for part in (*reversed(path.parents), path):
         try:
             item = part.lstat()
@@ -132,14 +142,83 @@ def local(path: Path) -> None:
             break
         if (stat.S_ISLNK(item.st_mode)
                 or getattr(item, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
-            raise ValueError("Refusing links, junctions and reparse points")
+            raise LocalPathError("Redirected path: refusing links, junctions and reparse points")
+
+
+def local(path: Path) -> None:
+    path = path.absolute()
+    _check_parts(path)
     if path.resolve() != path:
-        raise ValueError("Use local paths without redirection")
+        raise LocalPathError("Non-canonical local path: use the full physical path")
+
+
+def _short_alias(path: Path, base: Path) -> bool:
+    """Only accept a mix of long names and their actual Windows 8.3 spellings."""
+    if os.name != "nt":
+        return False
+    import ctypes
+
+    buffer = ctypes.create_unicode_buffer(32768)
+    size = ctypes.windll.kernel32.GetShortPathNameW(str(base), buffer, len(buffer))
+    if not 0 < size < len(buffer):
+        raise LocalPathError("Cannot verify non-canonical temporary path")
+    short = Path(buffer.value)
+    return (len(path.parts) == len(base.parts) == len(short.parts)
+            and all(Path(given) in (Path(full), Path(alias))
+                    for given, full, alias in zip(path.parts, base.parts, short.parts, strict=True)))
+
+
+def temporary_root(path: Path) -> Path:
+    """Authorize a configured directory before creating anything below it."""
+    if not path.is_absolute():
+        raise LocalPathError("Invalid temporary root: specify an absolute local directory")
+    try:
+        _check_parts(path)
+        original = path.stat()
+        if not stat.S_ISDIR(original.st_mode):
+            raise LocalPathError("Invalid temporary root: expected a directory")
+        if not original.st_ino:
+            raise LocalPathError("Temporary root unavailable: cannot verify directory identity")
+        base = path.resolve(strict=True)
+        local(base)
+        if not os.path.samestat(original, base.stat()):
+            raise LocalPathError("Redirected temporary root: directory identity changed")
+        if path != base and not _short_alias(path, base):
+            raise LocalPathError("Non-canonical temporary root: use the full physical path")
+        if any((p / ".git").exists() or (p / ".aag/project.yaml").exists()
+               for p in (base, *base.parents)):
+            raise LocalPathError("Invalid temporary root inside a workspace")
+        return base
+    except OSError as exc:
+        raise LocalPathError("Temporary root unavailable: check existence and permissions") from exc
+
+
+@contextmanager
+def temporary_work(prefix: str):
+    # Never let tempfile probe a fallback (including CWD) if the selected root fails.
+    selected = next((os.environ[k] for k in ("RUNNER_TEMP", "TMPDIR", "TEMP", "TMP")
+                     if os.environ.get(k)), None)
+    if not selected:
+        raise LocalPathError("Configure a local temporary directory outside the workspace")
+    base = temporary_root(Path(selected))
+    try:
+        original = base.stat()
+        directory = tempfile.TemporaryDirectory(prefix=prefix, dir=base)
+    except OSError as exc:
+        raise LocalPathError("Temporary root unavailable or not writable") from exc
+    with directory as name:
+        work = Path(name)
+        local(work)
+        if work.parent != base or not os.path.samestat(original, work.parent.stat()):
+            raise LocalPathError("Redirected temporary directory")
+        yield work
 
 
 def _members(source: Path):
     local(source)
     if source.is_file():
+        if source.stat().st_nlink != 1:
+            raise LocalPathError("Refusing a hardlinked ZIP")
         if source.stat().st_size > MAX_TOTAL:
             raise ValueError("Oversized kit")
         with ZipFile(source) as archive:
@@ -248,8 +327,7 @@ def main() -> int:
         try:
             args.home = args.home.expanduser()
             local(args.home)
-            with tempfile.TemporaryDirectory(prefix="aag-kit-") as temp:
-                work = Path(temp)
+            with temporary_work("aag-kit-") as work:
                 wheel, mcp = snapshot(Path(__file__).parent, work)
                 if args.command in ("rollback", "uninstall"):
                     return run(wheel, command=args.command, home=args.home,
@@ -257,6 +335,8 @@ def main() -> int:
                 return run(wheel, command=args.command or "install", home=args.home,
                            wheel=wheel, wheelhouse=wheel.parent, with_mcp=mcp,
                            requirements=work / "requirements.lock")
+        except LocalPathError as exc:
+            return failure("invalid_kit", str(exc))
         except (OSError, ValueError, TypeError, KeyError, RuntimeError, BadZipFile, EOFError, zlib.error):
             return failure("invalid_kit", "Check kit integrity, local paths, profile and "
                            "Windows x64 CPython version (3.12 or 3.13).")

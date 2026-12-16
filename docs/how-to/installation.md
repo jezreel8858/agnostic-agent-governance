@@ -175,7 +175,18 @@ Use Windows x64 com CPython padrão 3.12 ou 3.13 aprovado, venv e pip.
 Escolha o ZIP da mesma versão menor e perfil (`minimal` ou `mcp`). ARM64,
 Python sem GIL e interpretador embutido não fazem parte desta matriz.
 Transfira para área local privada, com espaço para temporários e dois ambientes.
-Escolha TEMP e TMP graváveis como no percurso A.
+O gerador, a prova no Windows e o instalador do ZIP usam a primeira variável
+preenchida entre `RUNNER_TEMP`, `TMPDIR`, `TEMP` e `TMP`. Confira se ela aponta
+para uma pasta absoluta, local, privada, já existente e gravável fora de
+qualquer projeto. Pode estar em outra unidade local. Se estiver indisponível
+ou dentro de um workspace, o processo para sem tentar outro destino.
+
+Somente para essa raiz, o instalador aceita nomes curtos 8.3 depois de
+conferir o nome informado pelo Windows e a identidade física do diretório.
+Use os caminhos completos para o pacote e o `--home`. Em caso de caminho
+redirecionado, escolha uma pasta sem links, junctions ou pontos de nova
+análise em toda a hierarquia. Caminhos UNC não são permitidos. A verificação
+pressupõe que terceiros não possam trocar os arquivos ou diretórios durante o uso.
 
 **Antes de executar qualquer conteúdo**, obtenha o SHA-256 do ZIP por canal
 independente aprovado, vinculado à release, commit, plataforma e perfil
@@ -502,6 +513,15 @@ O [fluxo de release](releases.md) exige disparo autorizado separado.
 PEP 503 local e exercita uv, pipx e pip. Com `--wheelhouse PASTA`, forneça
 as dependências MCP e o pip em wheels locais compatíveis. Para a prova do
 kit, use `--kit ZIP --sha256 DIGEST --shell cmd` em vez da wheelhouse.
+
+Acrescente `--kit-lifecycle` para testar a manutenção pelo ZIP com Git
+disponível. O CI faz essa prova em Windows 3.12 MCP com PowerShell 5.1.
+Depois de instalar o primeiro ZIP, a prova usa suas dependências locais
+para gerar outro, com versão sintética de desenvolvimento. Confere o
+SHA-256 de cada cópia antes da execução, recusa uma ABI incompatível e
+executa `--upgrade` e `--rollback`. Compara o executável, o perfil, o TOML,
+as evidências de dois projetos e o índice de coordenação a cada troca.
+O segundo ZIP fica no diretório temporário e não integra a publicação.
 
 `python scripts/install_check.py --wheel ARQUIVO --wheelhouse PASTA --shell cmd --smoke`
 valida a passagem pelo CMD com PATH restrito, repete a instalação e verifica

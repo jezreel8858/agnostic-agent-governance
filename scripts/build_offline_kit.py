@@ -5,11 +5,10 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo
 
-from install import NAME, documents, local, snapshot, target, wheel_data
+from install import NAME, documents, local, snapshot, target, temporary_work, wheel_data
 
 # Before importing any libraries, prevent unexpected ZIP entries from
 # shadowing them. Like install.py itself this launcher is trusted only after
@@ -30,6 +29,8 @@ Antes de executar qualquer arquivo, compare o SHA-256 do ZIP (Get-FileHash
 interno verifica integridade. Ele não autentica a origem do kit.
 
 Use o Python aprovado e uma pasta privada, local, fora dos projetos.
+Para temporários, use uma pasta existente e gravável fora dos projetos.
+A primeira variável definida prevalece (RUNNER_TEMP, TMPDIR, TEMP, TMP).
 Não é preciso extrair o kit. Exemplo em PowerShell
 
 & 'D:/Python/python.exe' -I -B './{filename}' --home D:/aag
@@ -45,6 +46,9 @@ a remoção. Só confirme com --uninstall --apply após conferir a inspeção.
 
 def resolve(wheel: Path, profile: str, root: Path, wheelhouse: Path | None) -> None:
     """Restrict the builder to PyPI or a single explicit local wheel source."""
+    local(wheel)
+    if not wheel.is_file() or wheel.stat().st_nlink != 1:
+        raise ValueError("Expected a regular input wheel without hardlinks")
     private = root.parent / wheel.name
     shutil.copyfile(wheel, private)
     if wheel_data(private)[0] != NAME:
@@ -56,14 +60,14 @@ def resolve(wheel: Path, profile: str, root: Path, wheelhouse: Path | None) -> N
         allowed.mkdir()
         for item in wheelhouse.iterdir():
             local(item)
-            if item.suffix != ".whl" or not item.is_file():
+            if item.suffix != ".whl" or not item.is_file() or item.stat().st_nlink != 1:
                 raise ValueError("The approved directory may only contain wheels")
             staged = allowed / item.name
             shutil.copyfile(item, staged)
             wheel_data(staged)
         sources = ["--no-index", "--find-links", allowed.as_uri()]
     env = {k: v for k, v in os.environ.items() if not k.startswith(("PIP_", "PYTHON"))}
-    env.update(PIP_CONFIG_FILE=os.devnull)
+    env.update(PIP_CONFIG_FILE=os.devnull, TMPDIR=str(root), TEMP=str(root), TMP=str(root))
     wheels = root / "wheels"
     subprocess.run([sys.executable, "-I", "-m", "pip", "--disable-pip-version-check",
                     "--no-cache-dir", "download", "--only-binary=:all:", "--dest", wheels,
@@ -82,8 +86,8 @@ def main() -> None:
     parser.add_argument("--wheelhouse", type=Path, help="Only resolve from these approved wheels")
     args = parser.parse_args()
     platform = target()
-    with tempfile.TemporaryDirectory(prefix="aag-kit-build-") as temp:
-        work = Path(temp)
+    local(args.output)
+    with temporary_work("aag-kit-build-") as work:
         root = work / "payload"
         root.mkdir()
         resolve(args.wheel, args.profile, root, args.wheelhouse)

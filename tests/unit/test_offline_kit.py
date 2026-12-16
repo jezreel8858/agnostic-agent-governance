@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import stat
 import subprocess
 import sys
@@ -57,6 +58,137 @@ def packed(root, extra=None):
         if extra:
             output.writestr(extra, b"other bytes")
     return path
+
+
+def test_configured_root_and_runner_precedence_are_physical(payload, tmp_path, monkeypatch):
+    base = tmp_path.resolve() / "Temporários autorizados"
+    base.mkdir()
+    monkeypatch.delenv("RUNNER_TEMP", raising=False)
+    monkeypatch.setenv("TMPDIR", str(base))
+    monkeypatch.setenv("TEMP", str(tmp_path / "not-used"))
+    with install.temporary_work("aag-kit-") as work:
+        assert work.parent == base
+        install.snapshot(packed(payload), work)
+    assert not work.exists()
+    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path.resolve()))
+    with install.temporary_work("aag-kit-build-") as work:
+        assert work.parent == tmp_path.resolve()
+
+
+def test_physical_root_before_snapshot_including_windows_short_temp(payload, tmp_path, monkeypatch):
+    base = tmp_path.resolve() / "Temporary folder with spaces"
+    base.mkdir()
+    configured = base
+    if os.name == "nt":
+        import ctypes
+
+        buffer = ctypes.create_unicode_buffer(32768)
+        assert ctypes.windll.kernel32.GetShortPathNameW(str(base), buffer, len(buffer))
+        configured = Path(buffer.value)
+        assert configured.samefile(base)
+        # NTFS volumes can have short-name generation disabled.
+        if configured != base:
+            with pytest.raises(install.LocalPathError, match="Non-canonical"):
+                install.local(configured)
+    monkeypatch.delenv("RUNNER_TEMP", raising=False)
+    monkeypatch.setenv("TMPDIR", str(configured))
+    with install.temporary_work("aag-kit-build-") as work:
+        assert work.parent == base
+        checked = work / "checked"
+        checked.mkdir()
+        install.snapshot(packed(payload), checked)
+
+
+@pytest.mark.parametrize("unc", [r"\\server\share\temp", r"\\?\C:\temp"])
+def test_unc_and_device_paths_rejected_before_filesystem_access(unc):
+    from pathlib import PureWindowsPath
+
+    with pytest.raises(install.LocalPathError, match="UNC"):
+        install.temporary_root(PureWindowsPath(unc))
+
+
+@pytest.mark.parametrize("case", ["missing", "file", "relative", "traversal", "checkout", "workspace"])
+def test_invalid_configured_root_never_falls_back(tmp_path, monkeypatch, case):
+    base = tmp_path.resolve()
+    root = base / case
+    if case == "file":
+        root.touch()
+    elif case == "relative":
+        root = Path("relative")
+    elif case == "traversal":
+        root = base / ".." / base.name
+    elif case in ("checkout", "workspace"):
+        root.mkdir()
+        marker = root / (".git" if case == "checkout" else ".aag/project.yaml")
+        marker.parent.mkdir(exist_ok=True)
+        marker.touch()
+        root = root / "tmp"
+        root.mkdir()
+    monkeypatch.setenv("RUNNER_TEMP", str(root))
+    monkeypatch.setenv("TMPDIR", str(base))
+    with pytest.raises(install.LocalPathError, match="Invalid|unavailable"), install.temporary_work("kit-"):
+        pytest.fail("unexpected temporary fallback")
+
+
+def test_redirected_ancestor_refused_before_any_staging(tmp_path, monkeypatch):
+    parent = tmp_path.resolve()
+    actual, link = parent / "actual", parent / "alias"
+    (actual / "tmp").mkdir(parents=True)
+    if os.name == "nt":
+        import _winapi
+
+        _winapi.CreateJunction(str(actual), str(link))
+    else:
+        link.symlink_to(actual, target_is_directory=True)
+    monkeypatch.setenv("RUNNER_TEMP", str(link / "tmp"))
+    with pytest.raises(install.LocalPathError, match="Redirected"), install.temporary_work("kit-"):
+        pytest.fail("unexpected redirection")
+    assert not list((actual / "tmp").iterdir())
+
+
+def test_temporary_directory_identity_must_match(tmp_path, monkeypatch):
+    base = tmp_path.resolve()
+    other = base / "other"
+    other.mkdir()
+    resolve = Path.resolve
+    monkeypatch.setattr(Path, "resolve", lambda p, **kw: other if p == base else resolve(p, **kw))
+    with pytest.raises(install.LocalPathError, match="identity changed"):
+        install.temporary_root(base)
+
+
+def test_missing_physical_identity_is_not_evidence_of_equality(tmp_path, monkeypatch):
+    base = tmp_path.resolve()
+    original = Path.stat
+
+    def incomplete(path, **kwargs):
+        result = original(path, **kwargs)
+        if path == base and kwargs.get("follow_symlinks", True):
+            return os.stat_result((result.st_mode, 0, *result[2:]))
+        return result
+
+    monkeypatch.setattr(Path, "stat", incomplete)
+    with pytest.raises(install.LocalPathError, match="cannot verify directory identity"):
+        install.temporary_root(base)
+
+
+def test_unwritable_root_reports_failure_without_fallback(tmp_path, monkeypatch):
+    base = tmp_path.resolve()
+    monkeypatch.setenv("RUNNER_TEMP", str(base))
+
+    def denied(*, prefix, dir):
+        assert dir == base
+        raise PermissionError
+
+    monkeypatch.setattr(install.tempfile, "TemporaryDirectory", denied)
+    with pytest.raises(install.LocalPathError, match="not writable"), install.temporary_work("kit-"):
+        pytest.fail("unexpected fallback")
+
+
+def test_hardlinked_archive_refused(payload, tmp_path):
+    kit = packed(payload)
+    (tmp_path / "another.zip").hardlink_to(kit)
+    with pytest.raises(install.LocalPathError, match="hardlinked"):
+        install.snapshot(kit, tmp_path)
 
 
 @pytest.mark.parametrize("profile", ["minimal", "mcp"])

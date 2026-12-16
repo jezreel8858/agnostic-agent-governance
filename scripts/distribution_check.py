@@ -17,7 +17,8 @@ from pathlib import Path
 from urllib.parse import quote
 from zipfile import ZipFile
 
-from install_check import SHELLS, exercise_projects, shell_command
+from install import snapshot, temporary_work
+from install_check import SHELLS, _release, exercise_projects, shell_command
 
 NAME = "agnostic-agent-governance"
 MANAGERS = ("uv", "pipx", "pip")
@@ -114,12 +115,15 @@ def environment(work):
 
 
 def runner(work, env):
-    def run(*args, code=0, raw=False):
+    def run(*args, code=0, raw=False, error=None):
         process = subprocess.run(list(map(str, args)), cwd=work, env=env, timeout=900,
                                  encoding="utf-8", errors="replace", capture_output=True)
         if process.returncode != code:
             raise RuntimeError(f"{Path(args[0]).name} {args[1]} exited {process.returncode}: "
                                f"{process.stderr[-1200:]} {process.stdout[-600:]}")
+        if error:
+            assert json.loads(process.stderr)["error"]["code"] == error, process.stderr
+            return
         return process.stdout if raw else json.loads(process.stdout)
     return run
 
@@ -221,14 +225,81 @@ def online(work, wheel, dependencies, managers):
                 print(f"{manager} installed {spec} from loopback and passed ({profile}).", flush=True)
 
 
-def offline(work, wheel, kit, sha256, shell):
-    scripts = work / "bootstrap"
-    scripts.mkdir()
+def transfer(scripts, wheel, kit, sha256):
     transferred = Path(shutil.copyfile(kit, scripts / kit.name))
     if _digest(transferred) != sha256:
         raise ValueError("Transferred ZIP differs from trusted SHA-256")
     with ZipFile(transferred) as package:
-        assert hashlib.sha256(package.read("wheels/" + wheel.name)).hexdigest() == _digest(wheel)
+        if hashlib.sha256(package.read("wheels/" + wheel.name)).hexdigest() != _digest(wheel):
+            raise ValueError("Transferred ZIP does not contain the expected wheel")
+    return transferred
+
+
+def maintain(run, scripts, original, home, first, retained):
+    """Build a private second kit from the first kit's verified offline dependencies."""
+    state = home / "runtime" / "state"
+    assert state / "coordination.sqlite3" in retained, "Lifecycle proof requires Git coordination"
+    assert len([p for p in retained if p.name == "runs.sqlite3"]) == 2
+    build = scripts.parent / "build"
+    build.mkdir()
+    package, mcp = snapshot(original, build)
+    candidate = _release(package, build)
+    package.unlink()  # Only dependency wheels belong in the private builder input.
+    expected = identity(candidate)
+    assert expected["kind"] == "development" and expected["commit"] is expected["tag"] is None
+    assert expected["version"] != first["active"]["version"]
+    builder = Path(__file__).resolve().with_name("build_offline_kit.py")
+    run(sys.executable, "-B", builder, "--wheel", candidate, "--wheelhouse", build / "wheels",
+        "--profile", "mcp" if mcp else "minimal", "--output", build, raw=True)
+    kit, = build.glob("*.zip")
+    sha = _digest(kit)
+    second = transfer(scripts, candidate, kit, sha)
+    entry = Path(first["executable"])
+    pointer = home / "entry/Lib/site-packages/aag.pth"
+    before = pointer.read_bytes()
+    executable = _digest(entry)
+
+    def check(active):
+        assert _digest(entry) == executable and active["mcp"] == mcp
+        assert run(entry, "--version")["version"] == active["version"]
+        assert run(entry, "upgrade", "--check")["active"] == active
+        assert all(path.read_bytes() == data for path, data in retained.items())
+
+    # Keep the trusted bootstrap intact and change only the declared ABI.
+    invalid = build / "incompatible.zip"
+    with ZipFile(kit) as source, ZipFile(invalid, "x") as dest:
+        for item in source.namelist():
+            data = source.read(item)
+            if item == "manifest.json":
+                data = json.dumps(dict(json.loads(data), abi="incompatible")).encode()
+            dest.writestr(item, data)
+    rejected = transfer(scripts, candidate, invalid, _digest(invalid))
+    run(sys.executable, "-I", "-B", rejected, "--home", home, "--upgrade", code=2, error="invalid_kit")
+    assert pointer.read_bytes() == before
+    check(first["active"])
+
+    command = sys.executable, "-I", "-B", second, "--home", home
+    assert _digest(second) == sha
+    updated = run(*command, "--upgrade")
+    active = updated["active"]
+    assert updated["changed"] and updated["previous"] == first["active"]
+    assert updated["executable"] == str(entry) and active["id"] != first["active"]["id"]
+    assert active["sha256"] == _digest(candidate) and active["version"] == expected["version"]
+    assert expected.items() <= run(entry, "distribution").items()
+    check(active)
+    assert _digest(second) == sha
+    reverted = run(*command, "--rollback")
+    assert reverted["changed"] and reverted["previous"] == active
+    assert reverted["executable"] == str(entry) and reverted["active"] == first["active"]
+    check(first["active"])
+    print(f"ZIP lifecycle: incompatible ABI refused, upgrade to {active['version']} (ZIP {sha}), "
+          f"rollback to {first['active']['version']}, stable entry, profile and state preserved.")
+
+
+def offline(work, wheel, kit, sha256, shell, *, lifecycle=False):
+    scripts = work / "bootstrap"
+    scripts.mkdir()
+    transferred = transfer(scripts, wheel, kit, sha256)
     home = work / "home"
     env = environment(work)
     env.update(PIP_NO_INDEX="1", PIP_NO_CACHE_DIR="1")
@@ -245,12 +316,26 @@ def offline(work, wheel, kit, sha256, shell):
     repeated = run(*bootstrap)
     assert not repeated["changed"] and repeated["active"] == first["active"]
     assert repeated["executable"] == str(entry)
+    if lifecycle:
+        assert _digest(transferred) == sha256
+        maintain(run, scripts, transferred, home, first, retained)
+        assert _digest(transferred) == sha256
     assert run(*bootstrap, "--uninstall")["status"] == "planned"
     assert entry.exists()
     assert run(*bootstrap, "--uninstall", "--apply")["status"] == "passed"
     assert not entry.exists()
     assert all(path.read_bytes() == content for path, content in retained.items())
     print(f"Verified {shell}: {kit.name} installed, repeated and removed with data preserved.")
+
+
+def proof_directory():
+    if os.name == "nt":
+        return temporary_work("aag ação ")
+    base = Path(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir()).resolve(strict=True)
+    if any((p / ".git").exists() or (p / ".aag/project.yaml").exists()
+           for p in (base, *base.parents)):
+        raise ValueError("Choose a temporary directory outside any workspace")
+    return tempfile.TemporaryDirectory(prefix="aag ação ", dir=base)
 
 
 if __name__ == "__main__":
@@ -263,6 +348,8 @@ if __name__ == "__main__":
                         help="Focus a local retry on one manager; default tests all three")
     parser.add_argument("--sha256")
     parser.add_argument("--shell", choices=SHELLS[:4])
+    parser.add_argument("--kit-lifecycle", action="store_true",
+                        help="Exercise offline upgrade and rollback with a second, synthetic ZIP")
     options = parser.parse_args()
     if not __debug__:
         parser.error("Verification requires Python assertions")
@@ -270,13 +357,10 @@ if __name__ == "__main__":
         parser.error("Supply --kit, --sha256 and --shell together")
     if options.kit and options.manager:
         parser.error("--manager applies only to index installations")
+    if options.kit_lifecycle and not options.kit:
+        parser.error("--kit-lifecycle requires --kit")
     artifact = options.wheel.resolve(strict=True)
-    # GitHub's runner-owned temporary area can live on a separate Windows volume.
-    base = Path(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir()).resolve(strict=True)
-    if any((p / ".git").exists() or (p / ".aag/project.yaml").exists()
-           for p in (base, *base.parents)):
-        parser.error("Choose a temporary directory outside any workspace")
-    with tempfile.TemporaryDirectory(prefix="aag ação ", dir=base) as directory:
+    with proof_directory() as directory:
         target = Path(directory)
         print(f"Python {sys.version.split()[0]}, {sys.platform}, drive {target.drive or '/'}, "
               f"restricted PATH, wheel sha256={_digest(artifact)}", flush=True)
@@ -284,6 +368,7 @@ if __name__ == "__main__":
             import ctypes
             print(f"Windows IsUserAnAdmin={ctypes.windll.shell32.IsUserAnAdmin()}", flush=True)
         if options.kit:
-            offline(target, artifact, options.kit, options.sha256, options.shell)
+            offline(target, artifact, options.kit, options.sha256, options.shell,
+                    lifecycle=options.kit_lifecycle)
         else:
             online(target, artifact, options.wheelhouse, options.manager or MANAGERS)

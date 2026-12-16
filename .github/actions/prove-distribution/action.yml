@@ -23,6 +23,22 @@ runs:
         if official:
             require(sha == os.environ["WHEEL_SHA"], "Unexpected input wheel")
         system = {"win32": "windows", "darwin": "macos", "linux": "ubuntu"}[sys.platform]
+        if system == "windows":
+            from scripts.install import LocalPathError, temporary_root
+            runner = temporary_root(Path(os.environ["RUNNER_TEMP"]))
+            print(f"Windows proof and builder root: RUNNER_TEMP={runner}", flush=True)
+            # Diagnose the old tempfile choice without probing it for writes.
+            for key in ("TMPDIR", "TEMP", "TMP"):
+                if os.environ.get(key):
+                    previous = Path(os.environ[key])
+                    try:
+                        physical = temporary_root(previous)
+                    except LocalPathError as exc:
+                        print(f"Default {key}={previous} rejected: {exc}", flush=True)
+                    else:
+                        print(f"Default {key}={previous}, physical={physical}, "
+                              f"same directory, 8.3 alias={previous != physical}", flush=True)
+                    break
         py = f"{sys.version_info.major}.{sys.version_info.minor}"
         out = Path("proof")
         out.mkdir()
@@ -49,8 +65,10 @@ runs:
                 if official:
                     require(kit.name == kit_name(candidate(), py, profile), "Wrong kit")
                 kits[kit.name] = digest(kit)
-                subprocess.run([*check, "--kit", str(kit), "--sha256", kits[kit.name],
-                                "--shell", shell], check=True)
+                consume = [*check, "--kit", str(kit), "--sha256", kits[kit.name], "--shell", shell]
+                if py == "3.12" and profile == "mcp":
+                    consume.append("--kit-lifecycle")
+                subprocess.run(consume, check=True)
                 require(digest(kit) == kits[kit.name], "Kit changed during test")
         require(digest(wheel) == sha, "Wheel changed during test")
         if official:
