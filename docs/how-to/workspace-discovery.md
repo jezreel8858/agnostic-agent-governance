@@ -71,6 +71,7 @@ dos nomes Maven ou Gradle.
 $source = @('--window', 'loja', '--source', 'code-workspace', '--inventory', 'D:/workspace/loja.code-workspace')
 $preview = aag workspace sync @source --dry-run | ConvertFrom-Json
 $preview.projects | Format-Table alias, path, modules, status, reason, diff
+$preview.removals
 $preview.admission_digest
 ```
 
@@ -87,10 +88,20 @@ Sem novos projetos, omita `--admit` e seu argumento. Ao anexar ou retirar
 pastas, salve o arquivo e use `aag workspace sync --window loja`. A fonte
 selecionada fica registrada no índice após aplicação. A prévia permite
 inspecionar as mudanças sem criar arquivos ou bancos. Se houver destinos
-novos, repita a prévia e a confirmação. Um lote modificado, uma geração nova
-ou outra janela exige nova prévia. O AAG preserva configurações e perfis
-existentes. O inicializador de projeto só cria manifestos ausentes e usa
-checks vazios. Revise manifestos inválidos no próprio projeto.
+novos, repita a prévia e a confirmação. O AAG preserva configurações e
+perfis existentes. O inicializador de projeto só cria manifestos ausentes
+e usa checks vazios. Revise manifestos inválidos no próprio projeto.
+
+O digest vincula janela, âncora, geração, projetos ativos, fonte, arquivo
+de inventário, cobertura e composição observada. Inclui destinos físicos,
+módulos, aliases e digests dos manifestos, inclusive dos projetos já
+admitidos. A ordem das pastas e o avanço de HEAD não alteram o lote.
+Confira em `removals` os aliases que sairão da janela se a sincronização
+for completa. Se a prévia mostrar A+B+C e B desaparecer antes da confirmação,
+o AAG retorna `workspace_admission_changed`. Refaça a prévia e confira a saída
+de B antes de admitir C. O [teste de composição da janela](../../tests/integration/test_workspace_windows.py)
+exercita a recusa, a nova prévia e a preservação do banco de B. Descarte
+também prévias de versões anteriores.
 
 Para consultar um projeto ou planejar no checkout principal, use o objeto
 `context` do projeto escolhido no status. A janela e a geração do inventário
@@ -105,6 +116,33 @@ não depende de entrega contínua de eventos. A lista pode omitir módulos,
 portanto a resposta indica cobertura parcial e conserva os vínculos
 anteriores. Sem acesso às raízes ativas, use o arquivo salvo ou o inventário
 explícito.
+
+### Admitir uma pasta descoberta pelo MCP
+
+Nas duas consultas de atualização, `projects` contém somente os projetos
+ativos com contexto. `candidates` lista as raízes que aguardam admissão,
+`pending` resume impedimentos de inspeção e `outside_policy` identifica
+pastas fora dos limites do operador. `suspended` sinaliza vínculos ativos
+que perderam validade. O MCP fornece `operator_action` quando há candidatas.
+Somente a CLI permite confirmar o lote.
+
+Para a fonte configurada, execute `aag workspace sync --window loja --dry-run`.
+Se `discovery_source` for `roots`, confira os caminhos absolutos na IDE e
+informe explicitamente as raízes que deseja revisar. Por exemplo, ao
+acrescentar C à janela de A, use o mesmo TOML e ecossistema do servidor.
+
+```powershell
+$roots = @('--window', 'loja', '--source', 'roots', '--root', 'D:/workspace/A', '--root', 'D:/workspace/C')
+$preview = aag workspace sync @roots --dry-run | ConvertFrom-Json
+$preview.projects | Format-Table alias, path, status, reason, diff
+$preview.admission_digest
+```
+
+Após revisar, repita os mesmos argumentos com `--admit` e o digest da
+prévia local, por exemplo `aag workspace sync @roots --admit $preview.admission_digest`.
+Essa lista tem cobertura parcial, conserva os projetos ausentes e mantém a
+fonte configurada. Consulte `workspace_roots` ou `workspace_inventory` na mesma
+conexão para obter os contextos da geração atual.
 
 ## IntelliJ IDEA com Copilot
 

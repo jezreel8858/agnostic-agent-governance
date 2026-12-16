@@ -94,10 +94,36 @@ class Windows:
                 require(name == alias and root == path, "project_remapped",
                         "Review the changed static registry")
 
+    def refresh(self, *, folders=None):
+        """Publish authorized projects and describe any remaining operator decisions."""
+        report = self.sync(source="roots" if folders is not None else None, folders=folders)
+        current = self.selected()
+        require(current["generation"] == report["generation"], "inventory_conflict",
+                "Refresh the window again")
+        result = self.inventory(current)
+        result.update(discovery_source=report["source"], complete=report["complete"], issues=report["issues"],
+                      candidates=[], pending=[], outside_policy=[])
+        for item in report["projects"]:
+            if item["status"] == "needs_admission":
+                result["candidates"].append({k: item[k] for k in ("alias", "path", "status")})
+            elif item["status"] != "ready":
+                reason = item.get("reason", item["status"])
+                group = "outside_policy" if reason == "outside_discovery_policy" else "pending"
+                result[group].append({"folder": Path(item["path"]).name[:64], "reason": reason})
+        if result["candidates"]:
+            roots = " --source roots --root PATH [--root PATH ...]" if folders is not None else ""
+            result["operator_action"] = (
+                "Operator only. With the same configuration and ecosystem, run "
+                f"aag workspace sync --window={self.index.window}{roots} --dry-run, "
+                "review paths, removals and diffs, then replace --dry-run with --admit DIGEST from that preview.")
+        return result
+
     def sync(self, *, source=None, inventory=None, folders=None, dry_run=False, admit=None):
         current = self.selected()
         anchor = Path(current["anchor"])
         source = source or current["source"]
+        require(folders is None or source == "roots", "invalid_discovery_source",
+                "Use --root only with --source roots")
         if source == current["source"] and inventory is None and current["inventory"]:
             inventory = Path(current["inventory"])
         require(inventory is None or source in {"inventory", "code-workspace", "jetbrains"},
@@ -123,11 +149,18 @@ class Windows:
             admitted=admitted, allowed=[Path(p) for p in self.settings.get("allowed", [])],
             admit=admit, dry_run=dry_run, initialize=self.initialize, load_project=self.load_project,
             check_root=check_root, context={"window": self.index.window, "scope": current["scope"],
-                                            "generation": current["generation"]})
+                                            "generation": current["generation"],
+                                            "active": sorted(current["projects"])})
         require(report["workspace_id"] == current["workspace_id"],
                 "window_conflict", "Check the workspace descriptor")
         report.update(window=self.index.window, generation=current["generation"])
         if dry_run:
+            observed = {item["path"] for item in report["projects"]}
+            if not report["issues"] and all(item["status"] != "pending" for item in report["projects"]):
+                report["removals"] = sorted(item["alias"] for item in current["projects"].values()
+                                            if item["path"] not in observed)
+            else:
+                report["removals"] = []
             return report
         ready = {}
         for item in report["projects"]:
@@ -159,6 +192,9 @@ class Windows:
             current.update(source=source, inventory=str(inventory.absolute()) if inventory else None)
         self.check_config()
         report["generation"] = self.index.publish(generation, current)
+        if admit is None and report["generation"] != generation:
+            # The just-published snapshot supersedes any digest based on the previous generation.
+            report["admission_digest"] = None
         return report
 
     def project(self, snapshot, ref):

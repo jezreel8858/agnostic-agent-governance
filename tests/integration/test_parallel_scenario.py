@@ -11,7 +11,9 @@ from pathlib import Path
 
 import pytest
 from test_parallel_worktrees import git
-from test_plans import plan
+from test_plans import fact, plan
+from test_service import approve
+from test_service import request as run_request
 from test_tasks import task_payload
 
 from aag.adapters.execution import local
@@ -93,6 +95,201 @@ def change(value):
     payload = task_payload()
     payload["changes"][0]["content"] = value
     return payload
+
+
+def scoped_claims(tmp_path):
+    runtime, refs, config = setup(tmp_path)
+    tree, = create(runtime, "scoped", refs["A"])
+    owner = runtime.request(participant(tree, "editor"))["session_ref"]
+    key = {**binding(tree), "session_ref": owner}
+    ctx = runtime.request(request("claim", **key, generation=0))["context"]
+    service = runtime.route(ctx)
+    standalone = approve(service)
+    scope = ["answer.txt", "dependency.txt", "check.py"]
+    claims = []
+    for name in ("p1", "p2"):
+        prepared = service.prepare_task(task_payload(task_id="edit-" + name))
+        link = {k: prepared[k] for k in ("task_id", "proposal_revision", "proposal_digest")}
+        service.approve_task(link["task_id"], 1, link["proposal_digest"])
+        logical = dict(plan()["tasks"][0], scope=scope, bounded_change=link)
+        service.register_plan(plan(plan_id=name, scope=scope, tasks=[logical]))
+        claims.append(request("claim", **key, generation=2, plan_id=name, revision=1,
+                              task_id="fix", expected_version=0))
+    runtime.request(request("release", **key, generation=1))
+    return runtime, tree, config, claims, standalone
+
+
+def test_same_logical_task_in_different_plans_is_not_a_retry(tmp_path, monkeypatch):
+    runtime, tree, _, (first, second), _ = scoped_claims(tmp_path)
+    receipt = runtime.request(first)
+    assert runtime.request(first) == receipt
+    with pytest.raises(GovernanceError) as mismatch:
+        runtime.request(second)
+    assert mismatch.value.code == "checkout_reserved"
+    service = runtime.route(receipt["context"])
+    status = runtime.request(request("status", work_id=tree["work_id"], session_ref=first["session_ref"]))
+    target, = status["targets"]
+    assert target["plan"]["plan_id"] == "p1" and target["proposal"]["task_id"] == "edit-p1"
+    with pytest.raises(GovernanceError) as denied:
+        service.execute_task("edit-p2", 1)
+    assert denied.value.code == "reservation_task_mismatch"
+    with monkeypatch.context() as changed:
+        original = service.store.get_task
+        changed.setattr(service.store, "get_task", lambda *args: dict(original(*args), proposal_digest="0" * 64))
+        with pytest.raises(GovernanceError) as mismatch:
+            service.execute_task("edit-p1", 1)
+        assert mismatch.value.code == "reservation_task_mismatch"
+    assert service.execute_task("edit-p1", 1)["status"] == "completed"
+    assert (Path(tree["path"]) / "count").read_bytes() == b"x"
+
+
+def test_claim_progress_transfer_expiry_and_local_proposal(tmp_path):
+    from aag.application.service import Ecosystem
+
+    runtime, tree, config, (first, _), standalone = scoped_claims(tmp_path)
+    runtime.clock = lambda: 1000
+    receipt = runtime.request(first)
+    service = runtime.route(receipt["context"])
+    service.record_plan(fact(kind="progress", pending=["Check result"], plan_id="p1"))
+    restarted = Ecosystem("demo", config_file=config).parallel("idea")
+    restarted.clock = lambda: 1010
+    assert restarted.request(first) == receipt
+    owner, target = first["session_ref"], binding(tree)
+    general = request("claim", **target, session_ref=owner, generation=2)
+    for different in (dict(first, expected_version=1), general, dict(general, task_id="fix")):
+        with pytest.raises(GovernanceError) as error:
+            restarted.request(different)
+        assert error.value.code == "checkout_reserved"
+    renewed = restarted.request(request("renew", **target, session_ref=owner, generation=3))
+    assert renewed["expires"] == receipt["expires"] + 10
+    other = restarted.request(participant(tree, "substitute"))["session_ref"]
+    transferred = restarted.request(request("transfer", **target, session_ref=owner,
+                                            to_session=other, generation=3))
+    substitute = restarted.route(transferred["context"])
+    with pytest.raises(GovernanceError) as mismatch:
+        substitute.execute_task("edit-p2", 1)
+    assert mismatch.value.code == "reservation_task_mismatch"
+    restarted.clock = lambda: transferred["expires"]
+    recovered = restarted.request(request("recover", **target, session_ref=owner, generation=4))
+    with pytest.raises(GovernanceError) as late:
+        service.execute_task("edit-p1", 1)
+    assert late.value.code == "reservation_stale"
+    current = restarted.route(recovered["context"])
+    for attempt in (
+        lambda: current.execute(run_id=standalone["run_id"]),
+        lambda: current.prepare(request=run_request(request_id="denied")),
+        lambda: current.approve(standalone["run_id"], standalone["request_digest"]),
+        lambda: current.prepare_task(payload=task_payload(task_id="edit-p1", proposal_revision=2)),
+        lambda: current.execute_task("edit-p1", proposal_revision=2),
+        lambda: current.approve_task("edit-p2", 1, "0" * 64),
+    ):
+        with pytest.raises(GovernanceError) as mismatch:
+            attempt()
+        assert mismatch.value.code == "reservation_task_mismatch"
+    assert (Path(tree["path"]) / "answer.txt").read_bytes() == b"before"
+    assert current.status(standalone["run_id"])["status"] == "ready"
+    assert current.prepare_task(task_payload(task_id="edit-p1"))["approval"]
+    assert current.execute_task(task_id="edit-p1", proposal_revision=1)["status"] == "completed"
+    restarted.request(request("release", **target, session_ref=owner, generation=5))
+    saved, = restarted.index.detail(restarted.windows.selected(), tree["work_id"])["trees"]
+    assert saved["lease"] == {"holder": None, "task_id": None, "generation": 6, "expires": 0}
+
+
+def test_approved_run_needs_general_lease_but_reads_do_not(tmp_path, capsys):
+    from aag.interfaces.cli import main
+
+    runtime, tree, config, (first, _), standalone = scoped_claims(tmp_path)
+    reviewer = runtime.request(participant(tree, "reader", "review"))["session_ref"]
+    view = request("status", work_id=tree["work_id"], session_ref=reviewer)
+    reader = runtime.route(runtime.request(view)["targets"][0]["context"])
+    read = reader.prepare(run_request("read", "inspect"))
+    assert reader.execute(read["run_id"])["status"] == "succeeded"
+    ctx = runtime.request(first)["context"]
+    path = tmp_path / "context.json"
+    path.write_text(json.dumps(ctx), encoding="utf-8")
+    args = ["--config", str(config), "--ecosystem", "demo", "--work-context", str(path)]
+    assert main([*args, "execute", standalone["run_id"]]) == 2
+    assert json.loads(capsys.readouterr().err)["error"]["code"] == "reservation_task_mismatch"
+
+    assert (Path(tree["path"]) / "answer.txt").read_bytes() == b"before"
+    target = dict(binding(tree), session_ref=first["session_ref"])
+    runtime.request(request("release", **target, generation=3))
+    general = runtime.request(request("claim", **target, generation=4))["context"]
+    assert runtime.route(general).execute(standalone["run_id"])["status"] == "succeeded"
+    assert (Path(tree["path"]) / "answer.txt").read_bytes() == b"after"
+
+
+def test_scoped_mcp_allows_only_the_bound_proposal(tmp_path):
+    pytest.importorskip("mcp")
+    runtime, tree, config, (first, _), standalone = scoped_claims(tmp_path)
+    ctx = runtime.request(first)["context"]
+
+    async def flow():
+        async with server(config) as call:
+            route = {"project_ref": tree["project_ref"], "work_context": ctx}
+            await call("execute", "reservation_task_mismatch", **route, run_id=standalone["run_id"])
+            await call("prepare", "reservation_task_mismatch", **route, request=run_request())
+            await call("task_execute", "reservation_task_mismatch", **route,
+                       task_id="edit-p2", proposal_revision=1)
+            done = await call("task_execute", **route, task_id="edit-p1", proposal_revision=1)
+            assert done["result"]["status"] == "completed"
+
+    asyncio.run(flow())
+    assert (Path(tree["path"]) / "count").read_bytes() == b"x"
+
+
+def test_legacy_lease_allows_only_recovery_before_a_fresh_claim(tmp_path, monkeypatch):
+    from aag.application.service import Ecosystem
+
+    runtime, tree, config, (first, _), standalone = scoped_claims(tmp_path)
+    receipt = runtime.request(first)
+    owner = first["session_ref"]
+    current = runtime.route(receipt["context"])
+    original = local.execute
+    calls = []
+
+    def interrupt(root, operation, temporary):
+        calls.append(operation.effect)
+        result = original(root, operation, temporary)
+        if operation.effect == "write":
+            raise OSError("lost reply")
+        return result
+
+    monkeypatch.setattr(local, "execute", interrupt)
+    assert current.execute_task("edit-p1", 1)["status"] == "needs_reconciliation"
+    old = {"generation": 3, "holder": owner, "claimed": True, "task_id": "fix",
+           "proposal": "edit-p1", "expires": receipt["expires"]}
+    with runtime.index.transaction(True) as db:
+        db.execute("UPDATE trees SET lease=? WHERE worktree_ref=?",
+                   (json.dumps(old), tree["worktree_ref"]))
+    restarted = Ecosystem("demo", config_file=config).parallel("idea")
+    info = restarted.request(request("status", work_id=tree["work_id"], session_ref=owner))
+    target, = info["targets"]
+    assert target["reason"] == "reservation_scope_unknown"
+    service = restarted.route(target["context"])
+    key = dict(binding(tree), session_ref=owner, generation=3)
+    for attempt in (
+        lambda: restarted.request(first),
+        lambda: restarted.request(request("renew", **key)),
+        lambda: service.execute_task("edit-p1", 1),
+        lambda: service.execute(standalone["run_id"]),
+    ):
+        with pytest.raises(GovernanceError) as unknown:
+            attempt()
+        assert unknown.value.code == "reservation_scope_unknown"
+    restarted.clock = lambda: receipt["expires"]
+    with pytest.raises(GovernanceError) as blocked:
+        restarted.request(request("recover", **key))
+    assert blocked.value.code == "needs_reconciliation"
+    service.reconcile_task("edit-p1", 1)
+    recovered = restarted.request(request("recover", **key))
+    with pytest.raises(GovernanceError) as unknown:
+        restarted.route(recovered["context"]).execute_task("edit-p1", 1)
+    assert unknown.value.code == "reservation_scope_unknown"
+    restarted.request(request("release", **dict(key, generation=4)))
+    fresh = restarted.request(request("claim", **dict(key, generation=5)))
+    assert restarted.route(fresh["context"]).execute_task("edit-p1", 1)["status"] == "completed"
+    assert calls == ["write", "execute"]
 
 
 def test_operator_recovery_and_alternative_paths(tmp_path, monkeypatch):
@@ -178,6 +375,51 @@ async def server(config, roots=None):
                 return data
 
             yield call
+
+
+def test_shared_work_only_discloses_targets_and_links_in_the_selected_window(tmp_path, monkeypatch):
+    from aag.application.service import Ecosystem
+    from aag.interfaces.presentation import human
+
+    full, refs, config = setup(tmp_path, multi=True)
+    a, b = create(full, "SHARED", refs["A"], refs["B"])
+    work = a["work_id"]
+    owner = full.request(participant(b, "owner"))["session_ref"]
+    full.request(request("claim", **binding(b), generation=0, session_ref=owner))
+    visible = full.request(request("link", **binding(a), resources=["visible"]))
+    full.request(request("link", **binding(a), resources=["hidden-dependency"], dependencies=[refs["B"]]))
+    full.request(request("link", **binding(b), resources=["hidden-checkout"]))
+    full.request(request("link", work_id=work, project_ref=refs["B"], resources=["hidden-project"]))
+
+    def interrupted(*args, **kwargs):
+        raise OSError("interrupted creation")
+
+    monkeypatch.setattr(full.git, "create_worktree", interrupted)
+    with pytest.raises(OSError, match="interrupted creation"):
+        full.worktree("create", work, refs["Angular"], branch="feat/pending")
+
+    status = request("status", work_id=work, session_ref=owner)
+    before = full.request(status)
+    original = {row["project_ref"]: row for row in before["targets"]}
+    assert original[refs["B"]]["path"] == b["path"] and original[refs["B"]]["context"]
+    assert original[refs["Angular"]]["reason"] == "registration_pending"
+    assert len(before["links"]) == 4
+
+    limited = Ecosystem("demo", config_file=config).parallel("editor")
+    limited.windows.setup(tmp_path / "A")
+    limited.windows.sync(source="registry")
+    result = limited.request({**status, "window": "editor"})
+    targets = {row["project_ref"]: row for row in result["targets"]}
+    assert targets[refs["A"]]["context"]["window"] == "editor"
+    for ref in (refs["B"], refs["Angular"]):
+        assert targets[ref] == {"project_ref": ref, "next": "inspect", "reason": "project_not_in_window"}
+    assert result["links"] == [visible]
+    for table in (False, True):
+        display = human(result, table)
+        assert b["worktree_ref"] not in display and "hidden-" not in display
+    assert not limited.request(request("sessions", window="editor", work_id=work))["writers"]
+    assert full.request(request("sessions", work_id=work))["writers"][0]["worktree_ref"] == b["worktree_ref"]
+    assert full.request(status) == before
 
 
 def test_two_servers_three_chats_and_restart(tmp_path):

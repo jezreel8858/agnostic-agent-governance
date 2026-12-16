@@ -163,7 +163,8 @@ def discover(
         except (ValueError, OSError, RecursionError) as exc:
             _diagnose(row, exc)
 
-    digest = admission_digest(workspace["workspace_id"], str(anchor), source, rows, context)
+    digest = admission_digest(workspace["workspace_id"], str(anchor), source, rows, context,
+                              inventory=os.path.abspath(inventory) if inventory else None, issues=issues)
     if admit is not None and admit != digest:
         raise GovernanceError("workspace_admission_changed", "Review a fresh workspace sync --dry-run")
     if not dry_run:

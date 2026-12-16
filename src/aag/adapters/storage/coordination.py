@@ -150,7 +150,9 @@ class Coordination:
             people = [dict(row) for row in conn.execute(
                 "SELECT session_ref,role,correlation FROM sessions WHERE work_id=?", (work_id,))]
             writers = []
-            for row in conn.execute("SELECT worktree_ref,lease FROM trees WHERE work_id=?", (work_id,)):
+            for row in conn.execute("SELECT project_ref,worktree_ref,lease FROM trees WHERE work_id=?", (work_id,)):
+                if row["project_ref"] not in snapshot["projects"]:
+                    continue
                 lease = json.loads(row["lease"])
                 if lease["holder"]:
                     writers.append({"worktree_ref": row["worktree_ref"], "session_ref": lease["holder"],
@@ -200,6 +202,17 @@ class Coordination:
             except sqlite3.IntegrityError as exc:
                 raise GovernanceError("worktree_conflict", "Inspect the current worktree binding") from exc
 
+    def pin_recovery(self, snapshot, before, binding):
+        """Upgrade only a pending legacy adoption. It remains unbound."""
+        with self.selected(snapshot, True) as conn:
+            self._work(conn, snapshot, before["work_id"])
+            actual = self._target(conn, before)
+            require("candidate" in actual and "checkout" not in actual and "database" not in actual
+                    and actual["lease"] == _EMPTY, "worktree_conflict", "Inspect the adoption")
+            data = {**before, **binding, "recovery": True}
+            conn.execute("UPDATE trees SET data=? WHERE worktree_ref=?",
+                         (canonical_json(data), before["worktree_ref"]))
+
     def bind(self, snapshot, before, after):
         with self.selected(snapshot, True) as conn:
             work = self._work(conn, snapshot, before["work_id"])
@@ -219,31 +232,46 @@ class Coordination:
                 "worktree_changed", "Read the worktree again")
         return self._tree(row)
 
-    def reserve(self, snapshot, tree, action, request, now, ttl):
+    def current_lease(self, snapshot, tree):
+        with self.selected(snapshot) as conn:
+            return self._target(conn, tree)["lease"]
+
+    def reserve(self, snapshot, tree, action, request, now, ttl, *, identity=None):
         with self.selected(snapshot, True) as conn:
             work = self._work(conn, snapshot, tree["work_id"])
             participation(work, self._role(conn, work["work_id"], request["session_ref"]))
             if action == "transfer":
                 participation(work, self._role(conn, work["work_id"], request["to_session"]))
             actual = self._target(conn, tree)
-            lease = change_lease(actual["lease"], action, request, now, ttl)
+            lease = change_lease(actual["lease"], action, request, now, ttl, identity=identity)
             if lease != actual["lease"]:
                 conn.execute("UPDATE trees SET lease=? WHERE worktree_ref=?",
                              (canonical_json(lease), tree["worktree_ref"]))
             return lease
 
-    def verify(self, snapshot, tree, context, now, *, recovery=False):
+    def verify(self, snapshot, tree, context, now, *, recovery=False, reading=False):
         with self.selected(snapshot) as conn:
             work = self._work(conn, snapshot, tree["work_id"])
-            participation(work, self._role(conn, work["work_id"], context["session_ref"]))
+            role = self._role(conn, work["work_id"], context["session_ref"])
             lease = self._target(conn, tree)["lease"]
+            if reading:
+                require(lease["generation"] == context["generation"],
+                        "reservation_stale", "Refresh the work context")
+                return lease
+            participation(work, role)
             check_writer(lease, context["session_ref"], context.get("generation"), now, recovery=recovery)
             return lease
 
-    def require_unmanaged(self, workspace: Path):
+    def require_unmanaged(self, workspace: Path, *, recovery=False):
         if direct_entry(self.database) is not None:
             with self.transaction() as conn:
-                managed = conn.execute("SELECT 1 FROM trees WHERE path=?",
+                managed = conn.execute("SELECT data,lease,physical FROM trees WHERE path=?",
                                        (str(portable_path(workspace)),)).fetchone()
+                if managed and recovery and managed["physical"] is None:
+                    pending = self._tree(managed)
+                    if (pending.get("recovery") is True and pending["lease"] == _EMPTY
+                            and "checkout" not in pending and "candidate" in pending
+                            and Path(pending["candidate"]["root"]) == workspace):
+                        return pending
                 require(not managed, "work_context_required",
                         "Use the exact work, project, checkout, session and generation")

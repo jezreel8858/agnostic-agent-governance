@@ -8,6 +8,7 @@ import re
 from contextlib import nullcontext
 from dataclasses import replace
 from functools import partial, wraps
+from inspect import signature
 from pathlib import Path
 
 from aag.adapters.evidence.filesystem import workspace_root
@@ -50,7 +51,7 @@ from aag.domain.models import HostCapabilities
 from aag.domain.plans import check_page
 from aag.domain.risk import assess_risk
 from aag.domain.serialization import canonical_digest
-from aag.domain.work import require
+from aag.domain.work import RECOVERY_METHODS, require
 from aag.packs import load_default_policy, load_workflow
 
 __all__ = ["Ecosystem", "GovernanceService", "HOST_TARGETS", "bind_legacy_state", "doctor",
@@ -438,11 +439,19 @@ def parallel_runtime(window="default", runtime_dir=None, config_file=None, *,
 
     def open_project(path, expected=None):
         check(path)
-        if expected:
+        if expected and "candidate" in expected and "checkout" not in expected:
+            # An interrupted adoption must never silently create a replacement store.
+            database = _database(path, paths)
+            require(inspect_database(database, path) == 4, "database_changed",
+                    "Restore the original workspace database")
+            if "database" in expected:
+                require(workspace_evidence_scope(database, path) == expected["database"],
+                        "database_changed", "Restore the original physical database")
+        elif expected:
             check_binding(path, expected)
             inspect_database(_database(path, paths), path)
         service = GovernanceService(path, _paths=paths)
-        if expected:
+        if expected and "database" in expected:
             require(service.store.evidence_scope() == expected["database"],
                     "database_changed", "Restore the original physical database")
         return service
@@ -458,19 +467,27 @@ def parallel_runtime(window="default", runtime_dir=None, config_file=None, *,
 
 def _writer(method):
     """Guard direct run/task entry too. Nested effects use the same reentrant lock."""
+    parameters = signature(method)
+
     @wraps(method)
     def checked(self, *args, **kwargs):
-        if self.work_guard is None and method.__name__ in {
-            "record_plan", "register_plan", "prepare", "prepare_task",
-        }:
+        if self.work_guard is None and method.__name__ in {"record_plan", "register_plan"}:
             # Legacy optimistic appends can race deliberately. Preserve expected_version.
             Coordination(self.paths.state).require_unmanaged(self.workspace)
             return method(self, *args, **kwargs)
         with self.workspace_lock:
             if self.work_guard is None:
-                Coordination(self.paths.state).require_unmanaged(self.workspace)
+                pending = Coordination(self.paths.state).require_unmanaged(
+                    self.workspace, recovery=method.__name__ in RECOVERY_METHODS)
+                if pending:
+                    from aag.adapters import worktrees
+
+                    worktrees.validate_checkout(pending["candidate"])
+                    require(self.store.evidence_scope() == pending["database"]
+                            and _registered_project(self.workspace) == pending["project_id"],
+                            "project_binding_changed", "Restore the original project and database")
             else:
-                self.work_guard(method.__name__, args, kwargs)
+                self.work_guard(method.__name__, parameters.bind(self, *args, **kwargs).arguments)
             return method(self, *args, **kwargs)
     return checked
 

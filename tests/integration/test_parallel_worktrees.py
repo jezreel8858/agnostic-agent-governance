@@ -6,9 +6,12 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from test_service import approve, request
 
 from aag.adapters import worktrees
-from aag.application.service import parallel_runtime
+from aag.adapters.execution import local
+from aag.application.project import initialize
+from aag.application.service import GovernanceService, parallel_runtime
 from aag.domain.errors import GovernanceError
 
 pytestmark = pytest.mark.skipif(not shutil.which("git"), reason="Git integration disabled")
@@ -25,6 +28,10 @@ def git(root, *args):
 
 @pytest.fixture
 def root(tmp_path):
+    return git_repository(tmp_path)
+
+
+def git_repository(tmp_path):
     project = tmp_path.resolve() / "Raíz principal"
     project.mkdir()
     git(project, "init", "-b", "develop")
@@ -262,3 +269,100 @@ def test_interrupted_adoption_keeps_original_physical_checkout(root, monkeypatch
     target.rename(root.parent / "replacement")
     previous.rename(target)
     assert restart().worktree("adopt", *args, path=target)["branch"] == "existing"
+
+
+def direct_target(root):
+    target = root.parent / "existing"
+    linked(worktrees.inspect_checkout(root), target)
+    initialize(target, initialize(root)["project"]["project_id"])
+    (target / "answer.txt").write_bytes(b"before")
+    return target
+
+
+def legacy_adoption(root, target, service, work_id, project_ref):
+    source = worktrees.inspect_checkout(root)
+    candidate = worktrees.adopt_worktree(source, target, allow_dirty=True)
+    service.index.intent(service.windows.selected(), {
+        "work_id": work_id, "project_ref": project_ref, "worktree_ref": "wt-" + "1" * 32,
+        "repository": source["repository_id"], "path": str(target),
+        "branch": candidate["branch"], "base": worktrees.base_commit(source), "candidate": candidate,
+    })
+
+
+@pytest.mark.parametrize("legacy", [False, "reconcile", "resolve"])
+def test_rejected_adoption_does_not_strand_direct_reconciliation(root, monkeypatch, legacy):
+    restart, args = coordination(root)
+    target = direct_target(root)
+    direct = GovernanceService(target, runtime_dir=root.parent / "runtime")
+    run = approve(direct)
+    another = approve(direct, request(request_id="second"))
+    database = direct.store.evidence_scope()
+    execute = local.execute
+    writes = []
+
+    def interrupt(*args):
+        execute(*args)
+        writes.append(args[0])
+        raise OSError("lost after writing")
+
+    monkeypatch.setattr(local, "execute", interrupt)
+    assert direct.execute(run["run_id"])["status"] == "needs_reconciliation"
+    if legacy:
+        legacy_adoption(root, target, restart(), *args)
+        with pytest.raises(GovernanceError) as unverified:
+            direct.reconcile(run["run_id"])
+        assert unverified.value.code == "work_context_required"
+    with pytest.raises(GovernanceError) as busy:
+        restart().worktree("adopt", *args, path=target, allow_dirty=True)
+    assert busy.value.code == "needs_reconciliation"
+    service = restart()
+    status = service.request({"schema_version": "1", "window": "w", "action": "status", "work_id": args[0]})
+    if legacy:
+        pending, = status["targets"]
+        assert pending["reason"] == "registration_pending" and "context" not in pending
+        if legacy == "reconcile":
+            path = direct.store.database
+            original = path.rename(path.with_suffix(".original"))
+            shutil.copyfile(original, path)
+            with pytest.raises(GovernanceError) as changed:
+                direct.reconcile(run["run_id"])
+            assert changed.value.code == "project_binding_changed"
+            with pytest.raises(GovernanceError) as changed:
+                restart().worktree("adopt", *args, path=target, allow_dirty=True)
+            assert changed.value.code == "database_changed"
+            path.rename(path.with_suffix(".copy"))
+            original.rename(path)
+    else:
+        assert status["targets"] == []
+    reopened = GovernanceService(target, runtime_dir=root.parent / "runtime")
+    if legacy == "resolve":
+        done = reopened.resolve(run["run_id"], run["request_digest"], "succeeded", "Verified bytes")
+    else:
+        done = reopened.reconcile(run["run_id"])
+    assert done["status"] == "succeeded" and done["authorization"] == run["authorization"]
+    assert reopened.store.evidence_scope() == database
+    if legacy:
+        for action in (lambda: reopened.execute(another["run_id"]),
+                       lambda: reopened.prepare(request(request_id="third"))):
+            with pytest.raises(GovernanceError) as blocked:
+                action()
+            assert blocked.value.code == "work_context_required"
+    assert restart().worktree("adopt", *args, path=target, allow_dirty=True)["path"] == str(target)
+    with pytest.raises(GovernanceError) as managed:
+        reopened.reconcile(run["run_id"])
+    assert managed.value.code == "work_context_required"
+    assert reopened.status(another["run_id"])["status"] == "ready"
+    assert writes == [target] and (target / "answer.txt").read_bytes() == b"after"
+
+
+def test_legacy_adoption_never_creates_a_replacement_database(root):
+    restart, args = coordination(root)
+    target = direct_target(root)
+    direct = GovernanceService(target, runtime_dir=root.parent / "runtime")
+    legacy_adoption(root, target, restart(), *args)
+    path = direct.store.database
+    original = path.rename(path.with_suffix(".original"))
+    with pytest.raises(GovernanceError) as missing:
+        restart().worktree("adopt", *args, path=target, allow_dirty=True)
+    assert missing.value.code == "database_changed"
+    assert not path.exists() and original.is_file()

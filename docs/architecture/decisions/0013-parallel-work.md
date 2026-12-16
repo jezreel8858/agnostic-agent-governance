@@ -34,6 +34,12 @@ inclusive para tarefas distintas. A escolha conservadora permite proteger
 comandos com efeitos indiretos, arquivos gerados e checks compartilhados.
 As leituras não adquirem uma reserva.
 
+A identidade do pedido de reserva permanece imutável mesmo quando os fatos
+do plano avançam. Uma reserva específica delimita os efeitos à proposta
+exata da tarefa selecionada. Renovação, transferência e recuperação
+preservam esse escopo. Um registro anterior sem identidade suficiente
+permite reconciliar o que ocorreu e liberar a reserva com segurança.
+
 ## Concorrência e recuperação
 
 O acesso começa por uma fotografia do índice. A transação termina antes de
@@ -50,6 +56,10 @@ O registro de intenção precede a criação por Git. A conclusão confere
 identidade física, origem comum, base, branch e HEAD. Uma interrupção pode
 deixar uma worktree sem vínculo final. O operador inspeciona e retoma a mesma
 intenção, sem limpeza automática. Não há atomicidade entre Git, bancos e arquivos.
+
+Na adoção, o destino já existe. A identidade do checkout e do banco e a
+ausência de operações ativas são conferidas sob o lock do destino antes de
+publicar a intenção. Uma intenção incompleta permanece sem contexto de edição.
 
 ## Consequências
 

@@ -57,6 +57,12 @@ Se houver alterações locais, confira sua procedência e autorize a inclusão
 delas com `--allow-dirty` somente quando pertencerem à demanda. Use um único
 procedimento, criação ou adoção, para o mesmo repositório e a mesma demanda.
 
+Na adoção, o runtime confere a worktree e a origem Git, o banco local e as
+operações em curso sob o mesmo lock usado para executar efeitos. Se o lock
+estiver ocupado ou houver um efeito incerto, uma nova tentativa falha antes
+de publicar a intenção. [Recupere a operação no destino original](recovery.md#adoção-interrompida-com-operação-direta-pendente)
+antes de tentar novamente. A criação reserva o destino antes de chamar o Git.
+
 ## Recuperar sem perder mudanças
 
 Se a criação for interrompida, confira a lista de worktrees do Git, o caminho

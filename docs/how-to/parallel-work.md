@@ -41,6 +41,25 @@ do destino permite consultar plano, pendências e resultados. Um parecer
 deve registrar a origem declarada. Um participante de revisão não ganha
 permissão para executar ou aprovar alterações.
 
+## Escolher o alcance da reserva
+
+O exemplo acima usa a reserva geral. Ela permite preparar e executar
+operações governadas no destino depois das aprovações e verificações
+aplicáveis. Use essa modalidade para preparar uma proposta nova.
+
+Para trabalhar somente em uma tarefa de um plano, consulte a orientação
+atual e acrescente `--plan-id ID --revision N --task-id T --expected-version V`
+ao `work claim`. O titular vê o plano e a proposta em `work status`. Somente
+a [proposta local vinculada](parallel-plans.md) pode produzir novos efeitos.
+Uma operação avulsa já aprovada exige uma reserva geral. Informar apenas
+`--task-id` reserva a edição para coordenação, sem selecionar uma proposta
+executável. Leituras e consultas de estado dispensam a reserva de escrita.
+
+Uma repetição exata recupera a reserva sem prorrogar o prazo. Guarde o
+pedido original, inclusive a geração e a versão dos fatos do plano.
+Ao registrar progresso, use a versão atual dos fatos. Se precisar mudar
+de proposta, libere a reserva e faça uma nova seleção.
+
 ## Retomar depois de reiniciar o MCP
 
 1. Com IDs conhecidos, use `work status WORK --window loja --session-ref SESSION`.
@@ -62,6 +81,12 @@ permissão para executar ou aprovar alterações.
    `aag work integration WORK --window loja --compare OTHER`. Refaça os
    checks indicados sobre a composição final em ambiente apropriado. O AAG
    não integra branches.
+
+Janelas com a mesma âncora e escopo compartilham a demanda. Para um projeto
+fora da janela, o status mostra somente `project_ref`, `next` e `reason`.
+Vínculos que dependem de projetos ausentes ficam ocultos. Volte à janela
+original para inspecioná-los. Essa redução de metadados preserva o histórico
+e não autentica os participantes.
 
 ## Piloto com Copilot
 

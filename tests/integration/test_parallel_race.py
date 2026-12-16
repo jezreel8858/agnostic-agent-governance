@@ -6,8 +6,10 @@ import shutil
 import subprocess
 
 import pytest
+from test_parallel_worktrees import coordination, direct_target, git_repository
+from test_service import approve
 
-from aag.application.service import parallel_runtime
+from aag.application.service import GovernanceService, parallel_runtime
 from aag.domain.errors import GovernanceError
 
 _START = 1_900_000_000
@@ -68,6 +70,64 @@ def _assert_rejected(code, operation, *args):
     with pytest.raises(GovernanceError) as rejected:
         operation(*args)
     assert rejected.value.code == code
+
+
+def _direct_writer(target, channel):
+    direct = GovernanceService(target, runtime_dir=target.parent / "runtime")
+    run = approve(direct)
+    with direct.workspace_lock:
+        channel.send("locked")
+        assert channel.poll(90) and channel.recv() == "unlock"
+    channel.send("ready")
+    for _ in range(2):
+        assert channel.poll(90) and channel.recv() == "execute"
+        try:
+            channel.send(direct.execute(run["run_id"])["status"])
+        except GovernanceError as exc:
+            channel.send(exc.code)
+    channel.close()
+
+
+@pytest.mark.skipif(not shutil.which("git"), reason="Git integration disabled")
+def test_direct_writer_and_adoption_share_one_uninterrupted_lock(tmp_path, monkeypatch):
+    root = git_repository(tmp_path)
+    restart, args = coordination(root)
+    target = direct_target(root)
+    service = restart()
+    intent = service.index.intent
+    ctx = multiprocessing.get_context("spawn")
+    parent, child = ctx.Pipe()
+    process = ctx.Process(target=_direct_writer, args=(target, child))
+
+    def probe(*values):
+        # The checks have completed, but intent is not yet visible.
+        parent.send("execute")
+        assert parent.poll(90) and parent.recv() == "workspace_busy"
+        intent(*values)
+
+    process.start()
+    child.close()
+    try:
+        assert parent.poll(90) and parent.recv() == "locked"
+        with pytest.raises(GovernanceError) as locked:
+            service.worktree("adopt", *args, path=target, allow_dirty=True)
+        assert locked.value.code == "workspace_busy"
+        assert not service.index.detail(service.windows.selected(), args[0])["trees"]
+        parent.send("unlock")
+        assert parent.poll(90) and parent.recv() == "ready"
+        monkeypatch.setattr(service.index, "intent", probe)
+        service.worktree("adopt", *args, path=target, allow_dirty=True)
+        parent.send("execute")
+        assert parent.poll(90) and parent.recv() == "work_context_required"
+        process.join(30)
+        assert process.exitcode == 0
+        assert (target / "answer.txt").read_bytes() == b"before"
+    finally:
+        parent.close()
+        if process.is_alive():
+            process.terminate()
+            process.join(10)
+        process.close()
 
 
 @pytest.mark.skipif(not shutil.which("git"), reason="Git integration disabled")

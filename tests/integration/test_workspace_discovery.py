@@ -142,6 +142,32 @@ def test_policy_precedes_inspection_and_batch_rejects_substitution(tmp_path, mon
     assert not any((p / ".aag/project.yaml").exists() for p in (a, b, c))
 
 
+def test_admission_digest_binds_coverage_source_and_manifest_of_existing_project(tmp_path):
+    a, c = [repository(tmp_path / name) for name in ("A", "C")]
+    setup(a)
+    initialize(a, "A")
+    source = inventory(tmp_path / "source.json", a, c)
+    args = {"allowed": [tmp_path], "source": "inventory", "inventory": source}
+    digest = sync(a, dry_run=True, **args)["admission_digest"]
+    assert digest
+    _git(a, "symbolic-ref", "HEAD", "refs/heads/feature")
+    assert digest == sync(a, dry_run=True, **args)["admission_digest"]
+    alternative = inventory(tmp_path / "other.json", a, c)
+    inventory(source, a, c, complete=False)
+    for path in (alternative, source):
+        with pytest.raises(GovernanceError) as err:
+            sync(a, admit=digest, **{**args, "inventory": path})
+        assert err.value.code == "workspace_admission_changed"
+    inventory(source, a, c)
+    manifest = a / ".aag/project.yaml"
+    content = manifest.read_text("utf-8")
+    manifest.write_text(content.replace("checks: {}", "checks:\n  validate:\n    argv: [test]"), "utf-8")
+    with pytest.raises(GovernanceError) as err:
+        sync(a, admit=digest, **args)
+    assert err.value.code == "workspace_admission_changed"
+    assert not (c / ".aag").exists()
+
+
 @pytest.mark.parametrize("malformed", [b"[unclosed", b"[" * 2048 + b"]" * 2048])
 def test_registry_preserves_invalid_files_and_reports_write_failure(tmp_path, malformed):
     a, b, c = [tmp_path / name for name in ("A", "B", "C")]

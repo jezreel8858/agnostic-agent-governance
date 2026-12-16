@@ -205,9 +205,7 @@ def create_server(
         """Select a window and list admitted projects. Refresh uses the configured source only."""
         windows = parallel(window).windows
         if refresh:
-            report = windows.sync()
-            return {**windows.inventory(windows.selected()), "complete": report["complete"],
-                    "issues": report["issues"]}
+            return windows.refresh()
         return windows.inventory(windows.selected())
 
     @ecosystem_tool
@@ -232,9 +230,7 @@ def create_server(
                 raise GovernanceError("invalid_root", "Select direct local folders")
             folders.append(Path(url2pathname(uri.path)))
         windows = parallel(window).windows
-        report = await asyncio.to_thread(windows.sync, source="roots", folders=folders)
-        return {**windows.inventory(windows.selected()), "complete": report["complete"],
-                "issues": report["issues"]}
+        return await asyncio.to_thread(windows.refresh, folders=folders)
 
     if "memory_query" in enabled:
         register_queries(project_tool, invoke, Field)

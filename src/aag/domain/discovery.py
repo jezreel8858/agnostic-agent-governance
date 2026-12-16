@@ -40,12 +40,13 @@ def project_aliases(known: dict[str, str], requests: dict[str, tuple[str, str | 
 
 
 def admission_digest(workspace_id: str, anchor: str, source: str, rows: list[dict],
-                     context: dict | None) -> str | None:
-    """Bind an operator's selection to exact physical projects and observed manifests."""
-    fields = ("path", "alias", "workspace_id", "repository_id", "project_id", "manifest_digest")
-    batch = [{key: item[key] for key in fields} for item in rows if item["status"] == "needs_admission"]
-    if not batch:
+                     context: dict | None, *, inventory: str | None, issues: list[str]) -> str | None:
+    """Bind the reviewed composition and coverage, independently of ordering or Git progress."""
+    if not any(item["status"] == "needs_admission" for item in rows):
         return None
+    fields = ("status", "reason", "path", "alias", "modules", "workspace_id",
+              "repository_id", "project_id", "manifest_digest")
+    composition = [{key: item[key] for key in fields if key in item} for item in rows]
     return canonical_digest({"workspace_id": workspace_id, "anchor": anchor, "source": source,
-                             "context": context,
-                             "batch": sorted(batch, key=lambda item: item["path"])})
+                             "inventory": inventory, "issues": sorted(set(issues)), "context": context,
+                             "composition": sorted(composition, key=canonical_digest)})

@@ -9,7 +9,7 @@ from uuid import uuid4
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
 from aag.domain.plans import plan_reference
-from aag.domain.work import require
+from aag.domain.work import RECOVERY_METHODS, check_scope, claim_identity, known_claim, require
 
 _KEYS = ("work_id", "project_ref", "worktree_ref")
 _LEASE = {"claim", "renew", "transfer", "recover", "release"}
@@ -27,6 +27,22 @@ def _tree(work, request):
                   if all(row[k] == request[k] for k in _KEYS)), None)
     require(found and "checkout" in found, "worktree_mismatch", "Select the original worktree")
     return found
+
+
+def _reading(service, method, inputs):
+    if method == "prepare":
+        operation = inputs["request"]
+    elif method == "execute":
+        try:
+            operation = service.store.get(inputs["run_id"])["request"]
+        except GovernanceError as exc:
+            if exc.code != "run_not_found":
+                raise
+            return False
+    else:
+        return False
+    return (isinstance(operation, dict) and operation.get("capability") == "workspace.read"
+            and operation.get("effect") == "read")
 
 
 class Parallel:
@@ -93,12 +109,22 @@ class Parallel:
                      "branch": branch, "base": base}
             if candidate:
                 saved["candidate"] = candidate
-            self.index.intent(snapshot, saved)
+            else:
+                # Creation must survive a lost reply from Git. Adoption has a
+                # live target, so wait for its lock before publishing intent.
+                self.index.intent(snapshot, saved)
+        expected = None
         if "candidate" in saved:
             require(action == "adopt", "worktree_conflict", "Resume the original adoption")
-            checkout = candidate or self.git.validate_checkout(saved["candidate"], include_dirty=True)
-            require(not checkout["dirty"] or allow_dirty, "dirty_worktree",
-                    "Inspect and explicitly admit local changes")
+            require(Path(saved["candidate"]["root"]) == path and saved["candidate"]["linked"],
+                    "worktree_mismatch", "Restore the original linked checkout")
+            if not candidate:
+                self.git.validate_checkout(saved["candidate"])
+                expected = saved
+            self._visible(snapshot, saved)
+            for entry in snapshot["admitted"].values():
+                if Path(entry["path"]) == path:
+                    self.windows.check_binding(path, entry)
         elif action == "create" and not path.exists():
             checkout = self.git.create_worktree(source, path, branch, authorized=True, base=saved["base"])
         else:
@@ -106,19 +132,47 @@ class Parallel:
             require(checkout["branch"] == saved["branch"] and checkout["head"] == saved["base"],
                     "worktree_changed", "Inspect the incomplete operation before adopting")
         self.windows.check(path)
-        manifest = self.windows.initialize(path, project["project_id"])
-        require(manifest["project"]["project_id"] == project["project_id"],
-                "project_id_mismatch", "Review the worktree manifest")
-        service = self.windows.open_project(path)
+        service = self.windows.open_project(path, expected)
         with service.workspace_lock:
-            self._idle(service)
-            self.git.validate_checkout(checkout)
-            updated = {**saved, "checkout": checkout, "revision": 1,
-                       "directory": self.windows.identity(path), "project_id": project["project_id"],
+            binding = {"directory": self.windows.identity(path), "project_id": project["project_id"],
                        "database": service.store.evidence_scope()}
+            if "candidate" in saved:
+                checkout = self._check_adoption(source, saved, binding, allow_dirty)
+                if expected and "database" not in saved and service.store.active_runs():
+                    # A legacy intent cannot authorize recovery until the existing
+                    # v4 store and manifest have both been verified and pinned.
+                    self.windows.check_binding(path, binding)
+                    self.index.pin_recovery(snapshot, saved, binding)
+            self._idle(service)
+            if candidate:
+                saved.update(binding)
+                self.index.intent(snapshot, saved)
+            self.git.validate_checkout(checkout)
+            manifest = self.windows.initialize(path, project["project_id"])
+            require(manifest["project"]["project_id"] == project["project_id"],
+                    "project_id_mismatch", "Review the worktree manifest")
+            self.windows.check_binding(path, binding)
+            updated = {**saved, **binding, "checkout": checkout, "revision": 1}
             updated.pop("candidate", None)
+            updated.pop("recovery", None)
             self.index.bind(snapshot, saved, updated)
         return _public(updated)
+
+    def _check_adoption(self, source, saved, binding, allow_dirty):
+        self.git.validate_checkout(source)
+        checkout = self.git.validate_checkout(saved["candidate"], include_dirty=True)
+        require(checkout["repository_id"] == source["repository_id"]
+                and checkout["branch"] == saved["branch"], "repository_changed",
+                "Restore the original repository and branch")
+        require(not checkout["dirty"] or allow_dirty, "dirty_worktree",
+                "Inspect and explicitly admit local changes")
+        if "database" in saved:
+            require(all(saved[k] == v for k, v in binding.items()), "database_changed",
+                    "Restore the original project and database")
+        path = Path(saved["path"])
+        if (path / ".aag" / "project.yaml").exists():
+            self.windows.check_binding(path, binding)
+        return checkout
 
     @staticmethod
     def _idle(service):
@@ -157,8 +211,9 @@ class Parallel:
         if "work_id" not in context:
             service = self.windows.local(snapshot, context["project_ref"])
 
-            def planning_only(method, args, kwargs):
-                require(method in {"record_plan", "register_plan"}, "worktree_required",
+            def planning_only(method, inputs):
+                require(method in {"record_plan", "register_plan"} or _reading(service, method, inputs),
+                        "worktree_required",
                         "Select a dedicated worktree for effects")
                 self.index.require_unmanaged(service.workspace)
                 self.windows.check_config()
@@ -173,33 +228,42 @@ class Parallel:
                 "Review the new commit and refresh work status")
         service = self._open(snapshot, tree)
 
-        def guard(method, args, kwargs):
+        def guard(method, inputs):
             self.windows.check_config()
             self.git.validate_checkout(tree["checkout"])
             require(service.store.evidence_scope() == tree["database"],
                     "database_changed", "Restore the bound database")
-            recovery = method in {"resolve", "reconcile", "reconcile_task"}
-            lease = self.index.verify(snapshot, tree, context, int(self.clock()), recovery=recovery)
-            if lease["task_id"] and method in {"prepare_task", "execute_task", "approve_task"}:
-                value = args[0] if args else kwargs.get("payload", kwargs.get("task_id"))
-                task_id = value.get("task_id") if isinstance(value, dict) else value
-                require(task_id == (lease.get("proposal") or lease["task_id"]), "reservation_task_mismatch",
-                        "Claim the selected task")
+            reading = _reading(service, method, inputs)
+            lease = self.index.verify(snapshot, tree, context, int(self.clock()),
+                                      recovery=method in RECOVERY_METHODS, reading=reading)
+            if reading:
+                return
+            proposal = check_scope(lease, tree, method, inputs)
+            if proposal:
+                claim = lease["claim"]
+                current = service.store.get_plan(claim["plan"]["plan_id"])
+                task = service.store.get_task(proposal["task_id"], proposal["proposal_revision"])
+                require(claim_identity(tree, claim, current) == claim
+                        and task["proposal_digest"] == proposal["proposal_digest"],
+                        "reservation_task_mismatch", "Review the current plan and proposal before claiming")
 
         service.work_guard = guard
         return service
 
     def _status(self, snapshot, work, session):
         targets = []
+        visible_trees = set()
         for tree in work.pop("trees"):
-            lease = tree["lease"]
-            target = _public(tree)
-            target.update(generation=lease["generation"], occupied=bool(lease["holder"]),
-                          expired=bool(lease["holder"] and lease["expires"] <= int(self.clock())),
-                          task_id=lease["task_id"], expires=lease["expires"])
+            target = {"project_ref": tree["project_ref"]}
             try:
-                require("checkout" in tree, "registration_pending", "Repeat worktree preparation")
                 self._visible(snapshot, tree)
+                visible_trees.add(tree["worktree_ref"])
+                lease = tree["lease"]
+                target = _public(tree)
+                target.update(generation=lease["generation"], occupied=bool(lease["holder"]),
+                              expired=bool(lease["holder"] and lease["expires"] <= int(self.clock())),
+                              task_id=lease["task_id"], expires=lease["expires"])
+                require("checkout" in tree, "registration_pending", "Repeat worktree preparation")
                 self.windows.check_binding(Path(tree["path"]), tree)
                 self.git.validate_checkout(tree["checkout"])
                 mine = session and session == lease["holder"]
@@ -209,7 +273,9 @@ class Parallel:
                                   else "claim")
                 if session:
                     target["context"] = self._context(snapshot, tree, session, lease["generation"])
-                if target["expired"]:
+                if target["occupied"] and not known_claim(lease):
+                    target.update(next="reconcile_or_release", reason="reservation_scope_unknown")
+                elif target["expired"]:
                     target["reason"] = "reservation_expired"
                 elif target["occupied"] and not mine:
                     target["reason"] = "checkout_reserved"
@@ -217,9 +283,19 @@ class Parallel:
                     target["reason"] = "implementation_session_required"
                 elif work["status"] != "active":
                     target["reason"] = "work_inactive"
+                if mine and known_claim(lease) and lease["claim"]["plan"]:
+                    target.update(plan=lease["claim"]["plan"], proposal=lease["claim"]["proposal"])
             except (OSError, GovernanceError) as exc:
                 target.update(next="inspect", reason=getattr(exc, "code", "workspace_unavailable"))
             targets.append(target)
+        # A link's resources may describe any of its dependencies. Keep it intact or omit it.
+        projects = snapshot["projects"]
+        work["links"] = [
+            link for link in work["links"]
+            if link["project_ref"] in projects
+            and ("worktree_ref" not in link or link["worktree_ref"] in visible_trees)
+            and all(ref in projects for ref in link.get("dependencies", ()))
+        ]
         return {**work, "targets": targets, "window": self.index.window}
 
     def _lease(self, snapshot, tree, request):
@@ -228,20 +304,28 @@ class Parallel:
         with service.workspace_lock:
             self.windows.check_config()
             self.git.validate_checkout(tree["checkout"], allow_head_change=action == "release")
-            if action != "renew":
+            self.windows.check_binding(service.workspace, tree)
+            identity = None
+            if action == "claim":
+                # A retry compares the immutable request. It cannot append facts or extend the lease.
+                retry = self.index.current_lease(snapshot, tree)["holder"] is not None
+                if not retry:
+                    self._idle(service)
+                plan = None
+                if "plan_id" in request:
+                    plan = service.store.get_plan(request["plan_id"], request["revision"])
+                    if not retry:
+                        advice = service.plan_status(request["plan_id"], request["revision"],
+                                                     request["task_id"], view="guidance")
+                        require(advice["is_current"] and request["task_id"] in advice["available_task_ids"],
+                                "task_not_eligible", "Refresh plan guidance")
+                        service.store.check_plan_version(request["plan_id"], request["revision"],
+                                                         request["expected_version"])
+                identity = claim_identity(tree, request, plan)
+            elif action != "renew":
                 self._idle(service)
-            if action == "claim" and "plan_id" in request:
-                advice = service.plan_status(request["plan_id"], request["revision"],
-                                             request["task_id"], view="guidance")
-                require(advice["is_current"] and request["task_id"] in advice["available_task_ids"],
-                        "task_not_eligible", "Refresh plan guidance")
-                service.store.check_plan_version(request["plan_id"], request["revision"],
-                                                 request["expected_version"])
-                plan = service.plan_status(request["plan_id"], request["revision"], export="json")
-                logical = next(t for t in plan["tasks"] if t["task_id"] == request["task_id"])
-                request = {**request, "proposal": logical.get("bounded_change", {}).get("task_id")}
             lease = self.index.reserve(snapshot, tree, action, request, int(self.clock()),
-                                       self.windows.settings.get("lease_seconds", 1800))
+                                       self.windows.settings.get("lease_seconds", 1800), identity=identity)
             result = {**_public(tree), "generation": lease["generation"], "expires": lease["expires"],
                       "occupied": bool(lease["holder"]), "task_id": lease["task_id"]}
             if lease["holder"]:

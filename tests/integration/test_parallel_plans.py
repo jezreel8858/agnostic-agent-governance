@@ -16,6 +16,7 @@ from aag.application.portability import integration, transfer_plan, work_handoff
 from aag.application.service import GovernanceService
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
+from aag.domain.work import change_lease, claim_identity
 
 project = test_tasks.project
 A = "a@" + "a" * 64
@@ -33,6 +34,29 @@ def git(root, *args):
          "-c", "core.autocrlf=false", "-c", "commit.gpgSign=false", *args],
         cwd=root, text=True, timeout=30,
     ).strip()
+
+
+def test_claim_identity_rejects_other_revisions_digests_and_physical_targets():
+    tree = {**refs(), "revision": 1, "database": "a" * 64}
+    claim = {"task_id": "fix", "session_ref": "owner", "generation": 0, "expected_version": 0}
+    proposal = {"task_id": "edit", "proposal_revision": 1, "proposal_digest": "b" * 64}
+
+    def linked(**changes):
+        return plan(tasks=[dict(plan()["tasks"][0], bounded_change={**proposal, **changes})])
+
+    identity = claim_identity(tree, claim, linked())
+    lease = change_lease({"holder": None, "generation": 0}, "claim", claim, 10, 30, identity=identity)
+    assert change_lease(lease, "claim", claim, 11, 30, identity=identity)["expires"] == 40
+    for other in (
+        claim_identity(tree, claim, dict(linked(), plan_revision=2)),
+        claim_identity(tree, claim, dict(linked(), objective="Changed")),
+        claim_identity(tree, claim, linked(proposal_revision=2)),
+        claim_identity(tree, claim, linked(proposal_digest="c" * 64)),
+        claim_identity(dict(tree, database="d" * 64), claim, linked()),
+    ):
+        with pytest.raises(GovernanceError) as mismatch:
+            change_lease(lease, "claim", claim, 11, 30, identity=other)
+        assert mismatch.value.code == "checkout_reserved"
 
 
 @pytest.fixture

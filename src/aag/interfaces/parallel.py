@@ -42,7 +42,9 @@ def add_commands(parser, commands, output):
     setup.add_argument("--descriptor", type=Path)
     setup.add_argument("--dry-run", action="store_true")
     sync = command(workspace, "sync")
-    sync.add_argument("--source", choices=("registry", "inventory", "code-workspace", "jetbrains"))
+    sync.add_argument("--source", choices=("registry", "inventory", "code-workspace", "jetbrains", "roots"))
+    sync.add_argument("--root", action="append", type=Path,
+                      help="Repeat for each absolute folder reviewed with --source roots (partial)")
     sync.add_argument("--inventory", type=Path)
     sync.add_argument("--dry-run", action="store_true")
     sync.add_argument("--admit", metavar="DIGEST")
@@ -92,8 +94,8 @@ def dispatch(args, ecosystem, load):
             anchor = args.anchor or args.workspace or Path.cwd()
             return windows.setup(anchor, descriptor=args.descriptor, dry_run=args.dry_run)
         if args.action == "sync":
-            return windows.sync(source=args.source, inventory=args.inventory, dry_run=args.dry_run,
-                                admit=args.admit)
+            return windows.sync(source=args.source, inventory=args.inventory, folders=args.root,
+                                dry_run=args.dry_run, admit=args.admit)
         return windows.inventory(windows.selected())
     if args.command == "worktree":
         options = {k: vars(args)[k] for k in ("branch", "path", "allow_dirty", "worktree_ref")

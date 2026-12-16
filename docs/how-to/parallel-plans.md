@@ -50,6 +50,14 @@ documentos, conclusões e verificações ficam no banco de origem. Uma falha
 entre gravação e vínculo no índice permite repetir a importação exata.
 Consulte [recuperação](recovery.md) antes de qualquer nova tentativa de efeito.
 
+Para [reservar a tarefa](parallel-work.md#escolher-o-alcance-da-reserva),
+use o ID lógico do plano de destino. O serviço obtém a identidade exata
+de `bounded_change` nessa revisão. Dois planos podem ter a tarefa `fix`
+e apontar para propostas diferentes. O segundo pedido recebe
+`checkout_reserved` se o primeiro ainda ocupar o destino. Progresso
+registrado pelo titular conserva o vínculo. A troca da revisão do plano
+ou da proposta exige nova seleção antes de executar.
+
 ## Retomar em outra sessão
 
 Guarde a referência compacta em um caminho autorizado fora dos checkouts.
