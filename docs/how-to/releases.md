@@ -74,9 +74,9 @@ test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
 test -z "$(git status --porcelain)"
 tag=v$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')
 git tag -s "$tag" -m "AAG $tag" HEAD
-git push origin "refs/tags/$tag"
 git verify-tag "$tag"
 test "$(git rev-parse "$tag^{commit}")" = "$(git rev-parse HEAD)"
+git push origin "refs/tags/$tag"
 gh workflow run release.yml --ref main -f tag="$tag"
 ~~~
 
