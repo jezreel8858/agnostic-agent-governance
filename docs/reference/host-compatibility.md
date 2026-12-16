@@ -86,9 +86,23 @@ os grupos MCP do operador.
 opções explícitas, inclusive `--host`, a seleção externa e os argumentos MCP.
 Confere a projeção inteira e o manifesto byte a byte, sem usar o manifesto
 recebido para descobrir arquivos. Portanto versão, sistema e opções devem
-coincidir. `host diff` exige essa conferência e restringe a comparação dos
-arquivos instalados ao conjunto projetado. Consulte o
-[procedimento de atualização](../how-to/host-bundles.md#conferir-e-atualizar-a-projeção).
+coincidir. `host diff` exige essa conferência e restringe a comparação aos
+caminhos gerenciados. Sem base confiável, o relatório `two_way` reconhece a
+origem indisponível e compara o candidato com as cópias locais.
+
+Nos cinco targets, `host register` guarda o inventário da distribuição
+verificada no runtime local, vinculado ao host, contexto e diretório físico de
+destino. Com `--base DIGEST`, a [comparação de três versões](../how-to/host-bundles.md#comparar-três-versões)
+inclui os caminhos da base e do candidato. Nenhum arquivo é integrado ou
+removido automaticamente. A comparação é textual por bytes, sem deduzir a
+configuração efetiva de uma IDE a partir de um trecho mesclado, como o
+`jetbrains-mcp.json`. A proteção depende do controle local do runtime e da
+guarda do digest pelo operador. Diretórios alterados concorrentemente por
+um proprietário hostil ficam fora da garantia.
+
+O mesmo inventário permite [auditar cópias de skills](../how-to/skill-imports.md#auditar-o-catálogo-e-as-cópias-instaladas),
+inclusive após a revogação. A auditoria cobre apenas os recursos conhecidos
+e suas pastas declaradas. Scripts ou instruções recebidos nunca são executados.
 Para conferir somente as cópias externas, `skills verify-bundle` aceita o
 `--host` esperado. Se omitido, mantém a seleção pelo recibo para compatibilidade.
 
@@ -245,7 +259,11 @@ ferramentas nem emite autorização.
 servidor opcional. `serve(...)` inicia somente stdio. O SDK é opcional ao
 importar domínio ou CLI. O inventário abaixo descreve o conjunto padrão.
 O operador pode limitar os grupos pela [configuração local](configuration.md).
-As ferramentas delegam à mesma aplicação usada pela CLI.
+As ferramentas delegam à mesma aplicação usada pela CLI. O grupo opcional
+`documents` acrescenta `memory_query` e `specification_query` somente com
+seleção explícita. As consultas continuam restritas ao projeto e seus
+resultados são consultivos. Registrar inventários e administrar skills
+continuam sendo ações do operador pela CLI.
 
 | Tool | Entrada | Limite |
 | --- | --- | --- |
@@ -259,7 +277,7 @@ As ferramentas delegam à mesma aplicação usada pela CLI.
 | `task_reconcile` | `task_id`, `proposal_revision` | Reavalia efeitos incertos; não substitui um check por relato |
 | `plan_register` | `plan` | Registra uma revisão imutável sem autorizar efeitos |
 | `plan_list` | `query`, `limit` e `after` opcionais | Descobre revisões recentes de planos por identificador ou objetivo |
-| `plan_status` | `plan_id` e opções `plan_revision`, `task_id`, `record_id`, `export`, `view="resume"` | Consulta progresso e validade ou exporta JSON e Markdown |
+| `plan_status` | `plan_id`, seletores de revisão, tarefa e registro, `export`, `view`, `handoff` e `document_refs` | Consulta progresso e validade. As visões `resume`, `guidance` e `handoff` apoiam a retomada. Referências documentais exigem `documents`. |
 | `pending` | `limit` opcional | Consulta pendências locais sem repetir efeitos |
 | `plan_record` | `record` | Registra progresso, implementação ou parecer, sem promover relatos a checks |
 | `consultation_prepare` | `request` no contrato `consultation_request` | Resolve aliases e revisões e prepara a consulta sem transmitir a pergunta ou aprová-la |

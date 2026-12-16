@@ -71,7 +71,8 @@ um arquivo de configuração malformado.
 ## Ferramentas MCP
 
 A seleção é opcional. Sem a tabela, permanecem disponíveis os grupos
-aplicáveis ao modo do servidor. Este exemplo omite consultas externas.
+originais aplicáveis ao modo do servidor. O grupo `documents` exige seleção
+explícita. Este exemplo omite consultas externas e documentos revisados.
 
 ~~~toml
 [mcp]
@@ -88,6 +89,11 @@ capabilities = ["operations", "tasks", "collaboration", "ecosystem"]
   É ignorado no modo individual, que exige ao menos um grupo aplicável.
 - `knowledge` expõe as ferramentas de consulta externa. Uma conexão
   desabilitada não bloqueia colaboração local.
+- `documents` habilita somente `memory_query` e `specification_query`.
+  Filtre por assunto, escopo ou ID. O conteúdo exige ID e uma revisão
+  aceita e disponível. Propostas, decisões e retiradas ficam na CLI.
+  Não exige `knowledge` nem `collaboration`. Consulte o
+  [guia de documentos revisados](../how-to/reviewed-documents.md).
 
 Use nomes únicos e conhecidos. O servidor resolve a seleção na inicialização.
 Após mudanças, regenere as projeções afetadas, revise a allowlist e reinicie

@@ -100,6 +100,26 @@ Para `review-defect`, use a fixture original, sem entregar o gabarito.
 
 ## Registrar e decidir
 
+### Continuidade após compactação
+
+Comece pelo [laboratório do IntelliJ com Copilot](evolution.md), com PATH
+restrito, instalação em D:, dois projetos, reinício do MCP e uma personalização
+local. Repita no VS Code com Copilot, no Codex e, quando disponíveis, nos
+alvos `claude` e `copilot-cli`, com bundles próprios verificados.
+Use o mesmo cenário e revisões nos dois braços do piloto. Troque de sessão
+e de modelo, compacte o histórico quando a IDE permitir e revalide a
+referência sem transmitir a conversa anterior. Registre descoberta de
+ferramentas, leituras e ações efetivamente observadas, preservação da
+personalização, recuperação do mesmo check e recusa após alterar um input.
+Se não houver evento de compactação observável, identifique separadamente
+o ensaio de sessão limpa. Marque superfícies não exercitadas como pendentes.
+
+Compare os resultados observados com os [14 casos offline](../../benchmarks/evolution-corpus.json).
+Registre no [instrumento](../../benchmarks/pilot-result.json) o identificador
+e o digest do corpus e as limitações por caso. Não preencha custo, créditos
+ou tokens sem medição do provedor. Separe o parecer humano sobre a resposta
+do modelo, os traços sintéticos, o transporte MCP e o funcionamento da IDE.
+
 Copie [pilot-result.json](../../benchmarks/pilot-result.json) para fora do
 checkout por braço e repetição. Preencha versões, origem das medições e uma
 entrada em `steps` por sessão ou intervenção. Em `actual_calls`, registre

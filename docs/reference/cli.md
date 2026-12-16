@@ -135,6 +135,46 @@ também quando `partial` é verdadeiro e o código de saída é 1.
 
 ## Retomada entre sessões
 
+~~~console
+aag next PLANO --format human
+aag explain PLANO --plan-revision 1 --task-id TAREFA
+aag plan status PLANO --view guidance
+aag plan status PLANO --view handoff --task-id TAREFA --document-ref REF.json
+aag plan status PLANO --view handoff --handoff RETOMADA.json
+aag risk --file PEDIDO.json
+aag review-tests --base BASE.json --candidate CANDIDATO.json
+~~~
+
+`next` e `explain` compartilham a decisão de `plan_status(view="guidance")`.
+A referência de retomada pode incluir até oito referências de documentos
+aceitos. Ao revalidá-la, omita revisão e seletores. O [laboratório](../how-to/evolution.md)
+inclui exemplos em ecossistema. Use `risk` com o contrato de operação.
+`review-tests` recebe [snapshots](../how-to/test-integrity.md) da máquina
+local e dispensa a seleção de projeto.
+
+### Documentos e distribuição
+
+~~~console
+aag memory propose --file DECISAO.json --expected-revision 0
+aag memory review ID --revision 1 --digest SHA --note "Procedência conferida"
+aag memory accept ID --revision 1 --digest SHA
+aag memory query --scope core --subject cache --limit 5
+aag spec current ID
+aag spec compare ID --from 1 --to 2
+aag spec export ID --revision 2 --as json
+aag host register --host codex --bundle BASE --destination LOCAL
+aag host diff --host codex --bundle CANDIDATO --destination LOCAL --base DIGEST
+aag skills audit
+aag skills audit --host codex --destination LOCAL --base DIGEST
+~~~
+
+`memory` e `spec` compartilham as [operações de revisão](../how-to/reviewed-documents.md),
+inclusive `inspect`, `replace`, `withdraw` e `revalidate`. A administração fica
+na CLI. O grupo MCP optativo `documents` só consulta. Repita as opções de
+geração de cada [bundle](../how-to/host-bundles.md) ao verificá-lo.
+A [auditoria](../how-to/skill-imports.md) identifica cópias vinculadas ao
+inventário, inclusive após revogação. A retirada é manual.
+
 O [tutorial](../tutorials/collaboration.md) usa os [contratos de colaboração](contracts.md#colaboração).
 No MCP, passe o objeto JSON em `plan_register(plan)` ou `plan_record(record)`.
 Use `plan_status(plan_id, plan_revision?, task_id?, record_id?, export?)`

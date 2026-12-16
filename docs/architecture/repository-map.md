@@ -45,6 +45,16 @@ com dados descartáveis. `benchmarks/experience.py` mede a operação offline.
 
 ## Direção das dependências
 
+| Responsabilidade | Pontos de manutenção em `src/aag/` |
+| --- | --- |
+| Orientação e continuidade | `domain/guidance.py`, `domain/plans.py`, `application/plans.py`, `application/views.py` |
+| Memória e especificações | `domain/documents.py`, `application/documents.py`, `adapters/storage/documents.py`, `interfaces/documents.py` |
+| Risco e revisão estática | `domain/risk.py`, `adapters/evidence/review.py`, `adapters/evidence/python_tests.py` |
+| Distribuição e auditoria | `domain/projections.py`, `domain/skill_audit.py`, `adapters/hosts/inventory.py`, `adapters/hosts/skill_audit.py`, `application/skill_imports.py` |
+
+As provas entre processos e a instrumentação de leitura ficam em
+[`benchmarks/`](../../benchmarks/README.md), fora da aplicação instalada.
+
 Esta matriz descreve imports diretos. Cada linha inclui os módulos do próprio pacote quando aplicável. Uma seta no fluxo de execução pode representar uma chamada a um colaborador recebido pela composição.
 
 | Origem | Dependências permitidas |
