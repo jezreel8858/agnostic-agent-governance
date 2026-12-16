@@ -1,8 +1,36 @@
 # Referência de configuração
 
-Existem duas configurações com responsabilidades distintas: o manifesto do
-projeto, que pode ser versionado, e a configuração local da máquina, que
-define caminhos, ecossistemas e conexões opcionais de conhecimento.
+O manifesto descreve o projeto. A configuração local da máquina define
+caminhos, ecossistemas e conexões opcionais. O descritor de janela identifica
+o agrupamento escolhido e não concede permissões.
+
+## Coordenação opcional
+
+Use o TOML externo do operador, separado dos arquivos de configuração da IDE.
+
+```toml
+[parallel]
+allowed = ["D:/workspace", "D:/wt"]
+worktree_dir = "D:/wt"
+lease_seconds = 1800
+
+[parallel.jetbrains]
+url = "http://127.0.0.1:64342/stream"
+```
+
+São até 64 caminhos absolutos de inspeção. A criação exige um diretório
+externo absoluto. A validade da reserva aceita de 30 a 86400 segundos,
+com padrão de 1800. A seção JetBrains é opcional e exige um endpoint
+Streamable HTTP local selecionado pelo operador. O grupo MCP `parallel`
+exige habilitação explícita em `mcp.capabilities`. Preserve os demais grupos
+necessários. Mudanças no TOML requerem reinício. Janelas sincronizadas
+atualizam o índice sem reescrever esse arquivo.
+
+O cadastro estático existente serve como fonte `registry`. Escolha uma
+âncora, uma janela e sincronize. Use as referências da janela para a
+coordenação. Cada projeto mantém seu próprio `.aag/project.yaml` e banco.
+O [guia de descoberta](../how-to/workspace-discovery.md) descreve admissão,
+permissões externas e armazenamento alternativo do descritor.
 
 ## Manifesto do projeto
 

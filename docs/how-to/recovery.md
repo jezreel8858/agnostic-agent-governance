@@ -1,5 +1,37 @@
 # Recuperar uma tarefa ou operação interrompida
 
+## Trabalho paralelo
+
+1. Interrompa edições nativas. Confira `aag workspace status --window JANELA`,
+   `aag work sessions WORK --window JANELA` no terminal do operador e
+   `aag work status WORK --window JANELA --session-ref SESSION`. Use a
+   geração do titular original. Verifique o caminho e o HEAD. Se uma
+   pasta deixou a janela, restaure a mesma raiz e sincronize o inventário.
+2. Salve o objeto `context` selecionado como JSON fora do projeto. Consulte
+   `aag --work-context FILE pending`. Para um run em curso ou incerto, use
+   `reconcile`, `task reconcile` ou a resolução explícita documentada abaixo
+   no mesmo contexto. O titular pode reconciliar após o prazo. O operador
+   precisa conferir a evidência original antes de resolver. A passagem do
+   tempo não libera o efeito. Não repita um envio ou um comando incerto.
+3. Após a reconciliação e a expiração, use `aag work recover WORK --window
+   JANELA --project-ref REF --worktree-ref WT --session-ref NOVA --generation N`.
+   Em transferência normal use `transfer`. Atualize o contexto. Em caso de
+   conflito de revisão, releia o plano e confira fatos e inputs antes de
+   registrar progresso. Não repita a implementação automaticamente.
+4. Para mudar o HEAD deliberadamente, libere antes a reserva, faça o commit e
+   use [revalidate](worktrees.md). A troca de branch exige restaurar o vínculo
+   original. Uma intenção incompleta deve ser inspecionada e retomada com o
+   mesmo destino. Preserve modificações e bancos em caso de divergência.
+
+Para reverter a instalação, primeiro suspenda os clientes, resolva as
+incertezas e libere as reservas. Preserve um backup consistente de todo o
+runtime parado, incluindo `state/coordination.sqlite3`, e das worktrees com
+seus vínculos Git. Remova o grupo MCP e a tabela opcional do TOML antes de
+usar uma versão anterior. Restaure o wheel anterior pelo procedimento de
+[instalação](installation.md). Essa versão ignora o índice e não oferece
+exclusão de escritores. Não remova locks, bancos, branches ou diretórios
+para contornar uma disputa.
+
 Antes de repetir uma operação, confira `aag pending --format table` no projeto
 selecionado e consulte a referência atual. O código da aplicação aparece
 em `error.code` na CLI e em `structuredContent.error.code` no MCP. O envelope

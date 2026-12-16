@@ -1,5 +1,48 @@
 # Referência da CLI
 
+## Workspace, demanda e worktree
+
+Opções globais precedem o comando. Use o mesmo `--config FILE`, runtime e
+modo individual ou `--ecosystem ID` em todas as chamadas. Os comandos dos
+três grupos aceitam `--window NAME` (padrão `default`) e
+`--format json|human|table`. Use uma janela distinta por inventário.
+
+| Comando | Argumentos e efeito |
+|---|---|
+| `workspace setup` | `[--anchor PATH] [--descriptor FILE] [--dry-run]`. Âncora explícita em ecossistema. No modo individual pode usar `--workspace` ou a raiz atual. |
+| `workspace sync` | `[--source registry\|inventory\|code-workspace\|jetbrains] [--inventory FILE] [--dry-run] [--admit DIGEST]`. Sem fonte retoma a seleção persistida. |
+| `workspace status` | Projetos admitidos, geração, suspensões e contextos locais da janela. |
+| `work create` | `[--reference REF] [--request-id ID]`. Use ID estável para repetir sem duplicar. |
+| `work list` | `[--reference REF] [--limit N] [--after WORK]`. Filtro exato. Página padrão de 10, máximo de 50. |
+| `work join WORK` | `--role planning\|implementation\|review [--correlation ID] [--request-id ID]`. Gera uma participação. |
+| `work status WORK` | `[--session-ref SESSION]`. Mostra vínculos, ocupação, geração e próxima ação. |
+| `work sessions WORK` | Localiza participantes e titulares no terminal do operador. |
+| `work pause WORK`, `work resume WORK`, `work close WORK` | Pausa, reabre ou encerra preservando histórico. Libere as reservas primeiro. |
+| `worktree create WORK` | `--project-ref REF --branch NAME`. Usa a referência local atualizada de origin/develop. |
+| `worktree adopt WORK` | `--project-ref REF --path PATH [--allow-dirty]`. Exige worktree vinculada e caminho absoluto. |
+| `worktree revalidate WORK` | `--project-ref REF --worktree-ref WT`. Atualiza o HEAD observado na mesma branch. |
+| `work link WORK` | `--project-ref REF [--worktree-ref WT] [--plan-id P --revision N] [--task-id T --proposal-revision N] [--resources KEY] [--dependencies REF]`. Os dois últimos admitem repetição. |
+| `work integration WORK` | `[--compare WORK]` repetível. Consulta riscos e dependências sem alterar branches. |
+
+Os comandos abaixo recebem `WORK --project-ref REF --worktree-ref WT`.
+
+- `work claim`, `renew`, `release`, `recover` e `transfer` exigem
+  `--session-ref SESSION --generation N`. Use o valor observado, inicialmente
+  zero. `transfer` exige também `--to-session NEW`. `claim` aceita `--task-id T`.
+  Para identificar uma tarefa do plano, inclua também
+  `--plan-id P --revision N --expected-version V` com a versão dos fatos.
+- `work import` exige `--plan-id P --revision N` e aceita `--remap FILE`.
+- `work handoff` exige `--plan-id P` e aceita `--revision N`, `--task-id T` e
+  `--document-refs FILE` repetível. Para conferir use `--previous FILE` com
+  o mesmo plano, sem repetir a seleção opcional.
+
+Passe `--work-context FILE` antes da operação de projeto no lugar de
+`--project`. Salve apenas o objeto `context` retornado. O contexto da janela
+permite leitura e planejamento. O da worktree seleciona o destino exato da
+demanda. `next`, `explain` e `pending` preservam as respostas anteriores.
+Confira também `work status` antes de assumir uma tarefa. O
+[roteiro operacional](../how-to/parallel-work.md) mostra a sequência.
+
 ```console
 aag [--workspace PATH] [--runtime-dir PATH] [--config PATH] COMMAND
 aag --ecosystem ID [--project REF] [--runtime-dir PATH] [--config PATH] COMMAND

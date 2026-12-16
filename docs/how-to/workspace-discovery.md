@@ -1,0 +1,188 @@
+# Configurar uma janela de desenvolvimento
+
+Abra o backend A como projeto principal. No exemplo, `api`, `domain` e
+`infra` estão no Git de A. O backend B e o frontend Angular têm repositórios
+próprios. A janela `loja` pode ser reaberta depois de reiniciar o AAG. Outra
+janela com a mesma âncora pode ter pastas diferentes.
+
+## Preparar a âncora uma vez
+
+Use a [instalação local](installation.md), com Python 3.12 ou 3.13. Reserve
+um diretório privado fora dos projetos para o runtime e o TOML. Este exemplo
+usa `D:/aag/config.toml`. Ao adaptar um arquivo existente, preserve as demais
+opções e as capacidades que já usa.
+
+```toml
+runtime_dir = "D:/aag/runtime"
+
+[parallel]
+allowed = ["D:/workspace", "D:/wt"]
+worktree_dir = "D:/wt"
+
+[mcp]
+capabilities = ["operations", "tasks", "collaboration", "parallel"]
+```
+
+`allowed` delimita a leitura de candidatos. Prefira o menor conjunto de
+raízes possível. O AAG só consulta os caminhos indicados pela fonte e seus
+ancestrais pertinentes. Uma raiz fora dessa política exige uma decisão no
+TOML e reinício do servidor. O operador continua controlando a admissão de
+cada lote novo. A âncora que ele seleciona no setup e os projetos estáticos
+do [ecossistema](../reference/configuration.md#ecossistemas) já têm
+autorização local. Em modo ecossistema, acrescente `ecosystem` às
+capacidades, use `--ecosystem ID` nas chamadas e escolha `--anchor`
+explicitamente. Use o mesmo TOML e modo durante toda a sessão.
+
+Em PowerShell, ajuste os caminhos e execute na conta do operador.
+
+```powershell
+$env:AAG_CONFIG_FILE = 'D:\aag\config.toml'
+aag workspace setup --anchor D:/workspace/A --window loja --dry-run
+aag workspace setup --anchor D:/workspace/A --window loja
+```
+
+O setup cria o [descritor](../../src/aag/contracts/v1/workspace.schema.json)
+`.aag/workspace.yaml` em A. Ele contém `schema_version: '1'`,
+`workspace_id` gerado, `anchor: .` e `discovery: ide`. Se a política proibir
+esse arquivo, passe `--descriptor D:/aag/loja.yaml` nas duas chamadas de
+setup. Essa opção move somente o descritor. O manifesto de cada projeto
+permanece em sua raiz. Se a escrita local falhar, a sincronização sinaliza o
+projeto pendente. O descritor não contém permissões, caminhos do runtime ou
+configuração do host.
+
+## VS Code com Copilot
+
+Salve a janela como `D:/workspace/loja.code-workspace`. O AAG admite
+comentários e vírgulas finais e resolve os caminhos relativos ao arquivo.
+O exemplo explicita os módulos para demonstrar o agrupamento independente
+dos nomes Maven ou Gradle.
+
+```jsonc
+{
+  "folders": [
+    { "path": "A" },
+    { "path": "A/api" }, { "path": "A/domain" }, { "path": "A/infra" },
+    { "path": "B" }, { "path": "Angular" },
+  ],
+}
+```
+
+```powershell
+$source = @('--window', 'loja', '--source', 'code-workspace', '--inventory', 'D:/workspace/loja.code-workspace')
+$preview = aag workspace sync @source --dry-run | ConvertFrom-Json
+$preview.projects | Format-Table alias, path, modules, status, reason, diff
+$preview.admission_digest
+```
+
+Confira os destinos físicos e os diffs. Para três repositórios separados, a
+prévia deve apresentar três projetos e os três módulos agrupados em A.
+Se o lote novo estiver correto, confirme com o digest retornado.
+
+```powershell
+aag workspace sync @source --admit $preview.admission_digest
+aag workspace status --window loja
+```
+
+Sem novos projetos, omita `--admit` e seu argumento. Ao anexar ou retirar
+pastas, salve o arquivo e use `aag workspace sync --window loja`. A fonte
+selecionada fica registrada no índice após aplicação. A prévia permite
+inspecionar as mudanças sem criar arquivos ou bancos. Se houver destinos
+novos, repita a prévia e a confirmação. Um lote modificado, uma geração nova
+ou outra janela exige nova prévia. O AAG preserva configurações e perfis
+existentes. O inicializador de projeto só cria manifestos ausentes e usa
+checks vazios. Revise manifestos inválidos no próprio projeto.
+
+Para consultar um projeto ou planejar no checkout principal, use o objeto
+`context` do projeto escolhido no status. A janela e a geração do inventário
+acompanham a referência física. Atualize essa seleção após uma mudança
+na janela. Autorizações de efeitos e reservas de edição seguem separadas.
+
+Com o servidor MCP do AAG habilitado, `workspace_inventory(window="loja",
+refresh=true)` atualiza os vínculos já autorizados pela fonte selecionada.
+Em janela não salva, prefira `workspace_roots(window="loja")` quando o cliente
+negociar `roots/list`. Solicite uma atualização após mudar as pastas. O AAG
+não depende de entrega contínua de eventos. A lista pode omitir módulos,
+portanto a resposta indica cobertura parcial e conserva os vínculos
+anteriores. Sem acesso às raízes ativas, use o arquivo salvo ou o inventário
+explícito.
+
+## IntelliJ IDEA com Copilot
+
+No [servidor MCP integrado da JetBrains](https://www.jetbrains.com/help/idea/mcp-server.html),
+obtenha a configuração **HTTP Stream** do projeto. Instale o extra `mcp` do
+AAG e acrescente apenas o URL local no TOML do operador. Troque o endereço
+abaixo pelo fornecido pela IDE e reinicie o AAG.
+
+```toml
+[parallel.jetbrains]
+url = "http://127.0.0.1:64342/stream"
+```
+
+```powershell
+aag workspace sync --window loja --source jetbrains --dry-run
+```
+
+A conexão é explícita e limitada a HTTP local sem credenciais, redirects ou
+proxy. O cliente negocia as ferramentas e solicita apenas `get_repositories`
+e `get_project_modules` que aceitem `projectPath`, com a âncora selecionada.
+Nomes e tipos de módulo sem raízes de conteúdo produzem
+`modules_paths_missing`. Para completar os caminhos, passe também
+`--inventory D:/aag/modulos.json`. Use o mesmo conjunto de argumentos
+na confirmação com `--admit DIGEST`. Se a fonte continuar parcial, a remoção
+de entradas fica suspensa. Sem servidor JetBrains, use `--source inventory`
+com o mesmo arquivo ou `--source registry` para os destinos já cadastrados.
+
+## Inventário explícito e recuperação
+
+O [inventário v1](../../src/aag/contracts/v1/workspace_inventory.schema.json)
+recebe JSON estrito. Declare `complete: true` somente para a janela completa.
+
+```json
+{
+  "schema_version": "1",
+  "complete": true,
+  "folders": [
+    {"path": "D:/workspace/A"},
+    {"path": "D:/workspace/A/api"},
+    {"path": "D:/workspace/A/domain"},
+    {"path": "D:/workspace/A/infra"},
+    {"path": "D:/workspace/B"},
+    {"path": "D:/workspace/Angular"}
+  ]
+}
+```
+
+Os aliases opcionais são únicos mesmo com diferenças de caixa e permanecem
+vinculados aos caminhos aprovados. Nomes de pastas iguais recebem sufixo
+quando necessário. Uma worktree vinculada tem checkout e banco próprios.
+Links, junctions, repositórios aninhados e submódulos ambíguos exigem
+reorganização das raízes. Cada inventário admite até 128 pastas e 64 projetos,
+com até 1 MiB por arquivo de entrada. O descritor ocupa até 4 KiB. A consulta
+JetBrains tem limite de 12 segundos. A identificação local verifica o
+orçamento de 30 segundos entre operações, sem interromper uma chamada de
+filesystem já em curso.
+
+Só uma lista completa e válida pode retirar projetos da janela. Os bancos,
+branches, worktrees, admissões e demandas continuam preservados. Uma
+atualização concorrente pode gerar `inventory_conflict`. Consulte o status e
+refaça a prévia. Em caso de falha parcial, restaure o acesso e repita a
+sincronização. Um arquivo já inicializado e válido permanece intacto.
+
+Se `suspended` listar um projeto, restaure o checkout, o vínculo Git e o
+banco originais antes de retomar. Se o descritor for perdido, recupere a
+cópia exata. Para outro ambiente, selecione outro nome de janela e âncora.
+Para interromper a integração, retire a capacidade `parallel` e as opções
+específicas do fornecedor do TOML e reinicie o servidor. Guarde o índice e
+os manifestos necessários à [recuperação](recovery.md).
+
+## Piloto de edição nativa
+
+Nas duas IDEs, confira pasta ativa, branch e HEAD antes de cada primeira
+edição e após retomar em outra sessão. Enquanto o redirecionamento das
+ferramentas nativas continuar sem comprovação, abra a worktree de edição em
+uma janela separada. Faça uma alteração descartável e confira o diff dos
+dois checkouts pelo Git. Registre versões, destino efetivo, resultado e
+falhas observadas. Os testes de [inventários](../../tests/integration/test_workspace_discovery.py),
+[servidor JetBrains controlado](../../tests/integration/test_jetbrains_discovery.py)
+e [janelas](../../tests/integration/test_workspace_windows.py) não homologam
+a integração real das IDEs.

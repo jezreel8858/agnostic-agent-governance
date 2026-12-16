@@ -1,5 +1,10 @@
 # Guias de operação
 
+- [Configurar a raiz e descobrir módulos](workspace-discovery.md).
+- [Reservar e retomar uma demanda](parallel-work.md).
+- [Criar e adotar worktrees](worktrees.md).
+- [Transportar planos e avaliar integração](parallel-plans.md).
+
 - [Importar, curar, atualizar e revogar skills](skill-imports.md).
 - [Avaliar skills externas nos hosts](skill-pilots.md).
 

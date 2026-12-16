@@ -1,5 +1,26 @@
 # Contratos públicos
 
+## Documentos de trabalho paralelo
+
+Os schemas fechados v1 são instalados com o pacote e aceitos por
+`aag validate`. As identidades são locais ao runtime. A validade de uma
+referência exige conferência no serviço selecionado.
+
+| Contrato | Papel |
+|---|---|
+| [workspace](../../src/aag/contracts/v1/workspace.schema.json) | Descritor YAML v1 com âncora relativa e ID portátil. |
+| [workspace_inventory](../../src/aag/contracts/v1/workspace_inventory.schema.json) | Inventário explícito de pastas e sinal de cobertura. |
+| [workspace_context](../../src/aag/contracts/v1/workspace_context.schema.json) | Seleção de projeto por janela e geração para leitura ou planejamento. |
+| [work_request](../../src/aag/contracts/v1/work_request.schema.json) | Ações e campos aceitos pelo serviço. O MCP oferece um subconjunto. |
+| [work_context](../../src/aag/contracts/v1/work_context.schema.json) | Seleção de demanda, sessão, projeto, worktree e gerações. |
+| [work_handoff](../../src/aag/contracts/v1/work_handoff.schema.json) | Referência de handoff, branch, commit observado e divergências. |
+| [plan_transfer](../../src/aag/contracts/v1/plan_transfer.schema.json) | Origem, destino, digests e remapeamentos pendentes. |
+| [integration_report](../../src/aag/contracts/v1/integration_report.schema.json) | Riscos consultivos, limites, lacunas e checks a repetir. |
+
+O validador da CLI recebe a representação JSON dos documentos. A leitura
+de YAML ocorre durante setup e sincronização. Os contratos anteriores de
+plano, orientação, retomada e resposta de tarefa permanecem inalterados.
+
 Os schemas JSON Schema 2020-12 ficam em
 [`src/aag/contracts/v1/`](../../src/aag/contracts/v1/) e são distribuídos no
 wheel. A validação usa os recursos empacotados; não depende de buscar schemas

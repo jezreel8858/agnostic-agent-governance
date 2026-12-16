@@ -1,0 +1,86 @@
+# Trabalhar em várias demandas na mesma máquina
+
+Comece pelo [cadastro da janela](workspace-discovery.md). Escolha a mesma
+instalação, o mesmo TOML e a mesma modalidade de projeto em todos os terminais
+e servidores. Uma consulta simples dispensa demanda. Para o primeiro ensaio,
+use repositórios locais descartáveis e o [exemplo executável](../../examples/parallel/README.md).
+
+## Escolher a demanda e assumir a edição
+
+O exemplo usa PowerShell e a janela `loja` já sincronizada. Antes de criar
+uma branch, atualize a referência local de `origin/develop` conforme a
+política do repositório. Confirme o alias `A` no inventário. Os comandos de
+criação de worktree e de transferência cabem ao operador.
+
+```powershell
+$inventory = aag workspace status --window loja | ConvertFrom-Json
+$a = $inventory.projects | Where-Object alias -eq A
+$bug = aag work create --window loja --reference BUG-123 --request-id issue-123 | ConvertFrom-Json
+$work = $bug.work_id
+$session = aag work join $work --window loja --role implementation --request-id chat-1 | ConvertFrom-Json
+$tree = aag worktree create $work --window loja --project-ref $a.project_ref --branch fix/bug-123 | ConvertFrom-Json
+$target = @('--window','loja','--project-ref',$a.project_ref,'--worktree-ref',$tree.worktree_ref)
+$claim = aag work claim $work @target --session-ref $session.session_ref --generation 0 | ConvertFrom-Json
+$context = Join-Path $env:TEMP "$work.json"
+[IO.File]::WriteAllText($context, ($claim.context | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
+aag --work-context $context pending --format human
+```
+
+Se for importar um [plano portátil](parallel-plans.md), faça isso antes da
+reserva. Use `work link` para associar a proposta exata, dependências de
+outros projetos e identificadores não secretos de recursos compartilhados.
+No segundo chat, crie FEAT-456 com outros IDs de requisição e sessão. Repita
+a [preparação de worktree](worktrees.md) e a reserva para cada repositório
+editado, A e B. Use o contexto devolvido por cada reserva em arquivo separado.
+Confirme o caminho da edição com o host antes de prosseguir. O checkout
+principal permanece disponível para consultas e planejamento.
+
+Para o terceiro chat, use `work join` com `--role review` e outro
+`--request-id`. Solicite `work status` com sua própria sessão. O contexto
+do destino permite consultar plano, pendências e resultados. Um parecer
+deve registrar a origem declarada. Um participante de revisão não ganha
+permissão para executar ou aprovar alterações.
+
+## Retomar depois de reiniciar o MCP
+
+1. Com IDs conhecidos, use `work status WORK --window loja --session-ref SESSION`.
+   Caso contrário, localize a demanda por `work list --window loja --reference BUG-123`.
+   Havendo mais de uma, selecione explicitamente. O operador pode localizar
+   participantes e titulares em `work sessions WORK --window loja`.
+2. Confira projeto, destino, branch, revisão, geração e próxima ação.
+   Revalide o handoff e as evidências. Uma mudança de inventário exige
+   contexto atualizado. Se houver interrupção, siga a [recuperação](recovery.md).
+3. Para outro chat, crie uma participação nova. Para uma transferência
+   consentida, o operador executa `aag work transfer WORK --window loja
+   --project-ref REF --worktree-ref WT --session-ref OLD --to-session NEW
+   --generation N`. Passe somente o novo contexto ao destinatário. A geração
+   anterior perde validade. Nenhuma autorização é gerada pela transferência.
+4. Renove em checkpoints úteis com `renew`. Termine com `release` para cada
+   destino antes de `pause` ou `close`. Use `resume` para reabrir trabalho
+   pausado. O encerramento preserva os dados e as worktrees.
+5. Compare os planos e as alterações observadas com
+   `aag work integration WORK --window loja --compare OTHER`. Refaça os
+   checks indicados sobre a composição final em ambiente apropriado. O AAG
+   não integra branches.
+
+## Piloto com Copilot
+
+Execute o roteiro em projetos sintéticos em cada IDE e registre versões da
+IDE, Copilot, modelo declarado, AAG, sistema operacional e fonte do inventário.
+
+- **IntelliJ IDEA** — abra A, anexe B e Angular e confirme as raízes de
+  conteúdo de api, domain e infra. Consulte o servidor JetBrains autorizado
+  ou um inventário explícito. Confira três projetos. Abra uma segunda janela,
+  remova B dela e confira B na primeira. Teste também a ausência do servidor.
+- **VS Code** — abra a janela multi-root e confira o arquivo salvo e as
+  pastas ativas. Se o cliente negociar roots, chame `workspace_roots`
+  novamente depois de anexar uma pasta. Confirme a cobertura parcial e
+  compare com uma sincronização completa do arquivo salvo.
+- **Ambos** — mantenha duas demandas em A e uma leitura de revisão.
+  Abra a worktree correta em janela separada antes de qualquer edição nativa
+  sem prova de redirecionamento. Edite um marcador descartável, verifique
+  `git status` e o conteúdo nos três destinos. Reinicie o MCP e transfira
+  a edição. Verifique a recusa da geração anterior e o destino de uma nova
+  tentativa. Registre lacunas e evidências sem credenciais ou transcrições.
+
+Os testes de transporte e os fixtures de host não homologam o Copilot.

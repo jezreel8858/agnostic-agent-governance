@@ -18,3 +18,4 @@ Mudanças futuras devem atualizar o status ou indicar o registro que as substitu
 | [0010](0010-multi-project-ecosystem.md) | Resolução explícita de projetos e consulta de planos transversais. |
 | [0011](0011-governed-skill-imports.md) | Importação e distribuição de orientação externa por digest. |
 | [0012](0012-engineering-continuity.md) | Retomada, documentos consultivos e identidade das evidências. |
+| [0013](0013-parallel-work.md) | Identidade da demanda, coordenação local e isolamento da edição. |

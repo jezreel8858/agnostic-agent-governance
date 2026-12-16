@@ -3,6 +3,15 @@
 O histórico registra alterações observáveis e limites relevantes. Uma seção
 de versão não implica publicação automática em um registry.
 
+## Não lançado — AAG-Parallel
+
+- Demandas, participantes, reservas com geração e recuperação explícita.
+- Worktrees Git autorizadas e cadastro dinâmico por janela. Configuração
+  por âncora, descoberta opcional e admissão em lote.
+- Continuidade de plano e análise consultiva de integração. Pack 1.7.0,
+  grupo MCP `parallel` optativo e índice local v1 separado do SQLite v4.
+  [Guia e limites](docs/how-to/parallel-work.md).
+
 ## Não lançado — Experiência do desenvolvedor e prontidão operacional
 
 - Instalação local mínima ou com MCP, suporte a wheelhouse offline, setup
