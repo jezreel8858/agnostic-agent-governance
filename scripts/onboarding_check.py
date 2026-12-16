@@ -10,17 +10,36 @@ from pathlib import Path
 
 SCOPE = """
 import asyncio, sys
+from pathlib import Path
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
+from mcp.types import ListRootsResult, Root
 
 async def main():
     entry, config, a, b = sys.argv[1:]
+    calls = root_queries = 0
+
+    async def unselected(_):
+        nonlocal root_queries
+        root_queries += 1
+        return ListRootsResult(roots=[Root(uri=Path(b).as_uri())])
+
+    async def request(operation, *args):
+        nonlocal calls
+        calls += 1
+        return await operation(*args)
+
     async def open_window(anchor, window, foreign=None):
         params = StdioServerParameters(command=entry, args=[
             "--workspace", anchor, "--config", config, "mcp", "--window", window])
-        async with stdio_client(params) as (reader, writer), ClientSession(reader, writer) as client:
-            await client.initialize()
-            result = await client.call_tool("workspace_inventory", {})
+        async with stdio_client(params) as (reader, writer), ClientSession(
+            reader, writer, list_roots_callback=unselected if foreign else None,
+        ) as client:
+            await request(client.initialize)
+            tools = (await request(client.list_tools)).tools
+            schema = next(t.inputSchema for t in tools if t.name == "workspace_inventory")
+            assert "observe" in schema["properties"]
+            result = await request(client.call_tool, "workspace_inventory", {})
             assert not result.isError
             current = result.structuredContent
             rows = current["projects"]
@@ -29,14 +48,32 @@ async def main():
                 assert len(rows) == 1
                 return rows[0]["project_ref"]
             assert len(rows) == 11 and foreign not in {p["project_ref"] for p in rows}
+            for mode in ("auto", "force"):
+                args = {"observe": mode}
+                if mode == "force":
+                    args["target"] = b
+                reply = await request(client.call_tool, "workspace_inventory", args)
+                assert not reply.isError
+                data = dict(reply.structuredContent)
+                observation = data.pop("observation")
+                assert data == current and observation["source"] == "inventory"
+                assert observation["available"] and not observation["changed"]
+                assert foreign not in str(observation) and Path(b).name not in str(observation)
+                if mode == "force":
+                    assert observation["target"]["status"] == "outside_policy"
+                    assert observation["operator_required"]
+            restricted = await request(client.call_tool, "workspace_roots", {})
+            assert restricted.isError and restricted.structuredContent["error"]["code"] == "inventory_restricted"
+            assert root_queries == 0
             for row in rows:
-                reply = await client.call_tool("plan_list", {"work_context": row["context"]})
+                reply = await request(client.call_tool, "plan_list", {"work_context": row["context"]})
                 assert not reply.isError, reply
             outside = dict(rows[0]["context"], project_ref=foreign)
-            refused = await client.call_tool("plan_list", {"work_context": outside})
+            refused = await request(client.call_tool, "plan_list", {"work_context": outside})
             assert refused.isError and refused.structuredContent["error"]["code"] == "project_not_in_window"
-            assert (await client.call_tool("workspace_inventory", {})).structuredContent == current
+            assert (await request(client.call_tool, "workspace_inventory", {})).structuredContent == current
     await open_window(a, "first", await open_window(b, "second"))
+    print(calls)
 asyncio.run(main())
 """
 
@@ -115,9 +152,10 @@ def exercise(entry, root):
     assert run("verify", "--probe", second=True)["evidence"]["transport"] == "verified"
     assert run("verify", "--probe")["evidence"]["transport"] == "verified"
     python = entry.with_name("python.exe" if os.name == "nt" else "python")
-    subprocess.run([python, "-I", "-B", "-c", SCOPE, entry, home / "config/config.toml",
-                    projects[0], projects[-1]], cwd=root, env=env, check=True, timeout=240)
-    calls += 17  # Two initializations, three inventories and twelve project queries.
+    calls += int(subprocess.check_output(
+        [python, "-I", "-B", "-c", SCOPE, entry, home / "config/config.toml", projects[0], projects[-1]],
+        cwd=root, env=env, timeout=240,
+    ))
     for project in projects:
         untracked = subprocess.check_output(["git", "-C", project, "ls-files", "--others"], env=env)
         assert set(untracked.splitlines()) <= {b".aag/project.yaml", b".aag/workspace.yaml"}

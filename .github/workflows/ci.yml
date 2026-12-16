@@ -88,6 +88,9 @@ jobs:
         uses: ./.github/actions/prove-distribution
       - name: Smoke test coordinated work in the installed wheel
         run: python -m pytest -q tests/integration/test_parallel_scenario.py::test_closed_contracts_and_focal_cost -s
+      - name: Measure read-only MCP discovery in the installed wheel
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.13'
+        run: python -I -B scripts/discovery_check.py
       - name: Run complete test suite on Actions
         run: python -m pytest -q
       - name: Smoke pure policy benchmark
