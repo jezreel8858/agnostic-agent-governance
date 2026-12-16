@@ -227,7 +227,94 @@ incluindo a validação da identidade, sem abrir o arquivo em nenhum dos casos.
 A retomada reduz volume sem dispensar a validação atual. Esses resultados
 não medem tokens, créditos, entrega de instruções nem comportamento de IDEs.
 
+## Continuidade e verificações
+
+O [ensaio de continuidade](continuity.py) cria um plano de 16 tarefas com
+uma proposta aprovada em fixture descartável. Um check lê o arquivo
+modificado e incrementa um contador, que precisa permanecer em um. Duas
+sessões MCP stdio reais abrem processos distintos. A segunda revalida a
+referência gerada pela primeira. O script separa o tempo de inicialização
+até o handshake do tempo de cada operação. Os bytes cobrem apenas o JSON
+UTF-8 compacto de `structuredContent`. Na fachada, fora dos intervalos de
+transporte, um trace SQLite conta `SELECT` e a auditoria de abertura de
+arquivos conta acessos aos dois inputs e ao manifesto.
+
+Para comparar, use o mesmo script, Python e SDK em ambas as execuções.
+Execute em um PowerShell temporário a partir do checkout atualizado.
+Ajuste `$base` para o diretório `src` de uma cópia da revisão indicada.
+
+```powershell
+$base = 'D:\workspace\aag-base\src'
+$env:PYTHONPATH = $base
+python benchmarks/continuity.py --baseline --revision f0b55e383a67997a9789581cd8e6697c6d9d2560
+$env:PYTHONPATH = (Resolve-Path src).Path
+python benchmarks/continuity.py --revision (git rev-parse HEAD)
+```
+
+Uma execução local por versão no Windows com Python 3.12.4 e SDK MCP
+1.30.0 comparou `f0b55e3` e a árvore de trabalho AAG-Evolution sobre essa
+base. O objetivo combinado foi obter o progresso e conferir quais checks
+nomeados ainda cobrem os inputs da proposta. Na base, o resumo do plano
+já trazia IDs de runs observados. A segunda chamada recuperou o vínculo,
+os checks e a validade detalhada da tarefa.
+
+| Consulta | Chamadas | Bytes | SELECT | Aberturas |
+| --- | ---: | ---: | ---: | ---: |
+| Base, plano completo e tarefa | 2 | 12.601 | 21 | 8 |
+| Evolution, plano completo e tarefa | 2 | 12.688 | 21 | 8 |
+| Evolution, resume com reuse | 1 | 1.938 | 14 | 4 |
+| Evolution, guidance com elegibilidade de todas as tarefas | 1 | 7.315 | 16 | 4 |
+
+O plano completo isolado mediu 3.104 bytes em ambas as versões. O
+`resume` da base mediu 1.162 bytes. A informação adicional de reutilização
+aumentou a resposta individual. A referência `handoff` mediu 572 bytes e
+sua revalidação com orientação focal em outro processo, 2.903 bytes.
+Cada uma exigiu uma chamada. A inicialização até o handshake durou
+3.157 e 3.120 ms na base e 4.241 e 3.389 ms na árvore de trabalho. Uma
+execução por versão sob carga não permite concluir ganho de latência.
+As medições não incluem tokens, créditos nem validação nativa de IDE.
+
 ## Avaliação comportamental
+
+### Cenário Evolution
+
+~~~console
+python benchmarks/evolution.py --revision HEAD
+python benchmarks/evolution.py --compare ANTES.json DEPOIS.json
+~~~
+
+Guarde cada resultado JSON fora dos projetos e informe o SHA da distribuição
+medida em `--revision`. `--compare` exige a mesma identidade e digest do
+[corpus v1](evolution-corpus.json). Recalcula omissões e divergências pelo
+traço de cada caso e indica regressões, recuperações e falhas persistentes.
+Uma divergência ou omissão devolve saída não zero. Os controles sintéticos
+deliberadamente corretos e incorretos precisam discriminar todos os casos.
+O [teste integrado](../tests/integration/test_evolution_scenario.py) executa
+o cenário na matriz existente e verifica também uma regressão introduzida no
+traço, a ausência de evidência e a recusa de outro corpus.
+
+O cenário vincula o digest do [corpus de colaboração](collaboration-corpus.json)
+e usa a condição de expiração de `cache.py` como input de um check.
+O primeiro processo registra dois projetos com IDs repetidos e conclui uma
+tarefa após a aprovação local de teste. O segundo reabre o runtime e
+confere a retomada, altera um input, retira a memória e audita a cópia
+revogada. A interrupção de um executor é simulada na fronteira do store.
+Os demais passos usam operações locais sobre dados descartáveis. Tempo total
+do processo inclui inicialização e IPC. O tempo do cenário começa após
+imports e entrada. A medição de operação termina antes de serializar em JSON
+canônico. Contam-se SELECT e WITH observados pelo SQLite e eventos Python de
+abertura para leitura dentro da fixture. Não são todos os acessos nativos.
+
+Na árvore Evolution sobre `f0b55e3`, uma execução em Windows com Python
+3.12.4 reconheceu 14 casos do núcleo e distinguiu os 14 controles negativos.
+Neste plano de três tarefas, a referência sem anexos mediu 546 bytes,
+frente a 923 de full, 1.282 de resume e 1.963 de guidance. A revalidação
+com documentos e orientação mediu 3.255 bytes. Memória e especificação
+por ID usaram uma abertura cada. Auditoria e comparação em três versões
+usaram 39 e 28 aberturas. São custos de operações distintas, sem inferência
+de latência, economia em créditos ou desempenho do modelo.
+
+### Piloto nativo
 
 O conjunto de recursos escolhido por caso é uma hipótese de carga. A conferência
 do corpus e dos recursos exercita contratos. O percurso de integração observa

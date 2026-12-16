@@ -66,7 +66,9 @@ jobs:
         run: python benchmarks/skills.py --samples 1 --revision "${{ github.sha }}"
       - name: Measure offline MCP and resume payloads
         if: matrix.python == '3.13' && runner.os == 'Linux'
-        run: python benchmarks/experience.py --samples 1 --warmup 0 --revision "${{ github.sha }}"
+        run: |
+          python benchmarks/experience.py --samples 1 --warmup 0 --revision "${{ github.sha }}"
+          python benchmarks/continuity.py --revision "${{ github.sha }}"
       - name: Exercise independent offline installation outside checkout
         shell: python
         run: |
@@ -89,10 +91,15 @@ jobs:
               if mcp:
                   command.append("--with-mcp")
               if os.name == "nt":
-                  command.append("--powershell")
-              elif sys.platform != "linux" or not mcp:
-                  command.append("--smoke")
-              subprocess.run(command, check=True)
+                  subprocess.run([*command, "--powershell"], check=True)
+                  shells = ("git-bash", "pwsh") if mcp else ("cmd", "windows-powershell")
+                  for shell in shells:
+                      subprocess.run([*command, "--shell", shell, "--smoke"], check=True)
+              else:
+                  command.extend(["--shell", "bash" if sys.platform == "linux" else "zsh"])
+                  if sys.platform != "linux" or not mcp:
+                      command.append("--smoke")
+                  subprocess.run(command, check=True)
       - name: Smoke installed package outside checkout
         shell: python
         run: |
