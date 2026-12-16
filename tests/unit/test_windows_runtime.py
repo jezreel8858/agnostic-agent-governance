@@ -95,3 +95,29 @@ def test_pywin32_is_data_only_no_automatic_startup(runtime, tmp_path):
     }
     with pytest.raises(FileExistsError):
         runtime._unpack(path, packages, "pywin32")
+
+
+def test_installer_awaits_its_own_temporary_runtime(runtime, tmp_path, monkeypatch):
+    from unittest.mock import Mock
+
+    from scripts import windows_installer_check as proof
+
+    staging = tmp_path / "is-ABC.tmp/aag"
+    staging.mkdir(parents=True)
+    other = tmp_path / "is-XYZ-uninstall.tmp"
+    other.mkdir()
+    temporary = Mock()
+    temporary.name = str(tmp_path)
+    with pytest.raises(TimeoutError):
+        proof.cleanup(temporary, timeout=0)
+    temporary.cleanup.assert_not_called()
+    busy = PermissionError("Inno still owns _unins-done.tmp")
+    busy.winerror = 32
+    temporary.cleanup.side_effect = [busy, None]
+    monkeypatch.setattr(proof.time, "sleep", lambda _: staging.rmdir() if staging.exists() else None)
+    proof.cleanup(temporary)
+    assert temporary.cleanup.call_count == 2
+    assert other.is_dir()
+    temporary.cleanup.side_effect = ValueError("unrelated failure")
+    with pytest.raises(ValueError):
+        proof.cleanup(temporary)

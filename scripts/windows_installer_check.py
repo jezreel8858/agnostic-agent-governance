@@ -51,6 +51,24 @@ def elapsed(start):
     return (time.monotonic_ns() - start) // 1_000_000
 
 
+def cleanup(temporary, timeout=120):
+    # Inno signals completion before its temporary process has finished
+    # removing the staged Python tree and releasing _unins-done.tmp.
+    deadline = time.monotonic() + timeout
+    base = Path(temporary.name)
+    while True:
+        if not any(p.is_dir() for p in base.glob("is-*.tmp/aag")):
+            try:
+                temporary.cleanup()
+                return
+            except OSError as exc:
+                if getattr(exc, "winerror", None) not in (5, 32, 145):
+                    raise
+        if time.monotonic() >= deadline:
+            raise TimeoutError("Inno Setup did not finish cleaning up the staged runtime")
+        time.sleep(0.25)
+
+
 # This child runs under the installed private interpreter. Use the same wheel
 # for a distinct test build. Never modify, reseal or publish the candidate.
 LIFECYCLE = """
@@ -246,8 +264,9 @@ if __name__ == "__main__":
     parser.add_argument("--commit", required=True)
     parser.add_argument("--report", type=Path, required=True)
     args = parser.parse_args()
-    with folder() as tmp:
-        base = Path(tmp).resolve()
+    temporary = folder()
+    base = Path(temporary.name).resolve()
+    try:
         try:
             evidence = exercise(args, base)
         finally:
@@ -258,5 +277,7 @@ if __name__ == "__main__":
                 subprocess.run([uninstaller, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"],
                                cwd=base, env=dict(os.environ, USERPROFILE=str(base / "profile")),
                                check=True, timeout=900)
+    finally:
+        cleanup(temporary)
     args.report.write_text(json.dumps(evidence, sort_keys=True), encoding="utf-8")
     print(json.dumps(evidence))
