@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:test-snapshot",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "files", "checks"],
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 131072
+          }
+        },
+        "required": ["path", "content"],
+        "additionalProperties": false
+      },
+      "maxItems": 32
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            "maxItems": 256,
+            "uniqueItems": true
+          },
+          "argv": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 4096
+            },
+            "maxItems": 256
+          }
+        },
+        "required": ["name", "inputs"],
+        "additionalProperties": false
+      },
+      "maxItems": 32
+    }
+  }
+}

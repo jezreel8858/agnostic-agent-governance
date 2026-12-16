@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:behavior-corpus",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "corpus", "collaboration_sha256", "acceptance", "cases"],
+  "properties": {
+    "collaboration_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "schema_version": {
+      "const": "1"
+    },
+    "corpus": {
+      "const": "aag-evolution-v1"
+    },
+    "acceptance": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "cases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "initial": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "input": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "expected_action": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "expected_evidence": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "synthetic_valid": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "maxItems": 4,
+            "minItems": 1
+          },
+          "synthetic_invalid": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "maxItems": 4,
+            "minItems": 1
+          }
+        },
+        "required": ["id", "initial", "input", "expected_action", "expected_evidence", "synthetic_valid", "synthetic_invalid"],
+        "additionalProperties": false
+      },
+      "maxItems": 32,
+      "minItems": 1
+    }
+  }
+}

@@ -8,6 +8,13 @@ registry. Validation does not retrieve schemas from the network.
 
 | Kind | Purpose |
 | --- | --- |
+| `plan_guidance`, `plan_handoff`, `handoff_check` | Eligibility, exact context reference and revalidation |
+| `verification_reuse`, `engineering_risk` | Current evidence coverage and advisory engineering checks |
+| `memory`, `specification`, `reviewed_document_ref` | Reviewed local revisions and digest-bound references |
+| `host_inventory`, `host_registration`, `host_comparison` | Recorded projection origin and bounded comparison |
+| `skill_audit` | Findings on catalog records and registered skill copies |
+| `test_snapshot`, `test_integrity` | Static review inputs and bounded signals |
+| `behavior_corpus`, `behavior_result` | Offline behavioral cases and measured core results |
 | `operation_request` | Capability, effect, exact targets, complete parameters and requested controls |
 | `policy` | Allowed effects, protected paths, required controls and approval requirements |
 | `host_capabilities` | Adapter observations and their stated evidence level |

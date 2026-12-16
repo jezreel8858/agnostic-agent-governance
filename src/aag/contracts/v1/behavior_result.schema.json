@@ -1,0 +1,189 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:behavior-result",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "kind", "corpus", "corpus_sha256", "revision", "python", "os", "trace", "evaluation", "controls", "metrics", "processes", "limitations"],
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "kind": {
+      "const": "core_fixture"
+    },
+    "corpus": {
+      "const": "aag-evolution-v1"
+    },
+    "corpus_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "revision": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "python": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "os": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "trace": {
+      "type": "object",
+      "maxProperties": 32,
+      "propertyNames": {
+        "pattern": "^[a-z_]{1,48}$"
+      },
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "maxItems": 4,
+        "minItems": 1
+      }
+    },
+    "evaluation": {
+      "$ref": "#/$defs/evaluation"
+    },
+    "controls": {
+      "type": "object",
+      "properties": {
+        "synthetic_valid": {
+          "$ref": "#/$defs/evaluation"
+        },
+        "synthetic_invalid": {
+          "$ref": "#/$defs/evaluation"
+        }
+      },
+      "required": ["synthetic_valid", "synthetic_invalid"],
+      "additionalProperties": false
+    },
+    "metrics": {
+      "type": "object",
+      "properties": {
+        "full": {
+          "$ref": "#/$defs/metric"
+        },
+        "resume": {
+          "$ref": "#/$defs/metric"
+        },
+        "guidance": {
+          "$ref": "#/$defs/metric"
+        },
+        "handoff": {
+          "$ref": "#/$defs/metric"
+        },
+        "revalidate": {
+          "$ref": "#/$defs/metric"
+        },
+        "memory": {
+          "$ref": "#/$defs/metric"
+        },
+        "specification": {
+          "$ref": "#/$defs/metric"
+        },
+        "audit": {
+          "$ref": "#/$defs/metric"
+        },
+        "three_way": {
+          "$ref": "#/$defs/metric"
+        }
+      },
+      "required": ["full", "resume", "guidance", "handoff", "revalidate", "memory", "specification", "audit", "three_way"],
+      "additionalProperties": false
+    },
+    "processes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "process_total_ns": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "scenario_ns": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": ["process_total_ns", "scenario_ns"],
+        "additionalProperties": false
+      },
+      "maxItems": 2,
+      "minItems": 2
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "maxItems": 8,
+      "minItems": 1
+    }
+  },
+  "$defs": {
+    "metric": {
+      "type": "object",
+      "properties": {
+        "elapsed_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "file_opens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sql_queries": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": ["elapsed_ns", "file_opens", "sql_queries", "bytes"],
+      "additionalProperties": false
+    },
+    "evaluation": {
+      "type": "object",
+      "properties": {
+        "passed": {
+          "type": "boolean"
+        },
+        "omissions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "maxItems": 32,
+          "minItems": 0
+        },
+        "invalid": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "maxItems": 32,
+          "minItems": 0
+        }
+      },
+      "required": ["passed", "omissions", "invalid"],
+      "additionalProperties": false
+    }
+  }
+}
