@@ -143,6 +143,70 @@ operacional podem reutilizar caches entre chamadas. As hipóteses de carga
 excluem corpos das skills internas e avisos de licença. As medições não
 representam tokens, custos de rede ou contexto observado na IDE.
 
+## Catálogo MCP e recuperação
+
+O [ensaio de catálogo](mcp_catalog.py) usa o SDK em processo e um projeto
+temporário por modo, com os sete grupos de capacidades habilitados. Requer
+o extra MCP. Para comparar duas revisões, execute o mesmo script no mesmo
+ambiente, apontando `PYTHONPATH` para o `src` de cada cópia.
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path '..\aag-base\src').Path
+python -B benchmarks/mcp_catalog.py
+$env:PYTHONPATH = (Resolve-Path '.\src').Path
+python -B benchmarks/mcp_catalog.py
+```
+
+`schema_bytes` mede a lista de definições do SDK em JSON compacto UTF-8,
+como em [experience.py](experience.py). O relatório separa a definição
+completa da ferramenta `work_context`, os `inputSchema` e as descrições.
+As somas por campo incluem a codificação JSON de cada valor, sem o nome
+do campo. Os schemas de projeto são os que recebem o argumento
+`work_context`, já incluídos na soma de entradas.
+
+O ensaio conta chamadas a ferramentas depois da descoberta. Mede uma
+listagem válida e, separadamente, uma omissão intencional de versão seguida
+de uma correção orientada pelo erro. Verifica a lista vazia nos dois casos.
+O roteiro é fixo. Não mede a escolha espontânea de um modelo, latência de
+transporte, tokens ou créditos.
+
+### Comparação da entrega AAG-25
+
+Em 17 de dezembro de 2026, no Windows com Python 3.12.4 e MCP 1.30.0,
+duas execuções por revisão reproduziram os mesmos volumes e contagens.
+As tabelas comparam a base `930663af6f9890b62c5daa2859eb4e9e36c95245`
+com o candidato de AAG-25. Os pares indicam base → candidato em bytes.
+
+| Modo | Ferramentas | Catálogo | Aumento | Ferramenta `work_context` |
+| --- | ---: | ---: | ---: | ---: |
+| Individual, sem vínculo | 23 | 15.255 → 36.322 | 21.067 (138,1%) | 737 → 5.501 |
+| Individual, vinculado | 23 | 16.840 → 37.114 | 20.274 (120,4%) | 836 → 5.591 |
+| Ecossistema, sem vínculo | 26 | 18.134 → 40.445 | 22.311 (123,0%) | 737 → 5.501 |
+| Ecossistema, vinculado | 26 | 20.319 → 41.185 | 20.866 (102,7%) | 836 → 5.591 |
+
+| Modo | Entradas de projeto (20) | Todas as entradas | Descrições |
+| --- | ---: | ---: | ---: |
+| Individual, sem vínculo | 7.729 → 24.492 | 8.461 → 30.089 | 3.321 → 2.760 |
+| Individual, vinculado | 7.729 → 23.984 | 8.457 → 29.532 | 4.910 → 4.109 |
+| Ecossistema, sem vínculo | 9.141 → 26.564 | 10.247 → 33.383 | 3.934 → 3.109 |
+| Ecossistema, vinculado | 9.141 → 26.004 | 10.243 → 32.774 | 6.123 → 4.458 |
+
+A maior parcela do aumento vem das entradas de projeto. Objetos genéricos
+passaram a expor campos e requisitos, inclusive as duas formas de contexto.
+Na ferramenta de demandas, cada ação publica os campos aceitos e suas
+dependências. Cada entrada é autocontida. Em servidor vinculado, o argumento
+`work_context` ocupa 568 bytes ao compartilhar os campos comuns. Um `oneOf`
+com os dois schemas v1 integrais sem `$id` e `$schema` ocuparia 1.296 bytes por
+ferramenta, ou 14.560 bytes adicionais no conjunto de 20.
+
+Em ambas as revisões e nos quatro modos, a listagem prescrita usou uma
+chamada e a recuperação de versão usou duas, incluindo a falha intencional.
+Os [testes de cliente stdio](../tests/integration/test_mcp_client.py)
+avaliam separadamente a construção do pedido pelo catálogo e a recuperação
+de contexto. Após a primeira descoberta, um conflito em `pending` com
+identidade preservada exige três chamadas no cenário sintético, incluindo
+a falha, a releitura do inventário e uma nova consulta.
+
 ## Experiência e transporte MCP
 
 O [ensaio offline](experience.py) abre processos reais do AAG via SDK MCP

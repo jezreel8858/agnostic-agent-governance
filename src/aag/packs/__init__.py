@@ -106,7 +106,10 @@ def skill_guidance(scope: str) -> str:
         'call workspace_inventory(observe="auto") only for missing or changed context. '
         'For an unknown target observe="force" once. Ask about ambiguous windows, projects '
         "or worktrees. Never fall back to the anchor or expand access. Use each selected "
-        "project's context as work_context. On inventory_conflict reread once and revalidate. "
+        "project's unchanged context as work_context, with matching project_ref in ecosystems. "
+        "For demands call work_context with request (schema_version \"1\", action list). Empty is valid. "
+        "Use status only with a returned work_id. Never create to probe or guess inputs in a shell. "
+        "On inventory_conflict reread once for the same read. Revalidate identity and stop on another conflict. "
         "Observation grants no access. Use initialize-aag for selection changes and local "
         "operator admission. Resume work and plans from records "
         "(plan_status view=resume when available) without relying on chat history. "

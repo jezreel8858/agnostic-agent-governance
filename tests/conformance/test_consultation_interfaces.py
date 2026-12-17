@@ -167,12 +167,20 @@ def test_consultation_invalid_json_does_not_reach_the_service(tmp_path, monkeypa
     assert service.calls == []
 
 
+def citation_proposals():
+    return {"schema_version": "1", "citations": [
+        {"source_id": "source-a", "path": "file.txt", "quoted_text": "example", "start_line": 1, "end_line": 1},
+    ]}
+
+
 def test_mcp_consultation_tools_delegate_and_copilot_allowlist_matches_actual_server(tmp_path):
     pytest.importorskip("mcp")
     service = RecordingService()
     server = create_server(tmp_path, service=service)
-    request = {"schema_version": "1", "request_id": "query-1", "question": "Which contract?"}
-    proposals = {"schema_version": "1", "citations": [{"source_id": "source-a"}]}
+    request = {"schema_version": "1", "request_id": "query-1", "question": "Which contract?",
+               "task_id": "check", "project_ids": ["project"], "target_revisions": {"project": "a" * 40},
+               "connection_id": "demo"}
+    proposals = citation_proposals()
 
     async def scenario():
         listed = {tool.name: tool for tool in await server.list_tools()}
@@ -221,7 +229,7 @@ def test_mcp_service_denial_does_not_return_consultative_success(tmp_path, tool,
         arguments = {"run_id": "consultation-1"}
         expected = "consultation-1"
         if tool == "consultation_verify":
-            arguments["proposals"] = {"schema_version": "1", "citations": []}
+            arguments["proposals"] = citation_proposals()
             expected = ("consultation-1", arguments["proposals"])
         denied = await server.call_tool(tool, arguments)
         assert denied.isError and denied.structuredContent["error"]["code"] == "source_scope_denied"
