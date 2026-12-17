@@ -1,5 +1,12 @@
 # Contratos públicos
 
+O runtime carrega cada contrato v1 usado e suas dependências transitivas a
+partir do pacote. Confere dialeto, identidade, estrutura e referências locais
+antes de publicar os validadores no processo. Uma falha descarta a carga
+incompleta. Não há download de schemas. `schema()` devolve uma cópia. A
+validação dos objetos e os diagnósticos seguros continuam por chamada.
+O build em CI verifica também os contratos fora do perfil ativo no wheel.
+
 ## Onboarding v1
 
 O campo opcional `skills[].responsibility` no manifesto do pack descreve

@@ -18,6 +18,7 @@ O AAG é um monólito modular em um pacote Python. Altere o componente responsá
 | `src/aag/application/portability.py` | Transporte de planos, retomada e inspeção de integração. |
 | `src/aag/domain/work.py`, `discovery.py` e `portability.py` | Transições, identidade do lote de descoberta, remapeamentos e riscos. |
 | `src/aag/adapters/worktrees.py` e `discovery/` | Git local, descritor, arquivos de inventário, roots e cliente JetBrains opcional. |
+| `src/aag/adapters/git_process.py` e `windows_git.py` | Prazo e limite do stdout de Git, grupo POSIX e Job Object privado no Windows. |
 | `src/aag/adapters/storage/coordination.py` | Índice de coordenação do runtime, separado dos bancos v4. |
 | `src/aag/interfaces/` | Interfaces de entrada CLI e MCP. Traduzem entradas e saídas sem duplicar regras. |
 | `src/aag/adapters/hosts/` | Projeções e tradução de eventos por host. Compatibilidade declarada por operação e controle. |
@@ -37,6 +38,7 @@ O AAG é um monólito modular em um pacote Python. Altere o componente responsá
 | `docs/architecture/decisions/` | Registros curtos de decisões arquiteturais, contexto, consequência e status. |
 | `examples/` | Projetos pequenos, sem credenciais, que demonstram operações permitidas e negadas. |
 | `benchmarks/` | Medições reproduzíveis do núcleo, separadas de avaliações comportamentais de modelos. |
+| `benchmarks/startup.py`, `startup_phases.py`, `schema_cost.py`, `context_matrix.py` e `mcp_agents.py` | Partida stdio, fases instrumentadas, comparação pareada de contratos, matriz de contexto e registros anônimos de avaliação. |
 | `scripts/` | Ferramentas de manutenção do repositório. Nenhuma lógica de runtime indispensável deve ficar aqui. |
 | `scripts/release.py` e `scripts/publish.py` | Identidade, conferência e promoção em `.github/workflows/release.yml`. Política no [guia de release](../how-to/releases.md). |
 | `scripts/build_offline_kit.py` e `scripts/install.py` | Preparação dos ZIPs e bootstrap autônomo. `scripts/distribution_check.py` e `install_check.py` exercitam artefatos fora do checkout. |

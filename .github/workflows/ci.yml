@@ -82,6 +82,8 @@ jobs:
           )
       - name: Lint
         run: python -m ruff check .
+      - name: Validate every bundled schema and transitive reference in the installed wheel
+        run: python -I -B -c "from aag.contracts.validation import CONTRACT_KINDS, schema; print(len([schema(k) for k in sorted(CONTRACT_KINDS)]))"
       - name: Check local documentation links
         run: python scripts/check_docs.py
       - name: Exercise clean installs from a local index, skill archives and Windows kits
@@ -91,6 +93,29 @@ jobs:
       - name: Measure read-only MCP discovery in the installed wheel
         if: matrix.os == 'ubuntu-latest' && matrix.python == '3.13'
         run: python -I -B scripts/discovery_check.py
+      - name: Exercise fresh SDK clients and sanitized startup metrics
+        if: matrix.python == '3.13' && runner.os != 'macOS'
+        shell: python
+        run: |
+          import os, pathlib, subprocess, sys
+          output = pathlib.Path(os.environ["RUNNER_TEMP"]) / "startup.json"
+          with output.open("wb") as stream:
+              subprocess.run([sys.executable, "-B", "-m", "benchmarks.startup", "--mode", "wheel",
+                              "--warmup", "0", "--samples", "1", "--revision", os.environ["GITHUB_SHA"]],
+                             stdout=stream, check=True, timeout=240)
+      - name: Verify context sizes, scopes and calls across profiles
+        if: matrix.python == '3.13' && runner.os == 'Linux'
+        run: |
+          python -B -m benchmarks.context_matrix --smoke > "$RUNNER_TEMP/context.json"
+          python -B -m benchmarks.mcp_agents --template
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.python == '3.13' && runner.os != 'macOS'
+        with:
+          name: runtime-metrics-${{ runner.os }}
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/startup.json
+            ${{ runner.temp }}/context.json
       - name: Run complete test suite on Actions
         run: python -m pytest -q
       - name: Smoke pure policy benchmark

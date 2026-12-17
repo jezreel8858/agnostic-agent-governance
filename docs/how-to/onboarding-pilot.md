@@ -76,6 +76,49 @@ se o cliente exige aprovação de ferramentas ou confiança na pasta.
 
 ## Registrar a primeira consulta por cliente
 
+### Reabertura e diagnóstico da descoberta
+
+Repita o roteiro primeiro no **IntelliJ IDEA com Copilot**, com o destino do
+editor identificado acima e a janela de onze repositórios sintéticos.
+Registre a seleção de módulos e se as raízes vieram do cliente ou do
+inventário. No **VS Code com Copilot**, faça outra execução por superfície
+ativa usando o workspace salvo. Verifique que a descoberta usa só a
+instância configurada nessa superfície. Em cada execução, cumpra os passos
+abaixo sem Stop/Start manual.
+
+1. Feche a IDE e todas as suas janelas. Reabra o projeto. Registre versão
+   do host, extensão, SO, revisão e modalidade do AAG, perfil e número de
+   projetos. Confirme o início automático de um único servidor para a janela.
+2. Com o diagnóstico local permitido, anote, em tempo relativo, lançamento,
+   envio e conclusão de `initialize` e das operações `tools/list`,
+   `resources/list`, `resources/templates/list` e `prompts/list`.
+   Diferencie capacidade ausente, chamada omitida e resposta vazia.
+   Assinale simultaneidade, limite configurado ou observado, timeout,
+   cancelamento, resposta tardia, identificador desconhecido e reinício.
+   Um identificador desconhecido isolado não comprova resposta tardia.
+3. Abra um chat limpo sem mencionar AAG, comandos ou ferramentas. Pergunte
+   “Quais projetos estão disponíveis nesta janela?”. Confira inventário e
+   exclusões, primeira resposta útil e necessidade de intervenção. Pergunte
+   pelas pendências de um projeto admitido e pelas demandas em andamento.
+   Aceite listas vazias. Confira o contexto escolhido e o uso de MCP, sem
+   terminal, criação de demanda ou edição.
+4. Repita a consulta na mesma conexão. Abra outra janela com um conjunto
+   diferente e um nome parecido. Alterne as consultas. Verifique que a
+   janela original mantém sua seleção e que nenhuma resposta mistura escopos.
+5. Marque sucesso só com partida automática, respostas corretas, ausência
+   de timeout, atrasos após expiração e reinícios. Se falhar, registre a
+   última fase comprovada antes de interromper. Separe eventual recuperação
+   manual em outra ficha. Sem traço do cliente, marque o limite como pendente.
+
+Use códigos efêmeros por ensaio, processo, conexão, requisição e operação.
+Correlacione relógios somente quando houver uma referência comum. Transcreva
+contagens, durações e categorias. Exclua logs brutos, identificadores de
+conversa, argumentos, nomes privados, caminhos, prompts, tokens de acesso e
+respostas. Compare com a [medição sintética](../../benchmarks/README.md).
+A aprovação do SDK ou do doctor mantém em aberto o incidente da IDE.
+
+### Ficha do piloto
+
 Use uma ficha separada para cada superfície e versão. Os testes do
 repositório usam perfis descartáveis e não comprovam os itens abaixo.
 

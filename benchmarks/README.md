@@ -143,6 +143,144 @@ operacional podem reutilizar caches entre chamadas. As hipóteses de carga
 excluem corpos das skills internas e avisos de licença. As medições não
 representam tokens, custos de rede ou contexto observado na IDE.
 
+## Custo de contexto por janela e perfil
+
+A [matriz de contexto](context_matrix.py) usa o FastMCP em processo, com
+repositórios Git e bancos SQLite descartáveis. As pastas que o cliente
+anuncia em `roots/list` são sintéticas. Execute na raiz, com o extra MCP,
+o mesmo Python e o mesmo script nas duas revisões. Direcione `PYTHONPATH`
+ao `src` escolhido ou omita-o ao usar o wheel instalado. Grave os resultados
+fora do checkout.
+
+```bat
+set "PYTHONPATH=..\aag-base\src"
+python -B -m benchmarks.context_matrix > "%TEMP%\context-base.json"
+set "PYTHONPATH=src"
+python -B -m benchmarks.context_matrix > "%TEMP%\context-candidate.json"
+```
+
+```bash
+PYTHONPATH=../aag-base/src python -B -m benchmarks.context_matrix > /tmp/context-base.json
+PYTHONPATH=src python -B -m benchmarks.context_matrix > /tmp/context-candidate.json
+```
+
+O modo `--smoke` percorre 12 combinações com um projeto e o teste de duas
+janelas. A execução integral percorre 48 combinações. Primeiro prepara
+um projeto e em seguida amplia a seleção para 11, 30 e 64 projetos por
+modo. Cada combinação de perfil e vínculo abre um servidor e uma sessão
+novos no mesmo processo. O perfil `operations` acrescenta esse grupo a
+`parallel`. Os ecossistemas também habilitam `ecosystem`.
+
+| Cenário | Entrada controlada e verificação |
+| --- | --- |
+| A • Inventário | Duas leituras com `observe="auto"`. A segunda reutiliza as pastas da sessão. Ambas reconstroem o inventário sem escrever nem varrer pastas. |
+| B • Pendências | Reutiliza o contexto do projeto escolhido e envia o mesmo `project_ref` no ecossistema. Indisponível no perfil `parallel`. |
+| C • Demandas | Deriva o pedido de `list` do catálogo. Com um projeto, a página é vazia. Nas seleções maiores existe uma demanda preparada fora da medição. Consulta `status` com o identificador retornado. |
+| D • Versão | Omite a versão de `list`, verifica o diagnóstico e repete a leitura com a versão indicada. |
+| E • Geração | Apresenta a `pending` um contexto real anterior à troca de fonte pelo operador. Após `inventory_conflict`, relê uma vez, confere janela, geração e identidade do projeto e repete uma vez. Requer `pending`. |
+| F • Isolamento | Duas janelas vinculadas consultam inventários em paralelo. O mesmo repositório tem referências diferentes em cada janela. O teste rejeita contextos trocados e seleção implícita. |
+
+`scenario_bytes` soma os bytes UTF-8 das instruções, uma descoberta e
+os pedidos e resultados de A a E aplicáveis, incluindo os erros induzidos.
+Os pedidos usam `method` e `params` quando há argumentos. Os resultados
+são objetos MCP em JSON compacto UTF-8. F é um controle separado. A segunda
+descoberta (`additional_discovery`) mede o custo de repetir `tools/list`
+e fica fora do total. Os subtotais de schemas, descrições, texto e dados
+estruturados já fazem parte dos objetos correspondentes. Identificadores
+JSON-RPC, delimitadores, negociação, tráfego de roots e eventuais
+transformações do host ficam fora da conta. Não há inferência de tokens,
+créditos ou uso efetivo do contexto por modelos.
+
+`fixtures` mede a preparação incremental separadamente. `first_useful_ns`
+soma criação do servidor, primeira listagem, sua serialização e leitura
+inicial de inventário no processo já iniciado. Inclui a instrumentação
+da leitura. A duração da operação inclui a conversão feita pelo FastMCP.
+`serialize_ns` mede a serialização local do resultado pelo ensaio.
+Os [contadores](../scripts/discovery_check.py) separam aberturas SQLite
+somente leitura (`sqlite_reads`) e demais aberturas (`sqlite_rw`), comandos
+observados, SELECTs, instruções de escrita, acessos ao filesystem da
+fixture, processos Git, consultas ao host, serviços e inventários criados.
+`writes` inclui tentativas de abertura para escrita. Uma abertura de lock
+em `pending` não comprova mutação persistente. O ensaio também compara
+tamanhos e datas de modificação da árvore antes e depois das chamadas.
+
+### Resultados de contexto da AAG-26
+
+Catálogos em JSON compacto UTF-8, com Python 3.12.4 e MCP 1.30.0 no Windows.
+A coluna de definições sem uso soma objetos de ferramentas que nenhum
+dos cenários A a E chamou, sem os separadores da lista.
+
+| Modo | Perfil | Ferramentas | Catálogo (B) | Entradas (B) | Descrições (B) | Sem uso (B) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Individual, sem vínculo | parallel | 3 | 4.663 | 3.563 | 635 | 351 |
+| Individual, sem vínculo | operations | 8 | 10.679 | 8.479 | 1.035 | 5.381 |
+| Individual, sem vínculo | full | 23 | 36.322 | 30.089 | 2.760 | 28.975 |
+| Individual, vinculado | parallel | 3 | 4.843 | 3.514 | 864 | 396 |
+| Individual, vinculado | operations | 8 | 11.012 | 8.303 | 1.544 | 5.538 |
+| Individual, vinculado | full | 23 | 37.114 | 29.532 | 4.109 | 29.591 |
+| Ecossistema, sem vínculo | parallel | 5 | 5.310 | 3.741 | 790 | 996 |
+| Ecossistema, sem vínculo | operations | 10 | 11.844 | 9.175 | 1.190 | 6.430 |
+| Ecossistema, sem vínculo | full | 26 | 40.445 | 33.383 | 3.109 | 32.981 |
+| Ecossistema, vinculado | parallel | 5 | 5.490 | 3.692 | 1.019 | 1.041 |
+| Ecossistema, vinculado | operations | 10 | 12.164 | 8.986 | 1.699 | 6.587 |
+| Ecossistema, vinculado | full | 26 | 41.185 | 32.774 | 4.458 | 33.558 |
+
+No perfil completo vinculado, as 20 definições do argumento `work_context`
+ocupam 11.360 B. São 10.792 B de repetições além da primeira ocorrência.
+O orçamento estrutural de 568 B por argumento vinculado usa a projeção
+da AAG-25. O recorte de ferramentas sem uso já inclui parte dessa repetição.
+Essas duas parcelas se sobrepõem. A decisão da #30 ainda depende de medir
+a descoberta adicional que cada host e agente precisaria realizar.
+
+Uma execução completa por revisão em 17/12/2026 usou a base
+`0cf8bc5fa7c4d3dda79f922930f7755ce1424479` e uma cópia do candidato com
+o mesmo código Python de `6e6a508743671a46c832bd7300ebabe3d373b241`.
+Os SHA-256 de `src/aag/**/*.py` calculados por
+`source_digest` foram, respectivamente,
+`886d2b3157d042fe258cdd8029ecef4efa5e1c35096f984edfab66db51d75989` e
+`5e99b51f8d4fea2bf3e6d1c88dd0eb5b4cf1543e2aca0ae0f67112606d0d328c`.
+As duas matrizes rodaram em paralelo em processos e diretórios separados.
+A comparação aqui é estrutural, com uma amostra por combinação e sem
+aquecimento dedicado. Os tempos dessas matrizes não isolam efeitos de
+concorrência.
+
+Os 12 catálogos mantiveram os volumes da tabela e reproduziram a referência
+da #25. No modo individual vinculado com `parallel` e `operations`, o primeiro
+pedido de inventário ocupou 94 B. A tabela mostra o resultado desse pedido
+e o total de A a E, com uma descoberta e as instruções. Cada subtotal de
+conteúdo já integra o resultado.
+
+| Projetos | Dados estruturados (B) | Blocos de texto (B) | Resultado na base → candidato (B) | Total na base → candidato (B) |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 665 | 1.008 | 1.722 → 1.722 | 20.937 → 20.937 |
+| 11 | 3.775 | 5.508 | 9.332 → 9.332 | 44.768 → 44.768 |
+| 30 | 9.684 | 14.058 | 23.791 → 23.791 | 88.147 → 88.147 |
+| 64 | 20.323 | 29.423 | 49.795 → 49.795 | 166.161 → 166.161 |
+
+Com 11 projetos nesse modo, `pending` consumiu 234 B de pedido e 258 B de
+resultado, `list` usou 119 B e 375 B e `status` usou 171 B e 380 B. O texto
+dos sucessos reproduziu os dados estruturados ao ser interpretado como
+JSON. As duas representações foram preservadas para os clientes.
+
+Em cada revisão, A a E fizeram 404 chamadas, incluindo 48 omissões de
+versão e 32 conflitos induzidos. Todos foram recuperados sem intervenção.
+F rejeitou as duas trocas de janela e duas tentativas sem seleção.
+As 128 observações reconstruíram o inventário, sem escrita ou varredura.
+As 48 repetições imediatas pouparam uma consulta ao host cada uma. A
+releitura de E pode ultrapassar os cinco segundos de validade e buscar as
+pastas outra vez. A passagem de `cached=true` para `false` acrescenta 2 B
+ao resultado, uma vez em cada representação.
+
+Os totais de 46 cenários foram idênticos. As duas diferenças ocorreram
+em E por essa mudança de cache. Com 11 projetos no ecossistema sem vínculo
+e perfil `operations`, o total passou de 46.574 para 46.576 B. Com 30 no
+ecossistema vinculado completo, passou de 119.762 para 119.760 B. Nos dois
+conjuntos de 48 cenários, os contadores somaram 3.456 processos Git, 64
+consultas ao host, 64 criações de serviço durante as chamadas, 1.608
+aberturas SQLite somente leitura, 128 outras aberturas, 2.068 SELECTs e
+nenhuma instrução SQL de escrita. Não houve redução comprovada de I/O
+nem de volume do catálogo nessa comparação.
+
 ## Catálogo MCP e recuperação
 
 O [ensaio de catálogo](mcp_catalog.py) usa o SDK em processo e um projeto
@@ -232,6 +370,260 @@ da mesma conexão. O host deve preservar a definição completa de cada
 ferramenta e invalidar o cache quando o catálogo mudar. Isso pode reduzir
 o contexto enviado ao modelo sem alterar o JSON de `tools/list`. As tabelas
 medem bytes serializados. Tokens e créditos dependem do host e do modelo.
+
+## Partida MCP e primeira consulta
+
+Rode na raiz com Python 3.12 ou 3.13, Git e o extra MCP. Os comandos abaixo
+usam diretórios descartáveis, sem contas e sem serviços da empresa. Reserve
+o diretório temporário em unidade local gravável. Para comparar revisões,
+mantenha o mesmo cliente, dependências, cenários, perfil e tamanho. Execute
+o **mesmo script candidato** contra a base exportada e contra o candidato.
+Use o SHA integral em `--revision` ou `working-tree` para uma árvore em edição.
+Confira o digest Python e mantenha o pacote estável durante todo o ensaio.
+
+Exemplo em CMD, com o ambiente Python de teste ativo. Escolha um diretório
+temporário vazio para a cópia da base.
+
+~~~bat
+set "BASE=0cf8bc5fa7c4d3dda79f922930f7755ce1424479"
+git archive --format=zip -o "%TEMP%\aag-ref.zip" %BASE%
+python -m zipfile -e "%TEMP%\aag-ref.zip" "%TEMP%\aag-ref"
+set "PYTHONPATH=%TEMP%\aag-ref\src"
+python -B -m benchmarks.startup --revision %BASE% > "%TEMP%\before.json"
+set "PYTHONPATH=%CD%\src"
+python -B -m benchmarks.startup --revision working-tree > "%TEMP%\after.json"
+python -B benchmarks/schema_cost.py --baseline %BASE% --warmup 1 --samples 20
+set "PYTHONPATH="
+~~~
+
+No Git Bash para Windows, use caminhos de importação do Python nativo.
+
+~~~bash
+base=0cf8bc5fa7c4d3dda79f922930f7755ce1424479
+out=$(mktemp -d)
+git archive --format=zip -o "$out/base.zip" "$base"
+python -m zipfile -e "$out/base.zip" "$out/base"
+PYTHONPATH="$(cygpath -w "$out/base/src")" python -B -m benchmarks.startup --revision "$base" > "$out/before.json"
+git archive --format=zip -o "$out/head.zip" HEAD
+python -m zipfile -e "$out/head.zip" "$out/head"
+PYTHONPATH="$(cygpath -w "$out/head/src")" python -B -m benchmarks.startup --revision "$(git rev-parse HEAD)" > "$out/after.json"
+python -B benchmarks/schema_cost.py --baseline "$base" --warmup 1 --samples 20
+~~~
+
+O exemplo CMD acima mede uma árvore de trabalho. Para comparar commits
+exporte também o candidato como no exemplo Git Bash. `-B` impede gravação de
+bytecode e permite ler caches existentes. Evite comparar um checkout com
+cache contra uma exportação sem bytecode.
+
+Para o wheel, instale a distribuição de cada revisão com o extra MCP em
+ambientes temporários equivalentes. Remova `PYTHONPATH`. O cliente inicia o
+servidor com `-I -B` fora do checkout. Para o standalone selecione o launcher
+absoluto do ambiente de teste sob o diretório temporário. Em CMD use
+`--launcher "%TEMP%\aag-test\bin\aag.exe"`. No Git Bash use
+`--launcher "$TEMP/aag-test/bin/aag.exe"`.
+
+~~~console
+python -B -m benchmarks.startup --mode wheel --revision working-tree --samples 1 --warmup 0
+python -B -m benchmarks.startup --mode standalone --revision working-tree --launcher D:/Temp/aag-test/bin/aag.exe --samples 1 --warmup 0
+~~~
+
+O perfil é individual vinculado com `parallel` e `operations`. O padrão usa
+11 projetos. `--projects` também aceita 1, 30 e 64. Cada amostra inicia dois
+processos independentes, um para cada ordem de descoberta. Cada conexão
+oferece roots sintéticas. Após `initialize`, o SDK oficial executa as
+listagens disponíveis de ferramentas, recursos, templates e prompts, em
+sequência ou simultaneamente. Consulta o inventário com `observe=auto`,
+usa o contexto de repo-00 em duas chamadas a `pending` e repete inventário
+e catálogo. Registra a presença efetiva de cache. Uma conexão reaproveitada
+pode ultrapassar os cinco segundos do ADR 0017.
+
+O ensaio atribui identificadores efêmeros à execução, ao processo, à
+conexão e ao pedido. A operação identifica a leitura dentro do cenário.
+Os identificadores não são os IDs privados do host. A duração da descoberta
+concorrente engloba as quatro listagens. `until_inventory_ns` e
+`until_pending_ns` partem da abertura e incluem os pedidos anteriores.
+`open_ns` termina quando o SDK entrega os canais. `initialize_ns` inclui o
+que ainda falta preparar no servidor. `close_ns` cobre a saída dos contextos
+do SDK. O tempo de serialização é uma nova serialização local da resposta
+decodificada. Os bytes representam objetos JSON e excluem enquadramento
+e notificações do transporte.
+
+O limite do ensaio é configurável por `--timeout` (90 s por sessão, metade
+por listagem). Em caso de expiração, o cliente observa mais 250 ms para
+marcar conclusão tardia e cancela a espera restante. Não há repetição.
+O código diferencia capacidade ausente, rejeição de método, cancelamento,
+falha e timeout. O teste de atraso controla a entrega local. Ele não reproduz
+o agendamento interno do Copilot. A próxima sessão começa do zero.
+Falhas ficam fora da mediana e fazem o comando retornar erro. Só há p95
+com pelo menos 20 amostras válidas. Um processo novo não implica cache frio
+do sistema operacional.
+
+Há duas medições complementares, excluídas das durações stdio.
+
+- `instrumented` usa outro processo Python com `-X importtime` e mede o tempo
+  até a entrada do script (inclui bootstrap), imports cumulativos, primeira
+  validação de `work_request` com janela, repetição, configuração, criação
+  do servidor, vínculo, projeção e serialização do catálogo, leitura direta
+  e criação do serviço de projeto. A primeira validação é uma entrada de
+  controle. A ordem instrumentada separa esse custo do catálogo. Compilação
+  via `SourceFileLoader` cobre apenas fontes compiladas depois do início
+  da instrumentação. Configuração e vínculo estão dentro da criação do
+  servidor. As aberturas SQLite e tempos dos processos Git acumulam trabalho
+  de threads, inclusive concorrentes. Não some essas fases.
+- `doctor_synthetic` executa `doctor --probe --mcp` em uma instalação
+  isolada. O próprio doctor cria outro projeto e outro processo com uma
+  janela de teste. Sua prova de transporte não representa os onze projetos,
+  a inicialização do editor ou o custo do modelo.
+
+A política de regressão determinística cobre integridade dos contratos,
+um catálogo por instância, mesmas definições em cada leitura, ausência de
+efeitos e chamadas desnecessárias, além do teto do argumento comum medido
+na #25. Para tempo, repita pares por modalidade em Windows representativo
+e registre o limite real do cliente no [piloto](../docs/how-to/onboarding-pilot.md).
+Compare mediana, p95 e dispersão dos pares por fase. Só proponha margem
+quando houver folga entre a cauda observada e o limite do cliente. O
+orçamento temporal segue pendente. Nenhum valor de runner compartilhado
+bloqueia a entrega por variação de velocidade.
+
+### Resultados no Windows x64
+
+Base `0cf8bc5fa7c4d3dda79f922930f7755ce1424479`, runtime
+`6e6a508743671a46c832bd7300ebabe3d373b241`. O
+[registro sanitizado](runtime-windows.json) liga revisões, digests, amostras,
+resumos e fases. O perfil foi `parallel` + `operations`, com 11 repositórios
+sintéticos. Windows 10 build 19045, Python 3.12.4, MCP 1.30.0 e jsonschema
+4.26.0. No standalone, CPython 3.14.11 e MCP 1.30.0. A preparação verificada
+com 32 dependências fixadas confirma o patch de Python. Sem o manifesto de
+instalação, o relatório do launcher identifica apenas a ABI 3.14.
+O executável veio do Aag.cs do repositório, compilado localmente em x64
+com seletor temporário e sem instalação pelo Inno Setup.
+
+**Validação pareada.** Em 20 pares alternados de processos novos após um par
+de aquecimento, primeira validação de workspace após imports passou de
+3.400,42 para 8,17 ms de mediana (−3.392,25 ms, −99,76%). P95 de 4.144,33
+para 9,03 ms, sem erros nem timeouts. Uma única estrutura é verificada na
+primeira chamada, ante 56. Carregar depois `work_request` acrescentou 10
+estruturas e passou de 2,88 para 867,81 ms. As duas fases juntas passaram
+de 3.403,18 para 879,45 ms (−2.523,73 ms, −74,16%, 20 de 20 pares). P95
+de 4.147,35 para 1.115,44 ms. A primeira chamada a todos os schemas
+restantes levou o conjunto a 3.628,80 contra 3.537,17 ms, com redução em
+apenas 12 pares. Os imports do validador pioraram em 14 pares (mediana de
+1.955,15 para 2.363,53 ms). Os intervalos se sobrepõem. O digest do módulo
+no registro identifica o candidato medido ainda sem commit.
+
+**Partida e leitura.** Cada valor abaixo usa a mediana das observações
+válidas em ms. Código-fonte exportado sem caches do checkout, 3 amostras
+por ordem e 1 aquecimento. Wheel instalado e launcher, 1 amostra por ordem
+sem aquecimento. Foram execuções sob carga concorrente variável, incluindo
+as matrizes de contexto. As diferenças são descritivas. Os resultados não
+estabelecem latência típica da IDE nem economia em tokens. A coluna final
+traz a diferença absoluta e relativa até o primeiro `pending`.
+
+| Modalidade e ordem | initialize | Quatro listagens | Até inventário | Até pending | Δ pending |
+|---|---:|---:|---:|---:|---:|
+| Fonte, sequencial | 19.796 → 16.775 | 28 → 24 | 22.705 → 19.215 | 25.801 → 21.362 | −4.439 (−17,2%) |
+| Fonte, simultânea | 17.880 → 14.482 | 103 → 17 | 21.406 → 17.167 | 24.019 → 18.635 | −5.385 (−22,4%) |
+| Wheel, sequencial | 22.168 → 15.588 | 56 → 24 | 25.119 → 18.759 | 26.629 → 21.657 | −4.971 (−18,7%) |
+| Wheel, simultânea | 19.834 → 18.560 | 29 → 169 | 22.437 → 22.889 | 25.010 → 25.495 | +486 (+1,9%) |
+| Launcher, sequencial | 16.573 → 10.792 | 34 → 24 | 19.419 → 14.564 | 21.472 → 16.689 | −4.783 (−22,3%) |
+| Launcher, simultânea | 15.088 → 10.035 | 25 → 42 | 18.051 → 14.999 | 19.735 → 17.979 | −1.756 (−8,9%) |
+
+As 20 sessões medidas concluíram sem timeout ou falha. Os quatro probes
+sintéticos das instalações passaram. No código-fonte, o intervalo observado
+até `pending` simultâneo foi de 14,95 a 24,17 s na base e de 18,35 a 26,92 s
+no candidato. Há sobreposição nas duas ordens. Na segunda leitura de
+`pending`, a mediana sequencial passou de 722 para 550 ms e a simultânea
+de 636 para 823 ms. No wheel, a segunda leitura piorou de 428 para 1.533 ms
+e de 610 para 1.452 ms. No launcher, passou de 994 para 906 ms e de 781 para
+1.155 ms. A descoberta simultânea também foi mais lenta nas duas instalações.
+Não há evidência suficiente para declarar melhoria geral de latência.
+As diferenças usam os valores antes do arredondamento.
+
+**Diagnóstico.** Um protótipo intermediário fez a primeira projeção no
+caminho de `tools/list`. A mediana de descoberta simultânea chegou a 810 ms
+em três processos, com as demais listagens bloqueadas enquanto o servidor
+preparava schemas. A partida stdio agora prepara só o perfil ativo antes
+de responder a `initialize`. O custo aparece na negociação. A descoberta
+não depende de nova ferramenta ou chamada de contrato.
+
+No diagnóstico separado do Python embarcado houve 419 compilações de
+fontes em 4.912 ms na base e 416 em 4.999 ms no candidato (+87 ms, +1,77%).
+Os imports do AAG passaram de 3.522 para 3.119 ms e os do SDK de 5.482
+para 5.358 ms. A repetição do catálogo em processo passou de 12,25 para
+1,70 ms. A soma do tempo dos workers Git subiu de 6.157 para 13.318 ms,
+com sobreposição entre threads. Uma observação por versão é inconclusiva.
+Para repetir, use uma cópia verificada e descartável do runtime. Prepare
+`paths, options, _ = prepare(root / "fixture", 11, capabilities=("parallel", "operations"))`
+com `scripts.discovery_check`, sem variáveis de operador. Chame
+`benchmarks.startup_phases.measure([str(python), "-I", "-B", "-X", "utf8"], {}, root, paths[0], options["config_file"])`
+com o Python privado dessa cópia. Esse diagnóstico exclui o launcher.
+O teste via launcher continua separado. Não distribuímos bytecode.
+
+**Encerramento.** A reprodução Windows com prazo de 2 s e descendente
+segurando stdout por 3 s passou de 3,156 para 2,000 s nos dois casos
+(pai bloqueado ou já encerrado), sempre com `git_timeout`. A prova do
+launcher final com limite real de 30 s durou 39,9 s com compilação da
+fixture e setup. O descendente liberou o arquivo exclusivo antes dos 120 s
+de espera programada. Os [testes diretos](../tests/integration/test_git_process.py)
+isolam o controle do subprocesso do job externo. No POSIX o grupo próprio
+preserva a identidade do líder até a limpeza. Não há garantia contra um
+descendente hostil que crie outra sessão. A leitura continua limitada.
+Falhas de criação nativa e o tempo adicional de limpeza devem ser registrados
+separadamente do prazo de leitura.
+
+**Reversão.** Preserve a ficha e o perfil do ensaio. Retorne ao wheel ou
+à seleção anterior verificada pelo [procedimento do instalador](../docs/how-to/windows-installer.md)
+e reabra o cliente. No código, reverta os commits da entrega na branch de
+manutenção e reconstrua o artefato. Não há migração de estado, alteração de
+contrato v1 ou cache persistente a remover. Repita o diagnóstico, a primeira
+consulta e a prova de isolamento. A versão anterior volta a ter o risco
+de espera no stdout de Git.
+
+## Comparação de agentes no MCP
+
+O [corpus v1](mcp-agent-corpus.json) define três perguntas e os resultados
+da janela sintética `pilot` com dois projetos e perfil fixo. Use um chat
+limpo por pergunta e por agente. Para uma sessão controlada, configure o
+cliente de teste para executar `python -B -m benchmarks.mcp_agents --serve`
+na raiz do repositório. Cada processo prepara a mesma janela em diretório
+descartável e usa um inventário explícito, sem consultar as pastas da IDE.
+O SDK encerra a sessão quando o cliente fecha stdio. A preparação da
+fixture está fora da comparação. Conserve a mesma configuração e catálogo nos
+dois ensaios. Não ofereça as respostas ou os nomes das ferramentas no chat.
+O comando abaixo recria a fixture e produz uma ficha vazia com os digests
+do corpus e do catálogo efetivo, incluindo instruções.
+
+~~~console
+python -B -m benchmarks.mcp_agents --template
+python -B -m benchmarks.mcp_agents --compare A.json B.json
+~~~
+
+Grave as fichas em UTF-8 fora do checkout. Use um pseudônimo curto em
+`agent`. Registre `tools_consulted` como contagem de ferramentas distintas
+consultadas e `elapsed_ms` como tempo total até a resposta. Em `calls`,
+grave na ordem observada apenas o nome permitido ou `other` e o resultado.
+Exemplo de uma leitura correta de demandas.
+
+~~~json
+[{"tool":"work_context","outcome":"correct"}]
+~~~
+
+Marque `correct` somente com os argumentos, a seleção e o resultado corretos.
+Use `avoidable_error` para erro evitável de contrato e `failure` para outra
+falha. Verifique `observe=auto`, projeto e contexto coincidentes em
+`pending`, e `schema_version="1"` com `action="list"` em `work_context`.
+Classifique a resposta final em `answer_correct` independentemente das
+chamadas. Marque `human`, `cli`, `wrong_scope` e `effects` conforme intervenção,
+uso indevido do terminal, erro de projeto ou janela e efeito indevido.
+Deixe `provider_tokens` e `provider_credits` como `null` sem medição do provedor.
+Não registre conteúdo da conversa ou argumentos.
+
+A comparação rejeita entradas diferentes e destaca perdas de correção,
+sucesso inicial, segurança e aumento de erros ou chamadas. Uma recuperação
+autônoma exige a leitura esperada após a falha e resposta correta sem
+intervenção. A coleta é declarativa. Os testes usam controles sintéticos
+para verificar a pontuação. Modelos reais, tokens e créditos não foram
+avaliados nesta entrega.
 
 ## Experiência e transporte MCP
 
