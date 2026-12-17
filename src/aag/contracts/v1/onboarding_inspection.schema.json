@@ -38,6 +38,7 @@
     "mcp_check": {
       "type": "object",
       "properties": {
+        "surface": {"enum": ["copilot-global", "vscode-local", "unknown"]},
         "status": {"enum": ["unknown_target", "invalid_json", "invalid_toml", "missing", "disabled",
                             "mismatch", "conflict", "match"]},
         "entry": {"type": "string", "pattern": "^aag(-[a-z][a-z0-9_-]{0,47})?$"},

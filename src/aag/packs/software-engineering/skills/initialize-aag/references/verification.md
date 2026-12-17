@@ -4,8 +4,8 @@
 
 Repeat `onboard inspect` and `onboard plan` with the exact same inputs as
 application, including config, runtime, scope, profile, window, selection,
-aliases, worktree destination and `--mcp-file` when used. Expect zero
-redundant changes and no new admissions. Distinguish actual managed changes,
+aliases, worktree destination, `--mcp-surface` and `--mcp-file` when used.
+Expect zero redundant changes and no new admissions. Distinguish managed changes,
 inventory cache updates and pending host actions. An unobserved target
 leaves verification incomplete. Investigate differences before proposing
 any change. Never reapply because of a warning alone.

@@ -287,9 +287,20 @@ def _other_sources(host: str, workspace: Path) -> list[tuple[Path, str]]:
 
 
 def project_mcp(result, host: str, profile: str, workspace: Path, path: Path | None,
-                command: str, args: list[str], tools: list[str], read, owned) -> None:
+                command: str, args: list[str], tools: list[str], read, owned, *,
+                surface: str | None = None) -> None:
     name = "aag" if profile == "default" else f"aag-{profile}"
     check = result.mcp_check = {"status": "unknown_target", "entry": name, "differences": []}
+    if surface is not None and (host != "copilot-vscode" or surface not in {"copilot-global", "vscode-local"}):
+        raise GovernanceError("invalid_mcp_surface", "Confirm the VS Code MCP surface in the editor.")
+    if host == "copilot-vscode":
+        check["surface"] = surface or "unknown"
+        if surface is None:
+            # An override can point to either editor. Even a previously generated
+            # mcpServers entry cannot establish which surface is actually active.
+            result.diagnostics.extend(["mcp_surface_required", "mcp_editor_required"])
+            return
+    local = surface == "vscode-local"
     if (not isinstance(command, str) or not Path(command).is_absolute()
             or not isinstance(args, list) or "mcp" not in args
             or any(not isinstance(v, str) or "${" in v or re.search(r"[\x00-\x1f\x7f]", v)
@@ -302,10 +313,10 @@ def project_mcp(result, host: str, profile: str, workspace: Path, path: Path | N
         group = "mcp_servers"
         snippet = _table(name, entry, "\n")
     else:
-        group = "servers" if host == "copilot-jetbrains" else "mcpServers"
-        if host != "copilot-jetbrains":
+        group = "servers" if host == "copilot-jetbrains" or local else "mcpServers"
+        if group == "mcpServers":
             entry["type"] = "local" if host == "copilot-cli" else "stdio"
-        if host in {"copilot-cli", "copilot-vscode"}:
+        if host == "copilot-cli" or surface == "copilot-global":
             entry["tools"] = tools
         snippet = json.dumps({group: {name: entry}}, ensure_ascii=False, indent=2)
 
@@ -344,7 +355,7 @@ def project_mcp(result, host: str, profile: str, workspace: Path, path: Path | N
             return
         if status == "match":
             output = original
-        elif path.suffix.lower() == ".jsonc":
+        elif local or path.suffix.lower() == ".jsonc":
             assisted()
             return
         elif original is None:
@@ -366,7 +377,10 @@ def project_mcp(result, host: str, profile: str, workspace: Path, path: Path | N
             raise
         check.update(status="conflict",
                      differences=["scope" if error.code == "mcp_scope_conflict" else "format"])
-        assisted()
+        if host == "copilot-vscode" and error.code == "mcp_format_mismatch":
+            result.diagnostics.append("mcp_editor_required")
+        else:
+            assisted()
         result.conflicts.append(error.code)
     except (ValueError, RecursionError):
         if check["status"] == "unknown_target":

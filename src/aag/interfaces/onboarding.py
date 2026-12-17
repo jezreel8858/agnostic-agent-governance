@@ -19,6 +19,8 @@ def add_commands(commands, hosts):
         for name in ("home", "user-home", "anchor", "inventory", "executable",
                      "skills-dir", "instructions-file", "mcp-file"):
             child.add_argument("--" + name, type=Path)
+        child.add_argument("--mcp-surface", choices=("copilot-global", "vscode-local"),
+                           help="VS Code MCP surface confirmed in the editor. Local edits are assisted.")
         if action not in {"rollback", "windows"}:
             child.add_argument("--worktree-dir", type=Path, metavar="ABS",
                                help="Preview a private parallel.worktree_dir without creating worktrees")

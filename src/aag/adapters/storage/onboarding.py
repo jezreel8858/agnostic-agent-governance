@@ -159,32 +159,32 @@ class OnboardingFiles:
         self.mcp_entry = mcp_entry
         # Protect shared personal files when another installation depends on them.
         profile = self.root.parent / "onboarding-profiles" / (self.binding + ".json")
-        keys = sorted(self._owner(path).name for path, (data, kind) in self.targets.items()
-                      if kind not in {"descriptor", "inventory", "project", "selection"} and data is not None)
+        keys = {self._owner(path).name for path, (data, kind) in self.targets.items()
+                if kind not in {"descriptor", "inventory", "project", "selection"} and data is not None}
         raw = self.read(profile)
         prior = json.loads(raw) if raw else {}
         previous = set(prior.get("files", []))
         mcp = next((self._owner(p).name for p, (_, kind) in self.targets.items() if kind == "mcp"), None)
         if retain:
             dropped = {self._owner(path).name for path, (data, _) in self.targets.items() if data is None}
-            keys = sorted(set(keys).union(previous) - dropped)
+            keys = (keys | previous) - dropped
         elif unobserved_mcp and previous:
-            # The editor may not have exposed its destination in this invocation.
-            # Legacy profiles only contain hashes. Consult private ownership records,
-            # never guess a host path or keep unrelated obsolete projections.
-            mcp = prior.get("mcp")
-            if mcp is None:
-                for key in sorted(previous.difference(keys)):
+            if prior.get("mcp") in previous:
+                mcp = prior["mcp"]
+                keys.add(mcp)
+            else:
+                # An already matching MCP file may have no owner. Retain MCP
+                # and unclassified legacy hashes until the target is observed.
+                # Never turn an ambiguous set into a single inferred MCP key.
+                for key in sorted(previous - keys):
                     require(re.fullmatch("[0-9a-f]{64}", key), "invalid_profile", "Check private profile")
                     record = self.read(self.root / "owners" / key)
-                    if record and json.loads(record)["kind"] == "mcp":
-                        mcp = key
-                        break
-            if mcp in previous:
-                keys = sorted({*keys, mcp})
+                    kind = json.loads(record).get("kind") if record else None
+                    if kind not in {"skill", "reference", "instructions", "configuration"}:
+                        keys.add(key)
         # No migration-only writes for existing installations.
-        data = {"files": keys}
-        if mcp and (prior.get("mcp") or previous != set(keys)):
+        data = {"files": sorted(keys)}
+        if mcp and (prior.get("mcp") or previous != keys):
             data["mcp"] = mcp
         self.add(profile, _json(data), "profile")
 

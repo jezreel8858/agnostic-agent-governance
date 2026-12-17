@@ -34,11 +34,15 @@ arquivo de workspace lido sem lacunas. Outros casos permanecem `unknown`.
 Essa declaração não certifica o que a IDE abriu. `parallel_tools` deriva
 do grupo canônico. Compare `current_capabilities` e `capabilities`.
 
-Em inspeção, plano e verificação, `mcp_check` expõe somente o nome esperado
+Em inspeção, plano e verificação, `mcp_check` expõe o nome esperado
 da entrada, o estado e os nomes de diferenças permitidas pelo schema.
+Para `copilot-vscode`, inclui também `surface` com `copilot-global`,
+`vscode-local` ou `unknown`. A superfície integra o digest do plano.
 Em inspeção e plano, `mcp_proposal` contém apenas a entrada gerada pelo
-AAG quando houver alteração automática, ou `null`. No fluxo assistido o
-trecho para o editor fica em `assisted.mcp`.
+AAG quando houver alteração automática, ou `null`. No fluxo assistido,
+`assisted.mcp` contém apenas o trecho para o editor quando há um formato
+confirmado. Sem superfície confirmada ou com formato incompatível no VS
+Code, não há trecho. O formato Local exige edição pelo editor.
 
 | Estado | Interpretação local |
 |---|---|

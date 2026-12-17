@@ -268,8 +268,11 @@ O formulário da IDE pode rejeitar expressões `${...}`. Nesse caso, confira
 o arquivo-fonte e a expansão efetiva no ambiente escolhido.
 
 O formato `.vscode/mcp.json` com objeto `servers` pertence à configuração
-gerida pelo editor para o ambiente Local legado. O AAG não gera essa
-variante nem infere que o editor encaminhará suas entradas. A projeção
+gerida pelo editor para o ambiente Local legado. O onboarding com
+`--mcp-surface vscode-local` oferece um trecho para o editor e confere
+JSON estrito em destino pessoal explícito. A gravação do formato Local
+fica no editor. A opção `--mcp-surface copilot-global` mantém a projeção
+automática de `mcpServers` para o perfil pessoal. A projeção
 do VS Code não fornece tradução de eventos. Carregamento, permissões e
 chamadas nativas ficam pendentes de piloto.
 

@@ -109,7 +109,8 @@ def exercise(entry, root):
 
     def run(action, *args, second=False):
         nonlocal calls
-        options = (["--host", "copilot-vscode", "--home", home, "--user-home", user,
+        options = (["--host", "copilot-vscode", "--mcp-surface", "copilot-global",
+                    "--home", home, "--user-home", user,
                     "--window", "second", "--profile", "second"] if second else flags)
         cmd = [entry, "--workspace", projects[11 if second else 0], "onboard", action, *options, *args]
         start = time.perf_counter_ns()

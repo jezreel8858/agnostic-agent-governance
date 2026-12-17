@@ -10,6 +10,7 @@ import pytest
 from test_workspace_discovery import inventory, repository
 
 from aag.adapters.storage.onboarding import OnboardingFiles, digest
+from aag.adapters.storage.paths import portable_path
 from aag.application.service import import_seeds, parallel_runtime, skill_library
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
@@ -121,26 +122,128 @@ def test_unobserved_editor_target_is_not_a_profile_change(session):
     assert run("plan", flags=[*explicit, "--instructions-file", home / "other.md"])["changes"] == []
 
 
-def test_legacy_profile_uses_owner_type_without_reading_unobserved_destination(session, monkeypatch):
+@pytest.mark.parametrize("preexisting", [False, True], ids=["owned", "already-matched"])
+def test_legacy_profile_preserves_unobserved_mcp_without_claiming_it(session, monkeypatch, preexisting):
     run, apply, home, _, tools = session
-    assert apply(run("plan"))["status"] == "applied"
-    profile = next((tools / "runtime/state/onboarding-profiles").glob("*.json"))
+    target = home / "mcp.json"
+    state = tools / "runtime/state"
+    if preexisting:
+        target.write_text(run("plan")["mcp_proposal"], encoding="utf-8")
+        before = target.stat()
+    plan = run("plan")
+    first = apply(plan)
+    assert first["status"] == "applied"
+    profile = next((state / "onboarding-profiles").glob("*.json"))
     legacy = json.loads(profile.read_bytes())
-    legacy.pop("mcp")
+    key = legacy.pop("mcp")
+    assert key in legacy["files"] and set(legacy) == {"files"}
+    owner = state / "onboarding/owners" / key
+    assert owner.exists() is not preexisting
+    runs = state / "onboarding/runs"
+    if preexisting:
+        assert plan["mcp_check"]["status"] == "match" and str(target) not in first["changed"]
+        receipt = json.loads((runs / first["run_id"] / "receipt.json").read_bytes())
+        assert all(row["kind"] != "mcp" for row in receipt["files"])
+        assert os.path.samestat(before, target.stat()) and before.st_mtime_ns == target.stat().st_mtime_ns
+    # Recreate develop's files-only profile. No owner is synthesized for a match.
     profile.write_bytes(json.dumps(legacy, sort_keys=True, separators=(",", ":")).encode())
-    assert not run("inspect")["changes"]
+    receipts = set(runs.iterdir())
+    options = ["--home", tools, "--user-home", home, "--host", "copilot-jetbrains",
+               "--instructions-file", home / "guide.md"]
+    explicit = [*options, "--mcp-file", target]
+
+    def unchanged(flags):
+        for action in ("inspect", "plan"):
+            preview = run(action, flags=flags)
+            assert not preview["changes"] and not preview["admission_required"]
+            assert preview["generation"] == first["generation"]
+        result = run("apply", "--authorize", "--plan-digest", preview["plan_digest"], flags=flags)
+        assert result["status"] == "unchanged" and result["run_id"] is None
+        assert result["generation"] == first["generation"] and set(runs.iterdir()) == receipts
+        assert json.loads(profile.read_bytes()) == legacy and owner.exists() is not preexisting
+
+    unchanged(explicit)
     original = OnboardingFiles.read
 
     def limited(self, path):
-        assert path != home / "mcp.json"
+        assert path != target
         return original(self, path)
 
-    monkeypatch.setattr(OnboardingFiles, "read", limited)
-    options = ["--home", tools, "--user-home", home, "--host", "copilot-jetbrains",
-               "--instructions-file", home / "guide.md"]
-    assert not run("inspect", flags=options)["changes"]
-    changed = run("inspect", flags=[*options, "--skills-dir", home / "new-skills"])
-    assert "profile" in {row["kind"] for row in changed["changes"]}
+    with monkeypatch.context() as hidden:
+        hidden.setattr(OnboardingFiles, "read", limited)
+        unchanged(options)
+    unchanged(explicit)
+    other = home / "elsewhere.json"
+    other.write_bytes(target.read_bytes())
+    moved = run("plan", flags=[*options, "--mcp-file", other])
+    assert [row["kind"] for row in moved["changes"]] == ["profile"]
+
+    flags = [*options, "--instructions-file", home / "new.md", "--skills-dir", home / "new-skills"]
+    changed = run("plan", flags=flags)
+    assert {"instructions", "skill", "reference", "profile"} == {c["kind"] for c in changed["changes"]}
+    assert apply(changed, flags=flags)["status"] == "applied"
+    current = json.loads(profile.read_bytes())
+    assert key in current["files"] and owner.exists() is not preexisting
+    for path in [home / "guide.md", home / ".copilot/skills/initialize-aag/SKILL.md"]:
+        assert digest(str(portable_path(path)).encode()) not in current["files"]
+    assert not run("plan", flags=[*flags, "--mcp-file", target])["changes"]
+
+
+def test_vscode_surface_is_bound_to_the_plan_and_local_stays_assisted(session):
+    run, apply, home, _, tools = session
+    target = home / "editor/mcp.json"
+    target.parent.mkdir()
+    original = b'{"servers":{"stock":{"env":{"KEY":"other-server-CANARY"}}}}'
+    target.write_bytes(original)
+    flags = ["--home", tools, "--user-home", home, "--host", "copilot-vscode", "--mcp-file", target]
+    pending = run("plan", flags=flags)
+    assert pending["mcp_check"]["surface"] == "unknown" and "mcp_surface_required" in pending["diagnostics"]
+    assert pending["mcp_proposal"] is None and "mcp" not in pending["assisted"]
+    local = [*flags, "--mcp-surface", "vscode-local"]
+    plan = run("plan", flags=local)
+    assert plan["mcp_check"] == {"surface": "vscode-local", "status": "missing",
+                                 "entry": "aag", "differences": ["entry"]}
+    assert plan["mcp_proposal"] is None and "other-server-CANARY" not in json.dumps(plan)
+    assert apply(pending, flags=local, status=2) == "onboarding_changed"
+    result = apply(plan, flags=local)
+    assert result["status"] == "applied" and str(target) not in result["changed"]
+    assert target.read_bytes() == original and not (home / ".copilot/mcp-config.json").exists()
+    assert not run("verify", flags=local, status=1)["evidence"]["mcp_configured"]
+    # Stand in for an authorized edit using the editor, without copying other servers into the report.
+    edited = json.loads(original)
+    edited["servers"].update(json.loads(plan["assisted"]["mcp"])["servers"])
+    target.write_text(json.dumps(edited), encoding="utf-8")
+    verified = run("verify", flags=local, status=0 if plan["environment"]["mcp"] else 1)
+    assert verified["mcp_check"]["status"] == "match" and "other-server-CANARY" not in json.dumps(verified)
+    assert run("inspect", flags=flags)["mcp_check"]["status"] == "unknown_target"
+    incompatible = run("inspect", "--mcp-surface", "copilot-global", flags=flags, status=1)
+    assert "mcp_format_mismatch" in incompatible["conflicts"] and incompatible["mcp_proposal"] is None
+    assert json.loads(target.read_bytes()) == edited
+
+
+def test_vscode_global_merges_only_aag_and_preserves_the_previous_profile_when_unknown(session):
+    run, apply, home, _, tools = session
+    target = home / "custom/settings.json"
+    target.parent.mkdir()
+    original = b'{"mcpServers":{"stock":{"env":{"KEY":"global-CANARY"}}}}'
+    target.write_bytes(original)
+    flags = ["--home", tools, "--user-home", home, "--host", "copilot-vscode", "--mcp-file", target]
+    selected = [*flags, "--mcp-surface", "copilot-global"]
+    plan = run("plan", flags=selected)
+    assert json.loads(plan["mcp_proposal"])["mcpServers"]["aag"]["type"] == "stdio"
+    assert "global-CANARY" not in json.dumps(plan)
+    with pytest.raises(GovernanceError):
+        validate("onboarding_plan", dict(plan, mcp_check=dict(plan["mcp_check"], surface="untrusted")))
+    assert apply(plan, flags=flags, status=2) == "onboarding_changed"
+    assert target.read_bytes() == original
+    first = apply(plan, flags=selected)
+    assert json.loads(target.read_bytes())["mcpServers"]["stock"] == json.loads(original)["mcpServers"]["stock"]
+    assert run("inspect", flags=selected)["mcp_check"]["status"] == "match"
+    pending = run("plan", flags=flags)
+    assert not pending["changes"] and pending["mcp_check"]["status"] == "unknown_target"
+    assert apply(pending, flags=flags)["status"] == "unchanged"
+    run("rollback", "--run-id", first["run_id"], "--authorize", flags=selected)
+    assert target.read_bytes() == original
 
 
 def test_unverifiable_or_disabled_mcp_keeps_profile_and_independent_evidence(session):
@@ -689,7 +792,7 @@ def test_external_skills_require_current_exact_selection(session):
 
 
 def test_distinct_profiles_share_unchanged_files_and_restore_in_order(session):
-    run, apply, home, _, _ = session
+    run, apply, home, _, tools = session
     first = apply(run("plan"))
     raw = (home / "mcp.json").read_bytes()
     flags = ["--window", "second", "--profile", "second"]
@@ -697,6 +800,12 @@ def test_distinct_profiles_share_unchanged_files_and_restore_in_order(session):
     assert not any(c["kind"] == "skill" for c in plan["changes"])
     second = apply(plan, *flags)
     assert set(json.loads((home / "mcp.json").read_bytes())["servers"]) == {"aag", "aag-second"}
+    hidden = ["--home", tools, "--user-home", home, "--host", "copilot-jetbrains",
+              "--instructions-file", home / "guide.md"]
+    for profile in ([], flags):
+        pending = run("plan", *profile, flags=hidden)
+        assert not pending["changes"] and not pending["admission_required"]
+        assert apply(pending, *profile, flags=hidden)["status"] == "unchanged"
     run("rollback", *flags, "--run-id", second["run_id"], "--authorize")
     assert (home / "mcp.json").read_bytes() == raw and not run("plan")["changes"]
     run("rollback", "--run-id", first["run_id"], "--authorize")

@@ -24,6 +24,12 @@ ou workspace explícito usa-se a âncora informada ou o diretório atual.
 Confira a sintaxe com `aag onboard inspect --help`. As opções globais
 precedem `onboard`. Passe `--home` **depois da ação**. Em JetBrains,
 `--mcp-file ABS` identifica o arquivo confirmado no editor oficial.
+Com `--host copilot-vscode`, identifique a superfície MCP em `inspect`,
+`plan`, `apply` e `verify`. Use `--mcp-surface copilot-global` para
+o destino pessoal padrão ou explícito e `--mcp-surface vscode-local`
+para edição assistida no VS Code. A opção é exclusiva desse host.
+Comandos anteriores sem a opção continuam aceitos, com confirmação MCP
+pendente. O caminho sozinho não seleciona uma superfície.
 Repita os mesmos argumentos de seleção e destino ao verificar e reinspecionar.
 Em `inspect`, `plan`, `apply` e `verify`, `--worktree-dir ABS` permite
 propor ou conferir apenas a opção `parallel.worktree_dir` do TOML. O plano

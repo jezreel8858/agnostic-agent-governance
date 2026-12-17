@@ -170,6 +170,7 @@ def project_host(
     instructions_file: Path | None, mcp_file: Path | None, command: str, args: list[str],
     read: Callable[[Path], bytes | None], *, owned: Callable[[Path], bool] = lambda _: False,
     profile: str = "default", external: dict | None = None, tools: list[str] | None = None,
+    mcp_surface: str | None = None,
 ) -> HostProjection:
     """Project the selected surface. Only operator-verified external selections may enter."""
     result = HostProjection()
@@ -177,6 +178,9 @@ def project_host(
             or not re.fullmatch(r"[a-z][a-z0-9_-]{0,47}", profile)):
         raise GovernanceError("invalid_host_profile", "Select a supported host, scope and profile.")
     personal, instructions, config = _directories(host, home)
+    if host == "copilot-vscode" and mcp_surface != "copilot-global":
+        # Only Copilot Global has a deterministic default in the Copilot home.
+        config = None
     project = workspace / skills_root(host)
     if scope == "project":
         instructions = workspace / {
@@ -213,7 +217,7 @@ def project_host(
     _skills(result, scope, root, alternatives, read, owned, external or {})
     project_instructions(result, host, scope, profile, workspace, instructions, read, owned)
     project_mcp(result, host, profile, workspace, config, command, args,
-                tools if tools is not None else tool_names(), read, owned)
+                tools if tools is not None else tool_names(), read, owned, surface=mcp_surface)
     result.conflicts = sorted(set(result.conflicts))
     result.diagnostics = sorted(set(result.diagnostics))
     return result

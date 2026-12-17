@@ -69,7 +69,13 @@ def test_archives_are_reproducible_and_bootstrap_resolves_without_checkout(bundl
         build_skills.build(first)
     entry = detached / "initialize-aag/SKILL.md"
     assert entry.read_bytes() == expected["initialize-aag/SKILL.md"]
-    links = re.findall(r"\]\(([^)]+)\)", entry.read_text(encoding="utf-8"))
+    bootstrap = entry.read_text(encoding="utf-8")
+    assert all(term in bootstrap for term in ("Windows", "verify", "standalone", "repair", "Python", "uv"))
+    installation = (entry.parent / "references/installation.md").read_text(encoding="utf-8")
+    assert all(term in installation for term in (
+        "AAGStandalone_is1", "distribution", "installation.manager", "standalone", "bin\\aag.exe"))
+    assert installation not in bootstrap
+    links = re.findall(r"\]\(([^)]+)\)", bootstrap)
     assert set(links) == {
         "references/installation.md", "references/host-configuration.md",
         "references/troubleshooting.md", "references/verification.md",
@@ -118,6 +124,8 @@ def test_selection_and_first_query_stay_in_sync_with_the_contracts():
     assert "--root ABS" in selection and "**without** `--source roots`" in selection
     host = _bootstrap("references/host-configuration.md")
     assert all(f"`{tool}`" in host for tool in GROUPS["parallel"])
+    assert all(term in host for term in ("--mcp-surface copilot-global", "--mcp-surface vscode-local",
+                                         "mcp_surface_required", "mcpServers", "servers"))
     verify = _bootstrap("references/verification.md")
     assert all(skill["id"] in verify for skill in packs.load_manifest()["skills"])
     example = json.loads(re.search(r"`(\{\"request\":.+?\})`", verify)[1])

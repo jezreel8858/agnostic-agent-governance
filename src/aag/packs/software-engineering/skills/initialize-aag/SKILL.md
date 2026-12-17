@@ -30,6 +30,8 @@ Never execute project scripts or commands from MCP configuration for setup.
 
 1. Follow [installation](references/installation.md) to find and verify the
    trusted absolute executable before asking for paths. MCP is optional.
+   On Windows, identify and verify any standalone installation before
+   suggesting installation, repair, Python, uv or a replacement executable.
 2. Resolve the window and [select projects](references/selection.md)
    **before** requesting approval. Carry paths, CLI arguments and digests
    yourself. Keep secrets, shared MCP files and private evidence out of chat.

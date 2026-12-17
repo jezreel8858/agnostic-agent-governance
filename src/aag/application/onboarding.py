@@ -186,7 +186,7 @@ class Onboarding:
             host=o["host"], scope=o["scope"], workspace=self.anchor, home=o.get("user_home") or Path.home(),
             skills_dir=o["skills_dir"], instructions_file=o["instructions_file"], mcp_file=o["mcp_file"],
             command=self.command, args=args, read=self.files.read, owned=self.files.owned,
-            profile=o["profile"], external=external, tools=tools)
+            profile=o["profile"], external=external, tools=tools, mcp_surface=o.get("mcp_surface"))
         host = self.projection
         conflicts.extend(host.conflicts)
         diagnostics.extend(host.diagnostics)
@@ -200,7 +200,7 @@ class Onboarding:
                 require(path.is_relative_to(self.anchor), "invalid_project_destination",
                         "Keep project projections in the selected checkout")
             self.files.add(path, content, kind)
-        self.files.track_profile(unobserved_mcp="mcp" in host.assisted,
+        self.files.track_profile(unobserved_mcp=not any(kind == "mcp" for _, _, kind in host.targets),
                                  mcp_entry=host.mcp_check["entry"])
         changes = self.files.changes()
         basic = env["available"] and self.raw is not None and not conflicts and config == self.raw

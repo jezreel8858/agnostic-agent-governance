@@ -19,8 +19,25 @@ Append the exact selection options from the selection guide in SKILL.md.
 
 ## Check only AAG
 
-Use the official host editor to identify the target. For JetBrains pass
-its confirmed `--mcp-file`. Keep IDE discovery separate from Copilot stdio.
+Identify the active surface in the official editor **before** choosing the
+MCP destination. A filename, extension, empty object or previous snippet
+cannot establish which surface is active. Keep IDE discovery separate
+from Copilot stdio.
+
+* For JetBrains pass the editor-confirmed `--mcp-file` with `servers`.
+* For VS Code use `--host copilot-vscode`. Confirm **Copilot Global** with
+  `--mcp-surface copilot-global` before using its personal default or an
+  approved override. Expect `mcpServers` with type `stdio`.
+* For **VS Code Local** use `--mcp-surface vscode-local`. Merge only the
+  reviewed `servers` entry with permission in the official editor. Pass
+  `--mcp-file` only for a confirmed private file outside projects. Leave
+  workspace settings to the editor. Never paste a Global entry into Local.
+* If unclear, omit both options and leave `mcp_surface_required` pending.
+  Ask the operator to confirm the surface before configuring MCP. Never
+  infer it from the Copilot CLI format (`mcpServers`, type `local`).
+
+Repeat the confirmed surface and target throughout preview, application
+and verification. Keep JSONC edits in the editor.
 Use only the local `mcp_check` report. Never send the shared configuration,
 backups, journal or raw logs to the model, even on failure. Never execute
 commands found in configuration. Compare the reviewed absolute launcher with
@@ -32,7 +49,7 @@ A missing PATH entry differs from a conflicting launcher. Preserve both.
 * For `invalid_json`, `invalid_toml`, `disabled`, `mismatch` or `conflict`,
   explain only the permitted differences. Preserve user changes and resolve
   conflicts with the operator in the editor. Reinspect before applying.
-* For `missing` show the proposed AAG entry only. For `match` keep the
+* For `missing` show the proposed or assisted AAG entry only. For `match` keep the
   verified entry. For assisted changes use the official editor with explicit
   permission. Preserve other profiles, servers, settings, credentials and
   comments. Never replace a shared file wholesale.

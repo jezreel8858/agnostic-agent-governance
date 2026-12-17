@@ -39,7 +39,8 @@ aprovadas. Não envie dados privados para o repositório ou para o PR.
 ## IntelliJ IDEA e Copilot
 
 1. Identifique a versão do Copilot e abra seu editor de configuração MCP.
-   Confirme o arquivo efetivo com `servers`. O servidor MCP integrado da
+   Confirme o arquivo efetivo com `servers` e repita `--mcp-file` com o
+   mesmo caminho pessoal em cada ação. O servidor MCP integrado da
    JetBrains, quando autorizado, fornece descoberta. Ele é distinto do
    processo AAG lançado pelo Copilot.
 2. Confira se a IDE lê `~/.copilot/skills` e as instruções globais de
@@ -55,11 +56,21 @@ aprovadas. Não envie dados privados para o repositório ou para o PR.
 
 ## VS Code e Copilot
 
-Repita a prova em outro perfil. Registre se a superfície ativa usa o
-ambiente Copilot ou a integração local do VS Code. No primeiro caso,
-confira o diretório Copilot efetivo e `mcp-config.json`. No segundo,
-confirme o editor MCP e faça o merge assistido conforme o
-[guia dos hosts](host-bundles.md). Evite servidores duplicados no projeto.
+Repita a prova em outro perfil. Identifique primeiro a superfície ativa
+no editor e registre cada sessão separadamente conforme o
+[guia dos hosts](host-bundles.md).
+
+1. Sem confirmação, confira `mcp_surface_required` e ausência de proposta MCP.
+2. Em Copilot Global, repita `--mcp-surface copilot-global` e confira
+   `mcpServers`, tipo `stdio`, no destino pessoal efetivo.
+3. Em VS Code Local, repita `--mcp-surface vscode-local`. Verifique a
+   ausência de edição automática até para um destino novo ou com `{}`.
+   Integre somente a entrada `servers` pelo editor após autorização. Use
+   `--mcp-file` para conferir um destino pessoal fora dos projetos.
+4. Reinspecione a mesma superfície e o mesmo destino. Um arquivo Global
+   aberto como Local deve acusar conflito. Preserve JSONC no editor e
+   registre verificações inconclusivas. Evite servidores duplicados.
+
 Revise o .code-workspace ou escolha explicitamente o inventário. Registre
 se o cliente exige aprovação de ferramentas ou confiança na pasta.
 

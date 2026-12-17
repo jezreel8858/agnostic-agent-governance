@@ -235,14 +235,23 @@ pode prosseguir após as decisões. Resolva `pending` ou divergências primeiro.
 
 ### Conferir a entrada do servidor
 
-Use o destino aberto pelo editor oficial e repita `--mcp-file` em todas as
-ações. Compare o [resultado local](../reference/contracts.md#onboarding-v1)
+No VS Code, [confirme a superfície](host-bundles.md) antes de selecionar
+o arquivo. Repita `--mcp-surface copilot-global` ou `--mcp-surface vscode-local`
+conforme o editor. Use o destino pessoal aberto pelo editor oficial e
+repita `--mcp-file` nas ações. Compare o [resultado local](../reference/contracts.md#onboarding-v1)
 em `mcp_check`. Nunca cole no chat a configuração compartilhada, cópias ou
 logs completos. Revise apenas a projeção AAG. `mcp_editor_required` solicita
 uma ação no editor. A conexão é testada separadamente. Se o destino antes
 informado faltar, a inspeção conserva o vínculo do perfil e registra a
 lacuna. Reponha o argumento e compare a seleção, o escopo, o perfil, a
 janela e os destinos antes de considerar uma nova aplicação.
+
+Perfis antigos podem guardar somente hashes. Um arquivo preexistente
+já correto pode nunca ter sido gravado pelo AAG. Sem destino MCP observado,
+o AAG conserva referências que os registros locais não permitem classificar.
+Isso pode reter uma referência obsoleta até uma prévia com destino explícito.
+Essa proteção impede remoções indevidas em perfis compartilhados e não
+atribui propriedade, autoriza edições ou exige migração.
 
 ## Prontidão para trabalhar
 

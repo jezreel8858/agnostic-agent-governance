@@ -14,6 +14,8 @@ _ACTIONS = {
     "mcp_extra_missing": "Confirm the MCP extra in the approved installation before testing stdio.",
     "mcp_capabilities_missing": "Review the proposed operator capabilities. parallel exposes three tools.",
     "mcp_restart_required": "After applying, restart the MCP process in the selected client.",
+    "mcp_surface_required": "Confirm the active MCP surface in the editor before choosing a file. "
+                            "Repeat with --mcp-surface.",
     "mcp_editor_required": "Confirm the AAG entry in the official editor and repeat with the same --mcp-file. "
                            "This does not establish connection status.",
     "roots_coverage_unknown": "Review the exact selection. For a confirmed complete list repeat --root "
