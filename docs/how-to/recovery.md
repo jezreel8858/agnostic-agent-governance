@@ -94,6 +94,26 @@ aplicação e usam o formato do respectivo host.
 
 ## Tarefa bounded-change
 
+Em worktree coordenada, recupere `work status WORK --window JANELA
+--project-ref REF --session-ref SESSION`. Confira destino, revisão e geração.
+Use o [contexto exportado](parallel-work.md#operador-no-cmd-ou-git-bash)
+com `aag --work-context FILE task status TASK --revision N` em vez de
+selecionar o checkout principal. Mantenha o mesmo contexto nas demais
+operações. Preserve `task_id`, revisão e digest após perder a resposta MCP.
+
+| Última observação | Próximo passo |
+|---|---|
+| Pendente ou aprovada sem início | Inspecione a proposta e a aprovação. Só prossiga com a revisão exata autorizada e entradas intactas. |
+| Escrita incerta | Use `task_reconcile` no destino original. Compare os hashes. Não reenvie a escrita. |
+| Check em `running` | O operador investiga, confirma que o executor parou e usa `resolve` com o digest do run. Um relato manual não comprova sucesso observado. |
+| Checks observados sem conclusão | Confira os runs, o manifesto e o vínculo. Retome a tarefa autorizada para registrar a conclusão sem repetir filhos bem-sucedidos. |
+| Conclusão registrada | Confira a validade atual e os checks. Alterações posteriores exigem nova avaliação. |
+
+Para reverter um ensaio, compare os hashes atuais com as pós-imagens,
+restaure apenas os bytes sintéticos conhecidos e preserve qualquer divergência.
+Uma mudança governada de reversão requer proposta e autorização próprias.
+Não limpe o repositório nem apague worktrees ou bancos para retomar.
+
 Após perder contexto, use `aag plan status ID --view handoff --handoff ARQUIVO`
 ou localize o plano com `plan list`. Confira `changes`, `workspace_blocker`
 e `reuse.invalidations` na orientação. Em projeto ou banco diferente, volte

@@ -7,14 +7,24 @@ description: Prepare, apply, verify and resume a bounded software change with ex
 
 For an existing proposal, start with `task_status` and `view=compact` for the
 known revision. Review full inputs and changes with `aag task inspect` before
-approval. Inspect the requested behavior and the exact targets. Obtain current preimage
-hashes; `before_sha256: null` means create-only. Include complete new UTF-8 content
+approval. Inspect the requested behavior and the exact targets.
+For current preimages use `prepare` for `workspace.read`, effect `read`, a fresh
+`request_id`, authorized relative `targets` and `parameters: {"metadata_only":true}`.
+Use `execute` on that ready read run in the same context. Copy each successful
+evidence SHA-256 by path. Never hash excerpts or reconstructed text.
+If operations or terminal access is unavailable, ask the operator to hash the
+exact allowed files in the verified worktree locally. Never enable tools or
+bypass denial. Use `before_sha256: null` only for a confirmed absent new file.
+Read errors do not establish absence. Include complete new UTF-8 content
 and explicitly identify each check's test files, configuration and dependencies.
 The application includes all changed files and project configuration in the input
 manifest; it does not discover transitive dependencies.
 
 When coordinated, pass the current `work_context` even on direct task or run
-calls. Stop if the reservation changes. Transfer never authorizes a new effect.
+calls. Use a general reservation for a new proposal. Stop if the reservation
+changes. Transfer never authorizes a new effect. For local inspection and
+approval supply the operator commands with `--work-context FILE` before
+`task`. Export that exact context with focal `work status --context-only`.
 
 Prepare through `task_prepare(request)` or `aag task prepare --file REQUEST` with:
 
@@ -37,7 +47,8 @@ CLI equivalents use `aag task execute|status TASK_ID --revision N`.
 Report completion only when `status` is `completed` and
 `current_verification.valid` is true. Cite the changed files, actual check results
 and verified manifest. A historical `completion` alone is insufficient after an
-edit. Passing checks demonstrate only their declared inputs and tested behavior.
+edit. Confirm the physical checkout and observed checks against the expected
+manifest. Report independent semantic review separately.
 Use `reuse` in compact status or plan guidance for current run references and
 invalidation reasons. For a plan resume plus coverage in one call, request
 `plan_status` with `view=resume_with_reuse`. Read `resume` and `reuse` separately.
