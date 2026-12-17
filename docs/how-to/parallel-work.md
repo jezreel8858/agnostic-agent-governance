@@ -5,6 +5,73 @@ instalação, o mesmo TOML e a mesma modalidade de projeto em todos os terminais
 e servidores. Uma consulta simples dispensa demanda. Para o primeiro ensaio,
 use repositórios locais descartáveis e o [exemplo executável](../../examples/parallel/README.md).
 
+## Da intenção à revisão
+
+Peça “Implemente a correção do BUG-123 no projeto A, utilizando uma worktree
+dedicada”. O agente consulta `workspace_inventory(observe="auto")` na janela
+vinculada, seleciona o projeto admitido e localiza a demanda por referência.
+Se houver ambiguidade, confirme a escolha. Para diagnosticar antes de criar
+qualquer demanda, use `work_context` com `action=readiness` e o `project_ref`
+escolhido. Em `missing_develop`, continue consultando e planejando. O operador
+decide como [obter a base](worktrees.md) antes de preparar um novo destino.
+
+1. Retome o `work_id` ou crie a demanda autorizada. Entre com `join` e
+   `role=implementation`. Em `status`, inclua `project_ref` e `session_ref`.
+   Sem destino, siga `readiness.next`. O agente deve fornecer ao operador
+   o comando já preenchido para criar a worktree e aguardar a decisão.
+2. Consulte novamente. Confira projeto, caminho físico, branch, HEAD e
+   revisão. Assuma a edição com `claim` e a geração observada no alvo.
+   Para preparar uma proposta nova, use a reserva geral. Reutilize o
+   `context` devolvido sem alterações, inclusive na leitura de preimagens.
+3. Para arquivos existentes, use `prepare` e `execute` com a
+   [leitura governada](../reference/contracts.md#pedido-de-leitura).
+   Congele a proposta com `task_prepare`, checks nomeados e entradas
+   explícitas. Forneça a inspeção local ao operador. Só ele aprova o digest
+   e a revisão exatos. Diante de recusa, interrompa a operação. Nunca use
+   um editor ou terminal para contornar a decisão.
+4. Execute `task_execute` e confira `task_status` no destino original.
+   Exija `completed`, `current_verification.valid=true`, manifesto esperado
+   atual e evidência observada de todos os checks. Abra uma participação
+   `review` para o parecer independente. Registre os vínculos com `work link`
+   quando pertinentes. Preserve os runs e libere a reserva com `release`
+   e a geração vigente após resolver qualquer incerteza.
+
+### Operador no CMD ou Git Bash
+
+Os comandos abaixo usam o mesmo TOML e a mesma janela do servidor individual.
+No ecossistema, acrescente `--ecosystem NOME` antes do subcomando. Use uma
+pasta privada externa já existente em D:. O agente preenche os marcadores
+`WORK`, `REF`, `SESSION`, `TASK`, `N` e `DIGEST` a partir das respostas.
+Separe os comandos administrativos da inspeção e da decisão de aprovar.
+
+```console
+aag --config D:/lab/operator.toml work readiness --window loja --project-ref REF
+aag --config D:/lab/operator.toml work status WORK --window loja --project-ref REF --session-ref SESSION
+aag --config D:/lab/operator.toml worktree create WORK --window loja --project-ref REF --branch fix/bug-123
+```
+
+Após o agente reservar e propor, exporte o contexto em arquivo novo. Confira
+se corresponde à sessão e à geração da proposta. Pare se qualquer etapa falhar.
+
+```console
+aag --config D:/lab/operator.toml work status WORK --window loja --project-ref REF --session-ref SESSION --context-only > D:/lab/bug-123.json
+aag --config D:/lab/operator.toml --work-context D:/lab/bug-123.json task inspect TASK --revision N
+```
+
+Após revisar conteúdo, configuração, entradas, comandos e digest completo,
+o operador que decidir autorizar executa apenas a aprovação correspondente.
+
+```console
+aag --config D:/lab/operator.toml --work-context D:/lab/bug-123.json task approve TASK --revision N --digest DIGEST
+```
+
+Sem acesso do agente à leitura governada ou ao terminal, o operador pode
+obter o SHA-256 de um arquivo regular autorizado, após conferir o caminho,
+a ausência de links e o limite de 1 MiB na worktree. No CMD use
+`certutil -hashfile "D:\wt\DESTINO\answer.txt" SHA256`. No Git Bash use
+`sha256sum -- "D:/wt/DESTINO/answer.txt"`. Em erro, pare. Nunca deduza a
+preimagem de um trecho de texto ou use `null` para suprir um erro de acesso.
+
 ## Escolher a demanda e assumir a edição
 
 O exemplo usa PowerShell e a janela `loja` já sincronizada. Antes de criar
@@ -20,7 +87,8 @@ $work = $bug.work_id
 $session = aag work join $work --window loja --role implementation --request-id chat-1 | ConvertFrom-Json
 $tree = aag worktree create $work --window loja --project-ref $a.project_ref --branch fix/bug-123 | ConvertFrom-Json
 $target = @('--window','loja','--project-ref',$a.project_ref,'--worktree-ref',$tree.worktree_ref)
-$claim = aag work claim $work @target --session-ref $session.session_ref --generation 0 | ConvertFrom-Json
+$state = aag work status $work --window loja --project-ref $a.project_ref --session-ref $session.session_ref | ConvertFrom-Json
+$claim = aag work claim $work @target --session-ref $session.session_ref --generation $state.targets[0].generation | ConvertFrom-Json
 $context = Join-Path $env:TEMP "$work.json"
 [IO.File]::WriteAllText($context, ($claim.context | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
 aag --work-context $context pending --format human
@@ -135,11 +203,44 @@ IDE, Copilot, modelo declarado, AAG, sistema operacional e fonte do inventário.
   use `workspace_inventory(observe="force")` após anexar uma pasta.
   Confirme que a cobertura é desconhecida e compare com uma janela
   configurada para observar o arquivo salvo.
-- **Ambos** — mantenha duas demandas em A e uma leitura de revisão.
-  Abra a worktree correta em janela separada antes de qualquer edição nativa
-  sem prova de redirecionamento. Edite um marcador descartável, verifique
-  `git status` e o conteúdo nos três destinos. Reinicie o MCP e transfira
-  a edição. Verifique a recusa da geração anterior e o destino de uma nova
-  tentativa. Registre lacunas e evidências sem credenciais ou transcrições.
 
-Os testes de transporte e os fixtures de host não homologam o Copilot.
+Repita em cada IDE com o [laboratório sintético](../../examples/parallel/README.md).
+
+1. Abra dois chats independentes e uma conversa de revisão. Registre para
+   A e B a raiz, branch, HEAD, `git status --porcelain` e SHA-256 dos arquivos.
+   Guarde os bytes das alterações prévias. Confira os mesmos dados antes
+   e depois em cada worktree.
+2. No primeiro chat reserve BUG-123 em A. No segundo, entre na mesma demanda
+   como outro implementador. Espere `checkout_reserved` após a confirmação
+   do primeiro. Uma recusa por lock ocupado só comprova contenção temporária.
+   Consulte o estado, sem editar. Na revisão, entre como `review`, inspecione
+   as evidências e confirme as recusas de reserva e execução.
+3. Prepare FEAT-456 em outra worktree de A e BUG-789 em B. Execute propostas
+   autorizadas com marcadores diferentes no mesmo caminho relativo. Registre
+   a sobreposição real dos checks ou a impossibilidade de observá-la.
+   Verifique que os dois checkouts principais permaneceram intactos.
+4. Interrompa o transporte, reinicie o MCP e recupere o estado. Confira
+   aprovação, manifesto, runs e contadores antes de prosseguir. Após resolver
+   pendências, renove, transfira pela CLI e teste a geração antiga. Verifique
+   o escopo e a falta de aprovação para uma nova proposta. Siga a
+   [recuperação](recovery.md) diante de incerteza.
+5. Em ensaio separado e autorizado, confira o arquivo ativo com `target`.
+   Sem comprovação de roteamento, abra a worktree em janela própria e
+   confirme o checkout antes da edição nativa. Só então acrescente um
+   marcador nativo exclusivo em arquivo descartável. Verifique onde os
+   bytes realmente mudaram em todos os destinos. Pare se houver desvio.
+6. Registre o parecer, libere as reservas e desfaça somente os marcadores
+   sintéticos cujas pós-imagens ainda coincidam. Restaure os bytes prévios
+   e compare os estados iniciais. Preserve divergências para inspeção.
+
+Registre por execução, sem credenciais, dados pessoais ou transcrições,
+o resultado da CLI, do MCP stdio, das fixtures, do Copilot na IDE, o destino
+nativo observado, intervenções manuais, versão e lacunas. AAG controla
+somente operações mediadas pelo runtime.
+
+| Host | Piloto na IDE | Destino nativo | Intervenções e evidências do host |
+|---|---|---|---|
+| Copilot no IntelliJ IDEA | Pendente | Não verificado | Sem observação real |
+| Copilot no VS Code | Pendente | Não verificado | Sem observação real |
+
+Os testes de transporte e as fixtures de host não homologam o Copilot.

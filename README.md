@@ -219,6 +219,11 @@ uma worktree por demanda e repositório. O índice local coordena os escritores
 cooperantes e cada checkout conserva suas evidências. A edição nativa da IDE
 precisa de confirmação do destino.
 
+Peça “Implemente a correção do BUG-123 no projeto A, utilizando uma
+worktree dedicada”. O agente pode verificar a base local do projeto antes
+da preparação pelo operador. A [jornada até a revisão](docs/how-to/parallel-work.md#da-intenção-à-revisão)
+inclui preimagens, aprovação local da proposta exata e retomada por evidências.
+
 - [Abrir, reservar e retomar uma demanda](docs/how-to/parallel-work.md)
 - [Transportar planos e examinar riscos de integração](docs/how-to/parallel-plans.md)
 - [Reproduzir o cenário offline](examples/parallel/README.md)

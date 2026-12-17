@@ -11,8 +11,9 @@ select via `ecosystem_projects` only if the reference is unknown.
 Use its exact `project_ref` and local plan revision. Keep context and changes
 within that scope and follow the target's `AGENTS.md` where present.
 
-For coordinated work, follow [parallel work](references/parallel-work.md)
-before the first edit and after any transfer. Eligibility grants no reservation.
+For a dedicated worktree or coordinated work, follow [parallel work](references/parallel-work.md)
+before the first edit and after any transfer. Reuse the selected project and
+returned context. Give the operator ready-to-run local steps for decisions.
 
 1. Read the applicable project instructions and plan if present. Confirm the
    repository, baseline, scope and permissions. For a registered plan, retrieve
