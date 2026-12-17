@@ -1,0 +1,135 @@
+"""Real disposable child processes. No Git config, shell, network or provider."""
+
+import os
+import shutil
+import subprocess
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
+
+from aag.adapters import git_process, worktrees
+from aag.domain.errors import GovernanceError
+
+_PYTHON = [sys.executable, "-I", "-S", "-B", "-c"]
+_CHILD = """
+import os, sys, time
+lock = open(sys.argv[1], 'wb')
+if os.name == 'posix':
+    import fcntl
+    fcntl.flock(lock, fcntl.LOCK_EX)
+lock.write(b'ready')
+lock.flush()
+time.sleep(15)
+"""
+_CONTROLLER = """
+import os, subprocess, sys, time
+mode, marker, child = sys.argv[1:]
+if mode != 'alone':
+    output = subprocess.DEVNULL if mode == 'redirect' else None
+    subprocess.Popen([sys.executable, '-I', '-S', '-B', '-c', child, marker], stdout=output)
+    while not os.path.exists(marker) or not os.stat(marker).st_size:
+        time.sleep(.005)
+if mode == 'flood':
+    os.write(1, b'x' * (2 << 20))
+if mode == 'cancel':
+    os.write(1, b'!')
+if mode not in ('exit', 'redirect'):
+    time.sleep(15)
+"""
+
+
+def _run(*args, timeout=8):
+    return git_process.run_git([*_PYTHON, *args], dict(os.environ),
+                               deadline=time.monotonic() + timeout, limit=worktrees._LIMIT)
+
+
+def _released(marker):
+    assert marker.exists(), "Descendant did not start"
+    end = time.monotonic() + 2
+    while True:
+        try:
+            if os.name == "posix":
+                import fcntl
+
+                with marker.open("rb") as stream:
+                    fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            assert marker.read_bytes() == b"ready"
+            marker.unlink()  # Windows denies deletion while the child holds this file.
+            return
+        except (BlockingIOError, PermissionError):
+            if time.monotonic() >= end:
+                raise
+            time.sleep(0.01)
+
+
+@pytest.mark.parametrize("mode", ["alone", "blocked", "exit"])
+def test_deadline_includes_descendant_pipe_and_preserves_unrelated_process(tmp_path, mode):
+    marker = tmp_path / "child"
+    with subprocess.Popen([*_PYTHON, "import time; time.sleep(25)"]) as unrelated:
+        try:
+            start = time.monotonic()
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                slow = pool.submit(_run, _CONTROLLER, mode, str(marker), _CHILD, timeout=3)
+                fast = pool.submit(_run, "import os; os.write(1, b'ok')")
+                with pytest.raises(GovernanceError) as failure:
+                    slow.result()
+                assert failure.value.code == "git_timeout"
+                assert time.monotonic() - start < 10  # child keeps the pipe open for 15 s
+                assert fast.result() == (0, b"ok")
+            if mode != "alone":
+                _released(marker)
+            assert unrelated.poll() is None
+        finally:
+            unrelated.kill()
+
+
+def test_output_limit_and_exact_boundary_reap_descendants(tmp_path):
+    assert _run("import os; os.write(1, b'x' * (1 << 20))") == (0, b"x" * (1 << 20))
+    marker = tmp_path / "flood"
+    with pytest.raises(GovernanceError) as failure:
+        _run(_CONTROLLER, "flood", str(marker), _CHILD)
+    assert failure.value.code == "git_output_limit"
+    _released(marker)
+
+
+def test_normal_exit_cleans_up_descendant_that_redirected_stdout(tmp_path):
+    marker = tmp_path / "redirected"
+    assert _run(_CONTROLLER, "redirect", str(marker), _CHILD) == (0, b"")
+    _released(marker)
+
+
+def test_cancellation_after_descendant_started_releases_the_tree(tmp_path, monkeypatch):
+    marker = tmp_path / "cancel"
+    remaining = git_process._remaining
+
+    def interrupt(deadline):
+        if marker.exists() and marker.stat().st_size:
+            raise KeyboardInterrupt
+        return remaining(deadline)
+
+    # Write one byte to wake the POSIX poll after the child has taken its lock.
+    monkeypatch.setattr(git_process, "_remaining", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        _run(_CONTROLLER, "cancel", str(marker), _CHILD)
+    _released(marker)
+
+
+@pytest.mark.skipif(not shutil.which("git"), reason="Git integration disabled")
+def test_real_git_success_and_failure(tmp_path):
+    assert "git version " in worktrees._git(tmp_path, "--version")
+    with pytest.raises(GovernanceError) as failure:
+        worktrees._git(tmp_path, "rev-parse", "--verify", "refs/heads/missing")
+    assert failure.value.code == "git_failed"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows Job Object")
+def test_failed_assignment_never_resumes_uncontained_child(tmp_path, monkeypatch):
+    from aag.adapters import windows_git
+
+    marker = tmp_path / "escaped"
+    monkeypatch.setattr(windows_git._kernel, "AssignProcessToJobObject", lambda *_: False)
+    with pytest.raises(OSError):
+        _run("import sys; open(sys.argv[1], 'wb').close()", str(marker))
+    assert not marker.exists()

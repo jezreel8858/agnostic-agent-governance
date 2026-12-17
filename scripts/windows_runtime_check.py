@@ -79,6 +79,53 @@ asyncio.run(probe())
 """
 
 
+def check_git_tree(entry: Path, work: Path, env: dict[str, str]) -> None:
+    """Run one production deadline through the isolated, unmodified launcher."""
+    fixture = work / "git-fixture"
+    fixture.mkdir()
+    # No Git installation, SDK, shell or Python on PATH. The fixture exits
+    # while its child owns stdout and an exclusive file handle for 120 s.
+    source = fixture / "fixture.cs"
+    source.write_text("""
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Threading;
+class Fixture {
+    static void Main(string[] args) {
+        string exe = Environment.GetCommandLineArgs()[0];
+        if (args.Length != 0) {
+            Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false }).Dispose();
+            return;
+        }
+        using (File.Create(Path.Combine(Path.GetDirectoryName(exe), "child"))) {
+            Console.WriteLine("holding inherited stdout");
+            Thread.Sleep(120000);
+        }
+    }
+}
+""", encoding="ascii")
+    compiler = Path(env["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+    subprocess.run([compiler, "/nologo", "/out:git.exe", source], cwd=fixture, env=env,
+                   check=True, timeout=45)
+    project = work / "git-target"
+    (project / ".git").mkdir(parents=True)
+    (project / ".git/HEAD").write_text("ref: refs/heads/test\n", encoding="ascii")
+    config = work / "git-operator.toml"
+    config.write_bytes(b"")
+    options = [entry, "--workspace", project, "--runtime-dir", work / "git-runtime",
+               "--config", config, "workspace"]
+    isolated = dict(env, PATH=str(fixture) + ";" + env["PATH"])
+    subprocess.run([*options, "setup"], cwd=work, env=isolated, timeout=60,
+                   capture_output=True, check=True)
+    result = subprocess.run([*options, "sync", "--dry-run"], cwd=work, env=isolated,
+                            timeout=75, capture_output=True, check=True)
+    assert json.loads(result.stdout)["projects"][0]["reason"] == "git_timeout"
+    # FileShare.None is released by process exit, also when the parent
+    # ended well before the deadline. The child did not get to sleep 120 s.
+    (fixture / "child").unlink()
+
+
 def check(home: Path, work: Path, env: dict[str, str]) -> tuple[int, int]:
     """W01–W03, W11–W23, W26. Time CLI version and MCP initialization separately."""
     entry = home / "bin/aag.exe"
@@ -121,4 +168,5 @@ def check(home: Path, work: Path, env: dict[str, str]) -> tuple[int, int]:
     synthetic = work / "synthetic"
     synthetic.mkdir()
     assert run(entry, "--workspace", synthetic, "init")["status"] == "created"
+    check_git_tree(entry, work, env)
     return cli_ms, run(python, "-I", "-B", "-X", "utf8", "-c", CLIENT, entry)

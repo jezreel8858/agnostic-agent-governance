@@ -1,0 +1,110 @@
+"""One deadline for local Git, its exit and the inherited stdout pipe."""
+
+import os
+import subprocess
+import sys
+import time
+from contextlib import contextmanager, suppress
+from math import ceil
+
+from aag.domain.errors import GovernanceError
+
+
+def _observe_exit(pid, deadline):
+    """Wait without reaping. The leader's PID must still reserve the group ID."""
+    if sys.platform == "darwin":
+        # Python 3.12 on macOS has no os.waitid. ESRCH means exit raced registration.
+        import errno
+        import select
+
+        event = select.kevent(pid, filter=select.KQ_FILTER_PROC,
+                              flags=select.KQ_EV_ADD | select.KQ_EV_ONESHOT,
+                              fflags=select.KQ_NOTE_EXIT)
+        with select.kqueue() as queue, suppress(ProcessLookupError):
+            events = queue.control([event], 1, _remaining(deadline))
+            if not events:
+                raise TimeoutError
+            if events[0].flags & select.KQ_EV_ERROR and events[0].data != errno.ESRCH:
+                raise OSError(events[0].data, "Cannot monitor the Git process")
+    else:
+        while os.waitid(os.P_PID, pid, os.WEXITED | os.WNOWAIT | os.WNOHANG) is None:
+            time.sleep(min(.001, _remaining(deadline)))
+
+
+@contextmanager
+def _session(command, env):
+    import select
+    import signal
+
+    if signal.getsignal(signal.SIGCHLD) == signal.SIG_IGN:
+        raise OSError("Git process ownership requires waitable children")
+    proc = subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL, start_new_session=True, bufsize=0)
+
+    def finish(timeout, *, exited=False):
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        except PermissionError:
+            # Darwin can report EPERM for an empty group with a zombie leader.
+            if sys.platform != "darwin" or (not exited and proc.poll() is None):
+                raise
+        return proc.wait(timeout=timeout)
+
+    def wait(timeout):
+        # EOF can also mean a child redirected its stdout. Clean up the group
+        # before collecting the leader, including on a successful Git exit.
+        deadline = time.monotonic() + timeout
+        _observe_exit(proc.pid, deadline)
+        return finish(_remaining(deadline), exited=True)
+
+    try:
+        assert proc.stdout is not None
+        with proc.stdout as pipe:
+            poll = select.poll()
+            poll.register(pipe, select.POLLIN)
+            yield pipe.fileno(), lambda delay: poll.poll(ceil(delay * 1000)), wait
+    finally:
+        # Do not poll/reap the leader while reading. Even if it exits, its PID
+        # still identifies this private group while a descendant owns stdout.
+        if proc.returncode is None:
+            with suppress(subprocess.TimeoutExpired):
+                finish(1)
+
+
+def _remaining(deadline):
+    left = deadline - time.monotonic()
+    if left <= 0:
+        raise TimeoutError
+    return left
+
+
+def run_git(command: list[str], env: dict[str, str], *, deadline: float, limit: int):
+    """No blocking reads, unbounded communicate/wait or background reader."""
+    if os.name == "nt":
+        from aag.adapters.windows_git import job as spawn
+    else:
+        spawn = _session
+
+    output = bytearray()
+    try:
+        _remaining(deadline)
+        with spawn(command, env) as (fd, pause, wait):
+            os.set_blocking(fd, False)
+            while True:
+                left = _remaining(deadline)
+                try:
+                    chunk = os.read(fd, min(65536, limit + 1 - len(output)))
+                except BlockingIOError:
+                    pause(left)
+                    continue
+                if not chunk:
+                    code = wait(timeout=_remaining(deadline))
+                    _remaining(deadline)
+                    return code, output
+                output.extend(chunk)
+                if len(output) > limit:
+                    raise GovernanceError("git_output_limit", "Narrow the Git observation")
+    except (TimeoutError, subprocess.TimeoutExpired) as exc:
+        raise GovernanceError("git_timeout", "Inspect Git state before retrying") from exc

@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import json
-from functools import lru_cache
+from collections.abc import Iterator
 from importlib.resources import files
+from threading import Lock
 from typing import Any
 
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError, ValidationError
 from referencing import Registry, Resource
-from referencing.exceptions import NoSuchResource
+from referencing.exceptions import NoSuchResource, Unresolvable
 
 from aag.domain.errors import GovernanceError
 from aag.domain.serialization import json_copy
@@ -32,7 +33,7 @@ CONTRACT_KINDS = frozenset({
     "host_inventory", "host_registration", "host_comparison", "skill_audit",
     "plan_list", "plan_resume", "plan_resume_with_reuse", "project_resolution", "pending", "doctor",
 })
-_SCHEMA_IDS = frozenset("urn:aag:contracts:v1:" + kind.replace("_", "-") for kind in CONTRACT_KINDS)
+_KINDS_BY_ID = {"urn:aag:contracts:v1:" + kind.replace("_", "-"): kind for kind in CONTRACT_KINDS}
 
 
 class ContractError(GovernanceError):
@@ -63,18 +64,23 @@ class ContractError(GovernanceError):
         super().__init__(code, message)
 
 
-def _local_references_only(value: Any) -> None:
+def _references(value: Any, *, root: bool = False) -> Iterator[str]:
     if isinstance(value, dict):
+        # Every bundled resource has exactly one identity and one dialect.
+        if not root and ("$id" in value or "$schema" in value):
+            raise ValueError("Unexpected embedded schema identity")
         for key, child in value.items():
-            if key in {"$ref", "$dynamicRef"} and (
-                not isinstance(child, str)
-                or not (child.startswith("#") or child.partition("#")[0] in _SCHEMA_IDS)
-            ):
-                raise GovernanceError("invalid_bundled_schema", "Contract schemas may only reference packaged definitions.")
-            _local_references_only(child)
+            if key in {"$ref", "$dynamicRef"}:
+                if not isinstance(child, str) or not (
+                    child.startswith("#") or child.partition("#")[0] in _KINDS_BY_ID
+                ):
+                    raise ValueError("Unexpected contract reference")
+                yield child
+            else:
+                yield from _references(child)
     elif isinstance(value, list):
         for child in value:
-            _local_references_only(child)
+            yield from _references(child)
 
 
 def _kind(kind: str) -> str:
@@ -87,43 +93,74 @@ def _kind(kind: str) -> str:
     return normalized
 
 
-@lru_cache(maxsize=1)
-def _bundled_schemas() -> dict[str, dict[str, Any]]:
-    try:
-        definitions = {}
-        for kind in sorted(CONTRACT_KINDS):
-            raw = files("aag.contracts").joinpath("v1", kind + ".schema.json").read_text(encoding="utf-8")
-            definition = json.loads(raw)
-            expected = "urn:aag:contracts:v1:" + kind.replace("_", "-")
-            if not isinstance(definition, dict) or definition.get("$id") != expected:
-                raise GovernanceError("invalid_bundled_schema", "The packaged schema identity is invalid.")
-            _local_references_only(definition)
-            Draft202012Validator.check_schema(definition)
-            definitions[kind] = definition
-        return definitions
-    except (OSError, ValueError, SchemaError) as exc:
-        if isinstance(exc, GovernanceError):
-            raise
-        raise GovernanceError("invalid_bundled_schema", "The packaged contract schema is unavailable or invalid.") from exc
-
-
 def _no_external_retrieval(uri: str) -> Resource:
     raise NoSuchResource(ref=uri)
 
 
-@lru_cache(maxsize=len(CONTRACT_KINDS))
-def _validator(kind: str) -> Draft202012Validator:
-    definitions = _bundled_schemas()
-    registry = Registry(retrieve=_no_external_retrieval).with_resources(
-        (definition["$id"], Resource.from_contents(definition))
-        for definition in definitions.values()
-    )
-    return Draft202012Validator(definitions[kind], registry=registry)
+class _Bundle:
+    """Publish only complete, checked dependency graphs. Never cache instance data."""
+
+    def __init__(self) -> None:
+        self._lock = Lock()
+        self._registry = Registry(retrieve=_no_external_retrieval)
+        self._validators: dict[str, Draft202012Validator] = {}
+
+    def validator(self, kind: str) -> Draft202012Validator:
+        # lru_cache alone allows concurrent misses to repeat the entire load.
+        try:
+            with self._lock:
+                if kind not in self._validators:
+                    self._load(kind)
+                return self._validators[kind]
+        except (OSError, ValueError, TypeError, SchemaError, Unresolvable, RecursionError):
+            # Don't retain schema contents or paths in the public error chain.
+            pass
+        raise GovernanceError(
+            "invalid_bundled_schema", "The packaged contract schema is unavailable or invalid."
+        )
+
+    def _load(self, kind: str) -> None:
+        directory = files("aag.contracts").joinpath("v1")
+        pending = [kind]
+        resources = {}
+        references = {}
+        while pending:
+            name = pending.pop()
+            if name in self._validators or name in references:
+                continue
+            definition = json.loads(directory.joinpath(name + ".schema.json").read_text(encoding="utf-8"))
+            if not isinstance(definition, dict) or (
+                _KINDS_BY_ID.get(definition.get("$id")) != name
+                or definition.get("$schema") != "https://json-schema.org/draft/2020-12/schema"
+            ):
+                raise ValueError("Invalid schema identity or dialect")
+            refs = tuple(dict.fromkeys(_references(definition, root=True)))
+            Draft202012Validator.check_schema(definition)
+            resources[definition["$id"]] = Resource.from_contents(definition)
+            references[name] = refs
+            pending.extend(_KINDS_BY_ID[r.partition("#")[0]] for r in refs if not r.startswith("#"))
+
+        # Registry is immutable. Resolve even unused fragments before publishing,
+        # including self-references and references across contracts.
+        registry = self._registry.with_resources(resources.items())
+        validators = {}
+        for uri, resource in resources.items():
+            name = _KINDS_BY_ID[uri]
+            resolver = registry.resolver(uri)
+            for ref in references[name]:
+                if not isinstance(resolver.lookup(ref).contents, (dict, bool)):
+                    raise ValueError("Reference does not identify a schema")
+            validators[name] = Draft202012Validator(resource.contents, registry=registry)
+        self._registry = registry
+        self._validators.update(validators)
+
+
+_bundle = _Bundle()
 
 
 def schema(kind: str) -> dict[str, Any]:
     """Return a detached schema for inspection or documentation."""
-    return json_copy(_validator(_kind(kind)).schema)
+    return json_copy(_bundle.validator(_kind(kind)).schema)
 
 
 def _schema_location(error: ValidationError) -> tuple[str, str | None]:
@@ -208,7 +245,7 @@ def validate(kind: str, payload: dict[str, Any]) -> dict[str, Any]:
     value = json_copy(payload)
     if value.get("schema_version") != "1":
         raise ContractError(contract, "const", "schema_version", ("1",), code="unsupported_schema_version")
-    validator = _validator(contract)
+    validator = _bundle.validator(contract)
     errors = validator.iter_errors(value)
     error = next(errors, None)
     if error is not None:

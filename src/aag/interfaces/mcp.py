@@ -9,6 +9,7 @@ import inspect
 import re
 from collections.abc import Callable
 from contextvars import ContextVar
+from copy import deepcopy
 from functools import partial, wraps
 from pathlib import Path
 from typing import Annotated, Any, Literal, Protocol
@@ -233,11 +234,26 @@ def create_server(
     class GovernanceMCP(FastMCP):
         """Keep SDK registration, connection handling, argument binding and result conversion."""
 
+        _catalog = None
+
+        async def _prepare_catalog(self):
+            # The profile and registrations are fixed at creation. Publish only a
+            # complete projection, private to this server. The SDK may mutate results.
+            if self._catalog is None:
+                tools = await super().list_tools()
+                for tool in tools:
+                    tool.inputSchema = project_input(tool.name, tool.inputSchema, enabled, bound is not None)
+                self._catalog = tools
+
+        async def run_stdio_async(self):
+            # Build only the active contracts before accepting initialize.
+            # A first tools/list must not stall other requests on the event loop.
+            await self._prepare_catalog()
+            await super().run_stdio_async()
+
         async def list_tools(self):
-            tools = await super().list_tools()
-            for tool in tools:
-                tool.inputSchema = project_input(tool.name, tool.inputSchema, enabled, bound is not None)
-            return tools
+            await self._prepare_catalog()
+            return deepcopy(self._catalog)
 
         async def call_tool(self, name, arguments):
             known = name in signatures
