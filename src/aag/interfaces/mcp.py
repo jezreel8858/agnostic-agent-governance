@@ -97,8 +97,9 @@ def instructions(tools: set[str], *, bound=False, skill_scope: str | None = None
     if "work_context" in tools and not skill_scope:
         parts.append('Call work_context with request (schema_version "1", action list), then status with '
                      'a returned work_id. Empty is valid. Never create to probe or use a shell to guess inputs. '
-                     'Reuse returned contexts unchanged. Stop on ambiguity or a second conflict. '
-                     'Never guess sessions or fall back to the main checkout. Claim before edits.')
+                     'Stop on ambiguity or a second conflict. Never guess sessions or use the main checkout for edits. '
+                     'Follow targets[].next. Acquire only on next=claim. On next=continue verify scope and '
+                     'reuse the status context unchanged without another claim.')
     if "plan_status" in tools and not (bound and skill_scope):
         parts.append("Resume known plans via plan_status view=resume. Use plan_list only for discovery. "
                      "Use guidance for blockers. Revalidate handoff after context loss.")
@@ -414,6 +415,7 @@ def create_server(
     def work_context(request: dict[str, Any]) -> dict[str, Any]:
         """Start with list. Empty means no demands. For status use a returned work_id.
         Include your session_ref for worktree contexts. Never create to probe.
+        Check one project_ref with readiness or include it in status before editing.
         """
         if bound is not None and "window" not in request:
             request = {**request, "window": default_window}

@@ -72,6 +72,8 @@ def test_first_read_contract_in_new_window_and_unbound_catalog(profiles):
         plain = {tool.name: tool.description for tool in await unbound.list_tools()}
         assert "Required: work_context" not in plain["pending"]
         assert "explicit window" in plain["work_context"]
+        for server in (bound, unbound):
+            assert all(marker in server.instructions for marker in ("targets[].next", "next=claim", "next=continue"))
         for tool, args, code, hint in (
             ("work_context", {"request": {"action": "list"}}, "unsupported_schema_version", 'schema_version "1"'),
             ("work_context", {"request": {"schema_version": "1", "action": "status"}},

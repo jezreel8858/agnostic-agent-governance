@@ -27,8 +27,12 @@ the selection through a global registry or another server.
 
 Report the chosen directory and the post-application `worktree_check`.
 Separate estimated write access from proven writes. A configured directory
-does not establish a valid Git base in each project. For `missing_develop`
-ask the operator to make the required remote-tracking base available.
+does not establish a valid Git base in each project. Only for edit intent,
+use `work_context` with `action=readiness`, schema version `1` and one inventory
+`project_ref`, or add that reference to `status` for known work. Omit `window`
+on a bound server. For `missing_develop` ask the operator to refresh local
+`refs/remotes/origin/develop` with permission before creating a worktree.
+Local resolution cannot establish remote freshness or native write routing.
 Keep queries available. Never fetch, switch or create a branch, worktree,
 work item, reservation or session to demonstrate readiness.
 

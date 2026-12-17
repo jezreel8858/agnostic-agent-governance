@@ -53,6 +53,8 @@ def test_effects_require_a_bound_authorization_even_with_permissive_policy(host,
 def test_configuration_can_be_read_but_not_modified(host, target):
     policy = load_default_policy()
     assert evaluate(request(targets=(target,)), policy, host).status == "allow"
+    preimage = request(targets=(target,), parameters={"metadata_only": True})
+    assert evaluate(preimage, policy, host).reasons == ("protected_target",)
     operation = request("write", targets=(target,))
     result = evaluate(operation, policy, host, authorize(operation))
     assert result.status == "deny"

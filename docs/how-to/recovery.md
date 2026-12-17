@@ -4,35 +4,42 @@
 
 1. Interrompa edições nativas. Confira `aag workspace status --window JANELA`,
    `aag work sessions WORK --window JANELA` no terminal do operador e
-   `aag work status WORK --window JANELA --session-ref SESSION`. Use a
-   geração do titular original. Verifique o caminho e o HEAD. Se uma
+   `aag work status WORK --window JANELA --project-ref REF --session-ref SESSION`.
+   Confirme identidade, caminho, HEAD, geração e escopo. Se uma
    pasta deixou a janela, restaure a mesma raiz e sincronize o inventário.
-2. Salve o objeto `context` selecionado como JSON fora do projeto. Consulte
+2. Siga [`targets[].next`](parallel-work.md#decidir-sobre-a-reserva).
+   Em `continue`, reutilize o `context` do status sem outro `claim`. Confira
+   a proposta e seus efeitos antes de retomar. Adquira somente em `claim`.
+   Uma repetição idempotente preserva o pedido original inteiro, inclusive
+   a geração anterior à aquisição. Em `read_only`, limite-se às consultas.
+   Em `inspect`, pare e investigue sem reconstruir o contexto ou trocar IDs.
+3. Salve o objeto `context` selecionado como JSON fora do projeto. Consulte
    `aag --work-context FILE pending`. Para um run em curso ou incerto, use
    `reconcile`, `task reconcile` ou a resolução explícita documentada abaixo
    no mesmo contexto. O titular pode reconciliar após o prazo. O operador
    precisa conferir a evidência original antes de resolver. A passagem do
    tempo não libera o efeito. Não repita um envio ou um comando incerto.
-3. Após a reconciliação e a expiração, use `aag work recover WORK --window
+4. Em `reconcile_or_recover`, após reconciliação e expiração, o operador pode
+   usar `aag work recover WORK --window
    JANELA --project-ref REF --worktree-ref WT --session-ref NOVA --generation N`.
    Em transferência normal use `transfer`. Atualize o contexto. Em caso de
    conflito de revisão, releia o plano e confira fatos e inputs antes de
    registrar progresso. Não repita a implementação automaticamente.
-4. Para mudar o HEAD deliberadamente, libere antes a reserva, faça o commit e
+5. Para mudar o HEAD deliberadamente, libere antes a reserva, faça o commit e
    use [revalidate](worktrees.md). A troca de branch exige restaurar o vínculo
    original. Uma intenção incompleta deve ser inspecionada e retomada com o
    mesmo destino. Preserve modificações e bancos em caso de divergência.
 
 ### Reserva anterior sem identidade completa
 
-O diagnóstico `reservation_scope_unknown` indica que o índice não comprova
+Em `reconcile_or_release`, `reservation_scope_unknown` indica que o índice não comprova
 o alcance do pedido original. Preserve o banco e identifique o titular com
 `work sessions`. Use a sessão e a geração atuais para reconciliar qualquer
 efeito pendente, mesmo após expirar. Sem pendências, o titular pode usar
 `work release`. Se a sessão foi abandonada, o operador deve recuperar a
 reserva expirada com `work recover` antes de liberá-la. A recuperação
-conserva a restrição. Releia o status e faça um novo `claim` explícito
-para retomar a edição. Aprovações e fatos anteriores continuam no destino.
+conserva a restrição. Após liberar, releia o status. Somente em `next=claim`
+adquira uma nova reserva. Aprovações e fatos anteriores continuam no destino.
 
 ### Adoção interrompida com operação direta pendente
 
@@ -93,6 +100,26 @@ aplicação e usam o formato do respectivo host.
 | `runtime_probe_failed`, `mcp_probe_failed`, `mcp_probe_timeout` | Confira diretórios, espaço, processos e stdio e refaça apenas o [ensaio sintético](operational-readiness.md). |
 
 ## Tarefa bounded-change
+
+Em worktree coordenada, recupere `work status WORK --window JANELA
+--project-ref REF --session-ref SESSION`. Confira destino, revisão e geração.
+Use o [contexto exportado](parallel-work.md#operador-no-cmd-ou-git-bash)
+com `aag --work-context FILE task status TASK --revision N` em vez de
+selecionar o checkout principal. Mantenha o mesmo contexto nas demais
+operações. Preserve `task_id`, revisão e digest após perder a resposta MCP.
+
+| Última observação | Próximo passo |
+|---|---|
+| Pendente ou aprovada sem início | Inspecione a proposta e a aprovação. Só prossiga com a revisão exata autorizada e entradas intactas. |
+| Escrita incerta | Use `task_reconcile` no destino original. Compare os hashes. Não reenvie a escrita. |
+| Check em `running` | O operador investiga, confirma que o executor parou e usa `resolve` com o digest do run. Um relato manual não comprova sucesso observado. |
+| Checks observados sem conclusão | Confira os runs, o manifesto e o vínculo. Retome a tarefa autorizada para registrar a conclusão sem repetir filhos bem-sucedidos. |
+| Conclusão registrada | Confira a validade atual e os checks. Alterações posteriores exigem nova avaliação. |
+
+Para reverter um ensaio, compare os hashes atuais com as pós-imagens,
+restaure apenas os bytes sintéticos conhecidos e preserve qualquer divergência.
+Uma mudança governada de reversão requer proposta e autorização próprias.
+Não limpe o repositório nem apague worktrees ou bancos para retomar.
 
 Após perder contexto, use `aag plan status ID --view handoff --handoff ARQUIVO`
 ou localize o plano com `plan list`. Confira `changes`, `workspace_blocker`

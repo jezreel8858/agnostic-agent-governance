@@ -49,6 +49,35 @@ def linked(source, target, branch="feat/child"):
     )
 
 
+@pytest.mark.parametrize("packed", [False, True])
+def test_base_uses_only_exact_remote_commit_among_ambiguous_names(root, packed):
+    name = "refs/remotes/origin/develop"
+    expected = git(root, "show-ref", "--verify", "--hash", name)
+    git(root, "commit", "--allow-empty", "-m", "other commit")
+    git(root, "branch", name)
+    git(root, "tag", name)
+    if packed:
+        git(root, "pack-refs", "--all")
+    source = worktrees.inspect_checkout(root)
+    assert expected != source["head"]
+    assert worktrees.base_commit(source) == expected
+    assert linked(source, root.parent / "target")["head"] == expected
+
+
+def test_disappearing_exact_base_is_not_replaced_by_same_oid_branch(root):
+    source = worktrees.inspect_checkout(root)
+    name = "refs/remotes/origin/develop"
+    base = worktrees.base_commit(source)
+    git(root, "branch", name)
+    git(root, "update-ref", "-d", name)
+    target = root.parent / "target"
+    refs = git(root, "show-ref")
+    with pytest.raises(GovernanceError) as rejected:
+        worktrees.create_worktree(source, target, "topic", authorized=True, base=base)
+    assert rejected.value.code == "missing_develop"
+    assert git(root, "show-ref") == refs and not target.exists()
+
+
 def test_disjoint_content_same_repository_and_recovery(root, monkeypatch):
     path = Path("app/Main.java")
     source = worktrees.inspect_checkout(root / "app")

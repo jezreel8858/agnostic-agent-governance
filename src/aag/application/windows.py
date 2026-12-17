@@ -460,10 +460,13 @@ class Windows:
             report["admission_digest"] = None
         return report
 
-    def project(self, snapshot, ref):
+    def admitted(self, snapshot, ref):
         entry = snapshot["projects"].get(ref)
         require(entry and self._in_registry(entry), "project_not_in_window", "Select a project from this window")
-        return self._verify(snapshot, entry)
+        return entry
+
+    def project(self, snapshot, ref):
+        return self._verify(snapshot, self.admitted(snapshot, ref))
 
     def _verify(self, snapshot, entry):
         path = Path(entry["path"])

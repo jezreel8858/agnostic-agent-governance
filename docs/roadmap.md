@@ -26,6 +26,14 @@ publicação oficial e homologação operacional. A presença de código ou de u
 workflow de CI não comprova seu resultado. Identifique a revisão e os artefatos
 pelos commits e digests efetivamente conferidos.
 
+## Desenvolvimento governado de ponta a ponta
+
+A [issue #27](https://github.com/jezreel8858/agnostic-agent-governance/issues/27)
+reúne a prontidão focal, a tarefa delimitada em worktree e a retomada entre
+participantes. O [laboratório local](../examples/parallel/README.md) cobre Git,
+SQLite, CLI e MCP stdio. A [homologação por IDE](how-to/parallel-work.md#piloto-com-copilot)
+permanece pendente em IntelliJ IDEA e VS Code, inclusive o destino nativo.
+
 ## Situação da versão 0.2.0
 
 A versão candidata reúne a fundação e as entregas abaixo, já integradas em

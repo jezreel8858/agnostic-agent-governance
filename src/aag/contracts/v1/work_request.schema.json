@@ -48,7 +48,7 @@
       "maximum": 2147483647
     },
     "action": {
-      "enum": ["create","list","join","sessions","status","pause","resume","close","link","integration","import","handoff","claim","transfer","renew","release","recover"]
+      "enum": ["create","list","readiness","join","sessions","status","pause","resume","close","link","integration","import","handoff","claim","transfer","renew","release","recover"]
     },
     "request_id": {
       "type": "string",
@@ -195,6 +195,11 @@
       "required": []
     },
     {
+      "properties": {"action": {"const": "readiness"}},
+      "propertyNames": {"enum": ["action","schema_version","window","project_ref"]},
+      "required": ["project_ref"]
+    },
+    {
       "properties": {
         "action": {
           "const": "join"
@@ -212,7 +217,7 @@
         }
       },
       "propertyNames": {
-        "enum": ["action","schema_version","window","work_id","session_ref"]
+        "enum": ["action","schema_version","window","work_id","session_ref","project_ref"]
       },
       "required": ["work_id"]
     },
