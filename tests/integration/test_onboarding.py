@@ -1,0 +1,563 @@
+"""One CLI for preview, application, diagnostics and partial recovery on local files."""
+
+import asyncio
+import json
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+from test_workspace_discovery import inventory, repository
+
+from aag.adapters.storage.onboarding import OnboardingFiles, digest
+from aag.application.service import import_seeds, parallel_runtime, skill_library
+from aag.contracts.validation import validate
+from aag.domain.errors import GovernanceError
+from aag.domain.serialization import canonical_digest
+from aag.interfaces.cli import main
+from aag.interfaces.mcp import create_server
+from aag.packs import load_manifest
+
+
+@pytest.fixture
+def session(tmp_path, capsys, monkeypatch):
+    for key in ("AAG_CONFIG_FILE", "AAG_RUNTIME_DIR"):
+        monkeypatch.delenv(key, raising=False)
+    root = tmp_path.resolve()
+    workspace = root / "API café"
+    workspace.mkdir()
+    home = root / "user"
+    home.mkdir()
+    cli = ["--workspace", workspace]
+    options = ["--home", root / "tools", "--user-home", home, "--host", "copilot-jetbrains",
+               "--mcp-file", home / "mcp.json", "--instructions-file", home / "guide.md"]
+
+    def run(action, *args, status=0, prefix=cli, flags=options):
+        result = main(list(map(str, [*prefix, "onboard", action, *flags, *args])))
+        streams = capsys.readouterr()
+        assert result == status, (streams.err, streams.out[-700:])
+        return json.loads(streams.err)["error"]["code"] if status == 2 else json.loads(streams.out)
+
+    def apply(plan, *args, **kwargs):
+        return run("apply", *args, "--authorize", "--admit", "--plan-digest", plan["plan_digest"], **kwargs)
+
+    return run, apply, home, workspace, root / "tools"
+
+
+def test_first_run_is_bound_and_idempotent(session):
+    run, apply, home, workspace, tools = session
+    other = home / ".copilot/skills/independent/SKILL.md"
+    other.parent.mkdir(parents=True)
+    other.write_bytes(b"independent")
+    guide = home / "guide.md"
+    initial = b"\xef\xbb\xbf# Company\r\nPolicy\r\n"
+    guide.write_bytes(initial)
+    config = home / "mcp.json"
+    private = b'{"servers":{"legacy":{"command":"internal","env":{"TOKEN":"secret-canary"}}}}'
+    config.write_bytes(private)
+    inspection = run("inspect")
+    assert "configuration_missing" in inspection["diagnostics"]
+    plan = run("plan")
+    assert not tools.exists() and not list(workspace.iterdir()) and config.read_bytes() == private
+    assert plan["plan_digest"] == canonical_digest({k: v for k, v in plan.items() if k != "plan_digest"})
+    assert "secret-canary" not in json.dumps(plan)
+    assert plan["projects"][0]["status"] == "would_initialize"
+    assert run("apply", "--plan-digest", plan["plan_digest"], status=2) == "operator_authorization_required"
+    assert run("apply", "--plan-digest", plan["plan_digest"], "--authorize", status=2) == "admission_required"
+    assert apply(dict(plan, plan_digest="0" * 64), status=2) == "onboarding_changed"
+    assert not tools.exists()
+    result = apply(plan)
+    assert result["status"] == "applied" and result["generation"] == 2
+    assert guide.read_bytes().startswith(initial)
+    assert set(json.loads(config.read_bytes())["servers"]) == {"legacy", "aag"}
+    assert set(plan["skills"]) == {entry["id"] for entry in load_manifest()["skills"]}
+    assert other.read_bytes() == b"independent"
+    assert not (workspace / ".github").exists()
+    before = {p: p.stat().st_mtime_ns for p in map(Path, result["changed"])}
+    again = run("plan")
+    assert again["changes"] == [] and not again["admission_required"]
+    assert apply(again)["status"] == "unchanged"
+    assert all(p.stat().st_mtime_ns == value for p, value in before.items())
+    evidence = run("verify", status=0 if plan["environment"]["mcp"] else 1)["evidence"]
+    assert evidence["inventory"] and evidence["skills"] == "verified"
+    assert evidence["load_observed"] == evidence["transport"] == evidence["host_call"] == "not_verified"
+    with pytest.raises(GovernanceError):
+        validate("onboarding_plan", dict(plan, unexpected=True))
+    with pytest.raises(GovernanceError):
+        validate("onboarding_verification", {"schema_version": "1"})
+    db = next((tools / "runtime").rglob("runs.sqlite3"))
+    old_id = db.stat().st_ino
+    guide.write_bytes(guide.read_bytes() + b"\r\nPersonal notes")
+    rollback = run("rollback", "--run-id", result["run_id"], "--authorize", status=1)
+    assert rollback["conflicts"] == [str(guide)]
+    assert db.stat().st_ino == old_id and guide.read_bytes().endswith(b"Personal notes")
+    assert other.exists() and config.read_bytes() == private
+
+
+def test_query_readiness_is_independent_of_worktree_configuration(session):
+    run, apply, _, project, home = session
+    plan = run("plan")
+    assert "worktree_dir_missing" in plan["remediation"]
+    suggestion = Path(plan["readiness"]["worktree_suggestion"])
+    assert not suggestion.exists() and not suggestion.is_relative_to(project)
+    apply(plan)
+    config = home / "config/config.toml"
+    original = config.read_bytes()
+    db = home / "runtime/state/coordination.sqlite3"
+    before = db.read_bytes()
+    for value, expected in ((None, "missing"), (project / "trees", "invalid"),
+                            (config, "invalid"), (suggestion, "configured")):
+        selected = original + (f"\n[parallel]\nworktree_dir='{value}'\n".encode() if value else b"")
+        config.write_bytes(selected)
+        report = run("verify", status=0 if plan["environment"]["mcp"] else 1)
+        state = report["readiness"]
+        assert state["initialization"] == state["project_selection"] == "verified"
+        assert state["mcp"] == "not_verified"
+        assert state["planning"] == state["parallel_coordination"] == "configured"
+        assert state["worktree_dir"] == expected
+        if expected == "configured":
+            assert "worktree_suggestion" not in state
+            assert state["worktree_implementation"] == ("configured" if state["git_available"] else "blocked")
+        else:
+            assert state["worktree_implementation"] == "blocked"
+            assert "worktree_dir_" + expected in report["remediation"]
+        assert db.read_bytes() == before and not suggestion.exists() and config.read_bytes() == selected
+
+
+def test_partial_recovery_and_changed_file(session, monkeypatch):
+    run, apply, home, workspace, tools = session
+    plan = run("plan")
+    guide = home / "guide.md"
+    guide.write_bytes(b"local")
+    assert apply(plan, status=2) == "onboarding_changed"
+    assert not tools.exists()
+    original = OnboardingFiles.write
+
+    def interrupt(self, change):
+        if change["kind"] == "instructions":
+            guide.write_bytes(b"concurrent")
+        original(self, change)
+
+    plan = run("plan")
+    with monkeypatch.context() as context:
+        context.setattr(OnboardingFiles, "write", interrupt)
+        partial = apply(plan, status=1)
+    assert partial["status"] == "incomplete" and partial["conflicts"] == ["onboarding_changed"]
+    assert guide.read_bytes() == b"concurrent" and not (workspace / ".aag/project.yaml").exists()
+    restored = run("rollback", "--run-id", partial["run_id"], "--authorize", status=1)
+    assert restored["conflicts"] == [str(guide)]
+    assert restored["changed"] and guide.read_bytes() == b"concurrent"
+    assert not list(home.rglob("SKILL.md"))
+    assert apply(run("plan"))["status"] == "applied"
+
+
+def test_assisted_inventory_focal_repair_and_stale_selection(session):
+    run, apply, home, workspace, tools = session
+    extra = workspace.parent / "other"
+    excluded = workspace.parent / "excluded"
+    for path in (extra, excluded):
+        subprocess.run(["git", "init", "-q", str(path)], check=True)
+    opts = ["--root", workspace, "--root", extra, "--alias", f"other={extra}"]
+    plan = run("plan", *opts)
+    assert plan["admission_digest"] and {row["path"] for row in plan["projects"]} == {str(workspace), str(extra)}
+    assert apply(plan, *opts, "--root", excluded, status=2) == "onboarding_changed"
+    assert not tools.exists()
+    result = apply(plan, *opts)
+    assert result["generation"] == 2 and not (excluded / ".aag").exists()
+    snapshot = parallel_runtime("default", config_file=tools / "config/config.toml").windows.selected()
+    assert len(snapshot["projects"]) == 2
+    reference = next(home.rglob("plan-contract.md"))
+    original = reference.read_bytes()
+    reference.unlink()
+    repair = run("plan")
+    assert len(repair["changes"]) == 1 and not repair["admission_required"]
+    assert apply(repair)["changed"] == [str(reference)]
+    assert reference.read_bytes() == original
+    reference.write_bytes(b"private edit")
+    assert run("plan", status=1)["conflicts"]
+    assert reference.read_bytes() == b"private edit"
+
+
+def roots(*folders):
+    return [item for path in folders for item in ("--root", path)]
+
+
+@pytest.mark.parametrize(("root_end", "alias_end"), [
+    ("", ""), ("/", ""), ("", "/"), ("/", "/"), ("/.", "/./"),
+])
+def test_cli_alias_matches_root_spelling(session, root_end, alias_end):
+    run, _, _, a, _ = session
+    plan = run("plan", "--root", f"{a}{root_end}", "--alias", f"portal={a}{alias_end}")
+    assert [(row["path"], row["alias"]) for row in plan["projects"]] == [(str(a), "portal")]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Native Windows paths")
+@pytest.mark.parametrize(("root", "alias"), [
+    ("forward", "forward"), ("native", "forward"), ("forward", "native"),
+    ("native", "drive"), ("drive", "case"), ("case", "native"),
+])
+def test_windows_alias_paths_share_the_reviewed_plan(session, root, alias):
+    run, _, _, a, _ = session
+    paths = {"native": str(a), "forward": a.as_posix(),
+             "drive": a.drive.swapcase() + str(a)[2:], "case": str(a.with_name("api CAFÉ"))}
+    plan = run("plan", "--root", a, "--alias", f"portal={a}")
+    equivalent = run("plan", "--root", paths[root], "--alias", f"portal={paths[alias]}")
+    assert equivalent["plan_digest"] == plan["plan_digest"]
+
+
+def test_cli_equivalent_roots_preserve_active_alias_contexts(session):
+    run, apply, _, a, tools = session
+    b = repository(a.parent / "Outra equipe" / a.name)
+    names = {"portal": str(a), "worker": str(b)}
+    original = [*roots(a, b), "--alias", f"portal={a}", "--alias", f"worker={b}"]
+    initial = run("plan", *original)
+    assert apply(initial, *original)["generation"] == 2
+    runtime = parallel_runtime(config_file=tools / "config/config.toml", workspace=a)
+    first = runtime.windows.selected()
+    inventory = json.loads(Path(first["inventory"]).read_bytes())
+    assert {r["alias"]: r["path"] for r in inventory["folders"]} == names
+    contexts = {r["alias"]: r["context"] for r in runtime.windows.inventory(first)["projects"]}
+    assert contexts.keys() == names.keys()
+    assert {c["project_ref"] for c in contexts.values()} == first["projects"].keys()
+    assert all(c["inventory_generation"] == 2 for c in contexts.values())
+
+    other = b.with_name("api CAFÉ") if os.name == "nt" else b
+    reordered = [*roots(f"{other.as_posix()}/", f"{a}/."), "--alias", f"worker={b}/",
+                 "--alias", f"portal={a.parent.as_posix()}/./{a.name}/"]
+    again = run("plan", *reordered)
+    assert again["plan_digest"] == run("plan", *original)["plan_digest"]
+    assert not again["changes"] and not again["admission_required"]
+    assert {r["alias"]: r["path"] for r in again["projects"]} == names
+    result = run("apply", *reordered, "--authorize", "--plan-digest", again["plan_digest"])
+    assert result["status"] == "unchanged" and result["run_id"] is None and result["generation"] == 2
+    assert runtime.windows.selected() == first
+    for alias, context in contexts.items():
+        assert str(runtime.route(context).workspace) == names[alias]
+
+
+def test_cli_rejects_duplicate_or_unselected_alias_paths(session):
+    run, _, _, a, tools = session
+    b = repository(a.parent / "Other" / a.name)
+    options = ["--root", a, "--alias", f"portal={a}"]
+    for duplicate in (f"{a}/", f"{a}/.", a.with_name("api CAFÉ") if os.name == "nt" else a):
+        assert run("plan", *options, "--root", duplicate, status=2) == "invalid_workspace_inventory"
+        assert run("plan", *options, "--alias", f"other={duplicate}", status=2) == "workspace_alias_conflict"
+    for path in (b, a.name, f"{a}/../{a.name}"):
+        assert run("plan", "--root", a, "--alias", f"portal={path}", status=2) == "invalid_workspace_inventory"
+    if os.name != "nt":
+        other_case = a.with_name("api CAFÉ")
+        assert run("plan", "--root", a, "--alias", f"portal={other_case}", status=2) == "invalid_workspace_inventory"
+    assert not tools.exists()
+
+
+def test_cli_alias_does_not_bypass_root_checks(session):
+    run, _, _, a, tools = session
+    for path in (a.name, f"{a}/../{a.name}", a / ".git"):
+        assert run("plan", "--root", path, "--alias", f"portal={path}/", status=2) == "unsafe_onboarding_path"
+    link = a.parent / "redirect"
+    if os.name == "nt":
+        import _winapi
+
+        _winapi.CreateJunction(str(a), str(link))
+    else:
+        link.symlink_to(a, target_is_directory=True)
+    assert run("plan", "--root", link, "--alias", f"portal={link}/", status=2) == "discovery_link_rejected"
+    assert run("plan", "--root", a, "--alias", f"portal={link}", status=2) == "invalid_workspace_inventory"
+    assert not tools.exists() and not list(a.iterdir())
+
+
+@pytest.mark.parametrize("count", [2, 11])
+def test_reordered_private_roots_preserve_aliases_without_writes(session, count):
+    run, apply, _, a, tools = session
+    others = [repository(a.parent / f"repo-{i}") for i in range(1, count)]
+    names = ["--alias", f"api={a}", "--alias", f"web={others[-1]}"]
+    options = [*roots(*others, a), *names]
+    plan = run("plan", *options)
+    assert apply(plan, *options)["generation"] == 2
+    config = tools / "config/config.toml"
+    window = parallel_runtime(config_file=config, workspace=a).windows
+    first = window.selected()
+    stamps = {p: p.stat().st_mtime_ns for p in tools.rglob("*") if p.is_file()}
+    reverse = [*roots(a, *reversed(others)), *names]
+    again = run("plan", *reverse)
+    assert not again["admission_required"] and not again["changes"]
+    assert again["plan_digest"] == run("plan", *options)["plan_digest"]
+    assert again["anchor"] == str(a) and len(again["projects"]) == count
+    aliases = {row["path"]: row["alias"] for row in again["projects"]}
+    assert aliases[str(a)] == "api" and aliases[str(others[-1])] == "web"
+    result = run("apply", *reverse, "--authorize", "--plan-digest", again["plan_digest"])
+    assert result["status"] == "unchanged" and result["run_id"] is None and result["generation"] == 2
+    assert stamps == {p: p.stat().st_mtime_ns for p in tools.rglob("*") if p.is_file()}
+    assert first == window.selected()
+    if count == 11 and plan["environment"]["mcp"]:
+        from test_mcp_windows import call
+
+        async def check():
+            server = create_server(a, config_file=config, window="default")
+            await call(server, "workspace_roots", "inventory_restricted")
+            assert len((await call(server, "workspace_inventory", refresh=True))["projects"]) == 11
+
+        asyncio.run(check())
+
+
+def test_private_module_updates_keep_generation_and_pending_after_restart(session):
+    run, apply, _, a, tools = session
+    config = tools / "config/config.toml"
+    config.parent.mkdir(parents=True)
+    config.write_text(f"runtime_dir='{(tools / 'runtime').as_posix()}'\n"
+                      "[mcp]\ncapabilities=['parallel','collaboration','operations']\n", encoding="utf8")
+    subprocess.run(["git", "init", "-q", str(a)], check=True)
+    d = repository(a.parent / "D")
+    b, c = a / "B", a / "C"
+    b.mkdir()
+    c.mkdir()
+    initial = run("plan", *roots(a, d))
+    assert apply(initial, *roots(a, d))["generation"] == 2
+    window = parallel_runtime(config_file=config, workspace=a).windows
+    first = window.selected()
+    context = next(row["context"] for row in window.inventory(first)["projects"] if row["alias"] != "D")
+    if initial["environment"]["mcp"]:
+        server = create_server(a, config_file=config, window="default")
+    generations, decisions = [], []
+    for modules in ([b], [b, c], [c]):
+        options = roots(a, *modules, d)
+        plan = run("plan", *options)
+        assert [row["kind"] for row in plan["changes"]] == ["inventory"]
+        args = [*options, "--plan-digest", plan["plan_digest"]]
+        assert run("apply", *args, status=2) == "operator_authorization_required"
+        decisions.append(plan["admission_required"])
+        result = apply(plan, *options) if plan["admission_required"] else run("apply", *args, "--authorize")
+        generations.append(result["generation"])
+        assert result["status"] == "applied"
+        current = window.selected()
+        assert current["projects"] == first["projects"] and current["admitted"] == first["admitted"]
+        assert current["modules"] == {context["project_ref"]: [folder.name for folder in modules]}
+    assert generations == [2, 2, 2] and decisions == [False, False, False]
+    assert not any((folder / ".aag").exists() for folder in (b, c))
+    assert len(list(tools.rglob("runs.sqlite3"))) == 2
+    if initial["environment"]["mcp"]:
+        from test_mcp_windows import call
+
+        async def check():
+            for client in (server, create_server(a, config_file=config, window="default")):
+                assert not (await call(client, "pending", work_context=context))["items"]
+                result = await call(client, "workspace_inventory", observe="force", modules=True)
+                assert len(result["projects"]) == 2 and not result["observation"]["changed"]
+                assert ["C"] in result["observation"]["modules"].values()
+
+        asyncio.run(check())
+    # The first inventory already exists. Publishing the change still matters.
+    back = run("plan", *roots(d, a))
+    assert not back["changes"] and not back["admission_required"]
+    assert "inventory_update" in back["diagnostics"]
+    assert not run("verify", *roots(d, a), status=1)["evidence"]["inventory"]
+    assert run("apply", *roots(d, a), "--authorize", "--plan-digest", back["plan_digest"])["generation"] == 2
+    assert not window.selected().get("modules") and window.selected()["inventory"] == first["inventory"]
+
+
+def test_legacy_private_inventory_is_reused_only_with_verified_content(session):
+    run, apply, _, a, tools = session
+    d = repository(a.parent / "D")
+    args = [*roots(a, d), "--alias", f"front={d}"]
+    assert apply(run("plan", *args), *args)["status"] == "applied"
+    window = parallel_runtime(config_file=tools / "config/config.toml", workspace=a).windows
+    canonical = Path(window.selected()["inventory"])
+    legacy_d = d.with_name("d") if os.name == "nt" else d
+    rows = [{"path": str(legacy_d), "alias": "front"}, {"path": str(a)}]
+    raw = json.dumps({"folders": rows, "complete": True, "schema_version": "1"},
+                     ensure_ascii=False, sort_keys=True).encode()
+    legacy = canonical.with_name(digest(raw) + ".json")
+    assert legacy != canonical
+    legacy.write_bytes(raw)
+    assert window.sync(source="inventory", inventory=legacy)["complete"]
+    previous = window.selected()
+    plan = run("plan", *args)
+    assert not plan["changes"] and not plan["admission_required"]
+    assert apply(plan, *args)["status"] == "unchanged" and window.selected() == previous
+    legacy.write_bytes(raw + b" ")
+    assert run("plan", *args, status=2) == "inventory_conflict"
+    assert window.selected() == previous
+
+
+def test_private_selection_still_requires_review_for_projects_and_policy(session):
+    run, apply, _, a, tools = session
+    d = repository(a.parent / "D")
+    initial = roots(a)
+    assert apply(run("plan", *initial), *initial)["generation"] == 2
+    runtime = parallel_runtime(config_file=tools / "config/config.toml", workspace=a)
+    window = runtime.windows
+    original = window.selected()
+    old = window.inventory(original)["projects"][0]["context"]
+    both = roots(a, d)
+    addition = run("plan", *both)
+    assert addition["admission_digest"] and addition["admission_required"]
+    assert apply(addition, *both)["generation"] == 3
+    active = window.selected()
+    with pytest.raises(GovernanceError) as failure:
+        runtime.route(old)
+    assert failure.value.code == "inventory_conflict"
+    removal = run("plan", *initial)
+    assert removal["removals"] == ["D"] and removal["admission_required"]
+    assert run("apply", *initial, "--authorize", "--plan-digest", removal["plan_digest"],
+               status=2) == "admission_required"
+    assert window.selected() == active
+    assert apply(removal, *initial)["generation"] == 4
+    restored = run("plan", *both)
+    assert restored["admission_required"] and not restored["admission_digest"]
+    assert restored["projects"][1]["status"] == "previously_admitted"
+    assert run("apply", *both, "--authorize", "--plan-digest", restored["plan_digest"],
+               status=2) == "admission_required"
+    assert apply(restored, *both)["generation"] == 5
+    assert window.selected()["projects"] == active["projects"]
+    copied = inventory(a.parent / "custom.json", a, d)
+    explicit = ["--inventory", copied]
+    policy = run("plan", *explicit)
+    assert policy["admission_required"] and apply(policy, *explicit)["generation"] == 6
+    change_source = [*explicit, "--source", "code-workspace"]
+    source = run("plan", *change_source)
+    assert source["admission_required"] and apply(source, *change_source)["generation"] == 7
+    assert apply(policy, *explicit, status=2) == "onboarding_changed"
+    fresh = run("plan", *both)
+    (d / ".git").rename(d / "original")
+    subprocess.run(["git", "init", "-q", str(d)], check=True)
+    assert apply(fresh, *both, status=2) == "onboarding_changed"
+    assert run("plan", *both, status=1)["suspended"] == [{"alias": "D", "reason": "checkout_changed"}]
+    assert window.selected()["generation"] == 7
+
+
+def test_pending_never_admitted_and_mcp_is_optional(session, monkeypatch):
+    run, apply, home, workspace, tools = session
+    missing = home / "missing"
+    opts = ["--root", workspace, "--root", missing]
+    pending = run("plan", *opts, status=1)
+    assert "inventory_incomplete" in pending["conflicts"]
+    assert apply(pending, *opts, status=2) == "onboarding_blocked"
+    assert not tools.exists()
+    monkeypatch.setattr("aag.adapters.onboarding.importlib.util.find_spec", lambda _: None)
+    monkeypatch.setenv("PATH", "")
+    plan = run("plan")
+    assert {"shell_path_differs", "mcp_extra_missing"} <= set(plan["diagnostics"])
+    assert not plan["environment"]["tools"]
+    assert apply(plan)["status"] == "applied"
+    assert run("verify", "--probe", status=1)["evidence"]["transport"] == "not_verified"
+
+
+def test_rejects_linked_host_file(session):
+    run, _, home, _, tools = session
+    source = home / "existing"
+    source.write_text("personal", encoding="utf-8")
+    os.link(source, home / "guide.md")
+    assert run("plan", status=2) == "discovery_link_rejected"
+    assert source.read_bytes() == b"personal" and not tools.exists()
+
+
+@pytest.mark.parametrize("target", ["home", "mcp", "env", "toml", "gitfile", "manifest", "descriptor"])
+def test_private_destinations_outside_every_checkout(session, monkeypatch, target):
+    run, _, user, workspace, home = session
+    other = workspace.parent / "Outro café"
+    other.mkdir()
+    for folder in (workspace, other):
+        subprocess.run(["git", "init", "-q", str(folder)], check=True)
+    if target == "gitfile":
+        (other / ".git").rename(other.parent / "git-data")
+        (other / ".git").write_text("gitdir: ../git-data\n", encoding="ascii")
+    elif target in {"manifest", "descriptor"}:
+        (other / ".git").rename(other.parent / "git-data")
+        (other / ".aag").mkdir()
+        (other / ".aag" / ("project.yaml" if target == "manifest" else "workspace.yaml")).touch()
+    private = other / "private"
+    (user / "mcp.json").write_bytes(b'{"servers":{"personal":{"env":{"TOKEN":"never-log-this"}}}}')
+    flags, prefix = ["--home", private], ["--workspace", workspace]
+    if target == "mcp":
+        flags = ["--mcp-file", private / "mcp.json"]
+    elif target == "env":
+        monkeypatch.setenv("AAG_RUNTIME_DIR", str(private))
+        flags = []
+    elif target == "toml":
+        cfg = user / "config.toml"
+        cfg.write_text("runtime_dir = '../Outro café/private'\n", encoding="utf8")
+        prefix.extend(["--config", cfg])
+        flags = []
+    assert run("plan", *flags, prefix=prefix, status=2) == "private_path_in_workspace"
+    assert not private.exists() and not home.exists() and not (workspace / ".aag").exists()
+    if (other / ".git").exists():
+        assert not subprocess.check_output(["git", "-C", str(other), "ls-files", "--others"])
+
+
+def test_checkout_created_between_plan_and_apply_leaves_no_receipt_or_backup(session):
+    run, apply, user, _, home = session
+    (user / "mcp.json").write_bytes(b'{"servers":{"other":{"env":{"TOKEN":"never-log-this"}}}}')
+    preview = run("plan")
+    assert "never-log-this" not in json.dumps(preview)
+    subprocess.run(["git", "init", "-q", str(home)], check=True)
+    assert apply(preview, status=2) == "private_path_in_workspace"
+    assert list(home.iterdir()) == [home / ".git"]
+    assert not subprocess.check_output(["git", "-C", str(home), "ls-files", "--others"])
+
+
+def test_existing_config_and_registered_ecosystem(session):
+    run, apply, home, workspace, tools = session
+    config = home / "operator.toml"
+    config.write_text(f"runtime_dir = 'runtime'\n[ecosystems.team.projects]\n"
+                      f"api = '{workspace.as_posix()}'\n[mcp]\ncapabilities = ['ecosystem'] # retained\n",
+                      encoding="utf-8-sig")
+    prefix = ["--ecosystem", "team", "--config", config]
+    extra = ["--anchor", workspace]
+    before = config.read_bytes()
+    plan = run("plan", *extra, prefix=prefix)
+    assert config.read_bytes() == before
+    result = apply(plan, *extra, prefix=prefix)
+    assert result["status"] == "applied" and b"# retained" in config.read_bytes()
+    assert run("plan", *extra, prefix=prefix)["changes"] == []
+    if plan["environment"]["mcp"]:
+        verified = run("verify", *extra, "--probe", prefix=prefix)
+        assert verified["status"] == "verified" and verified["evidence"]["calls"] == 4
+    run("rollback", *extra, "--run-id", result["run_id"], "--authorize", prefix=prefix)
+    assert config.read_bytes() == before
+
+
+def test_external_skills_require_current_exact_selection(session):
+    run, apply, home, workspace, tools = session
+    name = "mattpocock-tdd"
+    library = skill_library(tools / "runtime", workspace=workspace)
+    digest = import_seeds(library, name)["versions"][0]["digest"]
+    flags = ["--home", tools, "--user-home", home, "--host", "codex", "--scope", "project"]
+    selector = ["--skill", name + "@" + digest]
+    assert run("plan", *selector, flags=flags, status=2) == "skill_not_approved"
+    library.approve(name, digest, reviewed=True, accept_risks=True)
+    plan = run("plan", *selector, flags=flags)
+    assert not plan["conflicts"]
+    result = apply(plan, *selector, flags=flags)
+    path = workspace / ".agents/skills" / name / "SKILL.md"
+    assert path.is_file()
+    library.revoke(name, digest, "withdrawn")
+    assert run("verify", flags=flags, status=2) == "skill_revoked"
+    assert run("plan", "--skill", name + "@" + "0" * 64, flags=flags, status=2) == "skill_selection_changed"
+    run("rollback", "--authorize", "--run-id", result["run_id"], flags=flags)
+    assert not path.exists()
+
+
+def test_distinct_profiles_share_unchanged_files_and_restore_in_order(session):
+    run, apply, home, _, _ = session
+    first = apply(run("plan"))
+    raw = (home / "mcp.json").read_bytes()
+    flags = ["--window", "second", "--profile", "second"]
+    plan = run("plan", *flags)
+    assert not any(c["kind"] == "skill" for c in plan["changes"])
+    second = apply(plan, *flags)
+    assert set(json.loads((home / "mcp.json").read_bytes())["servers"]) == {"aag", "aag-second"}
+    run("rollback", *flags, "--run-id", second["run_id"], "--authorize")
+    assert (home / "mcp.json").read_bytes() == raw and not run("plan")["changes"]
+    run("rollback", "--run-id", first["run_id"], "--authorize")
+    assert not (home / "mcp.json").exists()
+
+
+def test_same_content_replacement_is_preserved(session):
+    run, apply, home, _, _ = session
+    result = apply(run("plan"))
+    path = home / "guide.md"
+    replacement = home / "replacement.md"
+    replacement.write_bytes(path.read_bytes())
+    replacement.replace(path)
+    restored = run("rollback", "--authorize", "--run-id", result["run_id"], status=1)
+    assert str(path) in restored["conflicts"] and path.exists()

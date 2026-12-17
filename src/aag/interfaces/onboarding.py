@@ -1,0 +1,58 @@
+"""CLI-only operator decisions. The agent can convey, never grant, authorization."""
+
+from pathlib import Path
+
+from aag.application.service import onboard
+from aag.domain.errors import GovernanceError
+
+
+def add_commands(commands, hosts):
+    actions = commands.add_parser("onboard", help="Prepare a governed host").add_subparsers(
+        dest="action", required=True)
+    for action in ("inspect", "plan", "apply", "verify", "rollback"):
+        child = actions.add_parser(action)
+        child.add_argument("--format", choices=("json", "human"), default="json")
+        child.add_argument("--host", required=True, choices=hosts)
+        child.add_argument("--scope", choices=("user", "project"), default="user")
+        child.add_argument("--profile", default="default")
+        child.add_argument("--window", default="default")
+        for name in ("home", "user-home", "anchor", "inventory", "executable",
+                     "skills-dir", "instructions-file", "mcp-file"):
+            child.add_argument("--" + name, type=Path)
+        child.add_argument("--source", choices=("registry", "inventory", "code-workspace", "jetbrains", "roots"))
+        child.add_argument("--allow", type=Path, action="append", default=[])
+        child.add_argument("--root", type=Path, action="append", default=[],
+                           help="Repeat for the complete reviewed selection including the anchor")
+        child.add_argument("--alias", action="append", metavar="NAME=PATH", default=[])
+        child.add_argument("--skill", action="append", metavar="ID@DIGEST")
+        if action == "verify":
+            child.add_argument("--probe", action="store_true", help="Test stdio with the invoking installation")
+        if action in {"apply", "rollback"}:
+            child.add_argument("--authorize", action="store_true", help="Operator decision for these changes")
+        if action == "apply":
+            child.add_argument("--plan-digest", required=True)
+            child.add_argument("--admit", action="store_true", help="Separate operator decision for reviewed inventory")
+        if action == "rollback":
+            child.add_argument("--run-id", required=True)
+
+
+def dispatch(args):
+    if args.project or args.work_context or (args.workspace and args.anchor):
+        raise GovernanceError("ambiguous_workspace", "Select a workspace or an ecosystem and anchor")
+    if args.ecosystem and not args.anchor:
+        raise GovernanceError("anchor_required", "Choose an explicit ecosystem anchor")
+    options = dict(vars(args), anchor=args.anchor or args.workspace or Path.cwd())
+    aliases = {}
+    for value in args.alias:
+        name, sep, raw = value.partition("=")
+        path = Path(raw)
+        if not sep or not name or path in aliases:
+            raise GovernanceError("workspace_alias_conflict", "Use one NAME=absolute-path per root")
+        aliases[path] = name
+    options["aliases"] = aliases
+    probe = None
+    if getattr(args, "probe", False):
+        from aag.interfaces.mcp import probe_window
+
+        probe = probe_window
+    return onboard(options, probe=probe)

@@ -1,9 +1,56 @@
 # Instalar e escolher os caminhos locais
 
+## Instalar pelo assistente no Windows x64
+
+Na versão em desenvolvimento após 0.2.0, o
+[instalador gráfico](windows-installer.md) dispensa terminal, Python prévio,
+pip e gerenciadores de pacotes. Use apenas o artefato autorizado para seu
+ambiente. A promoção oficial do EXE ainda está pendente.
+
+Escolha uma pasta local gravável e separada de projetos, outros ambientes e
+instalações. Selecione os clientes nos quais deseja preparar as skills. Após
+a validação, abra a IDE e prossiga no passo 3 abaixo. O assistente já inclui
+o pack com `initialize-aag` e suas referências. Sem cliente selecionado,
+execute o assistente novamente para preparar o perfil desejado.
+
+Para coexistir com uv, pipx, venv ou kit, mantenha a pasta e os dados
+separados. Para copiar o estado compatível, consulte o procedimento de
+migração no guia do assistente. Pare os escritores antes da cópia e confira
+a configuração da IDE na primeira janela.
+
+## Começar pela IDE
+
+Se seu canal aprovado disponibiliza uma versão com onboarding, use a
+[skill initialize-aag](initialize-aag.md). O bootstrap funciona antes do AAG
+e da conexão MCP. Os ZIPs de skills são novos nesta revisão e não fazem parte
+da release original v0.2.0.
+
+1. Obtenha `aag-initialize-skill-<versão>.zip` no canal aprovado da release
+   ou no catálogo interno da empresa. Confira o SHA-256 do arquivo por canal
+   independente, vinculado à versão e à revisão. Recuse qualquer divergência.
+   Uma distribuição corporativa pode fornecer a mesma pasta já verificada.
+2. Em uma pasta privada, extraia o diretório `initialize-aag` inteiro,
+   preservando `SKILL.md` e `references/`. Use a instalação nativa do cliente
+   se aceitar essa estrutura ou indique a pasta no mecanismo de descoberta
+   suportado. Evite cópias redundantes e preserve qualquer skill existente.
+3. Abra o projeto na IDE e solicite `/initialize-aag` onde houver esse atalho.
+   Também pode pedir “Use a skill initialize-aag para configurar o AAG”.
+   O agente confere a instalação, prepara a prévia e solicita as decisões
+   de escopo e permissões. Para diagnóstico, peça somente a inspeção.
+
+O arquivo `aag-skills-<versão>.zip` contém os diretórios canônicos completos
+para distribuição interna e instalação assistida. Verifique-o da mesma forma.
+Para instalar no escopo pessoal com os nomes protegidos pelo prefixo do AAG,
+use o onboarding. Não extraia esse pacote diretamente sobre skills pessoais.
+Os ZIPs de skills contêm orientação. Para instalar o executável offline,
+use o assistente autorizado ou o kit Windows compatível descrito na opção B.
+
+## Escolher a instalação do executável
+
 Escolha **A** se um índice autorizado já oferece a versão, **B** se recebeu
-um ZIP de procedência confirmada ou **C** para desenvolver a partir do código.
-A primeira [publicação oficial](releases.md) ainda precisa de autorização e
-verificação. Os percursos A e B dispensam checkout. Use uma conta comum e
+um kit de procedência confirmada ou **C** para desenvolver a partir do código.
+Confira o [processo de publicação](releases.md) e a versão disponível no
+seu canal. Os percursos A e B dispensam checkout. Use uma conta comum e
 um diretório privado, local e gravável fora dos projetos.
 
 ## A. Instalar pelo nome com conexão
@@ -411,6 +458,9 @@ adicionais. Em `installation_conflict`, confira manualmente a sintaxe, o
 
 ## Atualizar e reverter o executável
 
+Para a instalação com `bin\aag.exe` abra o [assistente do Windows](windows-installer.md).
+Os comandos abaixo se aplicam ao modo gerenciado com `entry/`.
+
 Pare os servidores MCP e escritores antes da troca. Garanta que não há
 operações em curso. Passe a configuração e os overrides de runtime usados
 na operação. O exemplo usa um novo wheel previamente verificado.
@@ -513,6 +563,14 @@ O [fluxo de release](releases.md) exige disparo autorizado separado.
 PEP 503 local e exercita uv, pipx e pip. Com `--wheelhouse PASTA`, forneça
 as dependências MCP e o pip em wheels locais compatíveis. Para a prova do
 kit, use `--kit ZIP --sha256 DIGEST --shell cmd` em vez da wheelhouse.
+
+O percurso pelo índice com pip mínimo gera os dois ZIPs de skills e confere
+se cada entrada corresponde ao recurso declarado. Para conservá-los, informe
+`--skill-output DIRETÓRIO_NOVO` fora do projeto. Para reproduzir apenas essa
+etapa com o Python do wheel instalado, execute
+`python -I -B scripts/build_skills.py --output DIRETÓRIO_NOVO`. Compare os
+hashes retornados em dois destinos novos e privados. A geração local não
+confere procedência oficial aos arquivos.
 
 Acrescente `--kit-lifecycle` para testar a manutenção pelo ZIP com Git
 disponível. O CI faz essa prova em Windows 3.12 MCP com PowerShell 5.1.

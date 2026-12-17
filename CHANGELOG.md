@@ -3,6 +3,38 @@
 O histórico registra alterações observáveis e limites relevantes. Uma seção
 de versão não implica publicação automática em um registry.
 
+## Em desenvolvimento após 0.2.0
+
+- A F11 acrescenta observação sob demanda a `workspace_inventory`, com
+  cache curto por conexão, módulos opcionais e indicação de alvo. A
+  observação preserva admissões e reservas. `workspace sync --confirm`
+  permite confirmar a composição revisada sem novas admissões. A descoberta
+  JetBrains conserva vínculos ausentes da consulta à âncora.
+- Projetos retirados permanecem fora da seleção ativa até a readmissão
+  explícita. A reaparição por MCP conserva o histórico sem conceder acesso.
+- Reordenar `--root` no onboarding reutiliza o inventário privado. Atualizar
+  apenas os módulos do mesmo checkout preserva a geração e os contextos,
+  com autorização para publicar os metadados.
+
+- AAG-Onboarding acrescenta a skill autônoma `initialize-aag`, o pacote de
+  skills e os comandos `onboard inspect`, `plan`, `apply`, `verify` e `rollback`.
+  A instalação pessoal usa nomes próprios do AAG. Bundles de projeto conservam os IDs.
+- A janela opcional do MCP permite recuperar o inventário sem repetir
+  parâmetros. O roteamento vinculado valida a seleção do projeto.
+- A publicação futura verifica também os dois ZIPs de skills. Os controles de
+  publicação continuam separados da geração e dos testes.
+- O [instalador Windows x64](docs/how-to/windows-installer.md) inclui o
+  wheel candidato, MCP e CPython privado. A instalação por usuário prepara
+  as skills dos clientes selecionados. A primeira janela continua responsável
+  pelos projetos e pelo vínculo MCP. A manutenção preserva `bin/aag.exe` como
+  entrada estável. A assinatura e a promoção oficial do EXE estão pendentes.
+- O MCP vinculado limita descoberta, resolução e planos agregados ao
+  inventário atual do ecossistema na janela. O onboarding impede destinos
+  privados em outros checkouts e distingue consulta de edição em `readiness`.
+- O instalador recusa migração de estado vinculado à identidade local,
+  registra o progresso da remoção e confere os recursos compartilhados das
+  skills antes de voltar à versão anterior.
+
 ## 0.2.0 — Primeira versão distribuível
 
 Esta versão reúne as entregas integradas desde a fundação 0.1.0. A presença

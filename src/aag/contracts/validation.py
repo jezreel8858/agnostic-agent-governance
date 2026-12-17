@@ -16,12 +16,13 @@ from aag.domain.errors import GovernanceError
 from aag.domain.serialization import json_copy
 
 CONTRACT_KINDS = frozenset({
+    "onboarding_inspection", "onboarding_plan", "onboarding_result", "onboarding_verification",
     "verification_reuse",
     "plan_guidance", "plan_handoff", "handoff_check",
     "reviewed_document_ref", "memory", "specification",
     "engineering_risk",
     "workspace", "workspace_inventory", "work_handoff", "plan_transfer", "integration_report",
-    "work_context", "workspace_context", "work_request",
+    "work_context", "workspace_context", "workspace_observation", "work_request",
     "test_snapshot", "test_integrity",
     "behavior_corpus", "behavior_result",
     "operation_request", "policy", "host_capabilities", "authorization", "decision",

@@ -1,5 +1,38 @@
 # Contratos públicos
 
+## Onboarding v1
+
+O campo opcional `skills[].responsibility` no manifesto do pack descreve
+quando consultar uma skill. O cliente recebe a orientação de descoberta
+para o nome projetado. O ID interno e a política de aprovação são preservados.
+
+| Contrato | Semântica |
+|---|---|
+| [onboarding_inspection](../../src/aag/contracts/v1/onboarding_inspection.schema.json) | Ambiente observado, capacidade atual e proposta, destino, escopo, arquivos, seleção, problemas e integração assistida. |
+| [onboarding_plan](../../src/aag/contracts/v1/onboarding_plan.schema.json) | Prévia com SHA-256 do JSON canônico sem `plan_digest`. `inputs_digest` vincula entradas, saídas e inventário. `before=null` identifica criação. |
+| [onboarding_result](../../src/aag/contracts/v1/onboarding_result.schema.json) | Execução, arquivos alterados, conflitos e geração quando aplicável. `unchanged` dispensa novo recibo. `incomplete` pede reconciliação. |
+| [onboarding_verification](../../src/aag/contracts/v1/onboarding_verification.schema.json) | Evidências distintas para bytes, configuração de descoberta, inventário, transporte e observação nativa. |
+
+A decisão para aplicar arquivos é separada da admissão do conjunto exato.
+A CLI conserva o digest de admissão da prévia e o apresenta ao sincronizar.
+Nenhuma ferramenta MCP faz aprovação administrativa. O resultado local
+não atesta o carregamento nativo de uma skill nem a continuidade em outro chat.
+
+Na inspeção e no plano, `projects[].status=previously_admitted` identifica
+um vínculo histórico válido fora da seleção ativa. Readmiti-lo exige a
+decisão de admissão do onboarding. O diagnóstico `inventory_update` indica
+que a seleção de módulos do inventário privado precisa ser aplicada.
+Essa atualização preserva os contextos dos mesmos projetos.
+
+O campo opcional `readiness` é aditivo em inspeção, plano e verificação v1.
+`initialization`, `mcp` e `project_selection` distinguem `verified` de
+`not_verified`. `planning` e `parallel_coordination` informam configuração
+observada ou ausência de verificação. `worktree_implementation` também
+admite `blocked`. Consulte `git_available`, `coordination_index`,
+`worktree_dir` e a sugestão opcional `worktree_suggestion`. Nenhum desses
+campos autoriza efeitos. Um resultado geral `verified` continua descrevendo
+o onboarding e pode coexistir com edição bloqueada.
+
 ## Documentos de trabalho paralelo
 
 Os schemas fechados v1 são instalados com o pacote e aceitos por
@@ -10,6 +43,7 @@ referência exige conferência no serviço selecionado.
 |---|---|
 | [workspace](../../src/aag/contracts/v1/workspace.schema.json) | Descritor YAML v1 com âncora relativa e ID portátil. |
 | [workspace_inventory](../../src/aag/contracts/v1/workspace_inventory.schema.json) | Inventário explícito de pastas e sinal de cobertura. |
+| [workspace_observation](../../src/aag/contracts/v1/workspace_observation.schema.json) | Resumo de diferenças no campo `observation` da ferramenta MCP. Não altera `workspace_context`. |
 | [workspace_context](../../src/aag/contracts/v1/workspace_context.schema.json) | Seleção de projeto por janela e geração para leitura ou planejamento. |
 | [work_request](../../src/aag/contracts/v1/work_request.schema.json) | Ações e campos aceitos pelo serviço. O MCP oferece um subconjunto. |
 | [work_context](../../src/aag/contracts/v1/work_context.schema.json) | Seleção de demanda, sessão, projeto, worktree e gerações. |
@@ -49,6 +83,28 @@ Na [descoberta por MCP](../how-to/workspace-discovery.md), a atualização
 distingue `projects`, `candidates`, `pending`, `outside_policy` e `suspended`.
 `operator_action` orienta a prévia local quando houver candidatos. O digest
 confirmável vem da CLI. A alteração da composição revisada exige nova prévia.
+
+Em `observe="auto"` ou `"force"`, os contextos autorizados permanecem
+em `projects` e as suspensões em `suspended`. O objeto `observation` v1
+contém `source`, `coverage`, `available`, `cached`, `changed`, `issues`,
+`changes` e `operator_required`. A cobertura vale para a fonte consultada.
+Uma observação indisponível pode retornar `changed=false` sem comprovar
+estabilidade. Uma ausência parcial não encerra a autorização.
+
+| Evidência | Interpretação |
+|---|---|
+| `new_candidate`, `previously_admitted` | Rever nova admissão ou reativação de um vínculo. Nenhum desses itens fornece contexto. |
+| `module_added`, `module_removed` | Diferença em relação à sincronização, com contagem. A remoção exige cobertura completa. |
+| `not_observed` | Projeto ainda autorizado que faltou na resposta. Confira cobertura e disponibilidade. |
+| `identity_changed`, `ambiguous`, `outside_policy`, `pending`, `unavailable` | Verificar o código em `reason`. A observação não corrige o problema. |
+| `worktree` | Consultar `work_context` com a ação `status` da demanda e confirmar a worktree e a sessão. |
+
+`modules=true` acrescenta `modules`, que associa aliases a caminhos
+relativos observados. Quando o cliente indica um arquivo ou diretório
+local, `target` pode retornar `resolved` com um alias, `worktree` com
+`work_id` e `worktree_ref`, ou um impedimento. O agente seleciona o
+contexto de cada projeto solicitado em `projects`. Um alvo sinalizado
+como worktree exige a rota própria da demanda.
 
 Os schemas JSON Schema 2020-12 ficam em
 [`src/aag/contracts/v1/`](../../src/aag/contracts/v1/) e são distribuídos no

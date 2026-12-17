@@ -8,7 +8,7 @@ from .skill_paths import MAX_RESOURCE_BYTES, SnapshotLimits, check_path
 
 _ENTRY = "SKILL.md"
 _NOTICES = {"LICENSE", "ATTRIBUTION"}
-_CANONICAL = {"planning", "implementation", "code-review", "bounded-change"}
+_CANONICAL = {"planning", "implementation", "code-review", "bounded-change", "initialize-aag"}
 _REFERENCE = re.compile(r"(?:references/)?[A-Za-z0-9][A-Za-z0-9_-]*\.md")
 _LINK = re.compile(r"(?<![!\\])\[(?! )([^\[\]<>\n]{1,256})\]\(([^()\s]{1,240})\)")
 # str.isprintable excludes controls, bidi formatting and most zero-width characters.

@@ -1,0 +1,178 @@
+"""Observe the invoking installation and stage only lossless operator TOML edits."""
+
+import importlib.util
+import json
+import os
+import platform
+import re
+import shutil
+import sys
+from pathlib import Path
+
+from aag.adapters.installation import installation_origin
+from aag.adapters.storage.onboarding import checked, digest, read_file, writable
+from aag.adapters.storage.paths import config_location, parse_settings, private_path, runtime_paths
+from aag.adapters.storage.preflight import inspect_pack, parallel_readiness
+from aag.contracts.capabilities import groups, tool_names
+from aag.contracts.distribution import embedded_root, identity, provenance, standalone_entry
+from aag.contracts.validation import validate
+from aag.domain.errors import GovernanceError
+from aag.domain.work import require
+
+
+def _configuration(raw, runtime, ecosystem):
+    settings = parse_settings(raw or b"")
+    missing = [c for c in (["parallel", "ecosystem"] if ecosystem else ["parallel"])
+               if c not in groups(settings)]
+    if raw is None:
+        text = "runtime_dir = " + json.dumps(str(runtime), ensure_ascii=False) + "\n" if runtime else ""
+    else:
+        text = raw.decode("utf-8")
+    if not missing:
+        return raw, settings
+    nl = "\r\n" if "\r\n" in text else "\n"
+    # Preserve all other tables, comments and the exact pre-existing set of capabilities.
+    caps = [*groups(settings), *missing]
+    if "mcp" not in settings:
+        if raw is None:
+            caps = ["parallel", "collaboration"] + (["ecosystem"] if ecosystem else [])
+        text += (nl if text and not text.endswith("\n") else "") + "[mcp]" + nl
+        text += "capabilities = " + json.dumps(caps) + nl
+    else:
+        matches = list(re.finditer(r"(?m)^[ \t]*capabilities[ \t]*=[ \t]*(\[[^\]#\n]*\])", text))
+        require(len(matches) == 1, "mcp_capabilities_missing",
+                "Add required capabilities in the operator TOML and preview again")
+        start, end = matches[0].span(1)
+        text = text[:start] + json.dumps(caps) + text[end:]
+    updated = text.encode()
+    expected = {**settings, "mcp": {"capabilities": caps}}
+    if raw is None and runtime:
+        expected["runtime_dir"] = str(runtime)
+    require(parse_settings(updated) == expected, "mcp_capabilities_missing", "Review the operator TOML")
+    return updated, expected
+
+
+def _launcher(requested):
+    # Only the actual CLI or its interpreter is eligible for an active stdio probe.
+    if embedded_root():
+        stable = standalone_entry()
+        require(stable, "executable_mismatch", "Start the active standalone installation or repair it")
+        entry = checked(requested or stable)
+        return entry, [], entry.is_file() and os.access(entry, os.X_OK), entry == stable
+    invocation = Path(sys.argv[0]).absolute()
+    if invocation.name.lower() not in {"aag", "aag.exe"} or not invocation.is_file():
+        invocation = Path(sys.executable)
+    interpreter = Path(sys.executable).absolute()
+    entry = interpreter if invocation == interpreter else invocation.resolve(strict=True)
+    if requested:
+        entry = interpreter if requested == interpreter else checked(requested)
+    python = entry == interpreter
+    trusted = entry == invocation.resolve() or python
+    available = entry.is_file() and os.access(entry, os.X_OK)
+    return entry, ["-I", "-B", "-m", "aag"] if python else [], available, trusted
+
+
+def observe(options, anchor):
+    config, home = options.get("config"), options.get("home")
+    if home:
+        private_path(checked(home))
+    for key in ("mcp_file", "skills_dir", "instructions_file"):
+        if options.get(key) and (key == "mcp_file" or options["scope"] == "user"):
+            private_path(checked(options[key]))
+    if config is None and home and not os.getenv("AAG_CONFIG_FILE"):
+        config = home / "config" / "config.toml"
+    if config:
+        checked(config)
+    config = checked(config_location(config, os.environ))
+    require(not config.is_relative_to(anchor), "invalid_local_config", "Select an external operator file")
+    private_path(config)
+    runtime = options.get("runtime_dir")
+    if runtime:
+        private_path(checked(runtime))
+    elif os.getenv("AAG_RUNTIME_DIR"):
+        private_path(checked(Path(os.environ["AAG_RUNTIME_DIR"])))
+    raw = read_file(config)
+    previous = parse_settings(raw or b"")
+    configured = previous.get("runtime_dir")
+    if configured:
+        candidate = Path(configured).expanduser()
+        absolute = candidate if candidate.is_absolute() else config.parent / candidate
+        # setup writes ../runtime. Validate the ancestors on both sides of "..".
+        private_path(checked(Path(os.path.abspath(absolute))))
+        require(absolute.resolve() == Path(os.path.abspath(absolute)), "unsafe_onboarding_path",
+                "Runtime resolves to another destination")
+    if raw is None and not runtime and not os.getenv("AAG_RUNTIME_DIR") and home:
+        configured = str(home / "runtime")
+    paths = runtime_paths(runtime, config, configured, os.environ)
+    for path in (paths.state, paths.cache, paths.logs, paths.temporary, config):
+        checked(path)
+        require(not path.is_relative_to(anchor) and not anchor.is_relative_to(path),
+                "runtime_inside_workspace", "Keep settings and runtime outside the project")
+        private_path(path)
+    return paths, raw, previous
+
+
+def inspect_environment(options, paths, raw):
+    ecosystem = bool(options.get("ecosystem"))
+    command, args, available, trusted = _launcher(options.get("executable"))
+    problems = []
+    if not available:
+        problems.append("executable_missing")
+    elif not trusted:
+        problems.append("executable_mismatch")
+    if not all(writable(p) for p in (paths.state, paths.cache, paths.logs, paths.temporary)):
+        problems.append("runtime_unwritable")
+    evidence = inspect_pack()
+    mcp = importlib.util.find_spec("mcp") is not None
+    installed = installation_origin(declared=None)
+    found = shutil.which("aag")
+    environment = {
+        "os": platform.system(), "architecture": platform.machine(), "python": identity()["python"],
+        "interpreter": sys.executable, "executable": str(command), "available": available,
+        "executable_digest": digest(command.read_bytes()) if available and trusted else None,
+        "path_matches": bool(found and Path(found).resolve() == command),
+        "venv": sys.prefix != sys.base_prefix, "manager": installed["manager"],
+        "mcp": mcp, "build": provenance(), "pack": evidence, "tools": [
+            name for name in ("uv", "pipx", "git", "bash", "pwsh", "powershell", "cmd")
+            if shutil.which(name)
+        ],
+    }
+    runtime = paths.state.parent if paths.source != "platform" else None
+    candidate, settings = _configuration(raw, runtime, ecosystem)
+    selection = ["--ecosystem", options["ecosystem"]] if ecosystem else ["--workspace", str(options["anchor"])]
+    args += selection + ["--config", str(paths.config_file)]
+    if runtime:
+        args += ["--runtime-dir", str(runtime)]
+    args += ["mcp", "--window", options["window"], "--skill-scope", options["scope"]]
+    tools = tool_names(ecosystem, settings)
+    readiness = parallel_readiness(paths, parse_settings(raw or b""), [options["anchor"]])
+    return environment, candidate, settings, args, tools, problems, readiness
+
+
+def inventory_file(roots, aliases, state, window, *, previous, read):
+    """Keep an equivalent legacy file in place. Only recognize our content-addressed format."""
+    selection = {root: aliases.get(root) for root in roots}
+    if aliases.keys() - selection.keys() or len(selection) != len(roots):
+        raise GovernanceError("invalid_workspace_inventory", "Select each named path once")
+    entries = [{"path": str(root), **({"alias": name} if name else {})}
+               for root, name in selection.items()]
+    directory = state / "inventories" / window
+
+    def serialize(folders):
+        return json.dumps({"schema_version": "1", "complete": True, "folders": folders},
+                          ensure_ascii=False, sort_keys=True).encode()
+
+    raw = serialize(entries)
+    target = directory / (digest(raw) + ".json")
+    if previous and previous.parent == directory and re.fullmatch(r"[0-9a-f]{64}\.json", previous.name):
+        prior = read(previous)
+        if prior is not None:
+            require(digest(prior) == previous.stem, "inventory_conflict", "Restore the private inventory file")
+            data = validate("workspace_inventory", json.loads(prior))
+            if (prior == serialize(data["folders"])
+                    and all(Path(row["path"]).is_absolute() for row in data["folders"])):
+                previous_selection = {Path(row["path"]): row.get("alias") for row in data["folders"]}
+                if len(data["folders"]) == len(roots) and previous_selection == selection:
+                    return previous, prior, True
+                return target, raw, True
+    return target, raw, False

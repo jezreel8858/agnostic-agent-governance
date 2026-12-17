@@ -6,12 +6,15 @@ testes disponíveis e homologação operacional.
 
 | Preciso de… | Começar por |
 |---|---|
+| Instalar no Windows x64 sem terminal ou Python prévio | [Assistente gráfico em desenvolvimento](how-to/windows-installer.md) e [piloto corporativo](how-to/onboarding-pilot.md). |
+| Começar pelo agente da IDE | [Inicializar o AAG](how-to/initialize-aag.md) e [validar em um chat novo](how-to/onboarding-pilot.md). |
 | Um percurso completo executável | [Tutorial de alteração local](tutorials/local-change.md). |
 | Coordenar projetos com um servidor MCP | [Tutorial de ecossistemas](tutorials/ecosystem.md). |
 | Retomar um plano em outra sessão | [Colaboração por artefatos](tutorials/collaboration.md) e [pilotos em VS Code e IntelliJ](how-to/collaboration-pilots.md). |
 | Instalar pelo nome ou usar um kit corporativo offline | [Instalação e caminhos](how-to/installation.md). |
 | Verificar a instalação e preparar a IDE | [Prontidão operacional](how-to/operational-readiness.md). |
 | Descobrir projetos e módulos da IDE | [Configurar uma janela](how-to/workspace-discovery.md). |
+| Retomar o contexto após mudar de janela ou anexar projetos | [Observar as mudanças](how-to/workspace-discovery.md) e [validar no cliente](how-to/onboarding-pilot.md). |
 | Coordenar demandas e worktrees | [Trabalho paralelo](how-to/parallel-work.md), [worktrees](how-to/worktrees.md) e [planos e integração](how-to/parallel-plans.md). |
 | Retomar a entrega após compactação ou troca de modelo | [Continuidade](how-to/session-continuity.md) e [laboratório IntelliJ/Codex](how-to/evolution.md). |
 | Usar memória e especificações revisadas | [Documentos revisados](how-to/reviewed-documents.md). |

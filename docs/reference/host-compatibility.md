@@ -1,13 +1,29 @@
 # Compatibilidade dos hosts
 
+## Onboarding após 0.2.0
+
+As [projeções pessoais e os formatos de cada cliente](../how-to/host-bundles.md)
+usam um destino de descoberta por vez. No processo vinculado,
+`workspace_inventory()` usa a janela selecionada pelo operador e
+`refresh=false`. Operações de projeto exigem o contexto válido retornado
+para o alvo. O MCP só orienta a leitura da skill pertinente. O teste do
+[piloto](../how-to/onboarding-pilot.md) cobre o que depende do cliente,
+inclusive a superfície Copilot ativa, descoberta e permissões.
+
 ## Grupo MCP parallel
 
 O grupo é optativo. Cada chamada de projeto ganha o parâmetro opcional
 `work_context`. Em ecossistema continue fornecendo o mesmo `project_ref`
 externo. Duas chamadas na mesma conexão podem ter sessões diferentes.
 
-- `workspace_inventory(window, refresh)` lista projetos e seus contextos.
-  Solicitar atualização usa a fonte do operador, sem admitir novos caminhos.
+- `workspace_inventory(window, refresh, observe, modules, target)` lista
+  projetos e contextos. Os argumentos são opcionais. Por padrão
+  `observe="off"` mantém a consulta anterior. `refresh=true` pode
+  inicializar projetos autorizados e publicar a sincronização.
+  Use `observe="auto"` ou `"force"` separadamente de `refresh=true`
+  para [comparar sem publicar](configuration.md#observação-sob-demanda).
+  Apenas nesses dois modos é possível pedir `modules=true` ou informar
+  `target` com um caminho absoluto confiável. AAG não deduz o arquivo ativo.
 - `workspace_roots(window)` consulta `roots/list` se negociado. A lista é
   parcial. Consulte de novo após mudança das pastas. Nenhum agente recebe
   parâmetro de caminho para cadastrar raízes.
@@ -16,6 +32,14 @@ externo. Duas chamadas na mesma conexão podem ter sessões diferentes.
   `collaboration` e, ao referir documentos, `documents`. A configuração,
   admissão, preparação de worktrees, transferência, recuperação administrativa
   e aprovação de efeitos ficam no operador.
+
+O [protocolo de raízes MCP](https://modelcontextprotocol.io/specification/2025-11-25/client/roots)
+permite anunciar `roots.listChanged` e enviar `notifications/roots/list_changed`.
+No [FastMCP 1.30.0](https://github.com/modelcontextprotocol/python-sdk/blob/v1.30.0/src/mcp/server/fastmcp/server.py)
+avaliado, a API pública não expõe um receptor dessas notificações por conexão.
+A implementação consulta sob demanda. Use `force` diante de uma mudança
+durante o prazo do cache. A prova de transporte não homologa eventos ou
+foco de arquivo do IntelliJ, VS Code, Copilot CLI, Codex ou Claude Code.
 
 Confira os [contratos](contracts.md) e os
 [pilotos pendentes](../how-to/parallel-work.md#piloto-com-copilot).
@@ -134,10 +158,14 @@ Para conferir somente as cópias externas, `skills verify-bundle` aceita o
 | `copilot-jetbrains` | `.github/copilot-instructions.md`, `.github/skills/*/SKILL.md` | `.github/agents/aag-reviewer.agent.md` | `jetbrains-mcp.json`, objeto `servers`, para merge no editor da IDE |
 | `copilot-vscode` | `.github/copilot-instructions.md`, `.github/skills/*/SKILL.md` | `.github/agents/aag-reviewer.agent.md` | `.mcp.json` individual ou `mcp-config.json` de usuário para ecossistema, `mcpServers`, tipo `stdio` |
 
-Os arquivos são candidatos à instalação manual. Cada projeção distribui
-`planning`, `implementation`, `code-review` e `bounded-change`. A referência
-`planning/references/plan-contract.md` é distribuída junto à skill, com digest
-próprio. As [instruções de uso](../how-to/host-bundles.md) cobrem a leitura
+Os arquivos são candidatos à instalação manual. O pack 1.8.0 distribui cinco
+skills nas projeções de projeto. `planning` acompanha `references/plan-contract.md`
+e `implementation` inclui `references/parallel-work.md`. `code-review` e
+`bounded-change` têm somente o arquivo principal. A nova
+[`initialize-aag`](../how-to/initialize-aag.md) inclui cinco referências
+em `references/` (`installation.md`, `host-configuration.md`,
+`reconciliation.md`, `troubleshooting.md` e `verification.md`). Cada recurso tem digest próprio.
+As [instruções de uso](../how-to/host-bundles.md) cobrem a leitura
 explícita onde faltar descoberta automática. O perfil de revisão é opcional.
 
 Instale o extra `[mcp]` no ambiente do comando `aag` se usar MCP. Em modo
@@ -315,6 +343,12 @@ disponibilidade. Com colaboração, `ecosystem_plan_status(plan)` recebe o conte
 consulta o progresso dos planos referenciados, sem executar tarefas ou
 alterar registros de colaboração. A referência identifica o destino e
 nunca concede permissão.
+
+Com `--window`, as três ferramentas ficam limitadas à interseção entre o
+cadastro e os projetos disponíveis na geração atual da janela. Use a referência
+de `workspace_inventory` com o contexto correspondente. Um plano com uma
+referência externa, removida ou suspensa é recusado antes das leituras.
+Sem esse vínculo, a descoberta continua usando o cadastro do ecossistema.
 
 Nenhuma ferramenta aprova ou resolve administrativamente um efeito incerto.
 A reconciliação pode

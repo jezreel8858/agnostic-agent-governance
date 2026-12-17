@@ -1,5 +1,5 @@
 name: Exercise installed distributions
-description: Install the exact wheel by name, then build and test both native Windows kits.
+description: Install the exact wheel by name, exercise its skill archives and test both Windows kits.
 runs:
   using: composite
   steps:
@@ -43,11 +43,12 @@ runs:
         out = Path("proof")
         out.mkdir()
         check = [sys.executable, "scripts/distribution_check.py", "--wheel", str(wheel)]
+        skill_check = [*check, "--skill-output", str(out / "skills")]
         if official:
             with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as tmp:
                 subprocess.run([sys.executable, "-I", "-m", "pip", "download", "--only-binary=:all:",
                                 "--dest", tmp, f"{wheel}[mcp]", "pip>=23"], check=True)
-                subprocess.run([*check, "--wheelhouse", tmp], check=True)
+                subprocess.run([*skill_check, "--wheelhouse", tmp], check=True)
                 shell = {"ubuntu": "bash", "macos": "zsh", "windows": "cmd"}[system]
                 lifecycle = [sys.executable, "scripts/install_check.py", "--wheel", str(wheel),
                              "--wheelhouse", tmp, "--shell", shell]
@@ -55,7 +56,7 @@ runs:
                     lifecycle.append("--with-mcp")
                 subprocess.run(lifecycle, check=True)
         else:
-            subprocess.run(check, check=True)
+            subprocess.run(skill_check, check=True)
         kits = {}
         if system == "windows":
             for profile, shell in zip(PROFILES, SHELLS[py], strict=True):
@@ -72,4 +73,5 @@ runs:
                 require(digest(kit) == kits[kit.name], "Kit changed during test")
         require(digest(wheel) == sha, "Wheel changed during test")
         if official:
-            save(out / "report.json", proof(candidate(), system, py, sha, kits))
+            skills = {p.name: digest(p) for p in (out / "skills").iterdir()}
+            save(out / "report.json", proof(candidate(), system, py, sha, kits, skills))

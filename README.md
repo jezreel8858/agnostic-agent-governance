@@ -1,5 +1,34 @@
 # Agnostic Agent Governance (AAG)
 
+## Comece pela IDE
+
+**Na versão em desenvolvimento após 0.2.0**, o agente pode preparar o
+ambiente sem uma sequência de comandos manuais quando o host e as
+permissões permitirem.
+
+No **Windows x64**, o [instalador gráfico em desenvolvimento](docs/how-to/windows-installer.md)
+inclui Python privado, AAG, MCP e todas as skills canônicas. Após o download,
+a instalação por usuário funciona offline. Escolha a pasta e os clientes no
+assistente e comece pelo passo 2. O EXE de teste sem assinatura exige um
+ambiente autorizado. A publicação oficial continua pendente.
+
+1. Disponibilize a [skill initialize-aag](docs/how-to/initialize-aag.md) verificada uma vez.
+2. Abra o projeto principal na IDE.
+3. Peça ao agente que use a skill `initialize-aag`. Se o cliente suportar, use `/initialize-aag`.
+4. Confira os projetos, as mudanças e as permissões. Decida quais admitir.
+5. Reinicie o MCP se indicado e abra um chat novo para trabalhar.
+
+Em `onboard verify --probe`, confira `readiness`. A consulta pode funcionar
+com a edição em worktrees bloqueada. Se quiser editar, peça ajuda para
+configurar [um diretório externo de worktrees](docs/how-to/initialize-aag.md#prontidão-para-trabalhar).
+Em uma janela de ecossistema, a seleção fica limitada aos projetos registrados
+e admitidos nessa janela. Mantenha as configurações pessoais e o runtime
+fora de todos os repositórios.
+
+Para a distribuição **0.2.0**, siga a [instalação manual](docs/how-to/installation.md).
+O [piloto de onboarding](docs/how-to/onboarding-pilot.md) separa o teste
+local do transporte das evidências que exigem a IDE.
+
 **Governança local e portátil para engenharia de software assistida por IA.**
 
 Use a IDE, o agente e o modelo de sua escolha. O AAG complementa os recursos
@@ -52,6 +81,10 @@ instalar ou executar o núcleo; worktrees e operações que dependem de Git
 exigem o executável Git local.
 
 ### Windows corporativo offline
+
+O [guia do instalador](docs/how-to/windows-installer.md) descreve o novo
+percurso sem terminal e sem Python prévio. Se a organização distribui o
+kit ZIP, siga as instruções abaixo em uma pasta dedicada ao kit.
 
 Obtenha o kit Windows x64 do seu Python e perfil. **Antes de executar**,
 compare o SHA-256 do ZIP com o digest do canal aprovado independente seguindo
@@ -107,7 +140,7 @@ Não é necessário um script `.sh` para operar a CLI no Windows.
 | Continuidade de engenharia | Planos portáteis, progresso, elegibilidade, handoff, documentos revisados e reaproveitamento de verificações válidas. |
 | Vários projetos | Um runtime e MCP opcional, com seleção explícita e autorizações independentes por projeto. |
 | Desenvolvimento paralelo | Demandas, worktrees Git, participantes, reservas por geração e análise consultiva de integração. |
-| Descoberta de IDE | Cadastro por âncora e janela, agrupamento de módulos internos, descoberta optativa e admissão pelo operador. |
+| Descoberta de IDE | Comparação sob demanda entre a fonte da janela e os projetos autorizados, com módulos internos e admissão pelo operador. |
 | Integrações e skills | Projeções para os hosts, pack canônico e importação de skills externas com curadoria por digest. |
 | Conhecimento externo | Consulta governada a provedor opcional, fontes e revisões verificáveis, resposta consultiva e conferência focal de citações. |
 | Experiência operacional | Doctor, self-test, comparação de bundles, auditoria de skills e métricas locais opcionais. |
@@ -172,6 +205,13 @@ Escolha o guia correspondente à sua necessidade:
 ## Desenvolver em paralelo
 
 Configure a [janela da IDE](docs/how-to/workspace-discovery.md) uma vez.
+Em outro chat, peça “analise a integração entre A e D”. O agente pode
+recuperar os contextos e as mudanças com `workspace_inventory(observe="auto")`.
+Se abrir E, peça “inclua E na análise”. A skill `initialize-aag` orienta
+a conferir a fonte e revisar a seleção antes de admitir um novo projeto.
+Uma lista explícita continua restrita às pastas escolhidas. Quando faltar
+evidência da janela ou do alvo, o agente pede uma seleção assistida.
+
 O AAG agrupa módulos internos e mantém repositórios separados. Uma demanda
 pode atravessar sessões, projetos e modelos. Para editar, o operador prepara
 uma worktree por demanda e repositório. O índice local coordena os escritores

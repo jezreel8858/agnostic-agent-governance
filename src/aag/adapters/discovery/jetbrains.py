@@ -11,30 +11,61 @@ from aag.adapters.evidence.filesystem import MAX_FILE_BYTES
 from aag.domain.errors import GovernanceError
 
 
+def _path(item):
+    if isinstance(item, str):
+        return item
+    if isinstance(item, dict):
+        # IntelliJ VcsRoot documents the empty relative path as the project root.
+        keys = {"path", "rootPath", "pathRelativeToProject"} & item.keys()
+        if len(keys) == 1:
+            key = keys.pop()
+            return "." if key == "pathRelativeToProject" and item[key] == "" else item[key]
+    return None
+
+
+def _object(pairs):
+    value = dict(pairs)
+    if len(value) != len(pairs):
+        raise ValueError
+    return value
+
+
 def _paths(result, key: str, limit: int) -> tuple[list[str], list[str]]:
     if result.isError:
         return [], [f"{key}_unavailable"]
     data = result.structuredContent
     if data is None and len(result.content) == 1 and result.content[0].type == "text":
-        data = json.loads(result.content[0].text)
-    if isinstance(data, dict):
+        try:
+            data = json.loads(result.content[0].text, object_pairs_hook=_object)
+        except (ValueError, RecursionError):
+            return [], [f"{key}_unsupported"]
+    fields = {"repositories", "roots"} if key == "repositories" else {"modules"}
+    # Some servers wrap their typed result in a single MCP "result" property.
+    for depth in range(2):
+        if not isinstance(data, dict):
+            break
         if data.get("more") or data.get("truncated"):
             return [], [f"{key}_truncated"]
-        data = data.get(key, data.get("result"))
+        payloads = (fields | {"result"}) & data.keys()
+        if len(payloads) != 1:
+            return [], [f"{key}_unsupported"]
+        payload = payloads.pop()
+        data = data[payload]
+        if payload != "result" or depth:
+            break
     if not isinstance(data, list) or len(data) > limit:
         return [], [f"{key}_unsupported"]
     paths = []
     issues = set()
     for item in data:
-        values = []
         if key == "repositories":
-            if isinstance(item, str):
-                values = [item]
-            elif isinstance(item, dict):
-                values = [item.get("path", item.get("rootPath"))]
+            values = [_path(item)]
         elif isinstance(item, dict):
-            values = item.get("contentRoots", [])
-        if not isinstance(values, list) or not values or not all(isinstance(v, str) for v in values):
+            roots = item.get("contentRoots", [item])
+            values = [_path(root) for root in roots] if isinstance(roots, list) else []
+        else:
+            values = []
+        if not values or not all(isinstance(v, str) and v.strip() for v in values):
             issues.add(f"{key}_paths_missing")
             continue
         paths.extend(values)

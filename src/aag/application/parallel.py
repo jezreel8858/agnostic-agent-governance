@@ -286,10 +286,14 @@ class Parallel:
                 if mine and known_claim(lease) and lease["claim"]["plan"]:
                     target.update(plan=lease["claim"]["plan"], proposal=lease["claim"]["proposal"])
             except (OSError, GovernanceError) as exc:
+                if self.windows.bound and tree["worktree_ref"] not in visible_trees:
+                    continue
                 target.update(next="inspect", reason=getattr(exc, "code", "workspace_unavailable"))
             targets.append(target)
         # A link's resources may describe any of its dependencies. Keep it intact or omit it.
         projects = snapshot["projects"]
+        if self.windows.bound and work["links"]:
+            projects = {p["project_ref"] for p in self.windows.inventory(snapshot)["projects"]}
         work["links"] = [
             link for link in work["links"]
             if link["project_ref"] in projects
@@ -334,7 +338,15 @@ class Parallel:
 
     def _integration(self, snapshot, work, compare):
         targets = []
-        for item in [work, *(self.index.detail(snapshot, other) for other in compare)]:
+        works = [work, *(self.index.detail(snapshot, other) for other in compare)]
+        if self.windows.bound:
+            for item in works:
+                for tree in item["trees"]:
+                    self._visible(snapshot, tree)
+                for link in item["links"]:
+                    for ref in (link["project_ref"], *link.get("dependencies", ())):
+                        self.windows.project(snapshot, ref)
+        for item in works:
             for tree in item["trees"]:
                 target = {key: tree[key] for key in _KEYS}
                 try:

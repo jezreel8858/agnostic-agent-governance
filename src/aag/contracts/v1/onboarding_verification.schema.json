@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:onboarding-verification",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "action": {
+      "const": "verify"
+    },
+    "status": {
+      "enum": [
+        "verified",
+        "incomplete"
+      ]
+    },
+    "remediation": {"type": "object", "additionalProperties": {"type": "string"}},
+    "evidence": {
+      "type": "object",
+      "properties": {
+        "executable": {
+          "type": "boolean"
+        },
+        "configuration": {
+          "type": "boolean"
+        },
+        "skills": {
+          "enum": [
+            "verified",
+            "conflict",
+            "not_verified"
+          ]
+        },
+        "discovery": {
+          "enum": [
+            "configured",
+            "not_verified"
+          ]
+        },
+        "load_observed": {
+          "const": "not_verified"
+        },
+        "instructions": {
+          "type": "boolean"
+        },
+        "mcp_configured": {
+          "type": "boolean"
+        },
+        "inventory": {
+          "type": "boolean"
+        },
+        "transport": {
+          "enum": [
+            "verified",
+            "not_verified"
+          ]
+        },
+        "host_call": {
+          "const": "not_verified"
+        },
+        "new_chat": {
+          "const": "not_verified"
+        },
+        "calls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "duration_ns": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "executable",
+        "configuration",
+        "skills",
+        "discovery",
+        "load_observed",
+        "instructions",
+        "mcp_configured",
+        "inventory",
+        "transport",
+        "host_call",
+        "new_chat"
+      ],
+      "additionalProperties": false
+    },
+    "readiness": {"$ref": "urn:aag:contracts:v1:onboarding-inspection#/$defs/readiness"},
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "conflicts": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "$ref": "urn:aag:contracts:v1:onboarding-inspection#/$defs/change"
+      }
+    },
+    "assisted": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "action",
+    "status",
+    "remediation",
+    "evidence",
+    "diagnostics",
+    "conflicts",
+    "changes",
+    "assisted"
+  ],
+  "additionalProperties": false
+}

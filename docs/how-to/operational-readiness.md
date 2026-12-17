@@ -1,11 +1,28 @@
 # Preparar o AAG antes de abrir a IDE
 
+Com o [onboarding posterior a 0.2.0](initialize-aag.md), use primeiro
+`onboard inspect` com o perfil escolhido. Confira os códigos, a versão, o
+executável e a presença do extra. Use `verify --probe` depois de configurar
+a janela. O teste lança um processo novo e lê o inventário com os argumentos
+projetados. O cliente da IDE pode ter outro PATH, ambiente ou processo em cache.
+Registre a [prova de chat novo](onboarding-pilot.md) separadamente.
+Em `worktree_dir_missing` ou `worktree_dir_invalid`, a consulta pode prosseguir.
+Siga a [configuração assistida](initialize-aag.md#prontidão-para-trabalhar)
+antes de pedir uma worktree. O diagnóstico não cria branches ou reservas.
+
 Comece com a [instalação Windows](installation.md) em um diretório permitido.
 Use a conta que executará o servidor MCP. O exemplo usa o kit. Para uv,
 pipx ou venv, substitua `$aag` pelo caminho absoluto do comando instalado.
 Confira versão e revisão com o registro aprovado da instalação. A declaração
 local do build não autentica o arquivo recebido. Em uma instalação mínima, omita
 `--mcp` do diagnóstico. O transporte opcional será pulado no ensaio.
+
+Se usou o [assistente do Windows](windows-installer.md), substitua `$aag`
+abaixo por `D:\aag\bin\aag.exe` ou seu caminho real e confira o TOML da
+mesma pasta. Em `distribution`, exija `installation.manager=standalone`,
+o executável estável e o interpretador privado da versão ativa. Um
+comando diferente no PATH pode ser de outra instalação. Use o caminho
+absoluto da instalação escolhida também para o servidor MCP.
 
 ~~~powershell
 $aag = 'D:\aag\entry\Scripts\aag.exe'

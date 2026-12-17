@@ -377,6 +377,44 @@ async def server(config, roots=None):
             yield call
 
 
+def test_observed_worktree_preserves_demand_and_lease_across_project_absence(tmp_path):
+    runtime, refs, config = setup(tmp_path, multi=True)
+    tree, = create(runtime, "REOPEN", refs["B"])
+    owner = runtime.request(participant(tree, "agent"))["session_ref"]
+    runtime.request(request("claim", **binding(tree), generation=0, session_ref=owner))
+    status = request("status", work_id=tree["work_id"], session_ref=owner)
+    original = runtime.request(status)
+    window = runtime.windows
+    snapshot = window.selected()
+    active = Path(tree["path"]) / "answer.txt"
+    source = tmp_path / "demo.code-workspace"
+    previous = source.read_bytes()
+    source.write_text(json.dumps({"folders": [{"path": "A"}, {"path": tree["path"]}]}), encoding="utf8")
+    result = window.observe(snapshot, window.capture(snapshot), target=str(active))
+    assert result["observation"]["target"] == {
+        "alias": "B", "status": "worktree", "worktree_ref": tree["worktree_ref"], "work_id": tree["work_id"]}
+    assert not any(item["status"] == "new_candidate" for item in result["observation"]["changes"])
+    assert len(result["projects"]) == 3 and runtime.request(status) == original
+    assert not window.sync(dry_run=True)["admission_digest"]
+    from aag.application.service import parallel_runtime
+
+    empty = parallel_runtime("fresh", config_file=config).windows
+    empty.setup(tmp_path / "A")
+    preview = empty.sync(source="code-workspace", inventory=source, dry_run=True)
+    assert not preview["admission_digest"]
+    assert any(row.get("reason") == "work_context_required" for row in preview["projects"])
+    source.write_text('{"folders":[{"path":"A"}]}', encoding="utf8")
+    window.sync(confirm=window.sync(dry_run=True)["selection_digest"])
+    current = window.selected()
+    hidden = window.observe(current, window.capture(current), target=str(active))
+    assert tree["worktree_ref"] not in str(hidden) and tree["work_id"] not in str(hidden)
+    source.write_bytes(previous)
+    window.sync(confirm=window.sync(dry_run=True)["selection_digest"])
+    recovered = runtime.request(status)
+    for key in ("work_id", "worktree_ref", "project_ref", "revision", "session_ref", "generation"):
+        assert recovered["targets"][0]["context"][key] == original["targets"][0]["context"][key]
+
+
 def test_shared_work_only_discloses_targets_and_links_in_the_selected_window(tmp_path, monkeypatch):
     from aag.application.service import Ecosystem
     from aag.interfaces.presentation import human

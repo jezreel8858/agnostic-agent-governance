@@ -31,7 +31,7 @@ from aag.contracts.capabilities import PLAN_STATUS_VIEWS
 from aag.contracts.distribution import VERSION, identity, provenance
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
-from aag.interfaces import documents, hosts, installation, parallel
+from aag.interfaces import documents, hosts, installation, onboarding, parallel
 from aag.interfaces.observations import Observation
 from aag.interfaces.presentation import human
 
@@ -65,6 +65,7 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     parallel.add_commands(parser, commands, _output)
     installation.add_commands(commands)
+    onboarding.add_commands(commands, HOST_TARGETS)
     distribution = commands.add_parser("distribution", help="Show local build and installation evidence")
     distribution.add_argument("--manager", choices=("uv", "pipx", "pip"),
                               help="Operator declaration for guidance only")
@@ -168,7 +169,9 @@ def _parser() -> argparse.ArgumentParser:
     status.add_argument("--record-id")
     status.add_argument("--export", choices=("json", "markdown"))
     _skill_commands(commands.add_parser("skills", help="Manage optional operator guidance"))
-    commands.add_parser("mcp", help="Serve the optional MCP stdio transport")
+    server = commands.add_parser("mcp", help="Serve the optional MCP stdio transport")
+    server.add_argument("--window", help="Bind this process to a configured workspace window")
+    server.add_argument("--skill-scope", choices=("user", "project"), help="Use projected skill names")
     return parser
 
 
@@ -253,6 +256,8 @@ def _load(path: Path) -> dict:
 
 
 def _dispatch(args: argparse.Namespace) -> dict | None:
+    if args.command == "onboard":
+        return onboarding.dispatch(args)
     if args.work_context is not None:
         from aag.contracts.validation import validate as validate_context
 
@@ -326,7 +331,7 @@ def _dispatch(args: argparse.Namespace) -> dict | None:
         if args.command == "mcp":
             from aag.interfaces.mcp import serve
 
-            serve(ecosystem=eco)
+            serve(ecosystem=eco, window=args.window, skill_scope=args.skill_scope)
             return None
         if args.project is None:
             raise GovernanceError("project_required", "Use --project with a reference from projects")
@@ -341,7 +346,10 @@ def _dispatch(args: argparse.Namespace) -> dict | None:
     if args.command == "mcp":
         from aag.interfaces.mcp import serve
 
-        serve(workspace_root(workspace), runtime_dir=args.runtime_dir, config_file=args.config)
+        if args.window is not None and args.workspace is None:
+            raise GovernanceError("workspace_required", "Bind a window with --workspace or --ecosystem")
+        serve(workspace_root(workspace), runtime_dir=args.runtime_dir, config_file=args.config,
+              window=args.window, skill_scope=args.skill_scope)
         return None
     service = GovernanceService(workspace, runtime_dir=args.runtime_dir, config_file=args.config)
     result = _project_command(args, service)
@@ -431,7 +439,7 @@ def main(argv: list[str] | None = None) -> int:
     action = next((getattr(args, field) for field in ("action", "task_command", "consultation_action",
                                                        "skill_action", "plan_action", "host_action") if hasattr(args, field)), "")
     trace = Observation("cli", ".".join(filter(None, (args.command, action))))
-    if args.command not in {"doctor", "self-test", "diagnostics", "setup", "upgrade", "rollback", "uninstall",
+    if args.command not in {"doctor", "self-test", "diagnostics", "setup", "upgrade", "rollback", "uninstall", "onboard",
                             "distribution", "mcp", "validate", "review-tests", "init", "bind-legacy-state", "workspace"}:
         if getattr(args, "host_action", None) != "diff" and getattr(args, "skill_action", None) != "audit":
             trace.sink = observation_sink(args.runtime_dir, args.config, args.workspace, args.ecosystem)

@@ -10,7 +10,7 @@ import pytest
 from aag.adapters.hosts import TARGETS, compatibility_report, ecosystem_bundle, project_bundle
 from aag.contracts.capabilities import tool_names
 from aag.domain.errors import GovernanceError
-from aag.packs import read_pack_file
+from aag.packs import load_manifest, read_pack_file
 
 
 @pytest.fixture
@@ -190,7 +190,10 @@ def test_projected_skills_are_self_contained_and_references_stay_progressive(tmp
     folder = {"codex": ".agents", "claude": ".claude"}.get(target, ".github")
     entry = "AGENTS.md" if folder != ".github" else ".github/copilot-instructions.md"
     instructions = (output / entry).read_text(encoding="utf-8")
-    for role in ("planning", "implementation", "bounded-change", "code-review"):
+    assert 'workspace_inventory(observe="auto")' in instructions
+    assert 'observe="force"' in instructions and "inventory_conflict" in instructions
+    for item in load_manifest()["skills"]:
+        role = item["id"]
         skill = f"{folder}/skills/{role}/SKILL.md"
         assert skill in instructions
         content = (output / skill).read_text(encoding="utf-8")
@@ -198,12 +201,14 @@ def test_projected_skills_are_self_contained_and_references_stay_progressive(tmp
         assert content not in instructions
     planner = output / folder / "skills/planning/SKILL.md"
     assert "](references/plan-contract.md)" in planner.read_text(encoding="utf-8")
-    reference = "skills/planning/references/plan-contract.md"
-    data = (output / folder / reference).read_bytes()
-    assert data.decode() not in instructions and data.decode() not in planner.read_text(encoding="utf-8")
-    digest = hashlib.sha256(data).hexdigest()
-    assert digest == manifest["generated_file_sha256"][f"{folder}/{reference}"]
-    assert digest == manifest["canonical_source_sha256"][reference]
+    for reference in ("skills/planning/references/plan-contract.md",
+                      "skills/initialize-aag/references/reconciliation.md"):
+        data = (output / folder / reference).read_bytes()
+        skill_path = (output / folder / reference).parent.parent / "SKILL.md"
+        assert data.decode() not in instructions and data.decode() not in skill_path.read_text(encoding="utf-8")
+        digest = hashlib.sha256(data).hexdigest()
+        assert digest == manifest["generated_file_sha256"][f"{folder}/{reference}"]
+        assert digest == manifest["canonical_source_sha256"][reference]
 
 
 @pytest.mark.parametrize("target", TARGETS)
@@ -218,6 +223,7 @@ def test_parallel_guidance_is_progressive_and_tool_inventory_opt_in(tmp_path, ta
     guidance = (selected / "BUNDLE.md").read_text(encoding="utf-8")
     for tool in ("work_context", "workspace_inventory", "workspace_roots"):
         assert tool in guidance
+    assert 'observe="auto"' in guidance and "refresh=true" not in guidance
     assert "separate window" in guidance
     folder = {"codex": ".agents", "claude": ".claude"}.get(target, ".github")
     skill = selected / folder / "skills/implementation"
@@ -308,7 +314,9 @@ def test_ecosystem_bundle_projects_one_server_and_only_pack_content(tmp_path, ta
     manifest = json.loads((output / "bundle-manifest.json").read_text(encoding="utf-8"))
     generated = manifest["generated_file_sha256"]
     assert [name for name in generated if "mcp" in name or name.endswith("config.toml")] == [filename]
-    assert sum(name.endswith("/SKILL.md") for name in generated) == 4
+    assert {Path(name).parent.name for name in generated if name.endswith("/SKILL.md")} == {
+        item["id"] for item in load_manifest()["skills"]
+    }
     assert any(name.endswith("/planning/references/plan-contract.md") for name in generated)
     for name, digest in generated.items():
         data = (output / name).read_bytes()

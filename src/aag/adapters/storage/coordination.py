@@ -12,7 +12,7 @@ from aag.adapters.storage.ecosystems import direct_entry
 from aag.adapters.storage.paths import portable_path
 from aag.adapters.storage.schema import initialize_coordination
 from aag.domain.errors import GovernanceError
-from aag.domain.serialization import canonical_json
+from aag.domain.serialization import canonical_digest, canonical_json
 from aag.domain.work import change_lease, check_writer, participation, require, transition
 
 _EMPTY = {"generation": 0, "holder": None, "task_id": None, "expires": 0}
@@ -69,16 +69,29 @@ class Coordination:
         with self.transaction() as conn:
             return self._snapshot(conn)
 
-    def publish(self, expected: int, data: dict) -> int:
+    def publish(self, expected: int, data: dict, *, baseline=None, managed_from=None) -> int:
         with self.transaction(True) as conn:
             current = self._snapshot(conn)
+            # Another writer can update modules without changing the access generation.
+            require(baseline is None or canonical_digest(current) == baseline,
+                    "inventory_conflict", "Review the latest window before syncing")
             version = current.pop("generation")
             require(version == expected, "inventory_conflict", "Refresh the window before syncing")
             if current == data:
                 return version
+            if managed_from is not None:
+                require(baseline and current["source"] == data["source"] == "inventory"
+                        and current["inventory"] == managed_from and data["inventory"],
+                        "inventory_conflict", "Review the selected private inventory")
+                current["inventory"] = data["inventory"]
+            # Modules are a comparison baseline, never part of an access binding.
+            updated = version + int({k: v for k, v in current.items() if k != "modules"} !=
+                                    {k: v for k, v in data.items() if k != "modules"})
+            require(managed_from is None or updated == version, "inventory_conflict",
+                    "Review changes to the project bindings separately")
             conn.execute("INSERT OR REPLACE INTO windows VALUES(?,?,?,?)",
-                         (self.namespace, self.window, version + 1, canonical_json(data)))
-            return version + 1
+                         (self.namespace, self.window, updated, canonical_json(data)))
+            return updated
 
     @contextmanager
     def selected(self, snapshot, write=False):
@@ -168,6 +181,21 @@ class Coordination:
             work["links"] = [json.loads(r[0]) for r in conn.execute(
                 "SELECT data FROM links WHERE work_id=?", (work_id,))]
             return work
+
+    def observed_trees(self, snapshot, paths):
+        """Use the existing unique path index. Do not enumerate other sessions or leases."""
+        result = {}
+        with self.selected(snapshot) as conn:
+            for path in paths:
+                row = conn.execute(
+                    "SELECT trees.data FROM trees JOIN works ON works.work_id=trees.work_id "
+                    "WHERE trees.path=? AND works.scope=?",
+                    (str(portable_path(path)), snapshot["scope"])).fetchone()
+                if row:
+                    tree = json.loads(row[0])
+                    if Path(tree["path"]) == path:
+                        result[path] = tree
+        return result
 
     def link(self, snapshot, work_id, data):
         with self.selected(snapshot, True) as conn:

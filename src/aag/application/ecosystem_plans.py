@@ -87,10 +87,13 @@ def _observe(ref: str, project: dict, resolve: Callable) -> None:
         project["unavailable"] = "plan_superseded"
 
 
-def ecosystem_plan_status(ecosystem_id: str, plan: dict, resolve: Callable) -> dict:
+def ecosystem_plan_status(ecosystem_id: str, plan: dict, resolve: Callable, *, authorize=None) -> dict:
     check_size(plan, 262_144)
     plan = validate("ecosystem_plan", plan)
     projects = _projects(ecosystem_id, plan)
+    if authorize:
+        authorize(set(projects) | {edge[key]["project_ref"] for edge in plan.get("dependencies", [])
+                                   for key in ("task", "depends_on")})
     dependencies = _dependencies(plan, projects, resolve)
     reported = set()
     partial = False
@@ -119,6 +122,8 @@ def ecosystem_plan_status(ecosystem_id: str, plan: dict, resolve: Callable) -> d
             if (not blocked and node not in reported and "unavailable" not in project
                     and "unavailable" not in task):
                 ready.append(identify(*node))
+    if authorize:
+        authorize(projects)
     return {
         **plan_reference(plan), "ecosystem_id": ecosystem_id, "objective": plan["objective"],
         "atomic": False, "partial": partial, "projects": list(projects.values()), "ready_tasks": ready,

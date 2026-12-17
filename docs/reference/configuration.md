@@ -1,8 +1,58 @@
 # Referência de configuração
 
+## Perfil de onboarding
+
+Na implementação posterior a 0.2.0, `--config` e `AAG_CONFIG_FILE` têm
+precedência sobre `--home/config/config.toml`. Use um TOML externo e caminhos
+absolutos para as opções de onboarding. O TOML criado com `--home` usa o
+runtime dessa instalação, respeitadas as substituições explícitas.
+Uma configuração nova habilita `parallel` e `collaboration`. Uma seleção
+existente é preservada e a prévia propõe as capacidades necessárias.
+O transporte recebe os argumentos de janela e escopo no perfil do operador.
+A seção de instruções do projeto permanece portátil.
+
+Em `state/onboarding/`, recibos por execução e cópias anteriores permitem
+recuperação. Mantenha todo o runtime privado, inclusive os backups que podem
+conter credenciais preexistentes. `state/inventories/` guarda seleções
+explícitas por conteúdo. `onboarding-profiles/` e `onboarding-selections/`
+em state registram uso compartilhado e versões externas selecionadas.
+Consulte [inicialização e reversão](../how-to/initialize-aag.md).
+
+Escolha locais privados fora de qualquer checkout, inclusive para
+`--mcp-file`, preferências pessoais, cache, logs, temporários, diários e
+backups. O onboarding examina o destino e seus ancestrais por `.git`
+(arquivo ou pasta), `.aag/project.yaml` e `.aag/workspace.yaml`. Isso inclui
+o runtime relativo ao TOML e as substituições por ambiente. As instruções
+e skills de escopo `project` e os descritores governados continuam nos
+destinos autorizados do projeto.
+
 O manifesto descreve o projeto. A configuração local da máquina define
 caminhos, ecossistemas e conexões opcionais. O descritor de janela identifica
 o agrupamento escolhido e não concede permissões.
+
+## Perfil do instalador Windows x64
+
+Na [instalação por usuário](../how-to/windows-installer.md) a pasta escolhida
+é o `HOME` do AAG. O padrão sugerido é `%LOCALAPPDATA%\Programs\AAG`.
+O launcher `HOME\bin\aag.exe` define `AAG_CONFIG_FILE` para
+`HOME\config\config.toml` e remove `AAG_RUNTIME_DIR` do ambiente do
+subprocesso. As opções explícitas da CLI continuam disponíveis.
+Para manutenção, o TOML deve apontar para o runtime próprio da instalação.
+O valor inicial é `runtime_dir = "../runtime"`.
+
+| Local em `HOME` | Finalidade |
+|---|---|
+| `versions/<id>/` | CPython privado 3.14.11, dependências, AAG, metadados e manifesto da versão. |
+| `state/standalone.json` | Seleção ativa e anterior, identidade da instalação e recibos de integração. |
+| `state/removing.json` | Progresso da remoção, componentes concluídos e arquivos preservados. |
+| `state/installing.json`, `state/guard`, `installation.lock` | Recuperação de manutenção e proteção durante o uso. Não apague esses arquivos manualmente. |
+| `runtime/state/` | Bancos, histórico, inventários e recibos do onboarding, inclusive os das skills pessoais instaladas pelo assistente. |
+
+O interpretador privado executa os subprocessos internos e substitui
+`{python}` nos checks que usam esse marcador. Seus caminhos de importação são
+restritos. Para testes que dependam de bibliotecas ou módulos do projeto,
+configure o executável próprio do projeto no `argv` aprovado e confira o
+ambiente do processo filho. Não injete o checkout no runtime do AAG.
 
 ## Coordenação opcional
 
@@ -32,6 +82,26 @@ coordenação. Cada projeto mantém seu próprio `.aag/project.yaml` e banco.
 O [guia de descoberta](../how-to/workspace-discovery.md) descreve admissão,
 permissões externas e armazenamento alternativo do descritor.
 
+### Observação sob demanda
+
+A F11 reutiliza `parallel`, o perfil e a janela vinculada. Não requer
+outra chave TOML. O servidor segue a seleção salva pela CLI.
+
+| Fonte da janela | Evidência consultada em `auto` e `force` |
+|---|---|
+| `inventory` | Exclusivamente o arquivo do operador, inclusive se estiver ausente ou inválido. |
+| `code-workspace` | Pastas salvas em JSONC. Edições pendentes da IDE podem estar ausentes. |
+| `jetbrains` | Ferramentas negociadas para a âncora indicada em `projectPath` e eventual complemento configurado. Cobertura parcial. |
+| `registry` | `roots/list` se negociado. Sem essa capacidade conserva o inventário como referência estática e a cobertura da IDE é desconhecida. |
+
+O servidor usa até oito entradas de cache em memória, separadas por
+conexão e janela, por cinco segundos de relógio monotônico. A chave inclui
+o escopo, a geração, a configuração de descoberta e o digest do arquivo
+quando presente. Releituras não prolongam o prazo. Atualização explícita,
+troca de fonte ou contexto, alvo desconhecido e falhas de identidade
+invalidam ou ignoram a evidência anterior. Identidades e autorizações são
+verificadas a cada uso. A observação não grava métricas no runtime.
+
 ## Manifesto do projeto
 
 Arquivo: `.aag/project.yaml`, criado por `aag --workspace PATH init`.
@@ -60,6 +130,11 @@ do processo AAG. A aplicação resolve `argv`, timeout e digest da configuraçã
 antes da aprovação de `process.execute`. Mudar o manifesto depois de preparar
 uma tentativa invalida a configuração vinculada; prepare e revise um novo
 pedido.
+
+O exemplo pressupõe que o interpretador importe o módulo de teste no
+diretório atual. O [Python privado no Windows](#perfil-do-instalador-windows-x64)
+restringe essas importações. Nesse caso, indique o Python aprovado do
+projeto no primeiro argumento e valide o check no ambiente do cliente.
 
 Em uma tarefa bounded-change, a proposta referencia esses mesmos checks e
 declara `inputs` para evidência. O serviço inclui `.aag/project.yaml` no

@@ -1,5 +1,40 @@
 # Referência da CLI
 
+## Onboarding em desenvolvimento após 0.2.0
+
+`aag [--workspace ABS | --ecosystem ID] [--config ABS] [--runtime-dir ABS] onboard AÇÃO --host HOST [opções]`
+
+| Ação | Decisão e saída |
+|---|---|
+| `inspect` | Observa instalação, destinos, estado e impedimentos. Sem gravação. |
+| `plan` | Devolve o contrato da prévia e `plan_digest`. |
+| `apply --plan-digest SHA --authorize [--admit]` | Recalcula a mesma prévia. A última opção registra a decisão separada de admissão quando `admission_required`. |
+| `verify [--probe]` | Compara arquivos e inventário. O probe inicia stdio com o executável verificado e coteja a lista do ecossistema quando selecionado. Confira [readiness](contracts.md#onboarding-v1) para os requisitos de edição. |
+| `rollback --run-id ID --authorize` | Reverte apenas alterações pertencentes à execução, com conferência do conteúdo. |
+
+Use `--host copilot-jetbrains|copilot-vscode|copilot-cli|codex|claude`,
+`--scope user|project` (padrão pessoal), `--profile` e `--window` (ambos
+`default`), `--format json|human` (JSON por padrão). `--home` aponta para
+a instalação AAG e `--user-home` para a base pessoal do cliente.
+`--executable`, `--skills-dir`, `--instructions-file` e `--mcp-file` recebem
+caminhos absolutos. Em ecossistema informe `--anchor ABS`. Sem ecossistema
+ou workspace explícito usa-se a âncora informada ou o diretório atual.
+
+`--source registry|inventory|code-workspace|jetbrains|roots` seleciona
+descoberta. Use `--inventory ABS` ou repita `--root ABS` e, se necessário,
+`--alias NOME=ABS`. No inventário privado, use cada raiz uma única vez e
+informe no máximo um alias por raiz selecionada. A ordem, a barra final e
+os componentes `.` não mudam a associação. No Windows, também são equivalentes
+os separadores `\` e `/` e as variações de caixa da unidade e do caminho
+aceitas pelo sistema. No Linux, a caixa é significativa.
+Com `--source roots` a cobertura é consultiva.
+`--allow ABS` amplia a leitura apenas nessa execução. Repita
+`--skill ID@DIGEST` para uma seleção externa aprovada de projeto.
+Veja o [procedimento completo](../how-to/initialize-aag.md).
+
+`mcp [--window ID] [--skill-scope user|project]` permite vincular uma janela
+existente ao processo. Omitir a nova opção de janela preserva o modo legado.
+
 ## Distribuição local
 
 | Comando | Efeito |
@@ -17,6 +52,17 @@ Sem recurso de release, `kind=development` e commit e tag são nulos.
 Uma identidade de release inconsistente gera erro. Para verificação externa,
 atualização por kit e preservação de dados consulte o [guia](../how-to/installation.md).
 
+Na [instalação gráfica Windows](../how-to/windows-installer.md),
+`distribution` informa `installation.manager=standalone` quando o pacote
+privado, a versão ativa e o digest do launcher correspondem. `executable`
+indica `bin\aag.exe` e `interpreter` mostra o Python da versão selecionada.
+O onboarding usa o executável estável para o MCP. Em `executable_mismatch`,
+confira o comando da IDE e repare a instalação antes de tentar novamente.
+Não declare `standalone` via `--manager`. Use o assistente para manutenção
+da instalação e a superfície de aplicativos do Windows para desinstalar.
+Os comandos `upgrade`, `rollback` e `uninstall` acima são do modo gerenciado
+com `entry/`. A reversão de uma execução de `onboard` continua separada.
+
 ## Workspace, demanda e worktree
 
 Opções globais precedem o comando. Use o mesmo `--config FILE`, runtime e
@@ -27,7 +73,7 @@ três grupos aceitam `--window NAME` (padrão `default`) e
 | Comando | Argumentos e efeito |
 |---|---|
 | `workspace setup` | `[--anchor PATH] [--descriptor FILE] [--dry-run]`. Âncora explícita em ecossistema. No modo individual pode usar `--workspace` ou a raiz atual. |
-| `workspace sync` | `[--source registry\|inventory\|code-workspace\|jetbrains] [--inventory FILE] [--dry-run] [--admit DIGEST]`. Sem fonte retoma a seleção persistida. |
+| `workspace sync` | `[--source registry\|inventory\|code-workspace\|jetbrains\|roots] [--inventory FILE] [--root PATH] [--dry-run] [--admit DIGEST\|--confirm DIGEST]`. Sem fonte retoma a seleção persistida. Repita `--root` para cada pasta em `roots`. |
 | `workspace status` | Projetos admitidos, geração, suspensões e contextos locais da janela. |
 | `work create` | `[--reference REF] [--request-id ID]`. Use ID estável para repetir sem duplicar. |
 | `work list` | `[--reference REF] [--limit N] [--after WORK]`. Filtro exato. Página padrão de 10, máximo de 50. |
@@ -40,6 +86,14 @@ três grupos aceitam `--window NAME` (padrão `default`) e
 | `worktree revalidate WORK` | `--project-ref REF --worktree-ref WT`. Atualiza o HEAD observado na mesma branch. |
 | `work link WORK` | `--project-ref REF [--worktree-ref WT] [--plan-id P --revision N] [--task-id T --proposal-revision N] [--resources KEY] [--dependencies REF]`. Os dois últimos admitem repetição. |
 | `work integration WORK` | `[--compare WORK]` repetível. Consulta riscos e dependências sem alterar branches. |
+
+Use `workspace sync --dry-run` antes de alterar a seleção. Para admitir
+novos projetos, passe `--admit` com o `admission_digest` revisado. Sem
+novas admissões, `--confirm` aceita o `selection_digest` da prévia, inclusive
+para uma retirada ou a readmissão de um vínculo `previously_admitted`.
+Se também houver um projeto novo, `--admit` cobre o lote inteiro. Ambas as
+opções recusam uma composição diferente com `workspace_admission_changed`.
+A sincronização direta preserva a retirada até a confirmação do operador.
 
 Os comandos abaixo recebem `WORK --project-ref REF --worktree-ref WT`.
 
