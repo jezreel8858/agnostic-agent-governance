@@ -145,6 +145,14 @@ def _envelope(name: str, inputs: dict, parameters) -> None:
             raise ContractError("arguments", "type", key, ("object",))
 
 
+def is_cancellable_read(tool: str, inputs: dict) -> bool:
+    """Handoff and citation checks can stop local Git without granting a retry."""
+    if is_read(tool, inputs) or tool == "consultation_verify":
+        return True
+    request = inputs.get("request")
+    return tool == "work_context" and isinstance(request, dict) and request.get("action") == "handoff"
+
+
 def _dispatch(handler, inputs: dict) -> dict:
     """Reject malformed payloads before resolving checkouts or entering writer guards."""
     for key, kind in CONTRACTS.get(handler.__name__, {}).items():
@@ -363,7 +371,7 @@ def create_server(
             try:
                 if inspect.iscoroutinefunction(handler):
                     return await handler(**inputs)
-                if is_read(handler.__name__, inputs):
+                if is_cancellable_read(handler.__name__, inputs):
                     return await read(_dispatch, handler, inputs)
                 return await asyncio.to_thread(_dispatch, handler, inputs)
             except Exception as exc:
