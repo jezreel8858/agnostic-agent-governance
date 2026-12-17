@@ -17,10 +17,10 @@ decide como [obter a base](worktrees.md) antes de preparar um novo destino.
 
 1. Retome o `work_id` ou crie a demanda autorizada. Entre com `join` e
    `role=implementation`. Em `status`, inclua `project_ref` e `session_ref`.
-   Sem destino, siga `readiness.next`. O agente deve fornecer ao operador
-   o comando já preenchido para criar a worktree e aguardar a decisão.
+   Sem destino, siga `readiness.next`. Somente em `operator_prepare` forneça
+   ao operador o comando para criar a worktree e aguarde a decisão.
 2. Consulte novamente. Confira projeto, caminho físico, branch, HEAD e
-   revisão. Assuma a edição com `claim` e a geração observada no alvo.
+   revisão. [Decida sobre a reserva](#decidir-sobre-a-reserva) por destino.
    Para preparar uma proposta nova, use a reserva geral. Reutilize o
    `context` devolvido sem alterações, inclusive na leitura de preimagens.
 3. Para arquivos existentes, use `prepare` e `execute` com a
@@ -36,6 +36,20 @@ decide como [obter a base](worktrees.md) antes de preparar um novo destino.
    quando pertinentes. Preserve os runs e libere a reserva com `release`
    e a geração vigente após resolver qualquer incerteza.
 
+### Decidir sobre a reserva
+
+Leia `targets[].next` na resposta de `status` para a participação escolhida.
+O contexto de leitura por si só não dá permissão para editar.
+
+| Valor de `next` | Conduta |
+|---|---|
+| `claim` | Adquira a reserva com a geração observada. Guarde o pedido completo, inclusive essa geração. |
+| `continue` | A participação já é titular. Confira identidade e escopo, reutilize o `context` do status e consulte proposta e efeitos pendentes. Não faça outro `claim`. |
+| `read_only` | Limite-se às consultas permitidas. Se precisar receber a edição, solicite transferência ao operador. |
+| `reconcile_or_recover` | Confira pendências e reconcilie efeitos incertos no destino original. Solicite ao operador a recuperação após expiração, se necessária. |
+| `reconcile_or_release` | Mantenha as [restrições da reserva legada](recovery.md#reserva-anterior-sem-identidade-completa). Reconcilie antes de liberar. |
+| `inspect` | Interrompa a edição e investigue a divergência com o operador. Nunca reconstrua o contexto ou altere IDs manualmente. |
+
 ### Operador no CMD ou Git Bash
 
 Os comandos abaixo usam o mesmo TOML e a mesma janela do servidor individual.
@@ -47,10 +61,16 @@ Separe os comandos administrativos da inspeção e da decisão de aprovar.
 ```console
 aag --config D:/lab/operator.toml work readiness --window loja --project-ref REF
 aag --config D:/lab/operator.toml work status WORK --window loja --project-ref REF --session-ref SESSION
+```
+
+Somente se não houver destino e `readiness.next=operator_prepare`, o operador
+pode criar a worktree. Em seguida, consulte o status novamente.
+
+```console
 aag --config D:/lab/operator.toml worktree create WORK --window loja --project-ref REF --branch fix/bug-123
 ```
 
-Após o agente reservar e propor, exporte o contexto em arquivo novo. Confira
+Com `next=continue` e a proposta preparada, exporte o contexto em arquivo novo. Confira
 se corresponde à sessão e à geração da proposta. Pare se qualquer etapa falhar.
 
 ```console
@@ -85,12 +105,38 @@ $a = $inventory.projects | Where-Object alias -eq A
 $bug = aag work create --window loja --reference BUG-123 --request-id issue-123 | ConvertFrom-Json
 $work = $bug.work_id
 $session = aag work join $work --window loja --role implementation --request-id chat-1 | ConvertFrom-Json
-$tree = aag worktree create $work --window loja --project-ref $a.project_ref --branch fix/bug-123 | ConvertFrom-Json
-$target = @('--window','loja','--project-ref',$a.project_ref,'--worktree-ref',$tree.worktree_ref)
-$state = aag work status $work --window loja --project-ref $a.project_ref --session-ref $session.session_ref | ConvertFrom-Json
-$claim = aag work claim $work @target --session-ref $session.session_ref --generation $state.targets[0].generation | ConvertFrom-Json
-$context = Join-Path $env:TEMP "$work.json"
-[IO.File]::WriteAllText($context, ($claim.context | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
+$project = @('--window','loja','--project-ref',$a.project_ref)
+$who = @('--session-ref',$session.session_ref)
+$state = aag work status $work @project @who | ConvertFrom-Json
+if (!$state.targets -and $state.readiness.next -eq 'operator_prepare') {
+    aag worktree create $work @project --branch fix/bug-123
+    if ($LASTEXITCODE) { throw 'Verifique a preparação' }
+    $state = aag work status $work @project @who | ConvertFrom-Json
+}
+if ($state.targets.Count -ne 1) { throw 'Confira a seleção e a prontidão' }
+$tree = $state.targets[0]
+$tree | Select-Object worktree_ref, path, branch, head, revision, generation, task_id, next
+```
+
+Confira o destino e o escopo antes de prosseguir. Neste exemplo, a proposta
+exige reserva geral. Na retomada, confirme a mesma participação e a geração
+vigente. Se já houver proposta, consulte também `task status` antes de editar.
+
+```powershell
+if ($tree.next -eq 'claim') {
+    $request = @('work','claim',$work) + $project + $who +
+        @('--worktree-ref',$tree.worktree_ref,'--generation',$tree.generation)
+    $lease = aag @request | ConvertFrom-Json
+    if ($LASTEXITCODE) { throw 'Consulte o status antes de prosseguir' }
+    $current = $lease.context
+} elseif ($tree.next -eq 'continue' -and !$tree.task_id) {
+    $current = $tree.context
+} else {
+    throw 'Confira a próxima ação e o alcance da reserva'
+}
+if (!$current) { throw 'Contexto indisponível' }
+$context = Join-Path $env:TEMP ([IO.Path]::GetRandomFileName())
+[IO.File]::WriteAllText($context, ($current | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
 aag --work-context $context pending --format human
 ```
 
@@ -123,8 +169,12 @@ Uma operação avulsa já aprovada exige uma reserva geral. Informar apenas
 `--task-id` reserva a edição para coordenação, sem selecionar uma proposta
 executável. Leituras e consultas de estado dispensam a reserva de escrita.
 
-Uma repetição exata recupera a reserva sem prorrogar o prazo. Guarde o
-pedido original, inclusive a geração e a versão dos fatos do plano.
+Se a resposta da aquisição se perder, repetir o pedido original exato é
+idempotente enquanto a reserva original estiver vigente. Preserve a geração
+pedida e a versão dos fatos do plano. Por exemplo, se `claim` recebeu geração 0
+e o status já indica `continue` com geração 1, use o contexto de geração 1.
+Enviar outro `claim` com 1 resulta em `reservation_stale`. Só `renew` prorroga
+o prazo da mesma geração.
 Ao registrar progresso, use a versão atual dos fatos. Se precisar mudar
 de proposta, libere a reserva e faça uma nova seleção.
 
@@ -138,7 +188,11 @@ projeto solicitado e reutilize o contexto enquanto for válido. Uma consulta
 MCP de demandas pode usar
 `work_context(request={"schema_version":"1","action":"list","reference":"BUG-123"})`.
 O transporte completa a janela omitida antes de validar o pedido v1.
-Recupere a demanda com `status`. Para um plano conhecido, use `plan_status`
+Retome o mesmo `session_ref` ou repita o `join` original com o mesmo
+`request_id`. Consulte `status` com demanda, projeto e sessão e siga
+[`targets[].next`](#decidir-sobre-a-reserva). Em `continue`, consulte
+`pending` e a proposta conhecida com `task_status` no contexto retornado.
+Para um plano conhecido, use `plan_status`
 com `view="resume"` e o contexto do destino. A sessão e a reserva ainda
 precisam ser válidas para trabalhar na worktree.
 
@@ -170,7 +224,7 @@ Pela CLI, continue informando as referências explícitas.
 2. Confira projeto, destino, branch, revisão, geração e próxima ação.
    Revalide o handoff e as evidências. Uma mudança de inventário exige
    contexto atualizado. Se houver interrupção, siga a [recuperação](recovery.md).
-3. Para outro chat, crie uma participação nova. Para uma transferência
+3. Para um participante diferente, crie uma participação nova. Para uma transferência
    consentida, o operador executa `aag work transfer WORK --window loja
    --project-ref REF --worktree-ref WT --session-ref OLD --to-session NEW
    --generation N`. Passe somente o novo contexto ao destinatário. A geração

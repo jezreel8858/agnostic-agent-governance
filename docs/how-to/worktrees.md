@@ -23,16 +23,19 @@ demanda conhecida use `aag work status WORK --window loja --project-ref REF`.
 Uma pasta gravável e uma branch local `develop` não bastam. Diante de
 `missing_develop`, o operador confere o remoto e, com autorização, pode
 usar `git -C D:/workspace/A fetch origin refs/heads/develop:refs/remotes/origin/develop`.
-Confira com `git -C D:/workspace/A rev-parse --verify refs/remotes/origin/develop`
-e repita a consulta. O AAG não faz fetch nem escolhe outra base.
+Confira a referência exata com `git -C D:/workspace/A show-ref --verify refs/remotes/origin/develop`
+e repita a consulta. A base deve apontar diretamente para um commit. Branches
+locais, tags homônimas e referências descendentes não substituem essa referência.
+O AAG não faz fetch nem escolhe outra base.
 
 Atualize `origin/develop` pelo procedimento autorizado do repositório antes de
 criar. O AAG verifica o commit da referência local e falha se ela faltar.
 Não consulta o remoto para determinar a atualidade da referência. Escolha
 nomes de branch exclusivos. Use letras e dígitos ASCII, ponto, hífen, barra
 e sublinhado, começando por letra ou dígito, até 128 caracteres.
-O runtime repete a validação antes da criação. Avanço ou ausência posterior
-da referência não muda a base registrada de um destino válido. Confira o
+O runtime compara o OID novamente antes de criar a worktree a partir dele.
+Um destino válido conserva sua base registrada mesmo que a referência
+avance ou desapareça depois. Confira o
 [roteiro no CMD e Git Bash](parallel-work.md#operador-no-cmd-ou-git-bash).
 
 No PowerShell, preencha os identificadores devolvidos pelo AAG.

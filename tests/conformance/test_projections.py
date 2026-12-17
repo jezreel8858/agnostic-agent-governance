@@ -233,6 +233,12 @@ def test_parallel_guidance_is_progressive_and_tool_inventory_opt_in(tmp_path, ta
     assert reference == read_pack_file("skills/implementation/references/parallel-work.md")
     assert reference not in entry and reference not in guidance
     assert all(key in reference for key in ("session_ref", "worktree_ref", "claim", "expected_version"))
+    for action in ("claim", "continue", "read_only", "reconcile_or_recover", "reconcile_or_release", "inspect"):
+        assert f"`next={action}`" in reference
+    bounded = (skill.parent / "bounded-change/SKILL.md").read_text(encoding="utf-8")
+    for text in (reference, bounded):
+        assert "targets[].next" in text and "next=claim" in text and "next=continue" in text
+        assert "do not claim again" in " ".join(text.lower().split())
     if target in {"copilot-cli", "copilot-vscode"}:
         path = ".mcp.json" if target == "copilot-vscode" else ".github/mcp.json"
         config = json.loads((selected / path).read_text(encoding="utf-8"))

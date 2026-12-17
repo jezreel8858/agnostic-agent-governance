@@ -116,8 +116,11 @@ A sincronização direta preserva a retirada até a confirmação do operador.
 Os comandos abaixo recebem `WORK --project-ref REF --worktree-ref WT`.
 
 - `work claim`, `renew`, `release`, `recover` e `transfer` exigem
-  `--session-ref SESSION --generation N`. Use o valor observado, inicialmente
-  zero. `transfer` exige também `--to-session NEW`. `claim` aceita `--task-id T`.
+  `--session-ref SESSION --generation N`. Para adquirir, use a geração observada
+  somente em [`next=claim`](../how-to/parallel-work.md#decidir-sobre-a-reserva).
+  Em `next=continue`, reutilize o contexto do status. Uma repetição idempotente
+  usa o pedido original completo, com a geração original.
+  `transfer` exige também `--to-session NEW`. `claim` aceita `--task-id T`.
   Para identificar uma tarefa do plano, inclua também
   `--plan-id P --revision N --expected-version V` com a versão dos fatos.
 - `work import` exige `--plan-id P --revision N` e aceita `--remap FILE`.

@@ -5,6 +5,13 @@ description: Prepare, apply, verify and resume a bounded software change with ex
 
 # Bounded change
 
+For coordinated work, check `targets[].next` in work status for the same
+project, work and session. Acquire only on `next=claim` with the observed
+generation. Keep the original request for exact retries. On `next=continue`
+verify identity and scope, reuse the status context and do not claim again.
+Check pending effects and proposal status before resuming. For any other
+state stop editing and follow the implementation skill's parallel work guide.
+
 For an existing proposal, start with `task_status` and `view=compact` for the
 known revision. Review full inputs and changes with `aag task inspect` before
 approval. Inspect the requested behavior and the exact targets.

@@ -134,14 +134,17 @@ anterior de `status` permanece disponível.
 - `mcp` informa os grupos configurados. `admitted` identifica a seleção,
   `git_available` a disponibilidade local, `repository` a identidade Git
   verificada e `worktree_dir` e `write_access` a estimativa do destino externo.
-- `git_base=verified` inclui em `base` o commit resolvido localmente de
-  `refs/remotes/origin/develop`. A atualidade remota, a aprovação de proposta
-  e o destino de edição nativa permanecem `not_verified` nessa consulta.
-  `missing_develop` pede intervenção do operador para uma nova criação.
+- `git_base=verified` inclui em `base` o OID do commit apontado diretamente
+  pela referência local exata `refs/remotes/origin/develop`. A ausência produz
+  `missing_develop`. Outro tipo de objeto produz `invalid_git_revision`.
+  A atualidade remota, a aprovação de proposta e o destino de edição nativa
+  permanecem `not_verified` nessa consulta. Em `missing_develop`, solicite
+  intervenção do operador antes de preparar uma nova worktree.
   O destino já preparado conserva sua própria base e validação.
 - `next` indica a ação sugerida. Sem destino, `operator_prepare` orienta a
   criação administrativa. Não existe contexto de edição até a preparação.
-  Confira também `targets[].next`, `reason`, `occupied`, `expired`, o papel
+  Siga [`targets[].next`](../how-to/parallel-work.md#decidir-sobre-a-reserva)
+  para cada destino. Confira `reason`, `occupied`, `expired`, o papel
   da sessão e a validade da proposta na tarefa. A resposta não autoriza efeitos.
 
 | Identidade | Uso |

@@ -12,7 +12,7 @@ Use its exact `project_ref` and local plan revision. Keep context and changes
 within that scope and follow the target's `AGENTS.md` where present.
 
 For a dedicated worktree or coordinated work, follow [parallel work](references/parallel-work.md)
-before the first edit and after any transfer. Reuse the selected project and
+before editing, on resume and after any transfer. Reuse the selected project and
 returned context. Give the operator ready-to-run local steps for decisions.
 
 1. Read the applicable project instructions and plan if present. Confirm the

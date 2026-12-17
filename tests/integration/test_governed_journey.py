@@ -40,6 +40,38 @@ def operator(config, *args, error=None):
     return json.loads(result.stdout)
 
 
+def test_stdio_and_operator_cli_reject_a_tag_in_place_of_the_remote_ref(tmp_path):
+    pytest.importorskip("mcp")
+    runtime, refs, config = setup(tmp_path)
+    origin = tmp_path / "A"
+    name = "refs/remotes/origin/develop"
+    git(origin, "update-ref", "-d", name)
+    git(origin, "tag", name)
+    before = git(origin, "show-ref")
+    ref = refs["A"]
+    selection = ("--window", "idea", "--project-ref", ref)
+
+    async def verify():
+        async with server(config, window="idea") as agent:
+            async def work(action, **fields):
+                return await agent("work_context", request={"schema_version": "1", "action": action, **fields})
+
+            key = (await work("create", request_id="bug"))["work_id"]
+            ready = await work("readiness", project_ref=ref)
+            status = await work("status", project_ref=ref, work_id=key)
+            cli = operator(config, "work", "readiness", *selection)
+            operator(config, "worktree", "create", key, *selection, "--branch", "fix/bug", error="missing_develop")
+            for report in (ready, status["readiness"], cli):
+                assert report["git_base"] == "not_verified" and report["reason"] == "missing_develop"
+                assert report["next"] == "operator_refresh"
+            assert not (await work("status", work_id=key))["targets"]
+            assert (await work("list"))["items"][0]["work_id"] == key
+            assert not runtime.index.detail(runtime.windows.selected(), key)["trees"]
+
+    asyncio.run(verify())
+    assert git(origin, "show-ref") == before and not (tmp_path / "wt").exists()
+
+
 def test_operator_cli_and_bound_stdio_from_inventory_to_release(tmp_path):
     pytest.importorskip("mcp")
     _, _, config = setup(tmp_path)
@@ -80,11 +112,11 @@ def test_operator_cli_and_bound_stdio_from_inventory_to_release(tmp_path):
             assert root != main and root.parent == tmp_path / "wt"
             assert checkout(root)["branch"] == "fix/bug-123"
             target, = (await work("status", **who))["targets"]
-            assert target["next"] == "claim" and target["head"] == tree["head"]
+            assert target["next"] == "claim" and target["generation"] == 0 and target["head"] == tree["head"]
             claim = {**binding(target), "session_ref": who["session_ref"], "generation": target["generation"]}
             lease = await work("claim", **claim)
-            assert await work("claim", **claim) == lease
             context = lease["context"]
+            assert context["generation"] == lease["generation"] == 1
             route = {"project_ref": ref, "work_context": context}
             snapshot = operator(config, "work", "status", key, *selection, "--session-ref",
                                 who["session_ref"], "--context-only")
@@ -131,8 +163,14 @@ def test_operator_cli_and_bound_stdio_from_inventory_to_release(tmp_path):
                 return await client("work_context", request={"schema_version": "1", "action": "status",
                                                               **who, "session_ref": actor})
 
-            current, = (await status(resumed, who["session_ref"]))["targets"]
-            assert current["context"] == context
+            same = await resumed("work_context", request={"schema_version": "1", "action": "join", **join})
+            assert same == session
+            current, = (await status(resumed, same["session_ref"]))["targets"]
+            assert current["next"] == "continue" and current["context"] == context
+            assert current["generation"] == 1 and current["expires"] == lease["expires"]
+            assert current["task_id"] is None and binding(current) == binding(tree)
+            # Resume directly with status, before testing any retries of the original request.
+            route = {"project_ref": ref, "work_context": current["context"]}
             completed = (await resumed("task_status", **route, **task))["result"]
             assert completed["status"] == "completed" and completed["current_verification"]["valid"]
             assert completed["proposal_digest"] == digest and completed["completion"]
@@ -145,6 +183,11 @@ def test_operator_cli_and_bound_stdio_from_inventory_to_release(tmp_path):
             assert observed["binding"]["proposal_digest"] == digest
             assert checkout(main) == before and (root / "count").read_bytes() == b"x"
             assert checkout(root)["hash"] == sha256(b"fixed")
+            original_claim = {"schema_version": "1", "action": "claim", **claim}
+            assert await resumed("work_context", request=original_claim) == lease
+            await resumed("work_context", "reservation_stale",
+                          request=dict(original_claim, generation=current["generation"]))
+            assert (await status(resumed, same["session_ref"]))["targets"] == [current]
             reviewer = await review("work_context", request={"schema_version": "1", "action": "join",
                                                               "work_id": key, "role": "review", "request_id": "r"})
             view, = (await status(review, reviewer["session_ref"]))["targets"]

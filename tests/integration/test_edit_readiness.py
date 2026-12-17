@@ -18,12 +18,59 @@ from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
 
 pytestmark = pytest.mark.skipif(not shutil.which("git"), reason="Git unavailable")
+BASE = "refs/remotes/origin/develop"
+
+
+@pytest.mark.parametrize(("alternative", "reason"), [
+    ("local-only", "missing_develop"),
+    ("branch", "missing_develop"),
+    ("tag", "missing_develop"),
+    ("descendant", "missing_develop"),
+    ("tree", "invalid_git_revision"),
+    ("annotated-tag", "invalid_git_revision"),
+])
+def test_invalid_creation_base_leaves_no_intent(tmp_path, alternative, reason):
+    runtime, refs, _ = setup(tmp_path)
+    origin = tmp_path / "A"
+    git(origin, "update-ref", "-d", BASE)
+    if alternative == "branch":
+        git(origin, "branch", BASE)
+    elif alternative == "tag":
+        git(origin, "tag", BASE)
+    elif alternative == "descendant":
+        git(origin, "update-ref", BASE + "/extra", "HEAD")
+    elif alternative == "tree":
+        git(origin, "update-ref", BASE, "HEAD^{tree}")
+    elif alternative == "annotated-tag":
+        git(origin, "tag", "-a", "candidate", "-m", "not a direct commit")
+        git(origin, "update-ref", BASE, "refs/tags/candidate")
+
+    ref = refs["A"]
+    work = runtime.request(request("create", request_id="bug"))["work_id"]
+    branches = git(origin, "show-ref")
+    trees = git(origin, "worktree", "list", "--porcelain")
+    before = runtime.index.database.read_bytes()
+    ready = runtime.request(request("readiness", project_ref=ref))
+    status = runtime.request(request("status", work_id=work, project_ref=ref))
+    for info in (ready, status["readiness"]):
+        assert info["git_base"] == "not_verified" and "base" not in info
+        assert info["reason"] == reason
+        assert info["next"] == ("operator_refresh" if reason == "missing_develop" else "inspect")
+    with pytest.raises(GovernanceError) as rejected:
+        runtime.worktree("create", work, ref, branch="fix/blocked")
+    assert rejected.value.code == reason
+    assert runtime.request(request("list"))["items"][0]["work_id"] == work
+    assert not runtime.request(request("status", work_id=work))["targets"]
+    assert not runtime.request(request("sessions", work_id=work))["writers"]
+    assert runtime.index.database.read_bytes() == before
+    assert git(origin, "show-ref") == branches and git(origin, "worktree", "list", "--porcelain") == trees
+    assert not (tmp_path / "wt").exists()
 
 
 def test_local_develop_alone_is_not_creation_readiness(tmp_path, monkeypatch):
     runtime, refs, _ = setup(tmp_path, multi=True)
     origin = tmp_path / "A"
-    git(origin, "update-ref", "-d", "refs/remotes/origin/develop")
+    git(origin, "update-ref", "-d", BASE)
     selection = request("readiness", project_ref=refs["A"])
     before = runtime.windows.selected()
     branches = git(origin, "show-ref")
@@ -41,9 +88,10 @@ def test_local_develop_alone_is_not_creation_readiness(tmp_path, monkeypatch):
     assert report["worktree_dir"] == "configured" and report["write_access"] == "estimated"
     assert report["git_available"] and report["repository"] == "verified"
     assert report["git_base"] == "not_verified" and report["reason"] == "missing_develop"
-    assert "refs/remotes/origin/develop" in report["hint"] and report["next"] == "operator_refresh"
+    assert BASE in report["hint"] and report["next"] == "operator_refresh"
     assert "context" not in report and "work_id" not in report
-    assert len(calls) == 2 and all(p == origin and a[0] == "rev-parse" for p, a in calls)
+    assert [(p, args[0]) for p, args in calls] == [(origin, "rev-parse"), (origin, "for-each-ref")]
+    assert calls[-1][1][-1] == BASE
     assert runtime.windows.selected() == before
     assert not runtime.request(request("list"))["items"]
     assert len(runtime.windows.inventory(before)["projects"]) == 3
@@ -52,7 +100,7 @@ def test_local_develop_alone_is_not_creation_readiness(tmp_path, monkeypatch):
     work = runtime.request(request("create", request_id="bug"))
     status = request("status", work_id=work["work_id"], project_ref=refs["A"])
     assert runtime.request(status)["readiness"]["reason"] == "missing_develop"
-    git(origin, "update-ref", "refs/remotes/origin/develop", "HEAD")
+    git(origin, "update-ref", BASE, "HEAD")
     ready = runtime.request(status)
     assert ready["targets"] == [] and "context" not in ready
     info = ready["readiness"]
@@ -66,6 +114,48 @@ def test_local_develop_alone_is_not_creation_readiness(tmp_path, monkeypatch):
             validate("work_request", bad)
 
 
+def test_tracking_ref_moves_before_intent(tmp_path, monkeypatch):
+    runtime, refs, _ = setup(tmp_path)
+    origin = tmp_path / "A"
+    git(origin, "commit", "--allow-empty", "-m", "next commit")
+    work = runtime.request(request("create", request_id="bug"))["work_id"]
+    status = request("status", work_id=work, project_ref=refs["A"])
+    initial = runtime.request(status)["readiness"]
+    assert initial["next"] == "operator_prepare"
+    resolve = runtime.git.base_commit
+
+    def advance(source):
+        monkeypatch.setattr(runtime.git, "base_commit", resolve)
+        base = resolve(source)
+        assert base == initial["base"]
+        git(origin, "update-ref", BASE, "HEAD")
+        return base
+
+    monkeypatch.setattr(runtime.git, "base_commit", advance)
+    with pytest.raises(GovernanceError) as rejected:
+        runtime.worktree("create", work, refs["A"], branch="fix/blocked")
+    assert rejected.value.code == "base_changed"
+    fresh = runtime.request(status)
+    assert fresh["readiness"]["base"] != initial["base"] and not fresh["targets"]
+    assert not git(origin, "branch", "--list", "fix/blocked") and not (tmp_path / "wt").exists()
+    assert not runtime.index.detail(runtime.windows.selected(), work)["trees"]
+
+
+def test_git_failure_checking_the_ref_is_not_missing_develop(tmp_path, monkeypatch):
+    runtime, refs, _ = setup(tmp_path)
+    run = runtime.git.run_git
+
+    def fail_lookup(command, *args, **kwargs):
+        if command[-1] == BASE:
+            return 128, b""
+        return run(command, *args, **kwargs)
+
+    monkeypatch.setattr(runtime.git, "run_git", fail_lookup)
+    info = runtime.request(request("readiness", project_ref=refs["A"]))
+    assert info["reason"] == "git_failed" and info["next"] == "inspect"
+    assert info["git_base"] == "not_verified" and "base" not in info
+
+
 def test_focal_status_does_not_follow_other_links_or_move_existing_base(tmp_path, monkeypatch):
     runtime, refs, _ = setup(tmp_path, multi=True)
     a, b = create(runtime, "BUG", refs["A"], refs["B"])
@@ -74,7 +164,7 @@ def test_focal_status_does_not_follow_other_links_or_move_existing_base(tmp_path
     actor = runtime.request(participant(a, "implement"))["session_ref"]
     claim = runtime.request(request("claim", **binding(a), session_ref=actor, generation=0))
     status = request("status", work_id=a["work_id"], session_ref=actor, project_ref=refs["A"])
-    git(tmp_path / "A", "update-ref", "-d", "refs/remotes/origin/develop")
+    git(tmp_path / "A", "update-ref", "-d", BASE)
     original = runtime.git._git
 
     def scoped(root, *args, **kwargs):
@@ -194,7 +284,7 @@ def test_focal_status_rejects_physical_replacements_and_keeps_valid_tree_on_base
     status = request("status", **{k: ctx[k] for k in ("project_ref", "work_id", "session_ref")})
     origin = tmp_path / "A"
     git(origin, "commit", "--allow-empty", "-m", "new upstream")
-    git(origin, "update-ref", "refs/remotes/origin/develop", "HEAD")
+    git(origin, "update-ref", BASE, "HEAD")
     observed = runtime.request(status)
     assert observed["readiness"]["base"] != receipt["base"]
     assert observed["targets"][0]["context"] == ctx

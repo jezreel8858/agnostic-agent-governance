@@ -214,13 +214,18 @@ def _oid(value: str) -> str:
 
 
 def base_commit(source: dict) -> str:
-    """The operator refreshes remote-tracking refs. Never infer a default branch."""
-    revision = _git(Path(source["root"]), "rev-parse", "--verify", "-q",
-                    f"{_BASE}^{{commit}}", missing_ok=True).strip()
-    if not revision:
-        raise GovernanceError("missing_develop", f"Local {_BASE} is missing. Ask the operator to "
-                              "refresh it with authorization before preparing a new worktree")
-    return _oid(revision)
+    """Read the exact local tracking ref and its direct object in one Git call."""
+    # Revision parsing can substitute a branch or tag. This pattern also lists descendants.
+    refs = _git(Path(source["root"]), "for-each-ref",
+                "--format=%(refname)%00%(objectname)%00%(objecttype)", _BASE)
+    for row in refs.split("\n"):
+        fields = row.rstrip("\r").split("\0")
+        if fields[0] == _BASE:
+            if len(fields) != 3 or fields[2] != "commit":
+                raise GovernanceError("invalid_git_revision", f"Local {_BASE} must point directly to a commit")
+            return _oid(fields[1])
+    raise GovernanceError("missing_develop", f"Local {_BASE} is missing. Ask the operator to "
+                          "refresh it with authorization before preparing a new worktree")
 
 
 def merge_base(checkout: dict, base: str) -> str:

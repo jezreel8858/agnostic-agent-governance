@@ -4,35 +4,42 @@
 
 1. Interrompa edições nativas. Confira `aag workspace status --window JANELA`,
    `aag work sessions WORK --window JANELA` no terminal do operador e
-   `aag work status WORK --window JANELA --session-ref SESSION`. Use a
-   geração do titular original. Verifique o caminho e o HEAD. Se uma
+   `aag work status WORK --window JANELA --project-ref REF --session-ref SESSION`.
+   Confirme identidade, caminho, HEAD, geração e escopo. Se uma
    pasta deixou a janela, restaure a mesma raiz e sincronize o inventário.
-2. Salve o objeto `context` selecionado como JSON fora do projeto. Consulte
+2. Siga [`targets[].next`](parallel-work.md#decidir-sobre-a-reserva).
+   Em `continue`, reutilize o `context` do status sem outro `claim`. Confira
+   a proposta e seus efeitos antes de retomar. Adquira somente em `claim`.
+   Uma repetição idempotente preserva o pedido original inteiro, inclusive
+   a geração anterior à aquisição. Em `read_only`, limite-se às consultas.
+   Em `inspect`, pare e investigue sem reconstruir o contexto ou trocar IDs.
+3. Salve o objeto `context` selecionado como JSON fora do projeto. Consulte
    `aag --work-context FILE pending`. Para um run em curso ou incerto, use
    `reconcile`, `task reconcile` ou a resolução explícita documentada abaixo
    no mesmo contexto. O titular pode reconciliar após o prazo. O operador
    precisa conferir a evidência original antes de resolver. A passagem do
    tempo não libera o efeito. Não repita um envio ou um comando incerto.
-3. Após a reconciliação e a expiração, use `aag work recover WORK --window
+4. Em `reconcile_or_recover`, após reconciliação e expiração, o operador pode
+   usar `aag work recover WORK --window
    JANELA --project-ref REF --worktree-ref WT --session-ref NOVA --generation N`.
    Em transferência normal use `transfer`. Atualize o contexto. Em caso de
    conflito de revisão, releia o plano e confira fatos e inputs antes de
    registrar progresso. Não repita a implementação automaticamente.
-4. Para mudar o HEAD deliberadamente, libere antes a reserva, faça o commit e
+5. Para mudar o HEAD deliberadamente, libere antes a reserva, faça o commit e
    use [revalidate](worktrees.md). A troca de branch exige restaurar o vínculo
    original. Uma intenção incompleta deve ser inspecionada e retomada com o
    mesmo destino. Preserve modificações e bancos em caso de divergência.
 
 ### Reserva anterior sem identidade completa
 
-O diagnóstico `reservation_scope_unknown` indica que o índice não comprova
+Em `reconcile_or_release`, `reservation_scope_unknown` indica que o índice não comprova
 o alcance do pedido original. Preserve o banco e identifique o titular com
 `work sessions`. Use a sessão e a geração atuais para reconciliar qualquer
 efeito pendente, mesmo após expirar. Sem pendências, o titular pode usar
 `work release`. Se a sessão foi abandonada, o operador deve recuperar a
 reserva expirada com `work recover` antes de liberá-la. A recuperação
-conserva a restrição. Releia o status e faça um novo `claim` explícito
-para retomar a edição. Aprovações e fatos anteriores continuam no destino.
+conserva a restrição. Após liberar, releia o status. Somente em `next=claim`
+adquira uma nova reserva. Aprovações e fatos anteriores continuam no destino.
 
 ### Adoção interrompida com operação direta pendente
 

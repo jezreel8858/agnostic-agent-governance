@@ -17,19 +17,34 @@ per work item and edited repository. Discovery supplies candidates only.
    participation. If selection is ambiguous, ask. Never infer it from a connection.
 2. Use `status` with `work_id`, `session_ref` and `project_ref`. With no target,
    follow `readiness.next`. For `missing_develop` ask the operator to refresh
-   local `refs/remotes/origin/develop` with permission. Never fetch or substitute
-   another base. Supply the operator's `worktree create` command with the
-   selected window, work and project, then read status again. For a bound target
-   check `worktree_ref`, physical path, branch, HEAD, revision and reservation.
+   the exact local `refs/remotes/origin/develop` with permission. Never fetch or
+   substitute another base. Only for `operator_prepare`, supply the operator's
+   `worktree create` command with the selected window, work and project, then
+   read status again. For a bound target check `worktree_ref`, physical path,
+   branch, HEAD, revision and reservation.
    Revalidate a saved handoff with `handoff` and `previous`.
    If a trusted active file is available, pass its absolute path as inventory
    `target` when observing. Match `observation.target` to this work and tree.
    That hint cannot prove native write routing. When unproven, open that
    worktree in a separate window and confirm the checkout before native edits.
-3. Use `claim` with the observed generation for each checkout. For a new
-   proposal omit task and plan fields to claim general editing. Stop on contention.
-   Only the operator can transfer or recover a reservation. Use the returned
-   context unchanged as `work_context` on project tools or `--work-context FILE` on the CLI.
+3. Follow `targets[].next` for each checkout, including after reconnecting.
+
+   - `next=claim` — Acquire with the observed generation. Omit task and plan
+     fields for a new proposal. Save the complete request. An exact retry after
+     a lost reply uses the original generation and never extends the lease.
+   - `next=continue` — You already hold the reservation. Verify identity and
+     scope. Reuse the status context and do not claim again. Check proposal
+     status and pending effects before resuming.
+   - `next=read_only` — Limit access to permitted reads. Ask the operator for
+     a transfer if needed. Only the recipient uses the new context.
+   - `next=reconcile_or_recover` — Check pending or uncertain effects on the
+     original target. Reconcile before asking the operator to recover an expired lease.
+   - `next=reconcile_or_release` — Keep legacy restrictions. Reconcile before
+     release. Read status again before any new acquisition.
+   - `next=inspect` — Stop editing and investigate the mismatch with the
+     operator. Never reconstruct a context or change identifiers.
+
+   Pass the returned context unchanged as `work_context` or `--work-context FILE`.
    On inventory conflict during a read, request status once for the same
    work_id and session_ref. Match window, project, worktree, revision and lease
    generation before using the returned context. Stop on drift or another conflict.
