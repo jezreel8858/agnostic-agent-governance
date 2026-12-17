@@ -4,7 +4,7 @@ import os
 import subprocess
 import sys
 import time
-from contextlib import contextmanager, suppress
+from contextlib import closing, contextmanager, suppress
 from math import ceil
 
 from aag.domain.errors import GovernanceError
@@ -20,7 +20,7 @@ def _observe_exit(pid, deadline):
         event = select.kevent(pid, filter=select.KQ_FILTER_PROC,
                               flags=select.KQ_EV_ADD | select.KQ_EV_ONESHOT,
                               fflags=select.KQ_NOTE_EXIT)
-        with select.kqueue() as queue, suppress(ProcessLookupError):
+        with closing(select.kqueue()) as queue, suppress(ProcessLookupError):
             events = queue.control([event], 1, _remaining(deadline))
             if not events:
                 raise TimeoutError

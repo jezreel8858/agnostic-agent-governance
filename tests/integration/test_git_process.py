@@ -1,11 +1,13 @@
 """Real disposable child processes. No Git config, shell, network or provider."""
 
 import os
+import select
 import shutil
 import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
 
 import pytest
 
@@ -43,6 +45,25 @@ if mode not in ('exit', 'redirect'):
 def _run(*args, timeout=8):
     return git_process.run_git([*_PYTHON, *args], dict(os.environ),
                                deadline=time.monotonic() + timeout, limit=worktrees._LIMIT)
+
+
+def test_darwin_exit_monitor_closes_queue_on_timeout(monkeypatch):
+    # kqueue exposes close(), but no context manager on Python 3.12/3.13.
+    closed = []
+
+    def observe(events, maximum, timeout):
+        assert events == [42] and maximum == 1 and 0 < timeout <= 10
+        return []
+
+    queue = SimpleNamespace(control=observe, close=lambda: closed.append(True))
+    for name in ("KQ_FILTER_PROC", "KQ_EV_ADD", "KQ_EV_ONESHOT", "KQ_NOTE_EXIT"):
+        monkeypatch.setattr(select, name, 1, raising=False)
+    monkeypatch.setattr(select, "kevent", lambda pid, **kw: pid, raising=False)
+    monkeypatch.setattr(select, "kqueue", lambda: queue, raising=False)
+    monkeypatch.setattr(git_process, "sys", SimpleNamespace(platform="darwin"))
+    with pytest.raises(TimeoutError):
+        git_process._observe_exit(42, time.monotonic() + 10)
+    assert closed == [True]
 
 
 def _released(marker):
