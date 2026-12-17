@@ -6,6 +6,7 @@ module does not implement the wire protocol or any independent policy decision.
 
 import asyncio
 import inspect
+import re
 from collections.abc import Callable
 from contextvars import ContextVar
 from functools import partial, wraps
@@ -23,11 +24,19 @@ from aag.application.service import (
     resolve_paths,
 )
 from aag.contracts.capabilities import PlanStatusView, tool_names
-from aag.contracts.validation import validate
+from aag.contracts.validation import ContractError, validate
+from aag.contracts.validation import schema as contract_schema
 from aag.domain.errors import GovernanceError
 from aag.domain.tasks import MAX_PROPOSAL_REVISION
 from aag.interfaces.discovery_cache import DiscoveryCache
 from aag.interfaces.documents import register_queries
+from aag.interfaces.mcp_contracts import (
+    CONTRACTS,
+    check_plan_access,
+    check_work_access,
+    project_input,
+)
+from aag.interfaces.mcp_recovery import recovery
 from aag.interfaces.observations import Observation
 
 
@@ -67,21 +76,26 @@ def instructions(tools: set[str], *, bound=False, skill_scope: str | None = None
     if "project_resolve" in tools and not bound:
         parts.append("Supply a known project_ref or use project_resolve with a trusted root. "
                      "Otherwise select explicitly via ecosystem_projects.")
+        if "work_context" in tools:
+            parts.append("With a window context use its own matching project_ref instead.")
     if bound:
         if not skill_scope:
             parts.append('When context is missing use workspace_inventory(observe="auto"). '
                          'Reuse valid contexts as work_context. For an unknown target observe="force" '
                          'once. Clarify ambiguous projects or windows. Candidates need CLI admission. '
                          'On inventory_conflict reread once, verify identity and never replay effects.')
-        parts.append("Discover work with work_context list, then status by work_id. Claim before edits. "
-                     "Never guess sessions or fall back "
-                     "to the main checkout. Approvals stay in the operator CLI.")
-        if "project_resolve" in tools:
+        if "pending" in tools:
+            parts.append("For pending use the selected project's context unchanged as work_context.")
+        if "project_resolve" in tools and not skill_scope:
             parts.append("Use the same inventory project_ref alongside work_context.")
     elif "work_context" in tools:
-        parts.append("Parallel work requires the explicit window and work_context. Use status then claim. "
-                     "Never guess a session or fall back to the main checkout. Open the exact worktree "
+        parts.append("Parallel work requires the explicit window and work_context. Open the exact worktree "
                      "in a separate window before native edits unless the host destination is proven.")
+    if "work_context" in tools and not skill_scope:
+        parts.append('Call work_context with request (schema_version "1", action list), then status with '
+                     'a returned work_id. Empty is valid. Never create to probe or use a shell to guess inputs. '
+                     'Reuse returned contexts unchanged. Stop on ambiguity or a second conflict. '
+                     'Never guess sessions or fall back to the main checkout. Claim before edits.')
     if "plan_status" in tools and not (bound and skill_scope):
         parts.append("Resume known plans via plan_status view=resume. Use plan_list only for discovery. "
                      "Use guidance for blockers. Revalidate handoff after context loss.")
@@ -98,6 +112,46 @@ def instructions(tools: set[str], *, bound=False, skill_scope: str | None = None
     return " ".join(parts)
 
 
+def _envelope(name: str, inputs: dict, parameters) -> None:
+    """Check raw JSON before FastMCP can discard unknown keys or parse a string as an object."""
+    if not isinstance(inputs, dict):
+        raise ContractError("arguments", "type", expected=("object",))
+    if "project_ref" in parameters and "project_ref" in inputs:
+        pattern = contract_schema("workspace_context")["properties"]["project_ref"]["pattern"]
+        if not isinstance(inputs["project_ref"], str) or not re.fullmatch(pattern, inputs["project_ref"]):
+            raise GovernanceError("invalid_project_ref", "Supply a qualified project reference")
+    if inputs.keys() - parameters.keys():
+        raise ContractError("arguments", "additionalProperties", expected=tuple(parameters))
+    for key, param in parameters.items():
+        if param.annotation is bool and key in inputs and not isinstance(inputs[key], bool):
+            raise ContractError("arguments", "type", key, ("boolean",))
+        if key not in CONTRACTS.get(name, {}) and key not in {"request", "work_context", "project_ref"}:
+            continue
+        if key not in inputs and param.default is inspect.Parameter.empty:
+            raise ContractError("arguments", "required", key, (key,))
+        if inputs.get(key) is None and param.default is None:
+            continue
+        if key == "document_refs":
+            refs = inputs[key]
+            if not isinstance(refs, list) or not all(isinstance(v, dict) for v in refs):
+                raise ContractError("arguments", "type", key, ("array of objects",))
+            maximum = contract_schema("plan_handoff")["properties"][key]["maxItems"]
+            if len(refs) > maximum:
+                raise ContractError("arguments", "maxItems", key, (str(maximum),), code="invalid_plan_selection")
+        elif key != "project_ref" and not isinstance(inputs[key], dict):
+            raise ContractError("arguments", "type", key, ("object",))
+
+
+def _dispatch(handler, inputs: dict) -> dict:
+    """Reject malformed payloads before resolving checkouts or entering writer guards."""
+    for key, kind in CONTRACTS.get(handler.__name__, {}).items():
+        value = inputs.get(key)
+        if value is not None:
+            for item in value if key == "document_refs" else (value,):
+                validate(kind, item)
+    return handler(**inputs)
+
+
 def create_server(
     workspace: Path | None = None,
     runtime_dir: Path | None = None,
@@ -111,8 +165,9 @@ def create_server(
     """Build FastMCP using its installed official API, with an injectable service."""
     try:
         from mcp.server.fastmcp import FastMCP
+        from mcp.server.fastmcp.exceptions import ToolError
         from mcp.types import CallToolResult, TextContent
-        from pydantic import Field
+        from pydantic import Field, ValidationError
     except ImportError as exc:
         raise GovernanceError(
             "optional_dependency_missing",
@@ -158,9 +213,68 @@ def create_server(
         sink = observation_sink(runtime_dir, paths.config_file, workspace,
                                 ecosystem.ecosystem_id if ecosystem else None)
     guidance = instructions(enabled, bound=bound is not None, skill_scope=skill_scope)
-    server = FastMCP("Agnostic Agent Governance", instructions=guidance)
+    signatures = {}
+    current = ContextVar("mcp_observation")
     selection = ContextVar("work_context", default=None)
     discovery = DiscoveryCache()
+
+    def rejected(exc, name, arguments):
+        trace = current.get()
+        error = recovery(exc, trace.id, name, arguments, enabled, bound=bound is not None)
+        trace.finish(error=error)
+        message = error["message"]
+        if error["remediation"] != message:
+            message += ". " + error["remediation"]
+        return CallToolResult(
+            isError=True, structuredContent={"error": error},
+            content=[TextContent(type="text", text=error["code"] + ": " + message)],
+        )
+
+    class GovernanceMCP(FastMCP):
+        """Keep SDK registration, connection handling, argument binding and result conversion."""
+
+        async def list_tools(self):
+            tools = await super().list_tools()
+            for tool in tools:
+                tool.inputSchema = project_input(tool.name, tool.inputSchema, enabled, bound is not None)
+            return tools
+
+        async def call_tool(self, name, arguments):
+            known = name in signatures
+            observing = (name == "workspace_inventory" and isinstance(arguments, dict)
+                         and arguments.get("observe", "off") != "off")
+            trace = Observation("mcp", name if known else "unknown", sink if known and not observing else None)
+            token = current.set(trace)
+            try:
+                if not known:
+                    raise GovernanceError("unknown_tool", "Select an enabled tool")
+                _envelope(name, arguments, signatures[name])
+                result = await super().call_tool(name, arguments)
+                if isinstance(result, tuple):
+                    # Only count success after the SDK serialized the structured output.
+                    trace.finish(result[1])
+                return result
+            except ToolError as exc:
+                # Do not forward the SDK exception. It includes raw arguments and local details.
+                cause = exc.__cause__
+                if isinstance(cause, ValidationError):
+                    issues = cause.errors(include_input=False, include_context=False, include_url=False)
+                    field = next((loc[0] for item in issues if (loc := item["loc"])
+                                  and loc[0] in signatures[name]), None)
+                    if field is None:
+                        return rejected(exc, name, arguments)
+                    response = rejected(ContractError("arguments", "type or range", field), name, arguments)
+                    if session() is None:
+                        # Preserve the direct SDK API for scalar argument errors outside a session.
+                        raise ToolError(response.content[0].text) from None
+                    return response
+                return rejected(exc, name, arguments)
+            except Exception as exc:
+                return rejected(exc, name, arguments if isinstance(arguments, dict) else {})
+            finally:
+                current.reset(token)
+
+    server = GovernanceMCP("Agnostic Agent Governance", instructions=guidance)
 
     def session():
         try:
@@ -202,40 +316,15 @@ def create_server(
 
         @wraps(handler)
         async def routed(**inputs):
-            # Observation is read-only even when the optional local metric writer is enabled.
-            observing = handler.__name__ == "workspace_inventory" and inputs.get("observe", "off") != "off"
-            trace = Observation("mcp", handler.__name__, None if observing else sink)
             token = selection.set(inputs.pop("work_context", None))
             try:
                 if inspect.iscoroutinefunction(handler):
-                    result = await handler(**inputs)
-                else:
-                    result = await asyncio.to_thread(handler, **inputs)
+                    return await handler(**inputs)
+                return await asyncio.to_thread(_dispatch, handler, inputs)
             except Exception as exc:
-                error = trace.error(exc)
-                # The first read can fail before routing. Give the client only
-                # fixed contract hints, never input values or exception details.
-                hint = None
-                if handler.__name__ == "work_context":
-                    request = inputs.get("request", {})
-                    if request.get("action") in ("list", "status"):
-                        if error["code"] == "unsupported_schema_version":
-                            hint = 'Use schema_version "1" in request.'
-                        elif (error["code"] == "invalid_contract" and request["action"] == "status"
-                              and "work_id" not in request):
-                            hint = "Status requires work_id. Discover it with list. An empty list is valid."
-                elif handler.__name__ in ("pending", "plan_list") and error["code"] == "work_context_required":
-                    hint = "Select the intended project's context from workspace_inventory as work_context."
-                if hint:
-                    error.update(message=hint, remediation=hint, operator_action_required=False)
-                return CallToolResult(
-                    isError=True, structuredContent={"error": error},
-                    content=[TextContent(type="text", text=error["code"] + ": " + error["message"])],
-                )
+                return rejected(exc, handler.__name__, {**inputs, "work_context": selection.get()})
             finally:
                 selection.reset(token)
-            trace.finish(result)
-            return result
 
         if project and "work_context" in enabled:
             signature = inspect.signature(handler)
@@ -248,9 +337,7 @@ def create_server(
         description = handler.__doc__
         if bound is not None:
             if project:
-                description += " Required: work_context from this server's inventory or work status."
-                if ecosystem:
-                    description += " Use its matching project_ref."
+                description += " Required: work_context returned by inventory or status."
             elif handler.__name__ in {"workspace_inventory", "workspace_roots", "work_context"}:
                 description += " Omit window to use the bound window. Other windows are rejected."
         if handler.__name__ == "work_context":
@@ -258,6 +345,7 @@ def create_server(
                 description += ' First read: {"request":{"schema_version":"1","action":"list"}}.'
             else:
                 description += " Include the explicit window in request."
+        signatures[handler.__name__] = inspect.signature(routed).parameters
         server.add_tool(routed, description=description, structured_output=True)
 
     def project_tool(handler):
@@ -271,22 +359,13 @@ def create_server(
 
     @ecosystem_tool
     def work_context(request: dict[str, Any]) -> dict[str, Any]:
-        """Use request with schema_version "1" and action. Start with list. Empty means no demands.
-        status and integration require work_id. create needs request_id. join needs work_id, request_id and role.
-        claim/renew/release require work_id, session_ref, project_ref, worktree_ref and generation.
-        handoff needs work_id, project_ref, worktree_ref and plan_id.
+        """Start with list. Empty means no demands. For status use a returned work_id.
+        Include your session_ref for worktree contexts. Never create to probe.
         """
         if bound is not None and "window" not in request:
             request = {**request, "window": default_window}
         validate("work_request", request)
-        if request["action"] not in {"list", "status", "create", "join", "claim", "renew",
-                                     "release", "handoff", "integration"}:
-            raise GovernanceError("operator_required", "Administrative actions require the local CLI")
-        if (request["action"] == "handoff" or "plan_id" in request) and "plan_status" not in enabled:
-            raise GovernanceError("collaboration_disabled", "Enable collaboration for plan access")
-        if ("document_refs" in request or request.get("previous", {}).get("handoff", {}).get("document_refs")
-                ) and "memory_query" not in enabled:
-            raise GovernanceError("documents_disabled", "Enable document queries")
+        check_work_access(request, enabled)
         return parallel(request["window"]).request(request)
 
     def negotiated_roots(client):
@@ -368,7 +447,7 @@ def create_server(
 
     @project_tool
     def pending(project_ref: str, limit: Annotated[int, Field(strict=True, ge=1, le=50)] = 10) -> dict[str, Any]:
-        """List pending work. Verify current evidence before acting."""
+        """List pending work. Empty is valid. Revalidate validity=historical evidence before acting."""
         return invoke(project_ref, lambda svc: svc.pending(limit))
 
     @project_tool
@@ -473,8 +552,7 @@ def create_server(
         Full supports task_id, record_id or export. Guidance explains eligibility.
         Handoff creates a reference. Pass it as handoff in the same view to recheck.
         """
-        if (document_refs or (handoff and handoff.get("document_refs"))) and "memory_query" not in enabled:
-            raise GovernanceError("documents_disabled", "Enable document queries to verify document references")
+        check_plan_access(handoff, document_refs, enabled)
         return invoke(project_ref, lambda svc: svc.plan_status(
             plan_id, plan_revision, task_id, record_id, export, view=view,
             handoff=handoff, document_refs=document_refs,
@@ -482,13 +560,9 @@ def create_server(
 
     @project_tool
     def plan_record(project_ref: str, record: dict[str, Any]) -> dict[str, Any]:
-        """Append a fact without approving effects. Use schema_version "1", plan_id,
-        plan_revision, task_id, new record_id, expected_version from plan_status, kind
-        and summary. Use kind progress with optional pending notes, or implementation
-        to bind current files. For review supply implementation_id, binding_digest,
-        verdict (PASS, CHANGES_REQUESTED or INCONCLUSIVE), origin (self_review,
-        other_session, native_subagent, external or unspecified) and text arrays
-        findings, limitations and declared_tests. Reports never prove independence.
+        """Append a fact using a new record_id and expected_version from plan_status.
+        Implementation binds current files. Review references that binding.
+        Reports never prove independence or grant approval.
         """
         return invoke(project_ref, lambda svc: svc.record_plan(record))
 
@@ -507,11 +581,8 @@ def create_server(
 
         @ecosystem_tool
         def ecosystem_plan_status(plan: dict[str, Any]) -> dict[str, Any]:
-            """Inspect a shared JSON plan without execution or approval. Supply schema_version
-            "1", ecosystem_id, plan_id, plan_revision, objective and projects (1-32 entries
-            with project_ref, plan_id, plan_revision and plan_digest; 128 tasks total).
-            Optional dependencies are pairs of task and depends_on, each identifying a
-            project_ref, plan_id and task_id. Observations are independent per workspace.
+            """Inspect a shared plan using qualified projects and their exact plan digests.
+            Independent observations per workspace, up to 128 tasks total. No execution or approval.
             """
             return ecosystem.plan_status(plan, **scope)
 

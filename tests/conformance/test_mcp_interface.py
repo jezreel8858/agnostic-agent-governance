@@ -85,13 +85,20 @@ def test_closed_tool_set_preserves_operation_and_task_delegation(tmp_path):
         assert set(listed) == EXPECTED_TOOLS
         assert set(listed["execute"].inputSchema["properties"]) == {"run_id"}
         assert set(listed["prepare"].inputSchema["properties"]) == {"request"}
-        request = {"schema_version": "1", "request_id": "fixture"}
+        incomplete = {"schema_version": "1", "request_id": "fixture"}
+        assert (await server.call_tool("prepare", {"request": incomplete})).isError
+        request = {**incomplete, "capability": "workspace.read", "effect": "read",
+                   "targets": ["file.txt"], "parameters": {}}
         result = await server.call_tool("prepare", {"request": request})
         assert result[1] == {"operation": "prepare", "request": request}
         for name in ("run_status", "execute", "reconcile"):
             result = await server.call_tool(name, {"run_id": "existing-run"})
             assert result[1]["run_id"] == "existing-run"
-        task_request = {"schema_version": "1", "task_id": "task-fixture", "proposal_revision": 2}
+        task = {"schema_version": "1", "task_id": "task-fixture", "proposal_revision": 2}
+        assert (await server.call_tool("task_prepare", {"request": task})).isError
+        task_request = {**task, "objective": "Update file", "workflow": "bounded-change",
+                        "changes": [{"path": "file.txt", "content": "updated", "before_sha256": None}],
+                        "checks": [{"name": "check", "inputs": ["file.txt"]}]}
         result = await server.call_tool("task_prepare", {"request": task_request})
         assert result[1] == {"operation": "prepare_task", "request": task_request}
         for name in ("task_status", "task_execute", "task_reconcile"):

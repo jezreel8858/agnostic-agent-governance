@@ -53,8 +53,10 @@ and revalidate identity. Stop for ambiguous scope or uncertain effects.
 
 To discover work in a bound window, use `work_context` with
 `{"request":{"schema_version":"1","action":"list"}}`. An empty list is valid.
-For `status` include the returned `work_id`. A rejected input alone says
-nothing about transport.
+For `status` include the returned `work_id`. Never create work to test access
+or open a terminal to guess arguments. Recheck `validity=historical` evidence
+before relying on it. Record the first call, corrections and human steps
+separately. A rejected input alone says nothing about transport.
 
 Record native selection for each of initialize-aag, planning, implementation,
 code-review and bounded-change using its projected name. File presence,

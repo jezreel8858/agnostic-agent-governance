@@ -98,6 +98,99 @@ O validador da CLI recebe a representação JSON dos documentos. A leitura
 de YAML ocorre durante setup e sincronização. Os contratos anteriores de
 plano, orientação, retomada e resposta de tarefa permanecem inalterados.
 
+### Descoberta e recuperação pelo MCP
+
+**A ferramenta `work_context`** recebe `request`. Em servidor vinculado,
+liste as demandas da janela com a chamada abaixo.
+
+```json
+{"request":{"schema_version":"1","action":"list"}}
+```
+
+Uma lista vazia é um resultado válido para a consulta. Nunca crie uma demanda
+para testar acesso. Para inspecionar uma demanda, substitua o marcador
+abaixo pelo `work_id` de um item retornado. Sem vínculo, acrescente a
+`window` selecionada dentro de cada `request`. Com vínculo, omita a janela
+ou informe exatamente a mesma.
+
+```json
+{"request":{"schema_version":"1","action":"status","work_id":"<work_id retornado>"}}
+```
+
+**O argumento `work_context`** de uma ferramenta de projeto recebe um objeto
+`context` devolvido pelo servidor. Reutilize-o sem montar identificadores.
+Na janela vinculada, consulte `workspace_inventory(observe="auto")`, sem
+`refresh`, e selecione um único projeto admitido. Use seu contexto de
+inventário em `pending` quando disponível ou em `plan_list` para descobrir
+planos. Esse contexto dispensa `work_id`. Para uma worktree, peça `status`
+com a participação legítima em `session_ref` e confira `targets[].context`.
+A autorização depende da operação, da sessão, da reserva e das verificações
+atuais do serviço. `linked=false` pode identificar o checkout principal e
+independe da admissão. Reavalie evidência com `validity=historical` antes
+de usá-la como prova atual.
+
+| Servidor com `parallel` | Ferramentas de projeto |
+|---|---|
+| Individual sem vínculo | Contexto opcional. Sem ele, permanece a rota individual configurada. |
+| Individual vinculado | Contexto obrigatório da janela vinculada. Nunca substitua uma seleção inválida pelo checkout principal. |
+| Ecossistema sem vínculo | Envie o `project_ref` de `ecosystem_projects` ou `project_resolve`. Ao enviar contexto, use a referência desse mesmo contexto de janela. |
+| Ecossistema vinculado | Envie o contexto e o `project_ref` correspondente. A seleção respeita o registro e a admissão na janela. |
+
+Sem `parallel` não há vínculo, ferramenta de demanda ou argumento de contexto.
+O [catálogo por perfil](host-compatibility.md#grupo-mcp-parallel) inclui
+`pending` com `operations` ou `tasks`. Cada fluxo conserva o contrato v1
+da sua entrada. `prepare`, `task_prepare` e `consultation_prepare` recebem,
+respectivamente, pedidos de operação, tarefa delimitada e consulta externa.
+`consultation_verify` recebe propostas de citações. `plan_register`,
+`plan_record` e `ecosystem_plan_status` recebem plano, registro e plano
+transversal. Para `plan_status` reutilize o handoff devolvido ou selecione
+referências documentais revisadas conforme a vista. Os resumos de tipos,
+campos e discriminadores não substituem a validação integral da aplicação.
+
+O diagnóstico identifica o argumento e o local no contrato. Em
+`request.changes[].content`, complete o item de `changes` que perdeu
+`content`. Adicioná-lo na raiz viola `additionalProperties`. Para
+`request.remote.connection_id`, corrija o objeto `remote`. Em
+`request.previous.handoff`, recupere a referência completa devolvida
+pelo servidor. `[]` identifica um elemento de lista e `*` uma entrada
+de mapa, sem reproduzir índices ou chaves da instância.
+
+Siga a variante da ação no catálogo ativo. Sem `collaboration`, omita
+os campos de plano de `claim`. Sem `documents`, omita referências opcionais.
+Um handoff completo conserva a lista obrigatória vazia nesse perfil.
+Nunca edite evidência recebida para contornar uma capacidade desabilitada.
+
+| Falha | Conduta do consumidor |
+|---|---|
+| Versão, campo ou argumento incorreto | Corrija a entrada pela regra indicada e pelo catálogo ativo. `operator_action_required=false` com `retryable=false` exige mudança na chamada. |
+| `inventory_conflict` em leitura | Faça no máximo uma releitura e uma nova tentativa da leitura original conforme a origem abaixo. Pare diante de ambiguidade, mudança de identidade, segundo conflito ou efeito incerto. |
+| `workspace_busy` em leitura segura | Aguarde e tente uma vez no mesmo contexto. A indisponibilidade genérica de um serviço não basta para repetir. |
+| Janela, projeto ou worktree divergente, aprovação pendente ou efeito incerto | Pare. Confirme o destino e o estado original com o operador. Preserve a aprovação exata e reconcilie a incerteza antes de prosseguir. Nunca repita efeitos automaticamente. |
+
+**Janela de recuperação.** Com vínculo, omita `window`. Sem vínculo, passe
+explicitamente a janela original na releitura. Omiti-la pode consultar outra
+janela antes mesmo da comparação de identidade.
+
+| Origem do conflito | Releitura e condição para prosseguir |
+|---|---|
+| Ferramenta de projeto com contexto de inventário | Consulte `workspace_inventory` com `observe="auto"` e, sem vínculo, `window` de `work_context.window`. Exija uma única correspondência de janela, `project_ref` e `project_id`. |
+| Ferramenta de projeto com contexto de worktree | Consulte `work_context` com `request.action="status"`, versão 1, os mesmos `work_id` e `session_ref` e, sem vínculo, `request.window` de `work_context.window`. Em `targets[].context`, confira também janela, `project_ref`, `worktree_ref`, `revision` e `generation` da reserva. |
+| `work_context` com `list`, `status` ou `integration` | Observe o inventário com `observe="auto"` e, sem vínculo, `window` de `request.window`. Confirme a seleção e repita o mesmo `request` integralmente. |
+| `workspace_inventory` sem atualização | A única repetição com os mesmos argumentos já é a releitura. Preserve a janela original, inclusive se foi omitida. Se a observação já fazia parte de uma recuperação, pare. Nunca repita `refresh=true`. |
+| Outras leituras sem contexto | Com vínculo, observe o inventário da janela vinculada, confira a seleção e repita a leitura sem mudar os argumentos. Sem uma janela identificável, pare e confirme com o operador. |
+
+Somente as ferramentas de projeto recebem o argumento `work_context`.
+Reutilize o contexto único devolvido, sem reconstruí-lo. Apenas
+`inventory_generation` pode avançar. Preserve também o `project_ref`
+do argumento de ecossistema. A recuperação não se aplica a mutações,
+reservas, aprovações ou efeitos externos.
+
+O servidor responde uma vez por chamada. O limite de recuperação cabe ao
+cliente. O erro mantém `code`, `message`, `component`, `remediation`,
+`retryable`, `operator_action_required` e `correlation_id` em
+`structuredContent.error`. O texto inclui o código e a orientação segura.
+As métricas opcionais usam a mesma correlação, sem registrar argumentos.
+
 ### Identidade e alcance da edição
 
 O JSON de reserva no índice de coordenação v1 guarda em `claim` a seleção

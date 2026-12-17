@@ -429,7 +429,11 @@ def test_old_roots_round_trip_cannot_publish_into_new_selection(profiles, monkey
     monkeypatch.setattr(server, "get_context", lambda: SimpleNamespace(session=host))
 
     async def scenario():
-        await call(server, "workspace_inventory", "inventory_conflict", observe="auto")
+        conflict = await server.call_tool("workspace_inventory", {"observe": "auto"})
+        error = conflict.structuredContent["error"]
+        assert conflict.isError and error["code"] == "inventory_conflict"
+        assert "same arguments" in error["remediation"] and "once" in error["remediation"]
+        assert "work_context" not in error["remediation"] and "omit window" in error["remediation"]
         current = await call(server, "workspace_inventory", observe="auto")
         assert current["observation"]["source"] == "inventory" and not current["observation"]["cached"]
         assert host.calls == 1 and "B" not in [row["alias"] for row in current["projects"]]
@@ -439,17 +443,18 @@ def test_old_roots_round_trip_cannot_publish_into_new_selection(profiles, monkey
 
 
 @asynccontextmanager
-async def connect_window(config, a, window, host=None):
+async def connect_window(config, a, window, host=None, *, ecosystem=False):
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
     async def folders(_):
         return await host.list_roots()
 
+    scope = ["--ecosystem", "demo"] if ecosystem else ["--workspace", str(a)]
+    binding = ["--window", window] if window is not None else []
     params = StdioServerParameters(
         command=sys.executable, cwd=str(config.parent),
-        args=["-I", "-B", "-m", "aag", "--workspace", str(a), "--config", str(config),
-              "mcp", "--window", window])
+        args=["-I", "-B", "-m", "aag", *scope, "--config", str(config), "mcp", *binding])
     async with (stdio_client(params, errlog=sys.stderr) as (read, write),
                 ClientSession(read, write, list_roots_callback=folders if host else None) as client):
         await client.initialize()

@@ -25,7 +25,7 @@ _OPERATIONS = set(tool_names(True)) | {
     "consultation.status", "consultation.verify", "consultation.execute", "consultation.reconcile",
     "skills.import", "skills.list", "skills.inspect", "skills.approve", "skills.revoke",
     "skills.curate", "skills.verify-bundle", "skills.audit", "host.register", "next", "explain", "risk",
-    *GROUPS["documents"],
+    *GROUPS["documents"], *GROUPS["parallel"],
     *(f"{kind}.{action}" for kind in ("memory", "spec") for action in (
         "propose", "inspect", "query", "current", "review", "accept", "replace", "withdraw",
         "revalidate", "export", "compare",
@@ -39,6 +39,9 @@ _RESULTS = {
 }
 _CODES = {
     "plan_not_found", "plan_superseded", "task_not_found", "run_not_found", "invalid_contract",
+    "unsupported_schema_version", "work_context_required", "inventory_conflict", "window_mismatch",
+    "handoff_project_mismatch", "worktree_changed", "operator_required", "invalid_observation",
+    "documents_disabled", "collaboration_disabled", "project_not_in_window", "reservation_stale",
     "workspace_busy", "workspace_unavailable", "workspace_identity_mismatch",
     "workspace_identity_required", "invalid_project_ref", "invalid_local_config", "stale",
     "task_approval_required", "task_inputs_changed", "approval_required", "needs_reconciliation",

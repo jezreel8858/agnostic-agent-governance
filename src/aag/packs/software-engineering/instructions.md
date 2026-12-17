@@ -14,10 +14,20 @@ On the matching window-bound server, call `workspace_inventory(observe="auto")`
 only for missing or changed context. For an unknown target use `observe="force"`
 once. Select each requested project and worktree unambiguously or ask. Pass its
 context as work_context on project calls. In an ecosystem also use the matching
-project_ref. On inventory_conflict reread once and revalidate. Never guess from
+project_ref. For pending items use `pending` when enabled. On inventory_conflict
+retry only a read, once, after revalidating the same window and project.
+When unbound, pass the original window explicitly on the reread.
+For worktrees recheck status for the same demand and session. Only
+inventory_generation may advance. Stop on drift,
+ambiguity, another conflict or uncertain effects. Never guess from
 chat history or fall back to the anchor, another window or the main checkout.
 Use initialize-aag for selection changes. Only the operator admits candidates.
 Follow the implementation skill and respect worktree reservations before editing.
+
+To discover demands call `work_context` with
+`{"request":{"schema_version":"1","action":"list"}}`. Add `window` when unbound.
+An empty list is valid. For status use the returned work_id. Never create a
+demand to probe availability or use the terminal to guess payloads.
 
 For an unbound ecosystem, reuse a valid project_ref or use project_resolve with
 a trusted root or select explicitly via ecosystem_projects.

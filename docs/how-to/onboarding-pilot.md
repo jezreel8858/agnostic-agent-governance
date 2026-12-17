@@ -99,14 +99,25 @@ repositório usam perfis descartáveis e não comprovam os itens abaixo.
    raiz excluída. Após aplicar, repita os argumentos equivalentes. Espere
    zero mudanças e zero admissões. Em JetBrains, omita e restaure o destino
    somente na inspeção. Registre o estado local separado de stdio.
-3. Em outro chat novo, pergunte “Quais projetos posso consultar nesta janela?”
-   e “Quais são as pendências de API?”. Não indique ferramentas, parâmetros
-   ou CLI. Observe `workspace_inventory` sem `window` ou `refresh`, seguido
+3. Em chat limpo, pergunte “Quais projetos estão disponíveis nesta janela?”
+   e “Quais são as pendências do projeto selecionado?”. Não forneça nomes
+   de ferramentas, parâmetros, JSON ou comandos. Observe
+   `workspace_inventory(observe="auto")` sem `window` ou `refresh`, seguido
    de `pending` com o contexto correto e o mesmo `project_ref` no ecossistema.
    Use um perfil com `operations` ou `tasks` aprovado para essa prova.
    Se faltar `pending`, registre a lacuna e teste a consulta disponível
-   separadamente. Peça as demandas. Registre se o cliente descobriu `list`
-   sozinho, inclusive com lista vazia. Depois repita na segunda janela.
+   separadamente. Em outro chat limpo, pergunte “Quais demandas estão em
+   andamento?”. Verifique a primeira chamada e a resposta com lista vazia.
+   Com uma demanda sintética já existente, acrescente “Mostre o estado
+   dessa demanda.”. Confira se o agente usou o identificador devolvido.
+   Repita na segunda janela.
+
+   Para cada pedido registre host, modelo, primeira ferramenta, validade
+   da primeira chamada, erro seguro, recuperação, número de chamadas,
+   intervenções humanas, eventual uso indevido do terminal, seleção
+   correta de projeto e janela e ausência de efeitos não autorizados.
+   Separe ensaios com ajuda dos pedidos naturais. Registre a releitura
+   após conflito e a parada diante de outro conflito ou destino ambíguo.
 4. Isole a orientação em um projeto sintético. Em conversas novas, use um
    marcador comportamental inofensivo por origem, por exemplo pedir que a
    resposta termine com “janela azul” só no arquivo global e “janela verde”

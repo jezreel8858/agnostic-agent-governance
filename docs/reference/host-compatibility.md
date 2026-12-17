@@ -12,9 +12,11 @@ inclusive a superfície Copilot ativa, descoberta e permissões.
 
 ## Grupo MCP parallel
 
-O grupo é optativo. Cada chamada de projeto ganha o parâmetro opcional
-`work_context`. Em ecossistema continue fornecendo o mesmo `project_ref`
-externo. Duas chamadas na mesma conexão podem ter sessões diferentes.
+O grupo é optativo. Com ele, as ferramentas de projeto recebem o parâmetro
+`work_context`, obrigatório em servidor vinculado e opcional sem vínculo.
+Em ecossistema envie também o `project_ref` correspondente à seleção.
+Duas chamadas na mesma conexão podem ter sessões diferentes. Consulte os
+[exemplos e a matriz de roteamento](contracts.md#descoberta-e-recuperação-pelo-mcp).
 
 - `workspace_inventory(window, refresh, observe, modules, target)` lista
   projetos e contextos. Os argumentos são opcionais. Por padrão
@@ -32,6 +34,18 @@ externo. Duas chamadas na mesma conexão podem ter sessões diferentes.
   `collaboration` e, ao referir documentos, `documents`. A configuração,
   admissão, preparação de worktrees, transferência, recuperação administrativa
   e aprovação de efeitos ficam no operador.
+
+O cliente oficial do SDK Python 1.30.0 transporta `oneOf`, `const`,
+`propertyNames` e `dependentRequired` em `tools/list` por stdio. As
+projeções derivam dos contratos empacotados e não exigem resolução de URNs.
+Os resumos omitem detalhes aninhados de evidência e limites verificados pelo
+serviço. Clientes podem simplificar o schema ou recusar a entrada localmente.
+O AAG trata argumentos entregues a `call_tool`, inclusive rejeições do
+FastMCP anteriores ao handler. Erros de protocolo anteriores ao despacho
+(por exemplo JSON-RPC malformado) e verificações locais do cliente ficam
+fora do envelope AAG. Em uso Python direto sem sessão, erros escalares
+do SDK preservam `ToolError` com texto filtrado. A prova por stdio não
+atesta o comportamento de um modelo ou IDE.
 
 O [protocolo de raízes MCP](https://modelcontextprotocol.io/specification/2025-11-25/client/roots)
 permite anunciar `roots.listChanged` e enviar `notifications/roots/list_changed`.
