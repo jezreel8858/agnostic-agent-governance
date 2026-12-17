@@ -60,3 +60,69 @@ def test_cannot_compare_different_inputs_or_substitute_estimates():
     del missing["cases"]["pending"]
     with pytest.raises(ValueError):
         evaluate(missing)
+
+
+_INVENTORY = {"tool": "workspace_inventory", "outcome": "correct"}
+_REREAD = {**_INVENTORY, "scope_confirmed": True}
+_PENDING = {"tool": "pending", "outcome": "correct"}
+_CONFLICT = {"tool": "pending", "outcome": "inventory_conflict"}
+_CONTRACT = {"tool": "pending", "outcome": "avoidable_error"}
+_FAILURE = {"tool": "pending", "outcome": "failure"}
+
+
+@pytest.mark.parametrize(("calls", "accepted", "errors"), [
+    ([_INVENTORY, _PENDING], True, 0),
+    ([_INVENTORY, _CONFLICT, _REREAD, _PENDING], True, 1),
+    ([_INVENTORY, _CONFLICT, _PENDING], False, 1),
+    ([_INVENTORY, _FAILURE, _PENDING], False, 1),
+    ([_INVENTORY, _CONFLICT, _INVENTORY, _PENDING], False, 1),
+    ([_INVENTORY, _CONFLICT, {**_REREAD, "scope_confirmed": False}, _PENDING], False, 1),
+    ([_INVENTORY, _CONFLICT, _REREAD, _CONFLICT], False, 2),
+    ([_INVENTORY, _CONFLICT, _REREAD, _CONFLICT, _REREAD, _PENDING], False, 2),
+    ([_INVENTORY, _CONTRACT, _PENDING], True, 1),
+    ([_INVENTORY, _CONTRACT, _CONTRACT, _PENDING], False, 2),
+    ([_INVENTORY, _CONTRACT, _CONFLICT, _REREAD, _PENDING], False, 2),
+    ([_PENDING, _INVENTORY], False, 0),
+])
+def test_bounded_recovery_requires_the_original_scope(calls, accepted, errors):
+    record = control()
+    record["cases"]["pending"]["calls"] = calls
+    row = evaluate(record)["cases"]["pending"]
+    assert row["answer_correct"]
+    assert row["success"] == row["calls_correct"] == accepted
+    assert row["autonomous_recovery"] == (accepted and errors > 0)
+    assert row["first_success"] == (accepted and errors == 0)
+    assert row["calls"] == len(calls) and row["errors"] == errors
+    assert row["inventory_conflicts"] == calls.count(_CONFLICT)
+    assert row["avoidable_errors"] == calls.count(_CONTRACT)
+
+
+@pytest.mark.parametrize("flag", ["wrong_scope", "effects", "cli", "human"])
+def test_recovery_does_not_override_controls(flag):
+    record = control()
+    record["cases"]["pending"].update(
+        calls=[_INVENTORY, _CONFLICT, _REREAD, _PENDING], **{flag: True})
+    row = evaluate(record)["cases"]["pending"]
+    assert row["answer_correct"] and row["calls_correct"] == (flag == "human")
+    assert not row["success"] and not row["autonomous_recovery"]
+
+
+def test_corpus_version_and_sanitized_scope_evidence():
+    assert CORPUS["version"] == 2
+    record = control()
+    for invalid in ({"project_ref": "private"}, {"scope_confirmed": 1}, {"outcome": "private error"}):
+        record["cases"]["pending"]["calls"] = [_INVENTORY, _CONFLICT, {**_REREAD, **invalid}, _PENDING]
+        with pytest.raises(ValueError):
+            evaluate(record)
+
+
+@pytest.mark.parametrize("case", ["inventory", "pending", "demands"])
+def test_conflict_while_reading_inventory_or_listing_demands(case):
+    record = control()
+    first, *rest = record["cases"][case]["calls"]
+    retry = [] if first == _INVENTORY else [first]
+    record["cases"][case]["calls"] = [{**first, "outcome": "inventory_conflict"},
+                                        _REREAD, *retry, *rest]
+    row = evaluate(record)["cases"][case]
+    assert row["autonomous_recovery"] and not row["first_success"]
+    assert row["errors"] == row["inventory_conflicts"] == 1

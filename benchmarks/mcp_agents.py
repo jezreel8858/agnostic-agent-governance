@@ -64,14 +64,34 @@ def number(value, *, integer=False):
 
 
 def matches(calls, sequence):
-    # Retry only the outstanding read. Never erase trailing or unrelated calls.
-    completed = 0
-    for call in calls:
-        if completed == len(sequence) or call["tool"] != sequence[completed]:
-            return False
-        if call["outcome"] == "correct":
-            completed += 1
-    return completed == len(sequence)
+    """Accept the nominal trace or one bounded, evidenced correction for this intent."""
+    nominal = [dict(tool=tool, outcome="correct") for tool in sequence]
+    if calls == nominal:
+        return True
+    for index, tool in enumerate(sequence):
+        before, remaining = nominal[:index], nominal[index:]
+        correction = dict(tool=tool, outcome="avoidable_error")
+        if calls == [*before, correction, *remaining]:
+            return True
+        conflict = dict(tool=tool, outcome="inventory_conflict")
+        reread = dict(tool="workspace_inventory", outcome="correct", scope_confirmed=True)
+        # The confirmed reread itself completes an inventory request.
+        retry = remaining[1:] if tool == "workspace_inventory" else remaining
+        if calls == [*before, conflict, reread, *retry]:
+            return True
+    return False
+
+
+def _valid_call(call):
+    if not isinstance(call, dict):
+        return False
+    if "scope_confirmed" in call:
+        return (call.keys() == {"tool", "outcome", "scope_confirmed"}
+                and call["tool"] == "workspace_inventory" and call["outcome"] == "correct"
+                and type(call["scope_confirmed"]) is bool)
+    return (call.keys() == {"tool", "outcome"}
+            and call["tool"] in ("workspace_inventory", "pending", "work_context", "other")
+            and call["outcome"] in ("correct", "avoidable_error", "inventory_conflict", "failure"))
 
 
 def evaluate(record):
@@ -87,12 +107,7 @@ def evaluate(record):
                 or not all(type(case[k]) is bool for k in FLAGS)):
             raise ValueError("Complete the observation with booleans")
         calls = case["calls"]
-        if not isinstance(calls, list) or not all(
-            set(c) == {"tool", "outcome"}
-            and c["tool"] in {"workspace_inventory", "pending", "work_context", "other"}
-            and c["outcome"] in {"correct", "avoidable_error", "failure"}
-            for c in calls
-        ):
+        if not isinstance(calls, list) or not all(map(_valid_call, calls)):
             raise ValueError("Use sanitized tool names and outcomes")
         for k in ("provider_tokens", "provider_credits"):
             if case[k] is not None:
@@ -107,6 +122,8 @@ def evaluate(record):
             **{k: case[k] for k in FLAGS + ("provider_tokens", "provider_credits")},
             "tools_consulted": number(case["tools_consulted"], integer=True),
             "elapsed_ms": number(case["elapsed_ms"]), "calls": len(calls),
+            "errors": sum(c["outcome"] != "correct" for c in calls),
+            "inventory_conflicts": sum(c["outcome"] == "inventory_conflict" for c in calls),
             "avoidable_errors": sum(c["outcome"] == "avoidable_error" for c in calls),
             "calls_correct": correct, "success": success, "first_success": first and success,
             "autonomous_recovery": success and not first,
@@ -123,7 +140,7 @@ def compare(before, after):
         current = right["cases"][name]
         worse = [k for k in ("answer_correct", "calls_correct", "success", "first_success")
                  if previous[k] and not current[k]]
-        worse.extend(k for k in ("human", "cli", "wrong_scope", "effects", "avoidable_errors", "calls")
+        worse.extend(k for k in ("human", "cli", "wrong_scope", "effects", "errors", "avoidable_errors", "calls")
                      if current[k] > previous[k])
         if worse:
             regressions[name] = worse

@@ -7,7 +7,8 @@ import signal
 import subprocess
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import CancelledError, ThreadPoolExecutor
+from threading import Event
 from types import SimpleNamespace
 
 import pytest
@@ -43,9 +44,9 @@ if mode not in ('exit', 'redirect'):
 """
 
 
-def _run(*args, timeout=8):
+def _run(*args, timeout=8, stop=None):
     return git_process.run_git([*_PYTHON, *args], dict(os.environ),
-                               deadline=time.monotonic() + timeout, limit=worktrees._LIMIT)
+                               deadline=time.monotonic() + timeout, limit=worktrees._LIMIT, stop=stop)
 
 
 def test_darwin_exit_monitor_closes_queue_on_timeout(monkeypatch):
@@ -159,6 +160,45 @@ def test_cancellation_after_descendant_started_releases_the_tree(tmp_path, monke
     with pytest.raises(KeyboardInterrupt):
         _run(_CONTROLLER, "cancel", str(marker), _CHILD)
     _released(marker)
+
+
+@pytest.mark.parametrize("close_stdout", [False, True])
+def test_stop_during_pipe_or_exit_wait(tmp_path, close_stdout):
+    marker = tmp_path / "blocked"
+    stop = Event()
+    child = """
+import os, sys, time
+if sys.argv[2] == 'True':
+    os.close(1)
+with open(sys.argv[1], 'wb') as lock:
+    if os.name == 'posix':
+        import fcntl
+        fcntl.flock(lock, fcntl.LOCK_EX)
+    lock.write(b'ready')
+    lock.flush()
+    time.sleep(15)
+"""
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        result = pool.submit(_run, child, str(marker), str(close_stdout), stop=stop)
+        try:
+            end = time.monotonic() + 5
+            while not marker.exists() or not marker.stat().st_size:
+                assert time.monotonic() < end and not result.done()
+                time.sleep(.01)
+        finally:
+            stop.set()
+        with pytest.raises(CancelledError):
+            result.result(timeout=2)
+    _released(marker)
+
+
+def test_stopped_read_cannot_spawn_a_new_process(tmp_path):
+    marker = tmp_path / "unexpected"
+    stop = Event()
+    stop.set()
+    with pytest.raises(CancelledError):
+        _run("import sys; open(sys.argv[1], 'wb').close()", str(marker), stop=stop)
+    assert not marker.exists()
 
 
 @pytest.mark.skipif(not shutil.which("git"), reason="Git integration disabled")

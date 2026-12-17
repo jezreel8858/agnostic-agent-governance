@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "profile": ["parallel", "operations", "ecosystem"],
   "projects": 2,
   "window": "pilot",

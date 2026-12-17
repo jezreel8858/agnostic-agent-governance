@@ -7,7 +7,10 @@ import re
 import shutil
 import stat
 from collections.abc import Callable
+from concurrent.futures import CancelledError
+from contextvars import ContextVar
 from pathlib import Path
+from threading import Event
 from time import monotonic
 
 from aag.adapters.git_process import run_git
@@ -19,6 +22,14 @@ _BASE = "refs/remotes/origin/develop"
 _OID = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 _TIMEOUT = 30
 _LIMIT = 1 << 20
+# A binding belongs only to the current read and its copies in inventory workers.
+read_stop: ContextVar[Event | None] = ContextVar("git_read_stop", default=None)
+
+
+def check_read():
+    stop = read_stop.get()
+    if stop is not None and stop.is_set():
+        raise CancelledError
 
 
 def _git(root: Path, *args: str, missing_ok: bool = False) -> str:
@@ -37,7 +48,7 @@ def _git(root: Path, *args: str, missing_ok: bool = False) -> str:
                "-c", "core.fsmonitor=false", "-c", "submodule.recurse=false",
                "-c", "gc.auto=0", "-c", "maintenance.auto=false", *args]
     try:
-        code, output = run_git(command, env, deadline=deadline, limit=_LIMIT)
+        code, output = run_git(command, env, deadline=deadline, limit=_LIMIT, stop=read_stop.get())
     except OSError as exc:
         raise GovernanceError("git_unavailable", "Cannot run local Git") from exc
     if code != 0 and not (missing_ok and code == 1):

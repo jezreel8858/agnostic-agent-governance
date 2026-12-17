@@ -19,7 +19,7 @@ class DiscoveryCache:
         # A detached slot cannot republish itself if a slow request is still in flight.
         self.sources.pop((ref(connection), window), None)
 
-    async def read(self, connection, window, windows, *, negotiated_roots, force, modules, target):
+    async def read(self, connection, window, windows, *, read, negotiated_roots, force, modules, target):
         scope = (ref(connection), window)
         slot = self.sources.get(scope)
         if slot is None:
@@ -43,8 +43,8 @@ class DiscoveryCache:
             else:
                 evidence = await _capture(windows, current, roots)
             # Recheck projects, physical identities and generation even on a hit.
-            result = await asyncio.to_thread(windows.observe, current, evidence, cached=cached,
-                                             modules=modules, target=target)
+            result = await read(windows.observe, current, evidence, cached=cached,
+                                modules=modules, target=target)
             if await asyncio.to_thread(windows.observation_key, current) != key:
                 raise GovernanceError("inventory_conflict", "The source changed during observation")
             summary = result["observation"]

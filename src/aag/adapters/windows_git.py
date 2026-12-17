@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 import time
+from concurrent.futures import CancelledError
 from contextlib import ExitStack, contextmanager
 from ctypes.wintypes import DWORD, HANDLE
 from math import ceil
@@ -40,7 +41,7 @@ def _inherit(resources, fd):
 
 
 @contextmanager
-def job(command, env):
+def job(command, env, stop):
     # Popen closes the primary thread handle. Keep it until assignment so
     # no Git code can run (or fork) before containment, even on failure.
     with ExitStack() as resources:
@@ -78,10 +79,17 @@ def job(command, env):
             if _kernel.ResumeThread(HANDLE(thread)) == -1:
                 raise ctypes.WinError(ctypes.get_last_error())
 
-        def wait(timeout):
-            if _winapi.WaitForSingleObject(process, ceil(timeout * 1000)) == _winapi.WAIT_TIMEOUT:
-                raise TimeoutError
-            return _winapi.GetExitCodeProcess(process)
+        def wait(deadline):
+            while True:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    raise TimeoutError
+                if stop is not None:
+                    if stop.is_set():
+                        raise CancelledError
+                    left = min(left, .05)
+                if _winapi.WaitForSingleObject(process, ceil(left * 1000)) != _winapi.WAIT_TIMEOUT:
+                    return _winapi.GetExitCodeProcess(process)
 
         # Anonymous pipes support nonblocking reads on Windows since Python
         # 3.12, but select() only handles sockets. Bound the idle poll interval.

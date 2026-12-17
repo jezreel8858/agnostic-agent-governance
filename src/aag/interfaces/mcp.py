@@ -12,6 +12,7 @@ from contextvars import ContextVar
 from copy import deepcopy
 from functools import partial, wraps
 from pathlib import Path
+from threading import Event
 from typing import Annotated, Any, Literal, Protocol
 from urllib.parse import urlsplit
 from urllib.request import url2pathname
@@ -19,6 +20,7 @@ from urllib.request import url2pathname
 from aag.application.service import (
     Ecosystem,
     GovernanceService,
+    cancellable_read,
     observation_sink,
     operator_settings,
     parallel_runtime,
@@ -37,7 +39,7 @@ from aag.interfaces.mcp_contracts import (
     check_work_access,
     project_input,
 )
-from aag.interfaces.mcp_recovery import recovery
+from aag.interfaces.mcp_recovery import is_read, recovery
 from aag.interfaces.observations import Observation
 
 
@@ -218,6 +220,25 @@ def create_server(
     current = ContextVar("mcp_observation")
     selection = ContextVar("work_context", default=None)
     discovery = DiscoveryCache()
+    draining = set()
+
+    def drained(worker):
+        draining.discard(worker)
+        if not worker.cancelled():
+            worker.exception()  # A concurrent failure has no waiting caller.
+
+    async def read(operation, *args, **kwargs):
+        # The SDK cancels the handler for both notifications/cancelled and stdio EOF.
+        # Keep the worker observable until its private process tree has been reaped.
+        stop = Event()
+        worker = asyncio.create_task(asyncio.to_thread(cancellable_read, stop, operation, *args, **kwargs))
+        try:
+            return await asyncio.shield(worker)
+        except asyncio.CancelledError:
+            stop.set()
+            draining.add(worker)
+            worker.add_done_callback(drained)
+            raise
 
     def rejected(exc, name, arguments):
         trace = current.get()
@@ -249,7 +270,13 @@ def create_server(
             # Build only the active contracts before accepting initialize.
             # A first tools/list must not stall other requests on the event loop.
             await self._prepare_catalog()
-            await super().run_stdio_async()
+            try:
+                await super().run_stdio_async()
+            finally:
+                # Let cancelled reads finish cleanup before the client's stdio
+                # shutdown deadline. Never cancel an independent read or writer.
+                if draining:
+                    await asyncio.wait(tuple(draining), timeout=1.25)
 
         async def list_tools(self):
             await self._prepare_catalog()
@@ -336,6 +363,8 @@ def create_server(
             try:
                 if inspect.iscoroutinefunction(handler):
                     return await handler(**inputs)
+                if is_read(handler.__name__, inputs):
+                    return await read(_dispatch, handler, inputs)
                 return await asyncio.to_thread(_dispatch, handler, inputs)
             except Exception as exc:
                 return rejected(exc, handler.__name__, {**inputs, "work_context": selection.get()})
@@ -430,13 +459,13 @@ def create_server(
             discovery.invalidate(session() or server, window)
             return await asyncio.to_thread(windows.refresh)
         if observe == "off":
-            inventory = await asyncio.to_thread(lambda: windows.inventory(windows.selected()))
+            inventory = await read(lambda: windows.inventory(windows.selected()))
             if inventory["suspended"]:
                 discovery.invalidate(session() or server, window)
             return inventory
         client = session()
         return await discovery.read(client or server, window, windows,
-                                    negotiated_roots=partial(negotiated_roots, client),
+                                    read=read, negotiated_roots=partial(negotiated_roots, client),
                                     force=observe == "force", modules=modules, target=target)
 
     @ecosystem_tool

@@ -390,6 +390,18 @@ def _load_context(workspace: Path, capability: str | None = None) -> OperationCo
                             partial(check_parameters, project, digest))
 
 
+def cancellable_read(stop, operation, *args, **kwargs):
+    """Bind a single read to its caller without changing shared services or writer paths."""
+    from aag.adapters import worktrees
+
+    token = worktrees.read_stop.set(stop)
+    try:
+        worktrees.check_read()
+        return operation(*args, **kwargs)
+    finally:
+        worktrees.read_stop.reset(token)
+
+
 def parallel_runtime(window="default", runtime_dir=None, config_file=None, *,
                      ecosystem=None, workspace=None, preview=None, inspection_roots=()):
     """Compose removable local capabilities only when explicitly selected."""
@@ -471,7 +483,7 @@ def parallel_runtime(window="default", runtime_dir=None, config_file=None, *,
                       identity=identity, check_binding=check_binding,
                       open_project=open_project, initialize=initialize,
                       load_project=load_project, check_config=check_config, validate_tree=worktrees.validate_checkout,
-                      anchor=workspace_root(workspace) if workspace else None,
+                      check_read=worktrees.check_read, anchor=workspace_root(workspace) if workspace else None,
                       check_registered=(lambda alias, path: registry.check_project(
                           alias, _database(path, paths))) if registry else None)
     return Parallel(windows, worktrees, portability)

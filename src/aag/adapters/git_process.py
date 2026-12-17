@@ -4,13 +4,21 @@ import os
 import subprocess
 import sys
 import time
+from concurrent.futures import CancelledError
 from contextlib import closing, contextmanager, suppress
 from math import ceil
 
 from aag.domain.errors import GovernanceError
 
 
-def _observe_exit(pid, deadline):
+def _interval(deadline, stop):
+    if stop is not None and stop.is_set():
+        raise CancelledError
+    left = _remaining(deadline)
+    return left if stop is None else min(left, .05)
+
+
+def _observe_exit(pid, deadline, stop=None):
     """Wait without reaping. The leader's PID must still reserve the group ID."""
     if sys.platform == "darwin":
         # Python 3.12 on macOS has no os.waitid. ESRCH means exit raced registration.
@@ -21,14 +29,16 @@ def _observe_exit(pid, deadline):
                               flags=select.KQ_EV_ADD | select.KQ_EV_ONESHOT,
                               fflags=select.KQ_NOTE_EXIT)
         with closing(select.kqueue()) as queue, suppress(ProcessLookupError):
-            events = queue.control([event], 1, _remaining(deadline))
-            if not events:
-                raise TimeoutError
+            changes = [event]
+            while not (events := queue.control(changes, 1, _interval(deadline, stop))):
+                if stop is None:
+                    raise TimeoutError
+                changes = []  # Keep watching the same, still unreaped leader.
             if events[0].flags & select.KQ_EV_ERROR and events[0].data != errno.ESRCH:
                 raise OSError(events[0].data, "Cannot monitor the Git process")
     else:
         while os.waitid(os.P_PID, pid, os.WEXITED | os.WNOWAIT | os.WNOHANG) is None:
-            time.sleep(min(.001, _remaining(deadline)))
+            time.sleep(min(.001, _interval(deadline, stop)))
 
 
 def _finish_group(proc, timeout):
@@ -52,7 +62,7 @@ def _finish_group(proc, timeout):
 
 
 @contextmanager
-def _session(command, env):
+def _session(command, env, stop):
     import select
     import signal
 
@@ -61,11 +71,10 @@ def _session(command, env):
     proc = subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                             stderr=subprocess.DEVNULL, start_new_session=True, bufsize=0)
 
-    def wait(timeout):
+    def wait(deadline):
         # EOF can also mean a child redirected its stdout. Clean up the group
         # before collecting the leader, including on a successful Git exit.
-        deadline = time.monotonic() + timeout
-        _observe_exit(proc.pid, deadline)
+        _observe_exit(proc.pid, deadline, stop)
         return _finish_group(proc, _remaining(deadline))
 
     try:
@@ -89,7 +98,7 @@ def _remaining(deadline):
     return left
 
 
-def run_git(command: list[str], env: dict[str, str], *, deadline: float, limit: int):
+def run_git(command: list[str], env: dict[str, str], *, deadline: float, limit: int, stop=None):
     """No blocking reads, unbounded communicate/wait or background reader."""
     if os.name == "nt":
         from aag.adapters.windows_git import job as spawn
@@ -98,19 +107,19 @@ def run_git(command: list[str], env: dict[str, str], *, deadline: float, limit: 
 
     output = bytearray()
     try:
-        _remaining(deadline)
-        with spawn(command, env) as (fd, pause, wait):
+        _interval(deadline, stop)
+        with spawn(command, env, stop) as (fd, pause, wait):
             os.set_blocking(fd, False)
             while True:
-                left = _remaining(deadline)
+                left = _interval(deadline, stop)
                 try:
                     chunk = os.read(fd, min(65536, limit + 1 - len(output)))
                 except BlockingIOError:
                     pause(left)
                     continue
                 if not chunk:
-                    code = wait(timeout=_remaining(deadline))
-                    _remaining(deadline)
+                    code = wait(deadline)
+                    _interval(deadline, stop)
                     return code, output
                 output.extend(chunk)
                 if len(output) > limit:

@@ -18,10 +18,11 @@ from tempfile import TemporaryDirectory, gettempdir
 from time import perf_counter_ns as clock
 from uuid import uuid4
 
+from anyio import BrokenResourceError, ClosedResourceError, EndOfStream
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.shared.exceptions import McpError
-from mcp.types import ListRootsResult, Root
+from mcp.types import CONNECTION_CLOSED, ListRootsResult, Root
 
 from benchmarks.experience import source_digest, summarize
 from scripts.discovery_check import prepare
@@ -63,6 +64,27 @@ def standalone(entry):
     return packages, python, sdk
 
 
+def _grace_outcome(task):
+    """The SDK decodes the reply. Retain neither it nor any exception text."""
+    try:
+        task.result()
+    except asyncio.CancelledError:
+        return "cancelled"
+    except McpError as exc:
+        if exc.error.code == -32601:
+            return "method_rejected"
+        if exc.error.code == CONNECTION_CLOSED:
+            return "transport_error"
+        if exc.error.code == 0 and exc.error.message == "Request cancelled":
+            return "cancelled"
+        return "mcp_error"
+    except (OSError, EOFError, BrokenResourceError, ClosedResourceError, EndOfStream):
+        return "transport_error"
+    except Exception:
+        return "error"
+    return "success"
+
+
 async def discover(client, capabilities, concurrent, events, *, timeout, grace=0):
     """One attempt per advertised method. Observe late completion only during a bounded grace."""
     async def request(method, capability):
@@ -77,10 +99,12 @@ async def discover(client, capabilities, concurrent, events, *, timeout, grace=0
         try:
             done, _ = await asyncio.wait([task], timeout=timeout)
             if not done:
-                event.update(status="timeout", timeout_ns=clock() - start)
+                event.update(status="timeout", timeout_ns=clock() - start, grace_outcome="incomplete")
                 if grace:
                     done, _ = await asyncio.wait([task], timeout=grace)
-                    event["late"] = bool(done and not task.cancelled())
+                    if done:
+                        event["grace_outcome"] = _grace_outcome(task)
+                        event["late"] = event["grace_outcome"] == "success"
                 return
             try:
                 result = task.result()
@@ -90,7 +114,11 @@ async def discover(client, capabilities, concurrent, events, *, timeout, grace=0
             event["status"] = "success"
             return result
         except asyncio.CancelledError:
-            event["status"] = "cancelled"
+            event["cancel_origin"] = "operation" if task.cancelled() else "caller"
+            if event["status"] == "timeout":
+                event["grace_outcome"] = "interrupted"
+            else:
+                event["status"] = "cancelled"
             raise
         except Exception:
             event["status"] = "error"
@@ -99,7 +127,9 @@ async def discover(client, capabilities, concurrent, events, *, timeout, grace=0
             event["duration_ns"] = clock() - start
             if not task.done():
                 task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
+            # Consume even a late exception without extending the grace period
+            # for an operation which ignores cancellation.
+            task.add_done_callback(lambda t: None if t.cancelled() else t.exception())
 
     if concurrent:
         async with asyncio.TaskGroup() as group:
@@ -125,7 +155,7 @@ async def session(params, paths, concurrent, row, timeout):
         try:
             reply = await operation
         except asyncio.CancelledError:
-            event["status"] = "cancelled"
+            event.update(status="cancelled", cancel_origin="caller")
             raise
         except TimeoutError:
             event["status"] = "timeout"
@@ -176,6 +206,7 @@ async def session(params, paths, concurrent, row, timeout):
             times.update({e["method"] + "_ns": e["duration_ns"] for e in events
                           if "duration_ns" in e})
             if any(e["status"] == "timeout" for e in events):
+                row["timeout_scope"] = "discovery"
                 raise TimeoutError
             if not catalog or any(e["status"] not in ("success", "unsupported") for e in events):
                 raise ValueError("Discovery mismatch")
@@ -208,6 +239,24 @@ def doctor(command, selection, root):
     return {"status": transport["status"], **{
         k: v for k, v in transport["evidence"].items() if k.endswith("_ns") and type(v) is int
     }}
+
+
+async def _timed_session(params, paths, concurrent, row, timeout):
+    deadline = asyncio.timeout(timeout)
+    try:
+        async with deadline:
+            await session(params, paths, concurrent, row, timeout / 2)
+    except* TimeoutError:
+        row["status"] = "timeout"
+        row.setdefault("timeout_scope", "operation")
+    except* Exception:
+        row["status"] = "failure"
+    finally:
+        if deadline.expired():
+            row.update(status="timeout", timeout_scope="session")
+            for event in row["requests"]:
+                if event.get("cancel_origin") == "caller":
+                    event["cancel_origin"] = "session_deadline"
 
 
 async def benchmark(args, root):
@@ -253,13 +302,7 @@ async def benchmark(args, root):
                        warmup=index < args.warmup, requests=[], times={}, host_calls=0,
                        result_bytes={}, status="success")
             report["runs"].append(row)
-            try:
-                async with asyncio.timeout(args.timeout):
-                    await session(params, paths, concurrent, row, args.timeout / 2)
-            except* TimeoutError:
-                row["status"] = "timeout"
-            except* Exception:
-                row["status"] = "failure"
+            await _timed_session(params, paths, concurrent, row, args.timeout)
     if args.mode == "standalone" and standalone(entry) != (source, server_python, server_mcp):
         raise RuntimeError("Standalone selection changed during measurement")
     if source_digest(source) != digest:
