@@ -40,7 +40,7 @@ from aag.application.operations import OperationContext, Operations
 from aag.application.plans import Plans
 from aag.application.project import PROJECT_FILE, check_parameters, initialize, load_project
 from aag.application.tasks import BoundedChange
-from aag.contracts.capabilities import tool_names
+from aag.contracts.capabilities import groups, tool_names
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
 from aag.domain.knowledge import KNOWLEDGE_CAPABILITY, KNOWLEDGE_CONTROLS, KNOWLEDGE_EFFECT
@@ -486,7 +486,21 @@ def parallel_runtime(window="default", runtime_dir=None, config_file=None, *,
                       check_read=worktrees.check_read, anchor=workspace_root(workspace) if workspace else None,
                       check_registered=(lambda alias, path: registry.check_project(
                           alias, _database(path, paths))) if registry else None)
-    return Parallel(windows, worktrees, portability)
+
+    def prerequisites(projects):
+        from aag.adapters.storage.preflight import parallel_readiness
+
+        probe = parallel_readiness(paths, settings, projects)
+        configured = probe["worktree_dir"] != "missing"
+        enabled = groups(settings)
+        return {
+            "mcp": {name: name in enabled for name in ("parallel", "operations", "tasks")},
+            "worktree_dir": probe["worktree_dir"],
+            "write_access": probe["worktree_check"]["write_access"] if configured else "not_verified",
+            "git_available": probe["git_available"],
+        }
+
+    return Parallel(windows, worktrees, portability, prerequisites)
 
 
 def onboard(options, *, probe=None):

@@ -32,6 +32,11 @@
              "properties": {"effect": {"const": "external_write"}, "targets": {"maxItems": 0}}},
     "else": {"not": {"required": ["remote"]},
              "properties": {"effect": {"not": {"const": "external_write"}}}}
+  }, {
+    "if": {"properties": {"capability": {"const": "workspace.read"}}},
+    "then": {"properties": {"parameters": {
+      "properties": {"metadata_only": {"type": "boolean"}}, "additionalProperties": false
+    }}}
   }],
   "$defs": {
     "remote_id": {"type": "string", "minLength": 1, "maxLength": 512,

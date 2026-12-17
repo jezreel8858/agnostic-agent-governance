@@ -25,7 +25,7 @@ _MISSING = {"required", "dependentRequired"}
 def is_read(tool: str, inputs: dict) -> bool:
     if tool == "work_context":
         request = inputs.get("request")
-        return isinstance(request, dict) and request.get("action") in ("list", "status", "integration")
+        return isinstance(request, dict) and request.get("action") in ("list", "readiness", "status", "integration")
     if tool == "workspace_inventory":
         return not inputs.get("refresh")
     return tool in {

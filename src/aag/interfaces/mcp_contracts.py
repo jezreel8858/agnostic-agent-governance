@@ -17,7 +17,7 @@ CONTRACTS = {
 }
 
 _WORK_ACTIONS = (
-    "list", "status", "create", "join", "claim", "renew", "release", "handoff", "integration",
+    "list", "readiness", "status", "create", "join", "claim", "renew", "release", "handoff", "integration",
 )
 
 

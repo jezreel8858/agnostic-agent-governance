@@ -10,7 +10,8 @@ _WORK = {
     "create": "?request_id ?reference",
     "list": "?reference ?limit ?after",
     "join": "work_id ?request_id role ?correlation",
-    "status": "work_id ?session_ref",
+    "readiness": "project_ref",
+    "status": "work_id ?session_ref ?project_ref",
     "sessions": "work_id",
     "pause": "work_id", "resume": "work_id", "close": "work_id",
     "link": "work_id project_ref ?worktree_ref ?plan_id ?revision ?task_id ?proposal_revision "
@@ -64,6 +65,9 @@ def add_commands(parser, commands, output):
             child.add_argument("--worktree-ref", required=True)
     for action, names in _WORK.items():
         child = command(work, action)
+        if action == "status":
+            child.add_argument("--context-only", action="store_true",
+                               help="Emit the selected target context for --work-context")
         for name in names.split():
             if name == "work_id":
                 child.add_argument(name)
@@ -116,4 +120,17 @@ def dispatch(args, ecosystem, load):
         elif key in _FILES:
             value = load(value)
         request[key] = value
-    return service.request(request)
+    context_only = getattr(args, "context_only", False)
+    if context_only:
+        if args.format != "json":
+            raise GovernanceError("invalid_format", "Use JSON for --context-only")
+        if not args.project_ref or not args.session_ref:
+            raise GovernanceError("work_context_required", "Supply --project-ref and --session-ref")
+    result = service.request(request)
+    if context_only:
+        targets = result["targets"]
+        if len(targets) != 1 or "context" not in targets[0]:
+            raise GovernanceError("work_context_required",
+                                  "Check work status with --project-ref and --session-ref first")
+        return targets[0]["context"]
+    return result

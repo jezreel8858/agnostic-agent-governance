@@ -6,6 +6,7 @@ import os
 import shutil
 import sqlite3
 import sys
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -95,6 +96,15 @@ def change(value):
     payload = task_payload()
     payload["changes"][0]["content"] = value
     return payload
+
+
+def reserved(tmp_path):
+    """One prepared worktree with a general editing reservation."""
+    runtime, refs, config = setup(tmp_path)
+    tree, = create(runtime, "BUG", refs["A"])
+    actor = runtime.request(participant(tree, "implement"))["session_ref"]
+    receipt = runtime.request(request("claim", **binding(tree), session_ref=actor, generation=0))
+    return runtime, config, receipt
 
 
 def scoped_claims(tmp_path):
@@ -349,7 +359,7 @@ def test_operator_recovery_and_alternative_paths(tmp_path, monkeypatch):
 
 
 @asynccontextmanager
-async def server(config, roots=None):
+async def server(config, roots=None, *, window=None):
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
     from mcp.types import ListRootsResult, Root
@@ -359,7 +369,8 @@ async def server(config, roots=None):
 
     params = StdioServerParameters(
         command=sys.executable, cwd=str(config.parent),
-        args=["-B", "-m", "aag", "--config", str(config), "--ecosystem", "demo", "mcp"],
+        args=["-B", "-m", "aag", "--config", str(config), "--ecosystem", "demo", "mcp",
+              *(["--window", window] if window else [])],
         env={"PYTHONPATH": os.pathsep.join(sys.path), "PYTHONUTF8": "1"})
     async with stdio_client(params, errlog=sys.stderr) as (read, write):
         async with ClientSession(read, write, list_roots_callback=folders if roots else None) as client:
@@ -408,6 +419,9 @@ def test_observed_worktree_preserves_demand_and_lease_across_project_absence(tmp
     current = window.selected()
     hidden = window.observe(current, window.capture(current), target=str(active))
     assert tree["worktree_ref"] not in str(hidden) and tree["work_id"] not in str(hidden)
+    with pytest.raises(GovernanceError) as removed:
+        runtime.request(dict(status, project_ref=refs["B"]))
+    assert removed.value.code == "project_not_in_window"
     source.write_bytes(previous)
     window.sync(confirm=window.sync(dry_run=True)["selection_digest"])
     recovered = runtime.request(status)
@@ -456,6 +470,10 @@ def test_shared_work_only_discloses_targets_and_links_in_the_selected_window(tmp
         display = human(result, table)
         assert b["worktree_ref"] not in display and "hidden-" not in display
     assert not limited.request(request("sessions", window="editor", work_id=work))["writers"]
+    limited.windows.bind_scope()
+    focal = limited.request(dict(status, window="editor", project_ref=refs["A"]))
+    assert focal["links"] == [visible] and len(focal["targets"]) == 1
+    assert refs["B"] not in str(focal) and b["worktree_ref"] not in str(focal)
     assert full.request(request("sessions", work_id=work))["writers"][0]["worktree_ref"] == b["worktree_ref"]
     assert full.request(status) == before
 
@@ -559,7 +577,12 @@ def test_closed_contracts_and_focal_cost(tmp_path, monkeypatch):
         with pytest.raises(GovernanceError):
             validate(kind, {**payload, "approval": True})
     original = sqlite3.connect
+    git_command = runtime.git._git
     measurements = {}
+
+    def count_git(*args, **kwargs):
+        measurements["git"] += 1
+        return git_command(*args, **kwargs)
 
     def connect(*args, **kwargs):
         measurements["opens"] += 1
@@ -568,9 +591,16 @@ def test_closed_contracts_and_focal_cost(tmp_path, monkeypatch):
         return db
 
     monkeypatch.setattr(sqlite3, "connect", connect)
-    for steps in ([request("list", reference="BUG-123"), status], [status]):
-        measurements.update(opens=0, queries=0, calls=len(steps))
+    monkeypatch.setattr(runtime.git, "_git", count_git)
+    for steps, commands in (([request("list", reference="BUG-123"), status], 3), ([status], 3),
+                            ([request("readiness", project_ref=refs["A"])], 2),
+                            ([dict(status, project_ref=refs["A"])], 4)):
+        measurements.update(opens=0, queries=0, calls=len(steps), git=0)
+        start = time.perf_counter()
         results = [runtime.request(r) for r in steps]
+        measurements["ms"] = round((time.perf_counter() - start) * 1000, 1)
         measurements["bytes"] = sum(len(json.dumps(r, ensure_ascii=False).encode()) for r in results)
-        print("parallel", measurements)
-        assert results[-1]["targets"][0]["next"] == "claim"
+        print("parallel", [r["action"] for r in steps], measurements)
+        assert measurements["git"] == commands
+        if steps[-1]["action"] == "status":
+            assert results[-1]["targets"][0]["next"] == "claim"

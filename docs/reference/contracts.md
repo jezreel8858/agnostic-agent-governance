@@ -76,7 +76,7 @@ o onboarding e pode coexistir com edição bloqueada.
 `worktree_check` descreve o destino proposto, configurado ou sugerido.
 `exists=null` indica que a existência não foi conferida. `write_access`
 é uma estimativa (`estimated`), impedimento (`blocked`) ou falta de prova
-(`not_verified`). `git_base` continua sem verificação por projeto.
+(`not_verified`). No onboarding geral, `git_base` permanece sem verificação.
 `evidence.transport` registra apenas o teste stdio. `client_discovery`,
 `host_call`, `native_skills` por ID, `new_chat` e `provenance` permanecem
 `not_verified` na CLI. Registre a observação independente no
@@ -123,6 +123,35 @@ ou informe exatamente a mesma.
 ```json
 {"request":{"schema_version":"1","action":"status","work_id":"<work_id retornado>"}}
 ```
+
+Para verificar a criação de um destino sem criar demanda, envie
+`{"request":{"schema_version":"1","action":"readiness","project_ref":"<referência do inventário>"}}`.
+Se já tiver a demanda, acrescente `project_ref` ao `status`. Nesse caso,
+`work_id` continua obrigatório e o diagnóstico vem em `readiness`. A seleção
+focal limita os destinos e vínculos ao projeto. Sem esse campo o formato
+anterior de `status` permanece disponível.
+
+- `mcp` informa os grupos configurados. `admitted` identifica a seleção,
+  `git_available` a disponibilidade local, `repository` a identidade Git
+  verificada e `worktree_dir` e `write_access` a estimativa do destino externo.
+- `git_base=verified` inclui em `base` o commit resolvido localmente de
+  `refs/remotes/origin/develop`. A atualidade remota, a aprovação de proposta
+  e o destino de edição nativa permanecem `not_verified` nessa consulta.
+  `missing_develop` pede intervenção do operador para uma nova criação.
+  O destino já preparado conserva sua própria base e validação.
+- `next` indica a ação sugerida. Sem destino, `operator_prepare` orienta a
+  criação administrativa. Não existe contexto de edição até a preparação.
+  Confira também `targets[].next`, `reason`, `occupied`, `expired`, o papel
+  da sessão e a validade da proposta na tarefa. A resposta não autoriza efeitos.
+
+| Identidade | Uso |
+|---|---|
+| `request_id` | Idempotência de uma solicitação de criação ou participação. Repetir com dados incompatíveis gera conflito. |
+| `session_ref` | Participação declarada. A conexão e o chat não autenticam participantes. |
+| `work_id` e `worktree_ref` | Demanda e destino físico vinculado, respectivamente. |
+| `inventory_generation` e `revision` | Geração da seleção e revisão do checkout observado. |
+| `generation` | Geração da reserva. Um novo titular exige novo contexto, inclusive no retorno ao anterior. |
+| `proposal_revision` e `proposal_digest` | Revisão da proposta de `task_id` e identidade do conteúdo congelado para aprovação. |
 
 **O argumento `work_context`** de uma ferramenta de projeto recebe um objeto
 `context` devolvido pelo servidor. Reutilize-o sem montar identificadores.
@@ -533,6 +562,16 @@ substitui a verificação de conclusão governada.
 Os alvos das operações locais são paths lógicos relativos, com `/` como separador. Precisam apontar
 para arquivos regulares permitidos no workspace. Caminhos absolutos, traversal
 e links que ultrapassem a fronteira suportada são rejeitados.
+
+Em `workspace.read`, `parameters` aceita somente o campo opcional booleano
+`metadata_only`. Com `true`, cada item de `result.evidence` contém apenas
+`path`, `bytes` e `sha256` dos bytes integrais até 1 MiB por arquivo. Esse
+modo de preimagem recusa caminhos protegidos pela política. Omitir a opção
+ou usar `false` preserva a consulta comum com trecho de conteúdo.
+Use um novo `request_id` para uma nova observação, confira `succeeded` e
+correlacione o caminho exato. Nunca calcule o hash sobre conteúdo exibido.
+Falha de leitura ou de acesso não comprova ausência. Reserve
+`before_sha256: null` exclusivamente para criar arquivo inexistente.
 
 ## Pedido de escrita
 

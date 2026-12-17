@@ -95,10 +95,11 @@ três grupos aceitam `--window NAME` (padrão `default`) e
 | `work create` | `[--reference REF] [--request-id ID]`. Use ID estável para repetir sem duplicar. |
 | `work list` | `[--reference REF] [--limit N] [--after WORK]`. Filtro exato. Página padrão de 10, máximo de 50. |
 | `work join WORK` | `--role planning\|implementation\|review [--correlation ID] [--request-id ID]`. Gera uma participação. |
-| `work status WORK` | `[--session-ref SESSION]`. Mostra vínculos, ocupação, geração e próxima ação. |
+| `work readiness` | `--project-ref REF`. Verifica os pré-requisitos de criação em um projeto admitido sem criar demanda ou atualizar o Git. |
+| `work status WORK` | `[--session-ref SESSION] [--project-ref REF] [--context-only]`. Mostra vínculos, ocupação, geração e próxima ação. Com projeto, inclui prontidão focal. |
 | `work sessions WORK` | Localiza participantes e titulares no terminal do operador. |
 | `work pause WORK`, `work resume WORK`, `work close WORK` | Pausa, reabre ou encerra preservando histórico. Libere as reservas primeiro. |
-| `worktree create WORK` | `--project-ref REF --branch NAME`. Usa a referência local atualizada de origin/develop. |
+| `worktree create WORK` | `--project-ref REF --branch NAME`. Revalida a referência local de origin/develop. A atualização autorizada cabe ao operador. |
 | `worktree adopt WORK` | `--project-ref REF --path PATH [--allow-dirty]`. Exige worktree vinculada e caminho absoluto. |
 | `worktree revalidate WORK` | `--project-ref REF --worktree-ref WT`. Atualiza o HEAD observado na mesma branch. |
 | `work link WORK` | `--project-ref REF [--worktree-ref WT] [--plan-id P --revision N] [--task-id T --proposal-revision N] [--resources KEY] [--dependencies REF]`. Os dois últimos admitem repetição. |
@@ -128,6 +129,10 @@ Passe `--work-context FILE` antes da operação de projeto no lugar de
 `--project`. Salve apenas o objeto `context` retornado. O contexto da janela
 permite leitura e planejamento. O da worktree seleciona o destino exato da
 demanda. `next`, `explain` e `pending` preservam as respostas anteriores.
+Para gravar o JSON exato de `--work-context`, use `work status WORK
+--window JANELA --project-ref REF --session-ref SESSION --context-only`.
+Exige uma única worktree validada com contexto disponível. Um leitor também
+pode obter o próprio contexto. A opção não concede reserva nem aprovação.
 Confira também `work status` antes de assumir uma tarefa. O
 [roteiro operacional](../how-to/parallel-work.md) mostra a sequência.
 

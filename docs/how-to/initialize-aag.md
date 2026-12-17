@@ -280,9 +280,11 @@ o contexto e atualizar explicitamente, `workspace_roots` para sincronizar
 raízes permitidas e `work_context` para demandas, sessões e reservas.
 Confira o grupo atual e a proposta ao escolher o destino. Sem esse grupo,
 o servidor não pode usar a janela vinculada. Recusar a edição permite
-manter as consultas disponíveis. Antes de editar, confira localmente
-`origin/develop` em cada projeto e peça ao operador a resolução de
-pré-requisitos ausentes. Não faça fetch ou troca de branch implícitos.
+manter as consultas disponíveis. Sob intenção de edição, consulte
+`work_context` com `action=readiness` e um único `project_ref` admitido.
+Em demanda existente, use `status` com esse projeto e o `work_id`.
+Se faltar a [base local](worktrees.md), peça ao operador a atualização
+autorizada. Não faça fetch ou troca de branch implícitos.
 
 ## Atualização, reparo e reversão
 

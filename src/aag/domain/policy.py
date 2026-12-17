@@ -42,7 +42,9 @@ def evaluate(request: OperationRequest, policy: Policy, host: HostCapabilities,
                 return Decision("deny", ("scope_required",))
             for target in request.targets:
                 validate_relative_target(target)
-                if request.effect != "read" and is_protected_target(target, policy.protected_paths):
+                # Preimages are for editable files. Keep ordinary consultation unchanged.
+                if ((request.effect != "read" or request.parameters.get("metadata_only"))
+                        and is_protected_target(target, policy.protected_paths)):
                     return Decision("deny", ("protected_target",))
     except GovernanceError as exc:
         return Decision("deny", (exc.code,))

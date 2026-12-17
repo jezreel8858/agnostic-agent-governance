@@ -218,7 +218,8 @@ def base_commit(source: dict) -> str:
     revision = _git(Path(source["root"]), "rev-parse", "--verify", "-q",
                     f"{_BASE}^{{commit}}", missing_ok=True).strip()
     if not revision:
-        raise GovernanceError("missing_develop", "Fetch origin/develop before preparing a worktree")
+        raise GovernanceError("missing_develop", f"Local {_BASE} is missing. Ask the operator to "
+                              "refresh it with authorization before preparing a new worktree")
     return _oid(revision)
 
 

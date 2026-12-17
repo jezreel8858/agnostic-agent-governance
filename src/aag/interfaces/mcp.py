@@ -414,6 +414,7 @@ def create_server(
     def work_context(request: dict[str, Any]) -> dict[str, Any]:
         """Start with list. Empty means no demands. For status use a returned work_id.
         Include your session_ref for worktree contexts. Never create to probe.
+        Check one project_ref with readiness or include it in status before editing.
         """
         if bound is not None and "window" not in request:
             request = {**request, "window": default_window}

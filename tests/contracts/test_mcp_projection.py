@@ -12,7 +12,7 @@ from aag.domain.errors import GovernanceError
 from aag.interfaces import mcp_contracts as mcp
 
 ALL = {name for group in GROUPS.values() for name in group} | {"ecosystem_plan_status"}
-PUBLIC = {"list", "status", "create", "join", "claim", "renew", "release", "handoff", "integration"}
+PUBLIC = {"list", "readiness", "status", "create", "join", "claim", "renew", "release", "handoff", "integration"}
 WORK = {"type": "object", "required": ["request"], "properties": {"request": {"type": "object"}}}
 
 
@@ -58,6 +58,21 @@ def test_work_projection_is_a_closed_canonical_subset(bound):
         assert error.value.code == "operator_required"
     request["properties"]["schema_version"].clear()
     assert source == schema("work_request")
+
+
+def test_metadata_only_option_is_closed_for_reads_and_projected_from_v1():
+    shape = projected("prepare", WORK)["properties"]["request"]
+    read = {"schema_version": "1", "capability": "workspace.read", "effect": "read",
+            "targets": ["answer.txt"], "request_id": "preimage"}
+    validator = Draft202012Validator(shape)
+    for params in ({}, {"metadata_only": True}, {"metadata_only": False}):
+        request = dict(read, parameters=params)
+        assert validate("operation_request", request) == request and validator.is_valid(request)
+    for params in ({"metadata_only": 1}, {"metadata_only": None}, {"extra": True}):
+        request = dict(read, parameters=params)
+        with pytest.raises(GovernanceError):
+            validate("operation_request", request)
+        assert not validator.is_valid(request)
 
 
 def test_projection_tracks_canonical_action_changes(monkeypatch):
