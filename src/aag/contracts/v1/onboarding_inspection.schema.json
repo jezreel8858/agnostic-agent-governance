@@ -35,6 +35,34 @@
       ],
       "additionalProperties": false
     },
+    "mcp_check": {
+      "type": "object",
+      "properties": {
+        "status": {"enum": ["unknown_target", "invalid_json", "invalid_toml", "missing", "disabled",
+                            "mismatch", "conflict", "match"]},
+        "entry": {"type": "string", "pattern": "^aag(-[a-z][a-z0-9_-]{0,47})?$"},
+        "differences": {
+          "type": "array", "uniqueItems": true,
+          "items": {"enum": ["command", "args", "type", "tools", "enabled", "entry", "server", "scope", "format"]}
+        }
+      },
+      "required": ["status", "entry", "differences"],
+      "additionalProperties": false
+    },
+    "selection": {
+      "type": "object",
+      "properties": {
+        "anchor_windows": {"type": "array", "uniqueItems": true, "items": {"type": "string"}},
+        "window_bound": {"type": "boolean"},
+        "selected": {"type": "integer", "minimum": 0},
+        "recognized": {"type": "integer", "minimum": 0},
+        "pending": {"type": "integer", "minimum": 0},
+        "to_admit": {"type": "integer", "minimum": 0},
+        "coverage": {"enum": ["complete", "unknown"]}
+      },
+      "required": ["anchor_windows", "window_bound", "selected", "recognized", "pending", "to_admit", "coverage"],
+      "additionalProperties": false
+    },
     "readiness": {
       "type": "object",
       "properties": {
@@ -46,11 +74,24 @@
         "parallel_coordination": {"enum": ["configured", "not_verified"]},
         "worktree_dir": {"enum": ["missing", "invalid", "configured"]},
         "worktree_suggestion": {"type": "string", "minLength": 1},
+        "git_base": {"const": "not_verified"},
+        "worktree_check": {
+          "type": "object",
+          "properties": {
+            "path": {"type": "string", "minLength": 1},
+            "location": {"enum": ["external", "blocked", "not_verified"]},
+            "exists": {"type": ["boolean", "null"]},
+            "write_access": {"enum": ["estimated", "blocked", "not_verified"]}
+          },
+          "required": ["path", "location", "exists", "write_access"],
+          "additionalProperties": false
+        },
         "git_available": {"type": "boolean"},
         "coordination_index": {"type": "boolean"}
       },
       "required": ["initialization", "mcp", "project_selection", "planning", "worktree_implementation",
-                   "parallel_coordination", "worktree_dir", "git_available", "coordination_index"],
+                   "parallel_coordination", "worktree_dir", "git_available", "coordination_index",
+                   "git_base", "worktree_check"],
       "additionalProperties": false
     },
     "base": {
@@ -124,6 +165,7 @@
             "path_matches": {
               "type": "boolean"
             },
+            "path_status": {"enum": ["match", "missing", "mismatch"]},
             "venv": {
               "type": "boolean"
             },
@@ -174,6 +216,7 @@
             "available",
             "executable_digest",
             "path_matches",
+            "path_status",
             "venv",
             "manager",
             "mcp",
@@ -292,6 +335,10 @@
           }
         },
         "readiness": {"$ref": "#/$defs/readiness"},
+        "mcp_check": {"$ref": "#/$defs/mcp_check"},
+        "mcp_proposal": {"type": ["string", "null"]},
+        "selection": {"$ref": "#/$defs/selection"},
+        "parallel_tools": {"type": "array", "uniqueItems": true, "items": {"type": "string"}},
         "diagnostics": {
           "type": "array",
           "items": {
@@ -321,6 +368,11 @@
         "configuration",
         "capabilities",
         "current_capabilities",
+        "parallel_tools",
+        "selection",
+        "mcp_check",
+        "mcp_proposal",
+        "readiness",
         "skills",
         "assisted",
         "source",

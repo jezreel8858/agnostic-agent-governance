@@ -4,10 +4,10 @@ import json
 import re
 from pathlib import Path
 
-from aag.contracts.capabilities import groups
+from aag.contracts.capabilities import GROUPS, groups
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
-from aag.domain.onboarding import remediation
+from aag.domain.onboarding import remediation, selection_summary
 from aag.domain.serialization import canonical_digest, canonical_json
 from aag.domain.work import require
 
@@ -21,13 +21,14 @@ def _result(action, status, run_id, paths, conflicts, **details):
 
 class Onboarding:
     def __init__(self, options, *, files, paths, windows, selection, inspect, project,
-                 inventory, template, probe, raw, settings):
+                 inventory, template, probe, raw, settings, readiness):
         self.options = options
         self.files = files
         self.paths = paths
         self.windows = windows
         self.selection = selection
         self.inspect = inspect
+        self.readiness = readiness
         self.project = project
         self.inventory = inventory
         self.template = template
@@ -41,6 +42,12 @@ class Onboarding:
         o = self.options
         require(re.fullmatch("[a-z][a-z0-9_-]{0,47}", o["profile"]), "invalid_profile",
                 "Use a short portable profile")
+        if self.action == "windows":
+            windows = self.windows(True, [])
+            return validate("onboarding_windows", {
+                "schema_version": "1", "action": "windows",
+                "anchor_windows": windows.index.anchor_windows(self.anchor, windows.identity(self.anchor)),
+            })
         if self.action in {"apply", "rollback"}:
             require(o.get("authorize"), "operator_authorization_required", "Obtain a separate operator decision")
         if self.action == "rollback":
@@ -91,6 +98,7 @@ class Onboarding:
         windows = self.windows(True, self.inspections)
         current, setup = windows.preview_setup(self.anchor)
         self.new_window = setup is not None
+        self.anchor_windows = windows.index.anchor_windows(self.anchor, current["directory"])
         self.snapshot = current
         self.present = windows.inventory(current)
         if setup and setup["status"] == "would_create":
@@ -142,7 +150,7 @@ class Onboarding:
 
     def _plan(self, external):
         o = self.options
-        env, config, updated, args, tools, conflicts, readiness = self.inspect()
+        env, config, updated, args, tools, conflicts = self.inspect()
         self.command = env["executable"]
         self.args = args
         self.tools = tools
@@ -150,6 +158,9 @@ class Onboarding:
         self.files.add(self.paths.config_file, config, "configuration")
         admission = self._preview()
         report = self.report
+        readiness = self.readiness([self.anchor, *self.candidates], proposed=o.get("worktree_dir"))
+        if o.get("worktree_dir") and readiness["worktree_check"]["write_access"] != "estimated":
+            conflicts.append("worktree_destination_blocked")
         diagnostics = []
         if readiness["worktree_dir"] != "configured":
             diagnostics.append("worktree_dir_" + readiness["worktree_dir"])
@@ -189,7 +200,8 @@ class Onboarding:
                 require(path.is_relative_to(self.anchor), "invalid_project_destination",
                         "Keep project projections in the selected checkout")
             self.files.add(path, content, kind)
-        self.files.track_profile()
+        self.files.track_profile(unobserved_mcp="mcp" in host.assisted,
+                                 mcp_entry=host.mcp_check["entry"])
         changes = self.files.changes()
         basic = env["available"] and self.raw is not None and not conflicts and config == self.raw
         inventory = bool(not admission and not self.replace_inventory and self.present["projects"] and not conflicts)
@@ -213,6 +225,10 @@ class Onboarding:
             "anchor": str(self.anchor), "window": o["window"], "ecosystem": o.get("ecosystem"),
             "environment": env, "configuration": self.paths.to_dict(), "capabilities": groups(updated),
             "current_capabilities": groups(self.settings), "skills": host.skills, "assisted": host.assisted,
+            "parallel_tools": list(GROUPS["parallel"]), "mcp_check": host.mcp_check,
+            "mcp_proposal": host.mcp_proposal,
+            "selection": selection_summary(report, {p["path"] for p in self.snapshot["projects"].values()},
+                                           self.anchor_windows, not self.new_window),
             "source": report["source"], "generation": 0 if self.new_window else self.snapshot["generation"],
             "projects": report["projects"], "suspended": self.present["suspended"],
             "issues": report["issues"], "removals": report["removals"], "admission_required": admission,
@@ -270,19 +286,23 @@ class Onboarding:
         diagnostics = plan["diagnostics"]
         conflicts = plan["conflicts"]
         kinds = {kind for _, _, kind in host.targets}
-        verified = "skill" in kinds and not changes.intersection({"skill", "reference"}) and not host.conflicts
+        collisions = any(code.startswith(("skill_", "reference_", "external_skill_")) for code in host.conflicts)
+        verified = "skill" in kinds and not changes.intersection({"skill", "reference"}) and not collisions
         inventory = not (plan["admission_required"] or self.replace_inventory or plan["suspended"] or plan["issues"])
         evidence = {
             "executable": env["available"] and "executable_mismatch" not in conflicts,
             "configuration": "configuration" not in changes,
-            "skills": "verified" if verified else "conflict" if host.conflicts else "not_verified",
+            "skills": "verified" if verified else "conflict" if collisions else "not_verified",
             "discovery": "configured" if verified else "not_verified", "load_observed": "not_verified",
-            "instructions": "instructions" in kinds - changes and not host.conflicts,
-            "mcp_configured": "mcp" in kinds - changes and not host.conflicts,
-            "inventory": bool(inventory and self.present["projects"] and not conflicts),
+            "instructions": "instructions" in kinds - changes,
+            "mcp_configured": host.mcp_check["status"] == "match",
+            "client_discovery": "not_verified", "provenance": "not_verified",
+            "native_skills": {name: "not_verified" for name in host.skills},
+            "inventory": bool(inventory and self.present["projects"]),
             "transport": "not_verified", "host_call": "not_verified", "new_chat": "not_verified",
         }
-        if self.probe and evidence["executable"] and env["mcp"] and evidence["inventory"] and evidence["configuration"]:
+        if (self.probe and not conflicts and evidence["executable"] and env["mcp"]
+                and evidence["inventory"] and evidence["configuration"]):
             try:
                 reply = self.probe(self.command, self.args)
                 actual = reply["inventory"]
@@ -302,5 +322,5 @@ class Onboarding:
             "schema_version": "1", "action": "verify", "status": "verified" if complete else "incomplete",
             "evidence": evidence, "diagnostics": diagnostics, "conflicts": conflicts, "readiness": readiness,
             "remediation": remediation(conflicts + diagnostics + plan["issues"]),
-            "changes": plan["changes"], "assisted": host.assisted,
+            "changes": plan["changes"], "assisted": host.assisted, "mcp_check": host.mcp_check,
         })

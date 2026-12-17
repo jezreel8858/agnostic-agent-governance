@@ -20,29 +20,41 @@ from aag.domain.errors import GovernanceError
 from aag.packs import load_default_policy, load_manifest, load_workflow, read_pack_file
 
 
-def parallel_readiness(paths, settings, projects):
+def parallel_readiness(paths, settings, projects, *, proposed=None):
     """Read-only prerequisites. Never probe a destination by creating a tree."""
     configured = settings.get("parallel", {}).get("worktree_dir")
     protected = [portable_path(p) for p in (*projects, paths.state, paths.cache, paths.temporary, paths.logs)]
 
-    def usable(path):
+    def inspect(path):
+        check = {"path": str(path), "location": "not_verified", "exists": None, "write_access": "not_verified"}
         try:
-            if (path.parent == path or ".." in path.parts or path.drive.startswith("\\\\")
+            if (not path.is_absolute() or path.parent == path or ".." in path.parts or path.drive.startswith("\\\\")
                     or any(portable_path(path).is_relative_to(root) for root in protected)):
-                return False
+                return dict(check, location="blocked", write_access="blocked")
             private_path(path)
+            check["location"] = "external"
+            check["exists"] = path.exists()
             existing = next(p for p in (path, *path.parents) if p.exists())
-            return existing.is_dir() and os.access(existing, os.W_OK)
-        except (GovernanceError, OSError, RuntimeError, StopIteration):
-            return False
+            check["write_access"] = "estimated" if existing.is_dir() and os.access(existing, os.W_OK) else "blocked"
+        except GovernanceError:
+            check.update(location="blocked", write_access="blocked")
+        except (OSError, RuntimeError, StopIteration):
+            pass
+        return check
 
-    status = "missing" if not configured else "configured" if usable(Path(configured)) else "invalid"
+    current = inspect(Path(configured)) if configured else None
+    status = "missing" if not current else "configured" if current["write_access"] == "estimated" else "invalid"
     result = {"worktree_dir": status, "git_available": shutil.which("git") is not None,
-              "coordination_index": (paths.state / "coordination.sqlite3").is_file()}
+              "coordination_index": (paths.state / "coordination.sqlite3").is_file(),
+              "git_base": "not_verified"}
     if status != "configured":
         suggestion = paths.state.parent / "worktrees"
-        if usable(suggestion):
+        suggested = inspect(suggestion)
+        if suggested["write_access"] == "estimated":
             result["worktree_suggestion"] = str(suggestion)
+        if not current:
+            current = suggested
+    result["worktree_check"] = inspect(proposed) if proposed else current
     return result
 
 

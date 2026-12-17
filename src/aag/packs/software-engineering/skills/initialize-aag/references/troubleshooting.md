@@ -4,6 +4,10 @@ Start with the observed error. Use `onboard inspect` for configuration failures.
 Preserve operator changes.
 Use only the relevant checks with the original absolute paths and selectors.
 
+* For invalid arguments, check the specific action's help, e.g.
+  `onboard inspect --help`. Global options go before `onboard` and
+  `--home HOME` after `inspect`. Correct the read once. Reconcile any
+  uncertain effects before deciding what to do next.
 * If the IDE misses AAG, compare its executable and environment with
   `distribution`. Use the trusted absolute entry even when the shell finds a
   different version. For incompatible Python or missing MCP use the installation
@@ -26,7 +30,8 @@ Use only the relevant checks with the original absolute paths and selectors.
 
 After interruption retain the recorded run ID, inspect current state and
 reconcile uncertain effects. For an authorized reversal use the same workspace
-and host options with `onboard rollback --run-id ID --authorize`. Preserve
+and host options with `onboard rollback --run-id ID --authorize`. Omit
+`--worktree-dir`, which only applies to setup and verification. Preserve
 conflicting files for the operator. Inspect and replan any outstanding work.
 The executable's version rollback is separate. Never erase runtime databases,
 worktrees, demands, other servers or third-party skills to repair setup.

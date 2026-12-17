@@ -22,12 +22,14 @@ from .mcp_config import project_mcp
 
 @dataclass
 class HostProjection:
-    targets: list[tuple[Path, bytes | None, str]] = field(default_factory=list)
+    targets: list[tuple[Path, bytes | None, str]] = field(default_factory=list, repr=False)
     conflicts: list[str] = field(default_factory=list)
     diagnostics: list[str] = field(default_factory=list)
     assisted: dict[str, str] = field(default_factory=dict)
     skills: dict[str, str] = field(default_factory=dict)
     preserved: list[Path] = field(default_factory=list)
+    mcp_check: dict = field(default_factory=dict)
+    mcp_proposal: str | None = None
 
 
 def _location(home: Path, variable: str, fallback: str) -> Path:

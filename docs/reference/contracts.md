@@ -8,6 +8,7 @@ para o nome projetado. O ID interno e a política de aprovação são preservado
 
 | Contrato | Semântica |
 |---|---|
+| [onboarding_windows](../../src/aag/contracts/v1/onboarding_windows.schema.json) | `anchor_windows` lista os vínculos da âncora nesta configuração, sem abrir os outros projetos. |
 | [onboarding_inspection](../../src/aag/contracts/v1/onboarding_inspection.schema.json) | Ambiente observado, capacidade atual e proposta, destino, escopo, arquivos, seleção, problemas e integração assistida. |
 | [onboarding_plan](../../src/aag/contracts/v1/onboarding_plan.schema.json) | Prévia com SHA-256 do JSON canônico sem `plan_digest`. `inputs_digest` vincula entradas, saídas e inventário. `before=null` identifica criação. |
 | [onboarding_result](../../src/aag/contracts/v1/onboarding_result.schema.json) | Execução, arquivos alterados, conflitos e geração quando aplicável. `unchanged` dispensa novo recibo. `incomplete` pede reconciliação. |
@@ -24,7 +25,35 @@ decisão de admissão do onboarding. O diagnóstico `inventory_update` indica
 que a seleção de módulos do inventário privado precisa ser aplicada.
 Essa atualização preserva os contextos dos mesmos projetos.
 
-O campo opcional `readiness` é aditivo em inspeção, plano e verificação v1.
+Em `selection`, compare `selected`, `recognized`, `pending` e `to_admit`
+com os projetos agrupados em `projects`. A última contagem identifica
+inclusões previstas na janela, antes de considerar bloqueios. Examine
+`removals` separadamente. `window_bound` e `anchor_windows` descrevem o
+vínculo atual. `coverage=complete` vale para o inventário declarado ou
+arquivo de workspace lido sem lacunas. Outros casos permanecem `unknown`.
+Essa declaração não certifica o que a IDE abriu. `parallel_tools` deriva
+do grupo canônico. Compare `current_capabilities` e `capabilities`.
+
+Em inspeção, plano e verificação, `mcp_check` expõe somente o nome esperado
+da entrada, o estado e os nomes de diferenças permitidas pelo schema.
+Em inspeção e plano, `mcp_proposal` contém apenas a entrada gerada pelo
+AAG quando houver alteração automática, ou `null`. No fluxo assistido o
+trecho para o editor fica em `assisted.mcp`.
+
+| Estado | Interpretação local |
+|---|---|
+| `unknown_target` | O editor ainda precisa identificar o destino. |
+| `invalid_json`, `invalid_toml` | O formato não pôde ser verificado com o parser estrito. Preserve comentários no editor. |
+| `missing`, `disabled` | Falta a entrada ou o cliente a desativou. Respeite a política do host. |
+| `mismatch` | Os campos de lançamento divergem. Confira o executável e o escopo pretendidos. |
+| `conflict` | Há ambiguidade, campos não gerenciados ou colisão com outra definição. |
+| `match` | Os campos conferem com a projeção local. A sessão do cliente ainda precisa de prova. |
+
+`environment.path_status` compara o launcher do terminal com o selecionado
+(`missing`, `match`, `mismatch`). O probe usa a instalação invocada, sem
+executar valores lidos da configuração compartilhada.
+
+Leia `readiness` em inspeção, plano e verificação v1.
 `initialization`, `mcp` e `project_selection` distinguem `verified` de
 `not_verified`. `planning` e `parallel_coordination` informam configuração
 observada ou ausência de verificação. `worktree_implementation` também
@@ -32,6 +61,16 @@ admite `blocked`. Consulte `git_available`, `coordination_index`,
 `worktree_dir` e a sugestão opcional `worktree_suggestion`. Nenhum desses
 campos autoriza efeitos. Um resultado geral `verified` continua descrevendo
 o onboarding e pode coexistir com edição bloqueada.
+
+`worktree_check` descreve o destino proposto, configurado ou sugerido.
+`exists=null` indica que a existência não foi conferida. `write_access`
+é uma estimativa (`estimated`), impedimento (`blocked`) ou falta de prova
+(`not_verified`). `git_base` continua sem verificação por projeto.
+`evidence.transport` registra apenas o teste stdio. `client_discovery`,
+`host_call`, `native_skills` por ID, `new_chat` e `provenance` permanecem
+`not_verified` na CLI. Registre a observação independente no
+[piloto](../how-to/onboarding-pilot.md). Consumidores estritos devem atualizar
+os schemas juntos e recalcular a prévia ao trocar de versão.
 
 ## Documentos de trabalho paralelo
 

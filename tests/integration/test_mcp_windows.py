@@ -58,6 +58,36 @@ async def call(server, tool, error=None, **kwargs):
         return result[1]
 
 
+def test_first_read_contract_in_new_window_and_unbound_catalog(profiles):
+    a, _, config = profiles
+    setup(profiles, "named")
+    bound = create_server(a, config_file=config, window="named")
+    unbound = create_server(a, config_file=config)
+
+    async def scenario():
+        tools = {tool.name: tool.description for tool in await bound.list_tools()}
+        assert '"action":"list"' in tools["work_context"] and "work_id" in tools["work_context"]
+        assert "linked=false" in tools["workspace_inventory"]
+        assert "Required: work_context" in tools["pending"]
+        plain = {tool.name: tool.description for tool in await unbound.list_tools()}
+        assert "Required: work_context" not in plain["pending"]
+        assert "explicit window" in plain["work_context"]
+        for tool, args, code, hint in (
+            ("work_context", {"request": {"action": "list"}}, "unsupported_schema_version", 'schema_version "1"'),
+            ("work_context", {"request": {"schema_version": "1", "action": "status"}},
+             "invalid_contract", "work_id"),
+            ("pending", {}, "work_context_required", "workspace_inventory"),
+        ):
+            reply = await bound.call_tool(tool, args)
+            error = reply.structuredContent["error"]
+            assert reply.isError and error["code"] == code and hint in reply.content[0].text
+            assert hint in error["remediation"] and not error["operator_action_required"] and not error["retryable"]
+        await call(bound, "work_context", request={"schema_version": "1", "action": "list"})
+        await call(unbound, "pending")
+
+    asyncio.run(scenario())
+
+
 def test_separate_bound_servers_reuse_until_conflict_and_route_concurrent_projects(profiles):
     a, _, config = profiles
     selected = setup(profiles, "left")

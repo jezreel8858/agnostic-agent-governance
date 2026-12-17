@@ -43,14 +43,15 @@ aprovadas. Não envie dados privados para o repositório ou para o PR.
    JetBrains, quando autorizado, fornece descoberta. Ele é distinto do
    processo AAG lançado pelo Copilot.
 2. Confira se a IDE lê `~/.copilot/skills` e as instruções globais de
-   IntelliJ. Invoque a skill e registre como o cliente selecionou o recurso.
+   IntelliJ. Em chat limpo, invoque apenas `/skill:initialize-aag` e registre
+   como o cliente selecionou o recurso.
 3. Examine a prévia. Se a descoberta trouxer só módulos, pastas incompletas
    ou faltar a âncora, escolha as raízes explicitamente. Confirme os onze
    projetos e a exclusão da outra raiz. Autorize arquivos e admissão em
    decisões separadas.
 4. Confira argumentos, instruções, competências MCP e preservação dos dados.
-   Teste o transporte. Reinicie o servidor no plugin e observe a lista real
-   de ferramentas antes de iniciar um chat novo.
+   Teste o transporte. Feche e reabra a IDE sem reiniciar manualmente o
+   servidor. Observe a descoberta e a primeira consulta na mesma sessão.
 
 ## VS Code e Copilot
 
@@ -61,6 +62,54 @@ confirme o editor MCP e faça o merge assistido conforme o
 [guia dos hosts](host-bundles.md). Evite servidores duplicados no projeto.
 Revise o .code-workspace ou escolha explicitamente o inventário. Registre
 se o cliente exige aprovação de ferramentas ou confiança na pasta.
+
+## Registrar a primeira consulta por cliente
+
+Use uma ficha separada para cada superfície e versão. Os testes do
+repositório usam perfis descartáveis e não comprovam os itens abaixo.
+
+| Evidência da revisão candidata | IntelliJ e Copilot | VS Code e Copilot |
+|---|---|---|
+| Invocação isolada, terminal permitido e instalação escolhida | Pendente | Pendente |
+| Contagem, exceções, intervenções manuais e decisões separadas | Pendente | Pendente |
+| Descoberta após reabrir, sem reinício manual | Pendente | Pendente |
+| Consulta natural e segunda leitura no projeto certo | Pendente | Pendente |
+| Outra janela e seleção diferente | Pendente | Pendente |
+| Origem das instruções e seleção nativa por skill | Pendente | Pendente |
+
+1. Registre shell ativo, perfis permitidos e restrições antes de executar.
+   Em ensaios separados, use CMD, Git Bash, shell desconhecido e terminal
+   bloqueado. Com PowerShell proibido e detectável no PATH, confira zero
+   invocações inclusive durante a descoberta. Cubra standalone em diretório
+   personalizado, uv coexistente e launcher ausente. Conte as intervenções.
+2. Revise a primeira prévia, recuse e altere a seleção. Confirme que nenhuma
+   decisão de admissão foi antecipada. Refaça com 1, 11, 30 e 64 projetos,
+   inclusive “Todos menos dois”, módulos e nomes repetidos. Confira a 12ª
+   raiz excluída. Após aplicar, repita os argumentos equivalentes. Espere
+   zero mudanças e zero admissões. Em JetBrains, omita e restaure o destino
+   somente na inspeção. Registre o estado local separado de stdio.
+3. Em outro chat novo, pergunte “Quais projetos posso consultar nesta janela?”
+   e “Quais são as pendências de API?”. Não indique ferramentas, parâmetros
+   ou CLI. Observe `workspace_inventory` sem `window` ou `refresh`, seguido
+   de `pending` com o contexto correto e o mesmo `project_ref` no ecossistema.
+   Use um perfil com `operations` ou `tasks` aprovado para essa prova.
+   Se faltar `pending`, registre a lacuna e teste a consulta disponível
+   separadamente. Peça as demandas. Registre se o cliente descobriu `list`
+   sozinho, inclusive com lista vazia. Depois repita na segunda janela.
+4. Isole a orientação em um projeto sintético. Em conversas novas, use um
+   marcador comportamental inofensivo por origem, por exemplo pedir que a
+   resposta termine com “janela azul” só no arquivo global e “janela verde”
+   apenas nas instruções MCP de um servidor de teste. Alterne uma fonte por
+   vez, inclua um controle sem marcadores e respeite instruções de maior
+   prioridade. Registre por ID cada uma das cinco skills do manifesto,
+   pedido, versão e evento de seleção nativa exposto pelo cliente. Abertura
+   manual, delimitador HTML e arquivo instalado têm registros separados.
+   Sem evento confiável, mantenha `not_verified`.
+5. Em timeout ou reinícios, interrompa tentativas automáticas. Registre por
+   servidor horários de envio, timeout, resposta e reinício das listagens
+   de ferramentas, recursos, modelos de recursos e prompts. Compare com o
+   probe sintético sem copiar payloads ou configurações. Se houver Stop/Start
+   manual, marque a sessão como recuperação e preserve o resultado a frio.
 
 ## Reconciliar o contexto durante o uso
 

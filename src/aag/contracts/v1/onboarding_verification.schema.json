@@ -41,6 +41,9 @@
         "load_observed": {
           "const": "not_verified"
         },
+        "client_discovery": {"const": "not_verified"},
+        "provenance": {"const": "not_verified"},
+        "native_skills": {"type": "object", "additionalProperties": {"const": "not_verified"}},
         "instructions": {
           "type": "boolean"
         },
@@ -77,6 +80,9 @@
         "skills",
         "discovery",
         "load_observed",
+        "client_discovery",
+        "provenance",
+        "native_skills",
         "instructions",
         "mcp_configured",
         "inventory",
@@ -87,6 +93,7 @@
       "additionalProperties": false
     },
     "readiness": {"$ref": "urn:aag:contracts:v1:onboarding-inspection#/$defs/readiness"},
+    "mcp_check": {"$ref": "urn:aag:contracts:v1:onboarding-inspection#/$defs/mcp_check"},
     "diagnostics": {
       "type": "array",
       "items": {
@@ -118,6 +125,8 @@
     "status",
     "remediation",
     "evidence",
+    "mcp_check",
+    "readiness",
     "diagnostics",
     "conflicts",
     "changes",

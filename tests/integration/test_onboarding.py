@@ -61,6 +61,7 @@ def test_first_run_is_bound_and_idempotent(session):
     assert not tools.exists() and not list(workspace.iterdir()) and config.read_bytes() == private
     assert plan["plan_digest"] == canonical_digest({k: v for k, v in plan.items() if k != "plan_digest"})
     assert "secret-canary" not in json.dumps(plan)
+    assert set(json.loads(plan["mcp_proposal"])["servers"]) == {"aag"}
     assert plan["projects"][0]["status"] == "would_initialize"
     assert run("apply", "--plan-digest", plan["plan_digest"], status=2) == "operator_authorization_required"
     assert run("apply", "--plan-digest", plan["plan_digest"], "--authorize", status=2) == "admission_required"
@@ -92,6 +93,156 @@ def test_first_run_is_bound_and_idempotent(session):
     assert rollback["conflicts"] == [str(guide)]
     assert db.stat().st_ino == old_id and guide.read_bytes().endswith(b"Personal notes")
     assert other.exists() and config.read_bytes() == private
+
+
+def test_unobserved_editor_target_is_not_a_profile_change(session):
+    run, apply, home, workspace, tools = session
+    options = ["--home", tools, "--user-home", home, "--host", "copilot-jetbrains",
+               "--instructions-file", home / "guide.md", "--profile", "personal",
+               "--window", "team", "--root", workspace]
+    explicit = [*options, "--mcp-file", home / "mcp.json"]
+    plan = run("plan", flags=explicit)
+    assert apply(plan, flags=explicit)["status"] == "applied"
+    assert run("inspect", flags=explicit)["changes"] == []
+    unobserved = run("inspect", flags=options)
+    assert "mcp_editor_required" in unobserved["diagnostics"]
+    assert not unobserved["admission_required"]
+    assert unobserved["changes"] == []
+    assert unobserved["mcp_check"] == {"status": "unknown_target", "entry": "aag-personal", "differences": []}
+    restored = run("inspect", flags=explicit)
+    assert not restored["changes"] and not restored["admission_required"]
+    assert restored["mcp_check"]["status"] == "match"
+    assert restored["mcp_proposal"] is None
+    other = run("plan", flags=[*options, "--mcp-file", home / "other.json"])
+    assert {item["kind"] for item in other["changes"]} == {"mcp", "profile"}
+    moved = run("plan", flags=[*options, "--instructions-file", home / "other.md"])
+    assert {item["kind"] for item in moved["changes"]} == {"instructions", "profile"}
+    assert apply(moved, flags=[*options, "--instructions-file", home / "other.md"])["status"] == "applied"
+    assert run("plan", flags=[*explicit, "--instructions-file", home / "other.md"])["changes"] == []
+
+
+def test_legacy_profile_uses_owner_type_without_reading_unobserved_destination(session, monkeypatch):
+    run, apply, home, _, tools = session
+    assert apply(run("plan"))["status"] == "applied"
+    profile = next((tools / "runtime/state/onboarding-profiles").glob("*.json"))
+    legacy = json.loads(profile.read_bytes())
+    legacy.pop("mcp")
+    profile.write_bytes(json.dumps(legacy, sort_keys=True, separators=(",", ":")).encode())
+    assert not run("inspect")["changes"]
+    original = OnboardingFiles.read
+
+    def limited(self, path):
+        assert path != home / "mcp.json"
+        return original(self, path)
+
+    monkeypatch.setattr(OnboardingFiles, "read", limited)
+    options = ["--home", tools, "--user-home", home, "--host", "copilot-jetbrains",
+               "--instructions-file", home / "guide.md"]
+    assert not run("inspect", flags=options)["changes"]
+    changed = run("inspect", flags=[*options, "--skills-dir", home / "new-skills"])
+    assert "profile" in {row["kind"] for row in changed["changes"]}
+
+
+def test_unverifiable_or_disabled_mcp_keeps_profile_and_independent_evidence(session):
+    run, apply, home, _, _ = session
+    assert apply(run("plan"))["status"] == "applied"
+    target = home / "mcp.json"
+    before = target.read_bytes()
+    target.write_bytes(b'// unrelated-secret\n' + before)
+    invalid = run("inspect")
+    assert invalid["mcp_check"]["status"] == "invalid_json" and not invalid["changes"]
+    assert "unrelated-secret" not in json.dumps(invalid)
+    data = json.loads(before)
+    data["servers"]["aag"]["disabled"] = True
+    target.write_text(json.dumps(data), encoding="utf-8")
+    disabled = run("verify", status=1)
+    assert disabled["mcp_check"]["status"] == "disabled" and not disabled["changes"]
+    evidence = disabled["evidence"]
+    assert evidence["skills"] == "verified" and evidence["inventory"] and evidence["instructions"]
+    assert not evidence["mcp_configured"] and evidence["transport"] == "not_verified"
+
+
+def test_mcp_file_never_copied_and_later_edits_survive_recovery(session, caplog):
+    run, apply, home, _, tools = session
+    config = home / "mcp.json"
+    secret = b"third-party-CANARY"
+    before = b'\xef\xbb\xbf{\r\n"servers":{"legacy":{"env":{"TOKEN":"third-party-CANARY"}}}\r\n}\r\n'
+    config.write_bytes(before)
+    plan = run("plan")
+    assert plan["mcp_check"]["status"] == "missing"
+    config.write_bytes(before + b" ")
+    assert apply(plan, status=2) == "onboarding_changed"
+    assert not tools.exists()
+    plan = run("plan")
+    result = apply(plan)
+    assert result["status"] == "applied"
+    assert all(secret not in p.read_bytes() for p in (tools / "runtime/state/onboarding").rglob("*") if p.is_file())
+    report = run("verify", status=0 if plan["environment"]["mcp"] else 1)
+    assert report["mcp_check"]["status"] == "match"
+    assert report["evidence"]["client_discovery"] == "not_verified"
+    assert report["evidence"]["native_skills"] == dict.fromkeys(plan["skills"], "not_verified")
+    assert len(report["evidence"]["native_skills"]) == 5
+    assert secret.decode() not in json.dumps([plan, result, report]) + caplog.text
+    config.write_bytes(config.read_bytes().replace(b"legacy", b"edited"))
+    run("rollback", "--run-id", result["run_id"], "--authorize")
+    assert config.read_bytes() == before.replace(b"legacy", b"edited") + b" "
+
+
+@pytest.mark.parametrize("damage", ["entry", "backup"])
+def test_mcp_recovery_refuses_tampered_entry_or_inverse(session, damage):
+    run, apply, home, _, tools = session
+    result = apply(run("plan"))
+    directory = tools / "runtime/state/onboarding/runs" / result["run_id"]
+    receipt = json.loads((directory / "receipt.json").read_bytes())
+    mcp = next(row for row in receipt["files"] if row["kind"] == "mcp")
+    path = home / "mcp.json"
+    if damage == "entry":
+        path.write_bytes(path.read_bytes().replace(b"--window", b"--other"))
+    else:
+        (directory / mcp["backup"]).write_bytes(b"{}")
+    before = path.read_bytes()
+    result = run("rollback", "--run-id", result["run_id"], "--authorize", status=1)
+    assert str(path) in result["conflicts"] and path.read_bytes() == before
+
+
+def test_window_names_only_for_same_installation_and_anchor(session):
+    run, apply, _, workspace, tools = session
+    assert run("windows")["anchor_windows"] == [] and not tools.exists()
+    for name in ("zulu", "alpha"):
+        flags = ["--window", name, "--profile", name]
+        assert apply(run("plan", *flags), *flags)["status"] == "applied"
+    assert run("windows")["anchor_windows"] == ["alpha", "zulu"]
+    assert run("windows", prefix=["--workspace", repository(workspace.parent / "other")])["anchor_windows"] == []
+    assert run("windows", "--home", workspace.parent / "other-tools")["anchor_windows"] == []
+
+
+def test_assisted_worktree_setup_preserves_toml_and_requires_authorization(session, monkeypatch):
+    run, apply, _, project, home = session
+    config = home / "config/config.toml"
+    config.parent.mkdir(parents=True)
+    raw = b"\xef\xbb\xbfruntime_dir = '../runtime'\r\n[parallel]\r\nlease_seconds = 90 # keep\r\n"
+    config.write_bytes(raw)
+    target = home / "nova área"
+    flags = ["--worktree-dir", target]
+    assert "worktree_destination_blocked" in run("plan", "--worktree-dir", project / "bad", status=1)["conflicts"]
+    plan = run("plan", *flags)
+    assert plan["readiness"]["worktree_check"] == {
+        "path": str(target), "location": "external", "exists": False, "write_access": "estimated"}
+    assert plan["readiness"]["git_base"] == "not_verified"
+    assert run("apply", *flags, "--plan-digest", plan["plan_digest"], status=2) == "operator_authorization_required"
+    assert config.read_bytes() == raw and not target.exists()
+    assert apply(plan, *flags)["status"] == "applied"
+    assert config.read_bytes().startswith(raw.split(b"lease_seconds")[0]) and b"90 # keep\r\n" in config.read_bytes()
+    assert not target.exists() and not run("inspect", *flags)["changes"]
+    target.mkdir()
+    assert run("inspect")["readiness"]["worktree_check"]["exists"]
+    access = os.access
+    monkeypatch.setattr(os, "access", lambda p, mode: False if p == target else access(p, mode))
+    denied = run("plan", *flags, status=1)
+    assert denied["readiness"]["worktree_check"]["write_access"] == "blocked"
+    assert apply(denied, *flags, status=2) == "onboarding_blocked"
+    replacement = run("plan", "--worktree-dir", home / "other")
+    assert [row["kind"] for row in replacement["changes"]] == ["configuration"]
 
 
 def test_query_readiness_is_independent_of_worktree_configuration(session):

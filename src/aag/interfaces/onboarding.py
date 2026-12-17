@@ -9,7 +9,7 @@ from aag.domain.errors import GovernanceError
 def add_commands(commands, hosts):
     actions = commands.add_parser("onboard", help="Prepare a governed host").add_subparsers(
         dest="action", required=True)
-    for action in ("inspect", "plan", "apply", "verify", "rollback"):
+    for action in ("windows", "inspect", "plan", "apply", "verify", "rollback"):
         child = actions.add_parser(action)
         child.add_argument("--format", choices=("json", "human"), default="json")
         child.add_argument("--host", required=True, choices=hosts)
@@ -19,6 +19,9 @@ def add_commands(commands, hosts):
         for name in ("home", "user-home", "anchor", "inventory", "executable",
                      "skills-dir", "instructions-file", "mcp-file"):
             child.add_argument("--" + name, type=Path)
+        if action not in {"rollback", "windows"}:
+            child.add_argument("--worktree-dir", type=Path, metavar="ABS",
+                               help="Preview a private parallel.worktree_dir without creating worktrees")
         child.add_argument("--source", choices=("registry", "inventory", "code-workspace", "jetbrains", "roots"))
         child.add_argument("--allow", type=Path, action="append", default=[])
         child.add_argument("--root", type=Path, action="append", default=[],
