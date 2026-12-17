@@ -143,6 +143,9 @@ job da IDE nem encerramento por nome. A leitura e a espera compartilham o
 prazo de 30 segundos. `git_timeout` indica expiração e `git_output_limit`
 indica mais de 1 MiB no stdout. A limpeza pode consumir tempo adicional.
 O prazo não interrompe uma chamada nativa de criação ainda em curso.
+Em leituras MCP, o cancelamento do pedido ou o fechamento normal do stdio
+sinaliza os workers de Git. O cliente pode receber a confirmação antes da
+liberação dos arquivos. Consulte as [provas e os limites do cancelamento](../../benchmarks/README.md#cancelamento-de-leituras-na-revisão-do-pr-31).
 
 A prova do launcher compila um Git descartável no ambiente de build.
 O pai termina e o descendente mantém stdout e um arquivo exclusivo abertos.

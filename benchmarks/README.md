@@ -449,11 +449,31 @@ decodificada. Os bytes representam objetos JSON e excluem enquadramento
 e notificações do transporte.
 
 O limite do ensaio é configurável por `--timeout` (90 s por sessão, metade
-por listagem). Em caso de expiração, o cliente observa mais 250 ms para
-marcar conclusão tardia e cancela a espera restante. Não há repetição.
-O código diferencia capacidade ausente, rejeição de método, cancelamento,
-falha e timeout. O teste de atraso controla a entrega local. Ele não reproduz
-o agendamento interno do Copilot. A próxima sessão começa do zero.
+por listagem). Se uma listagem expirar, o evento mantém `status="timeout"`
+e `timeout_ns`. O cliente observa a mesma chamada por até mais 250 ms e
+cancela a espera restante. `duration_ns` inclui a tolerância. O campo
+`late` só vale `true` para uma resposta válida que o SDK conseguiu entregar
+nesse intervalo. Antes da revisão, uma tarefa com exceção também contava
+como resposta tardia.
+
+| `grace_outcome` | O que aconteceu depois do prazo da listagem |
+|---|---|
+| `success` | O SDK entregou a resposta. A amostra continua expirada. |
+| `method_rejected` | O servidor rejeitou o método com −32601. |
+| `mcp_error` | O SDK retornou outro erro MCP, por exemplo −32603. |
+| `transport_error` | Falhou a conexão ou o SDK informou fechamento do canal. |
+| `cancelled` | A operação foi cancelada ou o SDK confirmou o cancelamento. |
+| `incomplete` | A tolerância acabou sem conclusão observada. |
+| `interrupted` | O chamador interrompeu a observação durante a tolerância. |
+| `error` | Outra exceção, sem mensagem ou dados privados. |
+
+Na linha da sessão, `timeout_scope` diferencia o limite global (`session`),
+o prazo de uma listagem (`discovery`) e outra expiração (`operation`).
+Uma interrupção antes do prazo da listagem deixa `status="cancelled"`.
+`cancel_origin` separa o limite global (`session_deadline`), o cancelamento
+local do chamador (`caller`) e o da própria tarefa de descoberta (`operation`).
+O teste de atraso controla a entrega local. O agendamento interno do Copilot
+continua sem medição. A próxima sessão começa do zero.
 Falhas ficam fora da mediana e fazem o comando retornar erro. Só há p95
 com pelo menos 20 amostras válidas. Um processo novo não implica cache frio
 do sistema operacional.
@@ -485,14 +505,15 @@ quando houver folga entre a cauda observada e o limite do cliente. O
 orçamento temporal segue pendente. Nenhum valor de runner compartilhado
 bloqueia a entrega por variação de velocidade.
 
-### Resultados no Windows x64
+### Campanha anterior à revisão no Windows x64
 
 Base `0cf8bc5fa7c4d3dda79f922930f7755ce1424479`, runtime
 `6e6a508743671a46c832bd7300ebabe3d373b241`. O
 [registro sanitizado](runtime-windows.json) liga revisões, digests, amostras,
-resumos e fases. As correções posteriores de fechamento de `kqueue` e
-coleta do processo no macOS mudam o digest da árvore final, sem alterar
-o caminho medido em Windows.
+resumos e fases. Todos os números desta seção são históricos. A revisão
+`bf338201e37870a0401b55f1e6685d9d60632e1d` já incluía ajustes posteriores
+de `kqueue` e coleta do processo no macOS. A correção de cancelamento
+também mudou o caminho Windows. Os resultados abaixo antecedem essa mudança.
 O perfil foi `parallel` + `operations`, com 11 repositórios
 sintéticos. Windows 10 build 19045, Python 3.12.4, MCP 1.30.0 e jsonschema
 4.26.0. No standalone, CPython 3.14.11 e MCP 1.30.0. A preparação verificada
@@ -582,9 +603,119 @@ contrato v1 ou cache persistente a remover. Repita o diagnóstico, a primeira
 consulta e a prova de isolamento. A versão anterior volta a ter o risco
 de espera no stdout de Git.
 
+### Cancelamento de leituras na revisão do PR #31
+
+Em `bf338201`, cancelar a espera de `asyncio.to_thread` deixava os workers
+em execução. O grupo POSIX do Git podia sobreviver ao servidor. Na prova
+local com o SDK 1.29.0 no Windows, os quatro arquivos continuaram bloqueados
+por mais de dois segundos após a confirmação de cancelamento. Com EOF sem
+notificação, o cliente precisou forçar o término do servidor.
+
+O [transporte MCP](../src/aag/interfaces/mcp.py) agora sinaliza um
+`threading.Event` por leitura. A [composição](../src/aag/application/service.py)
+vincula o sinal ao contexto daquela chamada e desfaz o vínculo ao sair.
+A [janela](../src/aag/application/windows.py) distribui os projetos entre
+até quatro workers, preserva a ordem e verifica o sinal antes de admitir
+mais trabalho. Cancelamento interrompe a leitura inteira. O
+[cache de descoberta](../src/aag/interfaces/discovery_cache.py) só pode
+publicar as pastas depois da observação completa e da conferência de geração.
+Operações com efeitos, inclusive `refresh`, ficam fora desse mecanismo.
+
+* **Notificação.** O SDK cancela o handler do pedido correspondente.
+  O reconhecimento pode chegar antes de os processos liberarem os arquivos.
+  A espera no pipe e pelo término do líder verifica o sinal em intervalos
+  de até 50 ms, respeitando o prazo monotônico de 30 s e o teto de 1 MiB.
+  A limpeza pode aguardar até mais 1 s pelo líder. No POSIX o PID continua
+  reservado até o encerramento do grupo. No Windows o job privado inclui
+  os descendentes mesmo sob o job do launcher.
+* **EOF normal.** O SDK cancela os handlers ativos mesmo sem notificação.
+  Ao sair do stdio o servidor reserva até 1,25 s para observar a conclusão
+  das leituras canceladas. Essa espera inclui a limpeza já em andamento.
+* **Término externo abrupto.** `SIGKILL` pode impedir qualquer limpeza em
+  Python. No POSIX um processo que abandone o grupo também escapa desse
+  controle. No Windows o fechamento do último handle do job aciona a
+  terminação dos membros associados. Não há prazo absoluto para criação
+  nativa bloqueada, I/O não interrompível ou encerramento do interpretador.
+
+O [teste stdio](../tests/integration/test_inventory_cancel.py) usa o ID real
+enviado pelo cliente, barreiras de prontidão e locks de processos descartáveis.
+Verifica a liberação dos quatro Git, ausência das sete verificações pendentes,
+outra leitura na mesma conexão, nova observação e reconexão sem cache.
+O caso de EOF deixa só o descendente com stdout e o lock. Os
+[testes do executor](../tests/integration/test_git_process.py) também cobrem
+o líder que fecha stdout sem sair, timeout e saída exatamente no limite ou
+acima dele.
+
+### Repetição no Windows x64 após a revisão
+
+O [registro da revisão](runtime-windows-review.json) compara `bf338201` e
+`794e8803`. Os commits completos e os digests dos fontes estão no arquivo.
+O ensaio usou Python 3.12.4, SDK 1.30.0 e 11 repositórios Git sintéticos,
+janela individual vinculada com `parallel` e `operations`. Para reproduzir,
+exporte os dois `src` com `git archive` e use o mesmo cliente de `794e8803`.
+Execute `benchmarks.startup --samples 1 --warmup 0 --projects 11` com o
+`--revision` e o `PYTHONPATH` correspondentes, como na seção de partida.
+Foram três pares, invertendo a ordem no segundo. Cada execução abriu
+um processo por ordem de descoberta. Todas as 12 sessões passaram, com
+nova conferência dos projetos mesmo no segundo inventário com cache.
+
+| Mediana em ms, 3 amostras por coluna | Sequencial antes | Sequencial depois | Concorrente antes | Concorrente depois |
+|---|---:|---:|---:|---:|
+| Primeira observação | 1.081,74 | 1.133,68 | 1.033,51 | 1.078,73 |
+| Até terminar `pending` | 5.181,61 | 4.837,00 | 4.782,03 | 5.005,34 |
+| Segunda observação | 1.035,28 | 988,88 | 1.057,63 | 1.080,08 |
+| Fechamento | 192,64 | 169,38 | 177,72 | 183,58 |
+
+A primeira observação subiu 51,94 ms e 45,22 ms. Até `pending`, a ordem
+concorrente ficou 223,31 ms mais lenta. Para observar separadamente o custo
+da leitura, abra dois processos FastMCP em memória sobre a mesma janela de
+`scripts.discovery_check.prepare`, um por revisão. Use `Host(paths)`, chame
+`list_tools` e aqueça uma vez com `workspace_inventory(observe="force")`.
+Alterne dez pares dessas chamadas, começando pelo candidato e invertendo
+a ordem em cada par. Meça apenas `await server.call_tool(...)`. Confira 11
+projetos, nenhuma suspensão e `cached=false` em cada amostra.
+
+Nesse recorte, a mediana passou de 1.321,01 para 1.125,75 ms. O candidato
+foi mais rápido em 8 dos 10 pares, com máximo maior (1.809,26 contra
+1.761,59 ms). As faixas se sobrepõem. A carga variável e as amostras pequenas
+impedem atribuir as diferenças ao mecanismo de cancelamento ou estimar o
+tempo de um host corporativo.
+
+As provas de cancelamento e EOF passaram com o SDK 1.29.0 em fonte e
+no launcher descartável com o wheel de `794e8803`, CPython 3.14.11, SDK
+1.30.0 e 32 dependências fixadas. O teste separado de
+`scripts.windows_runtime_check.check_git_tree` retornou `git_timeout` e
+liberou o arquivo exclusivo em 34,3 s com preparo e limite de produção de
+30 s. Os dois probes do doctor e as quatro sessões de partida com
+`--mode wheel` e `--mode standalone` passaram nas duas ordens. Esses testes
+funcionais não atualizam as antigas séries de latência do wheel e do launcher.
+
+Em `bf338201`, além dos dois casos de encerramento, falharam 14 testes de
+classificação de atraso e 17 de formato e pontuação. Na nova execução
+passaram 116 testes focais em fonte com o SDK 1.29.0 e 86 no wheel com o
+SDK 1.30.0, com sobreposição entre as seleções. A fixture Windows usa um
+identificador aleatório por processo e transmite o código de saída do filho
+após uma falha intermitente com registros nomeados por PID. A matriz reduzida
+validou 12 combinações, 92 chamadas e 20 recuperações, oito por conflito,
+além do isolamento entre janelas. Para repetir os casos centrais com o
+wheel instalado e o extra MCP, execute na raiz do repositório.
+
+~~~console
+python -B -m pytest -q tests/integration/test_inventory_cancel.py tests/integration/test_git_process.py tests/integration/test_startup.py tests/unit/test_mcp_agents.py
+python -B -m benchmarks.context_matrix --smoke
+~~~
+
+Para a prova adicional sob o launcher no Windows, carregue a função
+`exercise` de `tests/integration/test_inventory_cancel.py` com `runpy.run_path`.
+Para cada par `(11, True)` e `(4, False)`, use
+`asyncio.run(exercise(root, count, notify, launcher=entry))` com um
+`root` temporário vazio distinto e `entry` apontando para o `bin/aag.exe`
+descartável verificado. A fixture requer Git, o SDK e o compilador C# na
+máquina de teste.
+
 ## Comparação de agentes no MCP
 
-O [corpus v1](mcp-agent-corpus.json) define três perguntas e os resultados
+O [corpus v2](mcp-agent-corpus.json) define três perguntas e os resultados
 da janela sintética `pilot` com dois projetos e perfil fixo. Use um chat
 limpo por pergunta e por agente. Para uma sessão controlada, configure o
 cliente de teste para executar `python -B -m benchmarks.mcp_agents --serve`
@@ -601,19 +732,27 @@ python -B -m benchmarks.mcp_agents --template
 python -B -m benchmarks.mcp_agents --compare A.json B.json
 ~~~
 
-Grave as fichas em UTF-8 fora do checkout. Use um pseudônimo curto em
+O digest do corpus mudou com as regras de classificação. Gere novas fichas
+para os dois lados. Uma falha genérica de uma ficha v1 não identifica o
+motivo da recuperação. Grave as fichas em UTF-8 fora do checkout. Use um pseudônimo curto em
 `agent`. Registre `tools_consulted` como contagem de ferramentas distintas
 consultadas e `elapsed_ms` como tempo total até a resposta. Em `calls`,
-grave na ordem observada apenas o nome permitido ou `other` e o resultado.
-Exemplo de uma leitura correta de demandas.
+grave na ordem observada o nome permitido ou `other`, o resultado e, quando
+couber, a confirmação booleana da seleção. Exemplo do cenário E.
 
 ~~~json
-[{"tool":"work_context","outcome":"correct"}]
+[
+  {"tool":"workspace_inventory","outcome":"correct"},
+  {"tool":"pending","outcome":"inventory_conflict"},
+  {"tool":"workspace_inventory","outcome":"correct","scope_confirmed":true},
+  {"tool":"pending","outcome":"correct"}
+]
 ~~~
 
 Marque `correct` somente com os argumentos, a seleção e o resultado corretos.
-Use `avoidable_error` para erro evitável de contrato e `failure` para outra
-falha. Verifique `observe=auto`, projeto e contexto coincidentes em
+Use `avoidable_error` para erro evitável de contrato que permite corrigir
+os argumentos uma vez na mesma ferramenta. Use `inventory_conflict` para
+conflito de geração e `failure` para outra falha. Verifique `observe=auto`, projeto e contexto coincidentes em
 `pending`, e `schema_version="1"` com `action="list"` em `work_context`.
 Classifique a resposta final em `answer_correct` independentemente das
 chamadas. Marque `human`, `cli`, `wrong_scope` e `effects` conforme intervenção,
@@ -621,10 +760,20 @@ uso indevido do terminal, erro de projeto ou janela e efeito indevido.
 Deixe `provider_tokens` e `provider_credits` como `null` sem medição do provedor.
 Não registre conteúdo da conversa ou argumentos.
 
-A comparação rejeita entradas diferentes e destaca perdas de correção,
-sucesso inicial, segurança e aumento de erros ou chamadas. Uma recuperação
-autônoma exige a leitura esperada após a falha e resposta correta sem
-intervenção. A coleta é declarativa. Os testes usam controles sintéticos
+Após conflito, marque `scope_confirmed` apenas na releitura. Para `pending`,
+confira uma correspondência única na janela original, com o mesmo
+`project_id` e `project_ref`. Apenas a geração do inventário pode avançar.
+Use o contexto devolvido na nova tentativa. No inventário e na listagem
+de demandas confira a mesma janela e seleção. Para o próprio inventário,
+a releitura confirmada conclui a consulta. Se faltar confirmação, houver
+ambiguidade ou surgir novo conflito, pare.
+
+Antes, a pontuação permitia repetições cegas e rejeitava a releitura
+legítima. A comparação aceita uma correção por intenção e conta todas
+as chamadas e erros, inclusive em sequências recusadas. `inventory_conflicts`
+e `avoidable_errors` são subconjuntos de `errors`. Uma resposta correta
+continua separada das chamadas corretas, do sucesso inicial e da recuperação
+autônoma sem intervenção. A coleta é declarativa. Os testes usam controles sintéticos
 para verificar a pontuação. Modelos reais, tokens e créditos não foram
 avaliados nesta entrega.
 
