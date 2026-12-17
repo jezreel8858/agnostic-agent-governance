@@ -73,7 +73,8 @@ def instructions(tools: set[str], *, bound=False, skill_scope: str | None = None
                          'Reuse valid contexts as work_context. For an unknown target observe="force" '
                          'once. Clarify ambiguous projects or windows. Candidates need CLI admission. '
                          'On inventory_conflict reread once, verify identity and never replay effects.')
-        parts.append("Use work_context status then claim for edits. Never guess sessions or fall back "
+        parts.append("Discover work with work_context list, then status by work_id. Claim before edits. "
+                     "Never guess sessions or fall back "
                      "to the main checkout. Approvals stay in the operator CLI.")
         if "project_resolve" in tools:
             parts.append("Use the same inventory project_ref alongside work_context.")
@@ -212,6 +213,21 @@ def create_server(
                     result = await asyncio.to_thread(handler, **inputs)
             except Exception as exc:
                 error = trace.error(exc)
+                # The first read can fail before routing. Give the client only
+                # fixed contract hints, never input values or exception details.
+                hint = None
+                if handler.__name__ == "work_context":
+                    request = inputs.get("request", {})
+                    if request.get("action") in ("list", "status"):
+                        if error["code"] == "unsupported_schema_version":
+                            hint = 'Use schema_version "1" in request.'
+                        elif (error["code"] == "invalid_contract" and request["action"] == "status"
+                              and "work_id" not in request):
+                            hint = "Status requires work_id. Discover it with list. An empty list is valid."
+                elif handler.__name__ in ("pending", "plan_list") and error["code"] == "work_context_required":
+                    hint = "Select the intended project's context from workspace_inventory as work_context."
+                if hint:
+                    error.update(message=hint, remediation=hint, operator_action_required=False)
                 return CallToolResult(
                     isError=True, structuredContent={"error": error},
                     content=[TextContent(type="text", text=error["code"] + ": " + error["message"])],
@@ -232,9 +248,16 @@ def create_server(
         description = handler.__doc__
         if bound is not None:
             if project:
-                description += " Pass work_context from this server's inventory or work status."
+                description += " Required: work_context from this server's inventory or work status."
+                if ecosystem:
+                    description += " Use its matching project_ref."
             elif handler.__name__ in {"workspace_inventory", "workspace_roots", "work_context"}:
                 description += " Omit window to use the bound window. Other windows are rejected."
+        if handler.__name__ == "work_context":
+            if bound is not None:
+                description += ' First read: {"request":{"schema_version":"1","action":"list"}}.'
+            else:
+                description += " Include the explicit window in request."
         server.add_tool(routed, description=description, structured_output=True)
 
     def project_tool(handler):
@@ -248,11 +271,10 @@ def create_server(
 
     @ecosystem_tool
     def work_context(request: dict[str, Any]) -> dict[str, Any]:
-        """Use work_request v1 for the selected window. Create/join need request_id.
-
-        Actions: list, status, create, join, claim, renew, release, handoff, integration.
-        Pass the returned context as work_context on each project tool. A claim needs
-        work_id, session_ref, project_ref, worktree_ref and the observed generation.
+        """Use request with schema_version "1" and action. Start with list. Empty means no demands.
+        status and integration require work_id. create needs request_id. join needs work_id, request_id and role.
+        claim/renew/release require work_id, session_ref, project_ref, worktree_ref and generation.
+        handoff needs work_id, project_ref, worktree_ref and plan_id.
         """
         if bound is not None and "window" not in request:
             request = {**request, "window": default_window}
@@ -301,7 +323,8 @@ def create_server(
         observe: Literal["off", "auto", "force"] = "off",
         modules: bool = False, target: str | None = None,
     ) -> dict[str, Any]:
-        """List admitted contexts. Observe auto/force adds read-only changes (force bypasses cache).
+        """List admitted contexts. linked=false means main checkout, independent of admission.
+        Observe auto/force adds read-only changes (force bypasses cache).
         Only when observing, request modules or supply a trusted absolute target path as a hint.
         Legacy refresh can publish changes and requires observe=off.
         """

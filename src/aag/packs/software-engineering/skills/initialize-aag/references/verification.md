@@ -1,11 +1,21 @@
 # Verify each layer
 
-Use `onboard verify` with the same global and target options. With permission
-to start a local stdio process use `--probe`. For isolation diagnostics use
-`doctor --mcp --probe` or `self-test --offline` where appropriate. Probes may
-create runtime files. Check installed and verified skill files and references,
-instructions, executable, MCP config, exposed tools and persisted project set.
-Repeat the same plan to confirm there are no outstanding changes.
+## Local evidence
+
+Repeat `onboard inspect` and `onboard plan` with the exact same inputs as
+application, including config, runtime, scope, profile, window, selection,
+aliases, worktree destination, `--mcp-surface` and `--mcp-file` when used.
+Expect zero redundant changes and no new admissions. Distinguish managed changes,
+inventory cache updates and pending host actions. An unobserved target
+leaves verification incomplete. Investigate differences before proposing
+any change. Never reapply because of a warning alone.
+
+Use `onboard verify` with the same options. With permission to start a
+local stdio process from the chosen installation use `--probe`. Probes may
+create runtime files. Report the installation and provenance, installed
+skills and references, managed instructions, `mcp_check.status`, persisted
+selection and local stdio transport separately. A verified probe establishes
+only the local exchange.
 
 Read `readiness` before suggesting implementation. Check initialization,
 transport, project selection, planning, worktree implementation and parallel
@@ -15,28 +25,42 @@ not establish editing access or authorize any effects. In ecosystem mode use
 the same project reference and context from the bound inventory. Never widen
 the selection through a global registry or another server.
 
-For `worktree_dir_missing` or `worktree_dir_invalid`, offer query-only use
-or assistance. Review the existing operator TOML and the optional
-`worktree_suggestion`. Confirm a direct writable path outside checkouts.
-Show the proposed `[parallel]` change and ask for explicit authorization
-before setting `worktree_dir`. Keep all other settings. Restart with permission
-and verify again. Never create a branch, worktree, work item, session or lease
-to demonstrate readiness.
+Report the chosen directory and the post-application `worktree_check`.
+Separate estimated write access from proven writes. A configured directory
+does not establish a valid Git base in each project. For `missing_develop`
+ask the operator to make the required remote-tracking base available.
+Keep queries available. Never fetch, switch or create a branch, worktree,
+work item, reservation or session to demonstrate readiness.
 
-If prompted, restart the relevant server or reload the host with permission.
-Check the selected skill directory in the client's discovery UI. If loading
-fails, open just the verified local SKILL.md relevant to the task. Seeing a
-file or a model assertion does not prove native loading. Record only evidence
-actually visible in the host.
+## Host evidence
 
-In a new chat on the matching anchor, request a read-only analysis of one
-approved project. Observe an actual `workspace_inventory(observe="auto")` call
-without a window or refresh override. Check the source and coverage separately
-from the authorized selection. Check the exact project, worktree and current
-context passed as `work_context` on the next applicable project call. Resume
-the known work and plan when present. On inventory conflict re-read once and
-revalidate identity. Never repeat uncertain effects. Stop for ambiguous scope.
+With permission reopen the IDE on the same anchor. Record cold start,
+manual restart if needed and actual client discovery separately. Look for
+tool listing and a successful native call in one stable session. On repeated
+restarts or discovery timeouts stop automatic attempts. Use only redacted,
+server-specific timing and errors. Never request raw configuration or logs.
 
-Report local transport, host call, native skill loading and fresh-chat recovery
-separately. Leave any unobserved step unverified. A successful probe alone
-cannot qualify an IDE.
+In a new chat ask naturally which projects are open and authorized, then
+what is pending in one approved project. Observe the actual
+`workspace_inventory(observe="auto")` call **without** `window` or `refresh`.
+Check the expected window, source and coverage against the approved selection.
+On the next project call check its exact `context` as `work_context` and,
+in ecosystem mode, its matching `project_ref`. Use `pending` if available.
+Otherwise report that gap and check `plan_list` if enabled. Never widen
+permissions for a test. `linked=false` can identify a main checkout and
+does not imply missing admission. On inventory conflict read again once
+and revalidate identity. Stop for ambiguous scope or uncertain effects.
+
+To discover work in a bound window, use `work_context` with
+`{"request":{"schema_version":"1","action":"list"}}`. An empty list is valid.
+For `status` include the returned `work_id`. A rejected input alone says
+nothing about transport.
+
+Record native selection for each of initialize-aag, planning, implementation,
+code-review and bounded-change using its projected name. File presence,
+manual opening, HTML markers and model assertions cannot prove selection.
+For qualification use harmless markers in separate synthetic trials for
+global instructions and MCP guidance, then another window with a distinct
+selection. Keep IntelliJ and VS Code results separate. Leave unobserved
+`client_discovery`, `host_call`, `native_skills` and `new_chat` as
+`not_verified`. Record host evidence separately from CLI output.

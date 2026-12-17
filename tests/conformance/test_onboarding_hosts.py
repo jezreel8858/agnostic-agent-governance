@@ -10,6 +10,7 @@ import pytest
 from aag import packs
 from aag.adapters.hosts import TARGETS, managed_instructions, onboarding
 from aag.adapters.hosts.inventory import skills_root
+from aag.adapters.hosts.mcp_config import prepare_mcp_undo, restore_mcp
 from aag.contracts.capabilities import GROUPS
 from aag.domain.errors import GovernanceError
 
@@ -53,9 +54,12 @@ def _single(result, kind):
 @pytest.mark.parametrize("host", TARGETS)
 @pytest.mark.parametrize("scope", ["user", "project"])
 def test_projects_all_canonical_skills_with_the_actual_host_surface(tmp_path, host, scope):
-    result = _prepare(tmp_path, host, scope)
+    selection = {"mcp_surface": "copilot-global"} if host == "copilot-vscode" else {}
+    surface = {"surface": "copilot-global"} if selection else {}
+    result = _prepare(tmp_path, host, scope, **selection)
     assert not list(tmp_path.iterdir())
     assert not result.assisted
+    assert result.mcp_check == {"status": "missing", "entry": "aag", "differences": ["entry"], **surface}
     _materialize(result)
     instructions_path, instructions = _single(result, "instructions")
     mcp_path, mcp = _single(result, "mcp")
@@ -93,8 +97,10 @@ def test_projects_all_canonical_skills_with_the_actual_host_surface(tmp_path, ho
                               "--skill-scope", scope]
     if host in {"copilot-cli", "copilot-vscode"}:
         assert server["tools"] == list(GROUPS["parallel"])
-    again = _prepare(tmp_path, host, scope)
+        assert server["type"] == ("local" if host == "copilot-cli" else "stdio")
+    again = _prepare(tmp_path, host, scope, **selection)
     assert not again.conflicts
+    assert again.mcp_check == {"status": "match", "entry": "aag", "differences": [], **surface}
     assert result.targets == again.targets
     assert "mcp_restart_required" not in again.diagnostics
 
@@ -207,8 +213,9 @@ def test_claude_import_is_not_repeated_or_lost(tmp_path):
 
 
 def test_json_edit_preserves_unknown_bytes_and_credential_values(tmp_path):
+    tmp_path = tmp_path / "private"  # Also exercise the macOS temporary path component on other runners.
     before = (b'\xef\xbb\xbf{\r\n  "other": true, "servers" : {"stock": '
-              b'{ "command": "tool", "env": {"KEY":"private"} }} , "unicode": "\\u1234"\r\n}')
+              b'{ "command": "tool", "env": {"KEY":"stock-token-CANARY-91"} }} , "unicode": "\\u1234"\r\n}')
     path = tmp_path / "ide/mcp.json"
     _put(path, before)
     first = _prepare(tmp_path)
@@ -221,7 +228,113 @@ def test_json_edit_preserves_unknown_bytes_and_credential_values(tmp_path):
     after = _single(updated, "mcp")[1]
     assert after.startswith(merged.split(b'"aag":')[0])
     assert json.loads(after)["servers"]["aag"]["command"] == str(tmp_path / "new/aag")
-    assert "private" not in str(updated.assisted)
+    secret = b"stock-token-CANARY-91"
+    assert secret in after and secret.decode() not in str(updated.assisted)
+    assert updated.mcp_check == {"status": "mismatch", "entry": "aag", "differences": ["command"]}
+    undo = prepare_mcp_undo(merged, after, "aag")
+    assert secret.decode() not in json.dumps(undo)
+    assert restore_mcp(after, undo) == merged
+    assert restore_mcp(after.replace(secret, b"later"), undo) == merged.replace(secret, b"later")
+
+
+@pytest.mark.parametrize(("change", "status", "fields"), [
+    ({"disabled": True}, "disabled", ["enabled"]),
+    ({"enabled": False}, "disabled", ["enabled"]),
+    ({"enabled": 0}, "conflict", ["enabled"]),
+    ({"enabled": True, "disabled": False}, "match", []),
+    ({"type": "http", "url": "secret-url"}, "conflict", ["type"]),
+    ({"env": {"KEY": "secret-env"}}, "conflict", ["entry"]),
+    ({"command": "secret-command", "args": ["secret-args"]}, "mismatch", ["args", "command"]),
+    ({"args": [None]}, "conflict", ["args"]),
+])
+def test_mcp_check_never_projects_received_values(tmp_path, change, status, fields, capsys, caplog):
+    path, raw = _single(_prepare(tmp_path, profile="work"), "mcp")
+    document = json.loads(raw)
+    document["servers"]["aag-work"].update(change)
+    document["servers"]["secret-server"] = {"command": "secret-tool", "env": {"KEY": "secret"}}
+    content = json.dumps(document).encode()
+    _put(path, content)
+    result = _prepare(tmp_path, profile="work")
+    assert result.mcp_check == {"status": status, "entry": "aag-work", "differences": fields}
+    assert "secret" not in repr(result) + repr(capsys.readouterr()) + caplog.text
+    if status == "match":
+        assert _single(result, "mcp")[1] == content
+    else:
+        assert result.conflicts and "mcp_editor_required" in result.diagnostics
+        assert not any(k == "mcp" for _, _, k in result.targets)
+    assert path.read_bytes() == content
+
+
+@pytest.mark.parametrize("before", [
+    None, b"{}", b'{ "servers" : {  } }',
+    b'\xef\xbb\xbf{\r\n "secret-key": "secret-value"\r\n}\r\n',
+    b'{"ser\\u0076ers": {"tool":{"env":{"KEY":"secret-value"}}  } , "other":true}',
+])
+def test_mcp_rollback_only_removes_the_managed_profile(tmp_path, before):
+    path = tmp_path / "ide/mcp.json"
+    if before is not None:
+        _put(path, before)
+    _, after = _single(_prepare(tmp_path, profile="first"), "mcp")
+    undo = prepare_mcp_undo(before, after, "aag-first")
+    assert "secret" not in json.dumps(undo)
+    assert restore_mcp(after, undo) == before
+    _put(path, after)
+    _, later = _single(_prepare(tmp_path, profile="second", args=["mcp", "--window", "other"]), "mcp")
+    restored = restore_mcp(later, undo)
+    expected = json.loads(later)
+    del expected["servers"]["aag-first"]
+    assert json.loads(restored) == expected
+    assert restored.startswith(b"\xef\xbb\xbf") == after.startswith(b"\xef\xbb\xbf")
+    for changed in (later.replace(b'"one"', b'"two"'), later.replace(b'"one"', b' "one"'),
+                    b'{"servers":{},"servers":{}}', b"malformed secret"):
+        with pytest.raises(GovernanceError) as failure:
+            restore_mcp(changed, undo)
+        assert failure.value.code == "rollback_conflict"
+        assert "secret" not in str(failure.value)
+
+
+@pytest.mark.parametrize("before", [
+    None, b"", b"# secret-comment", b'# keep\r\n[mcp_servers.stock]\r\ncommand = "secret"\r\n',
+])
+def test_mcp_toml_rollback_does_not_save_or_replace_other_tables(tmp_path, before):
+    path = tmp_path / "user/.codex/config.toml"
+    if before is not None:
+        _put(path, before)
+    _, after = _single(_prepare(tmp_path, "codex"), "mcp")
+    undo = prepare_mcp_undo(before, after, "aag", toml=True)
+    assert "secret" not in json.dumps(undo)
+    assert restore_mcp(after, undo) == before
+    later = b'[mcp_servers.more]\r\ncommand = "secret-later"\r\n'
+    assert restore_mcp(after + later, undo).endswith(later)
+    _put(path, after)
+    _, changed = _single(_prepare(tmp_path, "codex", command=str(tmp_path / "new/aag"),
+                                  owned=lambda p: p == path), "mcp")
+    update = prepare_mcp_undo(after, changed, "aag", toml=True)
+    assert "secret" not in json.dumps(update)
+    assert restore_mcp(changed + later, update) == after + later
+    with pytest.raises(GovernanceError):
+        restore_mcp(changed + b'enabled = false\n', update)
+
+
+def test_non_reversible_update_is_refused_during_projection(tmp_path):
+    path = tmp_path / "ide/mcp.json"
+    before = b'{"servers":{"aag":{"command":"secret","args":["secret"]}}}'
+    _put(path, before)
+    result = _prepare(tmp_path, owned=lambda p: p == path)
+    assert result.mcp_check["status"] == "conflict"
+    assert "mcp_entry_conflict" in result.conflicts
+    assert not any(k == "mcp" for _, _, k in result.targets)
+    assert "secret" not in repr(result)
+    assert path.read_bytes() == before
+
+
+def test_malformed_toml_is_assisted_without_disclosing_input(tmp_path):
+    path = tmp_path / "user/.codex/config.toml"
+    _put(path, b'[mcp_servers.secret\ncommand = "secret"')
+    result = _prepare(tmp_path, "codex")
+    assert result.mcp_check == {"status": "invalid_toml", "entry": "aag", "differences": ["format"]}
+    assert "mcp_editor_required" in result.diagnostics and "secret" not in repr(result)
+    assert not any(k == "mcp" for _, _, k in result.targets)
 
 
 @pytest.mark.parametrize(("document", "code"), [
@@ -247,7 +360,9 @@ def test_jsonc_and_unknown_ide_location_use_only_a_reviewable_snippet(tmp_path):
     path = root / "ide/mcp.json"
     original = b'{// operator-comment-canary\n"servers":{"other":{"env":{"KEY":"secret-canary"}}}}'
     _put(path, original)
-    for result in (_prepare(root), _prepare(root, mcp_file=None)):
+    for result, status in [(_prepare(root), "invalid_json"),
+                           (_prepare(root, mcp_file=None), "unknown_target")]:
+        assert result.mcp_check["status"] == status
         assert "mcp_editor_required" in result.diagnostics
         assert not any(kind == "mcp" for _, _, kind in result.targets)
         assert json.loads(result.assisted["mcp"]) == {"servers": {"aag": {
@@ -258,9 +373,89 @@ def test_jsonc_and_unknown_ide_location_use_only_a_reviewable_snippet(tmp_path):
         assert path.read_bytes() == original
 
 
+def test_jsonc_requires_editor_for_edits_and_only_checks_strict_json(tmp_path):
+    path = tmp_path / "ide/mcp.jsonc"
+    result = _prepare(tmp_path, mcp_file=path)
+    assert result.mcp_check["status"] == "missing"
+    assert "mcp_editor_required" in result.diagnostics
+    assert not any(k == "mcp" for _, _, k in result.targets)
+    raw = result.assisted["mcp"].encode()
+    _put(path, raw)
+    valid = _prepare(tmp_path, mcp_file=path)
+    assert _single(valid, "mcp")[1] == raw
+    assert valid.mcp_check["status"] == "match"
+    _put(path, b"// secret-comment\n" + raw)
+    assisted = _prepare(tmp_path, mcp_file=path)
+    assert assisted.mcp_check["status"] == "invalid_json"
+    assert "secret" not in repr(assisted)
+    assert not any(k == "mcp" for _, _, k in assisted.targets)
+
+
+@pytest.mark.parametrize("raw,status", [
+    (None, "missing"), (b"", "invalid_json"), (b"{}", "missing"), (b'{"servers":{}}', "missing"),
+    (b'{"servers":{"stock":{"env":{"KEY":"stock-token-CANARY-91"}}}}', "missing"),
+    (b'// stock-token-CANARY-91\n{"servers":{}}', "invalid_json"),
+])
+def test_vscode_local_only_offers_an_editor_snippet(tmp_path, raw, status):
+    path = tmp_path / "profile/mcp-config.json"
+    if raw is not None:
+        _put(path, raw)
+    result = _prepare(tmp_path, "copilot-vscode", mcp_file=path, mcp_surface="vscode-local")
+    assert result.mcp_check["status"] == status and result.mcp_check["surface"] == "vscode-local"
+    assert "mcp_editor_required" in result.diagnostics and not result.conflicts
+    assert result.mcp_proposal is None and not any(k == "mcp" for _, _, k in result.targets)
+    assert _read(path) == raw and "stock-token-CANARY-91" not in repr(result)
+    snippet = json.loads(result.assisted["mcp"])
+    assert set(snippet) == {"servers"} and set(snippet["servers"]) == {"aag"}
+    assert set(snippet["servers"]["aag"]) == {"command", "args"}
+
+
+def test_vscode_never_infers_surface_from_a_path_or_a_previous_projection(tmp_path):
+    path = tmp_path / "arbitrary/mcp.json"
+    options = dict(host="copilot-vscode", mcp_file=path)
+    local = _prepare(tmp_path, **options, mcp_surface="vscode-local")
+    global_ = _prepare(tmp_path, **options, mcp_surface="copilot-global")
+    assert json.loads(global_.mcp_proposal)["mcpServers"]["aag"]["type"] == "stdio"
+    for raw in (None, b"{}", global_.mcp_proposal.encode(), local.assisted["mcp"].encode()):
+        if raw is not None:
+            _put(path, raw)
+        unknown = _prepare(tmp_path, **options)
+        assert unknown.mcp_check["status"] == "unknown_target" and unknown.mcp_check["surface"] == "unknown"
+        assert "mcp_surface_required" in unknown.diagnostics and "mcp" not in unknown.assisted
+        assert unknown.mcp_proposal is None and not any(k == "mcp" for _, _, k in unknown.targets)
+        assert _read(path) == raw
+    for expected, wrong, snippet in [
+        ("copilot-global", "vscode-local", global_.mcp_proposal),
+        ("vscode-local", "copilot-global", local.assisted["mcp"]),
+    ]:
+        _put(path, snippet.encode())
+        assert _prepare(tmp_path, **options, mcp_surface=expected).mcp_check["status"] == "match"
+        mismatch = _prepare(tmp_path, **options, mcp_surface=wrong)
+        assert mismatch.mcp_check["status"] == "conflict" and "mcp_format_mismatch" in mismatch.conflicts
+        assert mismatch.mcp_proposal is None and "mcp" not in mismatch.assisted
+        assert not any(k == "mcp" for _, _, k in mismatch.targets)
+
+
+def test_vscode_no_file_or_jsonc_never_redirects_local_to_global(tmp_path):
+    default = tmp_path / "user/.copilot/mcp-config.json"
+    _put(default, b'{"mcpServers":{"stock":{"command":"stock-token-CANARY-91"}}}')
+    for surface in (None, "vscode-local"):
+        result = _prepare(tmp_path, "copilot-vscode", mcp_surface=surface)
+        assert result.mcp_check["status"] == "unknown_target"
+        assert result.mcp_proposal is None and not any(k == "mcp" for _, _, k in result.targets)
+    for surface, group in (("copilot-global", "mcpServers"), ("vscode-local", "servers")):
+        path = tmp_path / "profile/mcp.jsonc"
+        _put(path, b"{}")
+        result = _prepare(tmp_path, "copilot-vscode", mcp_surface=surface, mcp_file=path)
+        assert group in json.loads(result.assisted["mcp"]) and result.mcp_proposal is None
+        assert not any(k == "mcp" for _, _, k in result.targets)
+    with pytest.raises(GovernanceError, match="VS Code"):
+        _prepare(tmp_path, "copilot-jetbrains", mcp_surface="copilot-global")
+
+
 def test_project_and_user_conflict_and_no_private_fields_in_shared_path(tmp_path):
     _put(tmp_path / "orçamento/.mcp.json", b'{"mcpServers":{"aag":{}}}')
-    assert "mcp_scope_conflict" in _prepare(tmp_path, "copilot-vscode").conflicts
+    assert "mcp_scope_conflict" in _prepare(tmp_path, "copilot-vscode", mcp_surface="copilot-global").conflicts
     with pytest.raises(GovernanceError, match="private"):
         _prepare(tmp_path, scope="project", mcp_file=tmp_path / "orçamento/launch.json")
     with pytest.raises(GovernanceError):

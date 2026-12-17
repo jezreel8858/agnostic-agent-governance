@@ -137,7 +137,12 @@ Não há MSI, serviço, atualização em segundo plano ou uso de credenciais de 
 
 O [job de CI](../../.github/workflows/ci.yml) compila o wheel e executa a
 [ação Windows](../../.github/actions/windows-installer/action.yml).
-O [ensaio](../../scripts/windows_installer_check.py) fica fora do checkout.
+Antes de obter os compiladores, o [construtor](../../scripts/build_windows_installer.py)
+confere no wheel a orientação standalone de `initialize-aag` e a referência
+`references/installation.md`. O [ensaio](../../scripts/windows_installer_check.py)
+repete a conferência no perfil instalado fora do checkout. Se a recuperação
+também falhar, o erro da verificação original permanece no relatório de
+falha, com a etapa de limpeza e o código de saída quando disponível.
 Confira também a [verificação do runtime](../../scripts/windows_runtime_check.py).
 
 | Casos | Prova e limites |

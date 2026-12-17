@@ -479,8 +479,10 @@ def parallel_runtime(window="default", runtime_dir=None, config_file=None, *,
 def onboard(options, *, probe=None):
     """Compose the local operator flow. No administrative entry is exposed by MCP."""
     from aag.adapters import onboarding as environment
+    from aag.adapters.hosts.mcp_config import prepare_mcp_undo, restore_mcp
     from aag.adapters.hosts.onboarding import project_host
     from aag.adapters.storage.onboarding import OnboardingFiles, checked
+    from aag.adapters.storage.preflight import parallel_readiness
     from aag.application.onboarding import Onboarding
     from aag.application.project import project_template
 
@@ -490,7 +492,8 @@ def onboard(options, *, probe=None):
     binding = canonical_digest({k: str(options.get(k)) for k in
                                 ("anchor", "ecosystem", "host", "scope", "window", "profile")}
                                | {"config": str(paths.config_file)})
-    files = OnboardingFiles(paths.state, binding,
+    files = OnboardingFiles(paths.state, binding, mcp_restore=restore_mcp,
+                            mcp_undo=partial(prepare_mcp_undo, toml=options["host"] == "codex"),
                             project=anchor if options["scope"] == "project" else None,
                             private_dirs=(paths.cache, paths.logs, paths.temporary))
     runtime = paths.launch_options()["runtime_dir"]
@@ -510,6 +513,7 @@ def onboard(options, *, probe=None):
 
     return Onboarding(options, files=files, paths=paths, windows=windows, selection=selection,
                       inspect=partial(environment.inspect_environment, options, paths, raw),
+                      readiness=partial(parallel_readiness, paths, settings),
                       project=project_host, inventory=environment.inventory_file, template=project_template,
                       probe=probe, raw=raw, settings=settings).run()
 

@@ -6,6 +6,7 @@
 
 | Ação | Decisão e saída |
 |---|---|
+| `windows` | Lista apenas os nomes das janelas desta âncora física, configuração e ecossistema no runtime ativo. Não cria o índice. |
 | `inspect` | Observa instalação, destinos, estado e impedimentos. Sem gravação. |
 | `plan` | Devolve o contrato da prévia e `plan_digest`. |
 | `apply --plan-digest SHA --authorize [--admit]` | Recalcula a mesma prévia. A última opção registra a decisão separada de admissão quando `admission_required`. |
@@ -20,6 +21,21 @@ a instalação AAG e `--user-home` para a base pessoal do cliente.
 caminhos absolutos. Em ecossistema informe `--anchor ABS`. Sem ecossistema
 ou workspace explícito usa-se a âncora informada ou o diretório atual.
 
+Confira a sintaxe com `aag onboard inspect --help`. As opções globais
+precedem `onboard`. Passe `--home` **depois da ação**. Em JetBrains,
+`--mcp-file ABS` identifica o arquivo confirmado no editor oficial.
+Com `--host copilot-vscode`, identifique a superfície MCP em `inspect`,
+`plan`, `apply` e `verify`. Use `--mcp-surface copilot-global` para
+o destino pessoal padrão ou explícito e `--mcp-surface vscode-local`
+para edição assistida no VS Code. A opção é exclusiva desse host.
+Comandos anteriores sem a opção continuam aceitos, com confirmação MCP
+pendente. O caminho sozinho não seleciona uma superfície.
+Repita os mesmos argumentos de seleção e destino ao verificar e reinspecionar.
+Em `inspect`, `plan`, `apply` e `verify`, `--worktree-dir ABS` permite
+propor ou conferir apenas a opção `parallel.worktree_dir` do TOML. O plano
+recusa destino impedido ou sem estimativa de escrita. Uma configuração
+ambígua requer edição assistida. O diretório permanece intacto.
+
 `--source registry|inventory|code-workspace|jetbrains|roots` seleciona
 descoberta. Use `--inventory ABS` ou repita `--root ABS` e, se necessário,
 `--alias NOME=ABS`. No inventário privado, use cada raiz uma única vez e
@@ -27,7 +43,8 @@ informe no máximo um alias por raiz selecionada. A ordem, a barra final e
 os componentes `.` não mudam a associação. No Windows, também são equivalentes
 os separadores `\` e `/` e as variações de caixa da unidade e do caminho
 aceitas pelo sistema. No Linux, a caixa é significativa.
-Com `--source roots` a cobertura é consultiva.
+Com `--source roots` a cobertura é consultiva. Para o inventário privado
+completo, inclua a âncora uma vez e omita `--source roots`.
 `--allow ABS` amplia a leitura apenas nessa execução. Repita
 `--skill ID@DIGEST` para uma seleção externa aprovada de projeto.
 Veja o [procedimento completo](../how-to/initialize-aag.md).

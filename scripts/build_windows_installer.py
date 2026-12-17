@@ -80,9 +80,22 @@ def signing(thumbprint, url):
     return ["signtool.exe", "sign", "/sha1", thumbprint, "/fd", "SHA256", "/tr", url, "/td", "SHA256"]
 
 
+def check_bootstrap(skill):
+    """Check the same entry and progressive guide in the wheel and installed profile."""
+    entry = (skill / "SKILL.md").read_text(encoding="utf-8")
+    if "standalone" not in entry.lower() or "references/installation.md" not in entry:
+        raise ValueError("Missing Windows standalone guidance in initialize-aag")
+    guide = (skill / "references/installation.md").read_text(encoding="utf-8")
+    if not all(term in guide for term in (
+            "AAGStandalone_is1", "distribution", "installation.manager", "standalone", "bin\\aag.exe")):
+        raise ValueError("Incomplete Windows standalone installation reference")
+
+
 def build(args, work):
     if not re.fullmatch("[a-f0-9]{40}", args.commit) or digest(args.wheel) != args.wheel_sha:
         raise ValueError("Unexpected candidate or commit")
+    with zipfile.ZipFile(args.wheel) as archive:
+        check_bootstrap(zipfile.Path(archive) / "aag/packs/software-engineering/skills/initialize-aag")
     sign = signing(args.sign_thumbprint, args.timestamp_url)
     cache = args.cache or work / "downloads"
     cache.mkdir(parents=True, exist_ok=True)

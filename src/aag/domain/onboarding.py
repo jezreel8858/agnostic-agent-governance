@@ -14,6 +14,13 @@ _ACTIONS = {
     "mcp_extra_missing": "Confirm the MCP extra in the approved installation before testing stdio.",
     "mcp_capabilities_missing": "Review the proposed operator capabilities. parallel exposes three tools.",
     "mcp_restart_required": "After applying, restart the MCP process in the selected client.",
+    "mcp_surface_required": "Confirm the active MCP surface in the editor before choosing a file. "
+                            "Repeat with --mcp-surface.",
+    "mcp_editor_required": "Confirm the AAG entry in the official editor and repeat with the same --mcp-file. "
+                           "This does not establish connection status.",
+    "roots_coverage_unknown": "Review the exact selection. For a confirmed complete list repeat --root "
+                              "including the anchor, without --source roots. --allow grants inspection only.",
+    "worktree_destination_blocked": "Choose an external writable directory or omit --worktree-dir for queries.",
     "mcp_probe_timeout": "Check client startup time and availability of the registered project paths.",
     "mcp_probe_failed": "Check doctor --mcp --probe, the absolute executable and the selected window.",
     "mcp_scope_conflict": "Resolve competing project and personal MCP entries in the official editor.",
@@ -24,6 +31,20 @@ _ACTIONS = {
     "skill_location_confirmation_required": "Enable the selected skills directory in the client.",
     "additional_instruction_source": "Check active instruction sources for conflicting guidance.",
 }
+
+
+def selection_summary(report, active, anchor_windows, bound):
+    """Coverage concerns the declared selection, never completeness of the IDE."""
+    rows = report["projects"]
+    recognized = [row for row in rows if row["status"] != "pending"]
+    complete = (report["source"] in {"inventory", "code-workspace"} and not report["issues"]
+                and len(rows) == len(recognized))
+    return {
+        "anchor_windows": anchor_windows, "window_bound": bound,
+        "selected": len(rows), "recognized": len(recognized), "pending": len(rows) - len(recognized),
+        "to_admit": sum(row["path"] not in active for row in recognized),
+        "coverage": "complete" if complete else "unknown",
+    }
 
 
 def remediation(codes):

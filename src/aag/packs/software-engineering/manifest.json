@@ -32,6 +32,7 @@
       "path": "skills/initialize-aag/SKILL.md",
       "references": [
         "skills/initialize-aag/references/installation.md",
+        "skills/initialize-aag/references/selection.md",
         "skills/initialize-aag/references/host-configuration.md",
         "skills/initialize-aag/references/troubleshooting.md",
         "skills/initialize-aag/references/verification.md",

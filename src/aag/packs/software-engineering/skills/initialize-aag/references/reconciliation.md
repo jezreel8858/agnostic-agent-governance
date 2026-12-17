@@ -43,7 +43,9 @@ admit it as a new project or substitute main checkout context. On
    the configured source use `workspace sync --window WINDOW --dry-run`.
    For permitted client roots include `--source roots` and repeat `--root ABS`
    for the exact verified paths. For a new profile, explicit selection change
-   or policy change use the host configuration guide instead.
+   or policy change follow the selection and host configuration guides in
+   SKILL.md. For a private inventory use the complete reviewed roots without
+   `--source roots`.
 2. Show the private preview, including paths, additions, removals, pending
    entries and diffs. Request authorization for the exact effects and separate
    local admission for new candidates. Never approve on the operator's behalf.

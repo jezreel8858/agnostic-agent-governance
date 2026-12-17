@@ -39,6 +39,22 @@ quando a localização depender do cliente. Para uma pasta pessoal externa
 aprovada, use `--skills-dir` e confirme a mesma pasta nas preferências de
 descoberta do host. Evite instalar a mesma skill em cada local pesquisado.
 
+No onboarding do VS Code, confirme a superfície ativa no editor antes de
+escolher o arquivo. Com `--host copilot-vscode`, use a mesma opção de
+superfície em `inspect`, `plan`, `apply` e `verify`.
+
+| Superfície confirmada | Opção | Ação sobre o MCP |
+|---|---|---|
+| Copilot Global | `--mcp-surface copilot-global` | Revise `mcpServers` com tipo `stdio` no diretório Copilot efetivo ou no destino pessoal confirmado por `--mcp-file`. |
+| VS Code Local | `--mcp-surface vscode-local` | Integre apenas a entrada `servers` pelo editor com autorização. Para conferir um arquivo pessoal, indique `--mcp-file`. Deixe arquivos do workspace no editor. |
+| Inconclusiva | Omita a opção e o destino | `mcp_surface_required` deixa a confirmação pendente, sem trecho ou gravação MCP. |
+
+O nome do arquivo, a extensão e uma entrada gerada anteriormente não
+identificam a superfície. Se o formato divergir, confira o ambiente e o
+perfil abertos. Preserve comentários de JSONC, os demais servidores e as
+credenciais no editor. O tipo `local` do Copilot CLI pertence a outra
+integração.
+
 O padrão pessoal usa o prefixo `aag-` e conserva `initialize-aag` para o
 bootstrap. Aplique a orientação só no perfil, workspace e âncora governados.
 Com `--scope project`, a autorização abrange explicitamente o checkout.

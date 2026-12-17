@@ -69,6 +69,20 @@ class Coordination:
         with self.transaction() as conn:
             return self._snapshot(conn)
 
+    def anchor_windows(self, anchor: Path, directory: str) -> list[str]:
+        """Names only, scoped to this configuration, ecosystem and physical anchor."""
+        if direct_entry(self.database) is None:
+            return []
+        with self.transaction() as conn:
+            rows = conn.execute("SELECT window, data FROM windows WHERE namespace=? ORDER BY window",
+                                (self.namespace,))
+            result = []
+            for name, data in rows:
+                item = json.loads(data)
+                if Path(item["anchor"]) == anchor and item["directory"] == directory:
+                    result.append(name)
+            return result
+
     def publish(self, expected: int, data: dict, *, baseline=None, managed_from=None) -> int:
         with self.transaction(True) as conn:
             current = self._snapshot(conn)

@@ -12,7 +12,7 @@ from pathlib import Path
 from aag.adapters.installation import installation_origin
 from aag.adapters.storage.onboarding import checked, digest, read_file, writable
 from aag.adapters.storage.paths import config_location, parse_settings, private_path, runtime_paths
-from aag.adapters.storage.preflight import inspect_pack, parallel_readiness
+from aag.adapters.storage.preflight import inspect_pack
 from aag.contracts.capabilities import groups, tool_names
 from aag.contracts.distribution import embedded_root, identity, provenance, standalone_entry
 from aag.contracts.validation import validate
@@ -49,6 +49,34 @@ def _configuration(raw, runtime, ecosystem):
     if raw is None and runtime:
         expected["runtime_dir"] = str(runtime)
     require(parse_settings(updated) == expected, "mcp_capabilities_missing", "Review the operator TOML")
+    return updated, expected
+
+
+def _worktree_configuration(raw, settings, destination):
+    """Change just the reviewed TOML value. Leave ambiguous layouts to the operator."""
+    require(destination.is_absolute(), "invalid_local_config", "Use an absolute worktree directory")
+    parallel = settings.get("parallel", {})
+    if parallel.get("worktree_dir") == str(destination):
+        return raw, settings
+    text = raw.decode("utf-8")
+    nl = "\r\n" if "\r\n" in text else "\n"
+    value = json.dumps(str(destination), ensure_ascii=False)
+    assignment = "worktree_dir = " + value + nl
+    message = "Review parallel.worktree_dir in the operator TOML before planning again"
+    if "worktree_dir" in parallel:
+        matches = list(re.finditer(
+            r"""(?m)^[ \t]*worktree_dir[ \t]*=[ \t]*("(?:[^"\\\r\n]|\\.)*"|'[^'\r\n]*')""", text))
+        require(len(matches) == 1, "worktree_config_manual", message)
+        start, end = matches[0].span(1)
+        text = text[:start] + value + text[end:]
+    elif header := re.search(r"(?m)^[ \t]*\[parallel\][ \t]*(?:#[^\r\n]*)?(?:\r?\n|$)", text):
+        pos = header.end()
+        text = text[:pos] + ("" if text[:pos].endswith("\n") else nl) + assignment + text[pos:]
+    else:
+        text += (nl if text and not text.endswith("\n") else "") + "[parallel]" + nl + assignment
+    updated = text.encode()
+    expected = {**settings, "parallel": {**parallel, "worktree_dir": str(destination)}}
+    require(parse_settings(updated) == expected, "worktree_config_manual", message)
     return updated, expected
 
 
@@ -126,11 +154,12 @@ def inspect_environment(options, paths, raw):
     mcp = importlib.util.find_spec("mcp") is not None
     installed = installation_origin(declared=None)
     found = shutil.which("aag")
+    matches = bool(found and Path(found).resolve() == command)
     environment = {
         "os": platform.system(), "architecture": platform.machine(), "python": identity()["python"],
         "interpreter": sys.executable, "executable": str(command), "available": available,
         "executable_digest": digest(command.read_bytes()) if available and trusted else None,
-        "path_matches": bool(found and Path(found).resolve() == command),
+        "path_matches": matches, "path_status": "match" if matches else "mismatch" if found else "missing",
         "venv": sys.prefix != sys.base_prefix, "manager": installed["manager"],
         "mcp": mcp, "build": provenance(), "pack": evidence, "tools": [
             name for name in ("uv", "pipx", "git", "bash", "pwsh", "powershell", "cmd")
@@ -139,14 +168,15 @@ def inspect_environment(options, paths, raw):
     }
     runtime = paths.state.parent if paths.source != "platform" else None
     candidate, settings = _configuration(raw, runtime, ecosystem)
+    if options.get("worktree_dir"):
+        candidate, settings = _worktree_configuration(candidate, settings, options["worktree_dir"])
     selection = ["--ecosystem", options["ecosystem"]] if ecosystem else ["--workspace", str(options["anchor"])]
     args += selection + ["--config", str(paths.config_file)]
     if runtime:
         args += ["--runtime-dir", str(runtime)]
     args += ["mcp", "--window", options["window"], "--skill-scope", options["scope"]]
     tools = tool_names(ecosystem, settings)
-    readiness = parallel_readiness(paths, parse_settings(raw or b""), [options["anchor"]])
-    return environment, candidate, settings, args, tools, problems, readiness
+    return environment, candidate, settings, args, tools, problems
 
 
 def inventory_file(roots, aliases, state, window, *, previous, read):

@@ -20,7 +20,7 @@ admissão dos projetos aguardam a seleção da janela e a sua autorização.
    efetivamente lido pelo host. Evite duplicatas. O ZIP completo
    `aag-skills-<versão>.zip` conserva os nomes canônicos para distribuição
    interna e projetos. O onboarding gera os nomes pessoais a partir do pack.
-2. Abra a raiz principal. Solicite `/initialize-aag` quando o cliente oferecer
+2. Abra a raiz principal. Solicite `/skill:initialize-aag` quando o cliente oferecer
    esse atalho ou escreva “Utilize a skill initialize-aag para configurar o
    AAG neste ambiente”. O agente deve conferir o host e a superfície, o shell
    disponível, o executável de confiança e as permissões. Sem descoberta
@@ -38,6 +38,42 @@ terminal, permissão e pré-requisitos. Aprovar instalação, ampliar a seleçã
 escolher entre raízes ambíguas ou habilitar recursos do cliente continua
 sendo decisão do usuário. Um agente com shell da mesma conta pode invocar a
 CLI. A separação de decisões não autentica a pessoa.
+
+### Escolher a instalação, a janela e o alcance
+
+Antes de executar qualquer comando, confira o shell ativo, os perfis de
+terminal e a política informada. Prefira o perfil ativo permitido. Se faltar
+evidência, pergunte uma vez e conserve a resposta. Com PowerShell proibido,
+não o inicie nem para sondagem. Não contorne bloqueios. Se o terminal for
+indisponível, entregue ao operador apenas o próximo passo permitido e
+registre as verificações pendentes.
+
+Use as [fontes locais de instalação](../../src/aag/packs/software-engineering/skills/initialize-aag/references/installation.md),
+inclusive o registro por usuário do standalone. Compare o executável absoluto,
+`distribution`, o launcher do terminal e a entrada do servidor. Resolva
+ambiguidades entre uv e standalone com o operador. Mantenha o PATH global.
+Para uma build de teste, confira a [origem, o commit e o SHA-256 do instalador](windows-installer.md).
+Registre a procedência como não verificada quando faltar evidência.
+
+Consulte `onboard windows` antes de sugerir uma janela nova. Se houver mais
+de uma correspondência, escolha pelo objetivo e pelos projetos. Nomear a
+janela preserva o perfil que identifica a entrada do host. Alterar o perfil
+é outra escolha. Exiba ambos na prévia.
+
+Agrupe os módulos da mesma raiz e diferencie nomes repetidos por caminho.
+Com uma âncora e dez adicionais elegíveis, ofereça primeiro **Todos os 10
+adicionais · 11 projetos no total**, sem pré-seleção. Ofereça também escolher
+individualmente ou conservar só a âncora. Um gesto pode selecionar todos.
+Deixe revisar a lista e desmarcar exceções. Se o formulário for limitado,
+aceite por texto “todos menos 3 e 7” sobre a mesma lista numerada e mostre
+os nove projetos resultantes. Confirme a inspeção da seleção nessa escolha.
+Indique a página ou subconjunto em listas parciais. A decisão vale somente
+para os itens exibidos. Preserve exclusões e inventários restritos.
+
+Com cobertura desconhecida, recomende revisar os nomes exatos e explique
+por quê. Não recomende confirmar confiança, admitir ou ampliar acesso.
+Se a seleção mudar ou a prévia for recusada, descarte os consentimentos
+dependentes e os digests. Recalcule o plano antes de pedir decisões.
 
 ## Usar a janela no dia a dia
 
@@ -130,7 +166,24 @@ das cópias](skill-imports.md) antes de selecionar outra versão.
 
 ## Alternativa manual e diagnóstico
 
-Exemplo PowerShell para um agente ou operador sem atalho. As variáveis e
+Exemplos de leitura em uma instalação standalone sintética. Em CMD, use
+
+~~~bat
+"D:\Ferramentas AAG\bin\aag.exe" onboard inspect --help
+"D:\Ferramentas AAG\bin\aag.exe" --workspace "D:\Fontes\API café" onboard inspect --host copilot-jetbrains --home "D:\Ferramentas AAG" --mcp-file "D:\Perfil\mcp.json"
+~~~
+
+No Git Bash, use caminhos Windows absolutos com barras normais.
+
+~~~bash
+'D:/Ferramentas AAG/bin/aag.exe' --workspace 'D:/Fontes/API café' onboard inspect --host copilot-jetbrains --home 'D:/Ferramentas AAG' --mcp-file 'D:/Perfil/mcp.json'
+~~~
+
+Se houver erro de sintaxe, consulte a ajuda específica e corrija uma vez
+a chamada de leitura. Uma rejeição de argumento ou versão numérica isolada
+não justifica trocar a instalação. Reconcilie todo efeito incerto.
+
+Exemplo PowerShell apenas para ambientes onde é permitido. As variáveis e
 caminhos abaixo são sintéticos. Substitua pelo executável aprovado da versão
 em desenvolvimento e pelo arquivo informado pelo editor MCP do Copilot.
 Para a instalação gráfica, use o executável em `bin\aag.exe` e seu próprio
@@ -153,7 +206,8 @@ pode invocar a linha seguinte. Omita `--admit` em reparos sem admissão.
 ~~~powershell
 $resultado = & $aag @base apply @perfil @selecao --plan-digest $plano.plan_digest --authorize --admit | ConvertFrom-Json
 $resultado
-& $aag @base verify @perfil --probe
+& $aag @base verify @perfil @selecao --probe
+& $aag @base inspect @perfil @selecao
 ~~~
 
 Em Bash, Git Bash, CMD ou PowerShell 7, use a mesma CLI com argumentos
@@ -179,6 +233,26 @@ para o conjunto completo, incluindo a âncora. Isso cria um inventário privado
 sem edição de JSON. Uma prévia com `needs_admission` ou `would_initialize`
 pode prosseguir após as decisões. Resolva `pending` ou divergências primeiro.
 
+### Conferir a entrada do servidor
+
+No VS Code, [confirme a superfície](host-bundles.md) antes de selecionar
+o arquivo. Repita `--mcp-surface copilot-global` ou `--mcp-surface vscode-local`
+conforme o editor. Use o destino pessoal aberto pelo editor oficial e
+repita `--mcp-file` nas ações. Compare o [resultado local](../reference/contracts.md#onboarding-v1)
+em `mcp_check`. Nunca cole no chat a configuração compartilhada, cópias ou
+logs completos. Revise apenas a projeção AAG. `mcp_editor_required` solicita
+uma ação no editor. A conexão é testada separadamente. Se o destino antes
+informado faltar, a inspeção conserva o vínculo do perfil e registra a
+lacuna. Reponha o argumento e compare a seleção, o escopo, o perfil, a
+janela e os destinos antes de considerar uma nova aplicação.
+
+Perfis antigos podem guardar somente hashes. Um arquivo preexistente
+já correto pode nunca ter sido gravado pelo AAG. Sem destino MCP observado,
+o AAG conserva referências que os registros locais não permitem classificar.
+Isso pode reter uma referência obsoleta até uma prévia com destino explícito.
+Essa proteção impede remoções indevidas em perfis compartilhados e não
+atribui propriedade, autoriza edições ou exige migração.
+
 ## Prontidão para trabalhar
 
 Confira `readiness` na inspeção, na prévia e em `verify --probe`. Leia
@@ -192,12 +266,23 @@ obter uma reserva e autorizar um efeito continuam decisões distintas.
 Se aparecer `worktree_dir_missing` ou `worktree_dir_invalid`, você pode
 continuar só com consultas. Para editar, confira Git e o caminho atual no
 [TOML do operador](../reference/configuration.md#coordenação-opcional).
-O agente pode sugerir `worktree_suggestion` e apresentar a alteração de
-`worktree_dir` na seção `[parallel]`. Autorize a mudança antes de gravar.
+O agente pode sugerir `worktree_suggestion` e incluir `--worktree-dir ABS`
+na prévia. Confira `worktree_check`, inclusive a localização, existência e
+estimativa de escrita. A aplicação autorizada altera o TOML. Não cria a
+pasta, demanda, reserva, branch ou worktree.
 Prefira uma pasta externa gravável, inclusive em outra unidade local.
 Reinicie o servidor com permissão e repita a verificação. A inspeção de
 permissões é indicativa. O teste efetivo de criação fica para a demanda
 autorizada, com base Git, branch e destino próprios.
+
+O grupo `parallel` disponibiliza `workspace_inventory` para consultar
+o contexto e atualizar explicitamente, `workspace_roots` para sincronizar
+raízes permitidas e `work_context` para demandas, sessões e reservas.
+Confira o grupo atual e a proposta ao escolher o destino. Sem esse grupo,
+o servidor não pode usar a janela vinculada. Recusar a edição permite
+manter as consultas disponíveis. Antes de editar, confira localmente
+`origin/develop` em cada projeto e peça ao operador a resolução de
+pré-requisitos ausentes. Não faça fetch ou troca de branch implícitos.
 
 ## Atualização, reparo e reversão
 
@@ -222,7 +307,10 @@ com a [sincronização da janela](workspace-discovery.md#vs-code-com-copilot).
 Guarde o `run_id`. Em `incomplete`, confira o recibo privado e o estado real
 da janela antes de decidir entre completar por nova prévia e reverter. Após
 autorizar a reversão, use `& $aag @base rollback @perfil --run-id $resultado.run_id --authorize`.
-Reverta perfis e reparos em ordem inversa. Um conflito preserva o arquivo.
+Reverta perfis e reparos em ordem inversa. O diário novo registra a
+operação inversa da entrada MCP. Outras edições no mesmo arquivo permanecem
+quando a entrada e a identidade física podem ser confirmadas. Alteração da
+entrada, substituição do arquivo ou backup inconsistente pede reconciliação.
 Para instalações em runtimes distintos confira manualmente o uso compartilhado.
 Backups podem conter dados sensíveis. Proteja o diretório com as permissões
 do operador.

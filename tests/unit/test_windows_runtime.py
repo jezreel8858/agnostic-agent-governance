@@ -97,6 +97,23 @@ def test_pywin32_is_data_only_no_automatic_startup(runtime, tmp_path):
         runtime._unpack(path, packages, "pywin32")
 
 
+@pytest.mark.parametrize("missing", ["SKILL.md", "references/installation.md"])
+def test_windows_builder_rejects_incomplete_bootstrap_before_acquiring_tools(runtime, tmp_path, missing):
+    from types import SimpleNamespace
+
+    from scripts import build_windows_installer as installer
+
+    wheel = tmp_path / "candidate.whl"
+    root = "aag/packs/software-engineering/skills/initialize-aag/"
+    with ZipFile(wheel, "w") as archive:
+        for name in ("SKILL.md", "references/installation.md"):
+            raw = (Path(__file__).parents[2] / "src" / root / name).read_bytes()
+            archive.writestr(root + name, raw.replace(b"standalone", b"") if name == missing else raw)
+    args = SimpleNamespace(wheel=wheel, wheel_sha=installer.digest(wheel), commit="c" * 40)
+    with pytest.raises(ValueError, match="standalone"):
+        installer.build(args, tmp_path)
+
+
 def test_installer_awaits_its_own_temporary_runtime(runtime, tmp_path, monkeypatch):
     from unittest.mock import Mock
 
@@ -121,3 +138,23 @@ def test_installer_awaits_its_own_temporary_runtime(runtime, tmp_path, monkeypat
     temporary.cleanup.side_effect = ValueError("unrelated failure")
     with pytest.raises(ValueError):
         proof.cleanup(temporary)
+
+
+def test_installer_retains_failed_check_when_recovery_also_fails(runtime, tmp_path):
+    from scripts import windows_installer_check as proof
+
+    def unregister(base):
+        raise proof.subprocess.CalledProcessError(1, ["unins000.exe"])
+
+    def cleanup(base):
+        raise TimeoutError
+
+    with pytest.raises(AssertionError, match="skill") as raised:
+        with proof.recover(cleanup, tmp_path), proof.recover(unregister, tmp_path):
+            raise AssertionError("skill")
+    first, second = raised.value.__notes__
+    assert "unregister" in first and "exit 1" in first
+    assert "cleanup" in second and "TimeoutError" in second
+    with pytest.raises(proof.subprocess.CalledProcessError):
+        with proof.recover(unregister, tmp_path):
+            pass

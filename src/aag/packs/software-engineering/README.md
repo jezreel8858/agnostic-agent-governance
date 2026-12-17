@@ -9,6 +9,9 @@ version and contain canonical directories. Use onboarding to install personal
 copies with scoped names. A compact optional `responsibility` in each manifest
 entry supplies the same role guidance to persistent instructions and MCP.
 Only open the skill and references relevant to the current task.
+For a new window follow the [selection guide](skills/initialize-aag/references/selection.md)
+before requesting any change. The agent carries the exact reviewed selection
+to the local CLI, including the anchor.
 Use its [reconciliation guide](skills/initialize-aag/references/reconciliation.md)
 when the window or project selection changes. Routine observation is read-only.
 

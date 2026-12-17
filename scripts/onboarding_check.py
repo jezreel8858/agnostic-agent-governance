@@ -44,6 +44,9 @@ async def main():
             current = result.structuredContent
             rows = current["projects"]
             assert not current["suspended"]
+            listing = await request(client.call_tool, "work_context",
+                                    {"request": {"schema_version": "1", "action": "list"}})
+            assert not listing.isError
             if not foreign:
                 assert len(rows) == 1
                 return rows[0]["project_ref"]
@@ -106,15 +109,23 @@ def exercise(entry, root):
 
     def run(action, *args, second=False):
         nonlocal calls
-        options = (["--host", "copilot-vscode", "--home", home, "--user-home", user,
+        options = (["--host", "copilot-vscode", "--mcp-surface", "copilot-global",
+                    "--home", home, "--user-home", user,
                     "--window", "second", "--profile", "second"] if second else flags)
         cmd = [entry, "--workspace", projects[11 if second else 0], "onboard", action, *options, *args]
         start = time.perf_counter_ns()
         process = subprocess.run(list(map(str, cmd)), cwd=root, env=env, capture_output=True, timeout=240)
         elapsed = time.perf_counter_ns() - start
+        if b"private-canary" in process.stdout + process.stderr:
+            raise RuntimeError(f"onboarding {action} disclosed a sentinel")
         if process.returncode:
-            raise RuntimeError(f"onboarding {action} failed: {process.stderr[-400:]!r} {process.stdout[:480]!r}")
-        assert b"private-canary" not in process.stdout
+            try:
+                code = json.loads(process.stderr)["error"]["code"]
+            except (KeyError, TypeError, ValueError):
+                code = None
+            safe = code if code in ("onboarding_changed", "onboarding_blocked", "discovery_limit",
+                                    "discovery_timeout", "inventory_conflict") else "validation_failed"
+            raise RuntimeError(f"onboarding {action} {safe} (exit {process.returncode})")
         result = json.loads(process.stdout)
         metrics.append({"action": action, "ms": elapsed // 1_000_000, "bytes": len(process.stdout),
                         "files_read": result.get("files_read"),
@@ -135,11 +146,16 @@ def exercise(entry, root):
     assert set(json.loads(mcp.read_bytes())["servers"]) == {"aag", "existing"}
     assert personal.read_bytes() == b"Independent"
     assert all((personal.parents[1] / name / "SKILL.md").is_file() for name in plan["skills"].values())
-    evidence = run("verify", "--probe")["evidence"]
+    verification = run("verify", *selection, "--probe")
+    assert verification["mcp_check"]["status"] == "match"
+    evidence = verification["evidence"]
     assert evidence["transport"] == "verified" and evidence["new_chat"] == "not_verified"
-    repeat = run("plan")
+    assert evidence["client_discovery"] == "not_verified" and len(evidence["native_skills"]) == 5
+    assert all(b"private-canary" not in path.read_bytes()
+               for path in (home / "runtime/state/onboarding/runs").rglob("*") if path.is_file())
+    repeat = run("plan", *selection)
     assert not repeat["admission_required"] and repeat["changes"] == [] and len(repeat["projects"]) == 11
-    assert apply(repeat)["status"] == "unchanged"
+    assert apply(repeat, *selection)["status"] == "unchanged"
     ref = next(personal.parents[1].rglob("plan-contract.md"))
     content = ref.read_bytes()
     ref.unlink()

@@ -14,11 +14,12 @@ ambiente autorizado. A publicação oficial continua pendente.
 
 1. Disponibilize a [skill initialize-aag](docs/how-to/initialize-aag.md) verificada uma vez.
 2. Abra o projeto principal na IDE.
-3. Peça ao agente que use a skill `initialize-aag`. Se o cliente suportar, use `/initialize-aag`.
-4. Confira os projetos, as mudanças e as permissões. Decida quais admitir.
+3. Invoque `/skill:initialize-aag` se o cliente oferecer esse atalho ou peça ao agente para usar a skill `initialize-aag`.
+4. Escolha **Todos** para revisar os adicionais exibidos de uma vez ou selecione individualmente. Confira a lista e as exceções. Autorize a aplicação e a admissão separadamente.
 5. Reinicie o MCP se indicado e abra um chat novo para trabalhar.
 
-Em `onboard verify --probe`, confira `readiness`. A consulta pode funcionar
+Em `onboard verify --probe`, confira `mcp_check`, `evidence` e `readiness`.
+O teste stdio local deixa a descoberta na IDE pendente. A consulta pode funcionar
 com a edição em worktrees bloqueada. Se quiser editar, peça ajuda para
 configurar [um diretório externo de worktrees](docs/how-to/initialize-aag.md#prontidão-para-trabalhar).
 Em uma janela de ecossistema, a seleção fica limitada aos projetos registrados

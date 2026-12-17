@@ -12,10 +12,10 @@ import sqlite3
 import subprocess
 import tempfile
 import time
-from contextlib import closing
+from contextlib import closing, contextmanager
 from pathlib import Path
 
-from scripts.build_windows_installer import digest, signature
+from scripts.build_windows_installer import check_bootstrap, digest, signature
 from scripts.windows_runtime_check import check
 
 UNINSTALL = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\AAGStandalone_is1"
@@ -70,6 +70,34 @@ def cleanup(temporary, timeout=120):
         if time.monotonic() >= deadline:
             raise TimeoutError("Inno Setup did not finish cleaning up the staged runtime")
         time.sleep(0.25)
+
+
+def unregister(base):
+    # Also remove the disposable registration if a later assertion failed.
+    installed = base / "AAG ação"
+    if registered() == installed:
+        uninstaller, = installed.glob("unins*.exe")
+        subprocess.run([uninstaller, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"],
+                       cwd=base, env=dict(os.environ, USERPROFILE=str(base / "profile")),
+                       check=True, timeout=900)
+
+
+@contextmanager
+def recover(action, target):
+    """Keep the failing check and report any subsequent cleanup failures separately."""
+    try:
+        yield
+    except BaseException as primary:
+        try:
+            action(target)
+        except Exception as secondary:
+            detail = type(secondary).__name__
+            if isinstance(secondary, subprocess.CalledProcessError):
+                detail += f" (exit {secondary.returncode})"
+            primary.add_note(f"Recovery {action.__name__} also failed with {detail}")
+        raise
+    else:
+        action(target)
 
 
 # This child runs under the installed private interpreter. Use the same wheel
@@ -244,6 +272,7 @@ def exercise(args, base):
     skill = skills / "initialize-aag"
     assert "standalone" in (skill / "SKILL.md").read_text("utf-8").lower()
     assert list((skill / "references").glob("*.md"))
+    check_bootstrap(skill)
     assert all((skills / name / "SKILL.md").exists() for name in (
         "aag-planning", "aag-implementation", "aag-code-review", "aag-bounded-change"))
     assert manual.read_bytes() == b'{"mcpServers":{"existing":{}}}'
@@ -315,18 +344,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     temporary = folder()
     base = Path(temporary.name).resolve()
-    try:
-        try:
-            evidence = exercise(args, base)
-        finally:
-            # Also remove the disposable registration if a later assertion failed.
-            installed = base / "AAG ação"
-            if registered() == installed:
-                uninstaller, = installed.glob("unins*.exe")
-                subprocess.run([uninstaller, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"],
-                               cwd=base, env=dict(os.environ, USERPROFILE=str(base / "profile")),
-                               check=True, timeout=900)
-    finally:
-        cleanup(temporary)
+    with recover(cleanup, temporary), recover(unregister, base):
+        evidence = exercise(args, base)
     args.report.write_text(json.dumps(evidence, sort_keys=True), encoding="utf-8")
     print(json.dumps(evidence))

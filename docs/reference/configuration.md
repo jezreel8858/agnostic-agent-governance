@@ -16,6 +16,14 @@ recuperação. Mantenha todo o runtime privado, inclusive os backups que podem
 conter credenciais preexistentes. `state/inventories/` guarda seleções
 explícitas por conteúdo. `onboarding-profiles/` e `onboarding-selections/`
 em state registram uso compartilhado e versões externas selecionadas.
+O vínculo usa âncora, ecossistema, host, escopo, janela, perfil e TOML.
+O destino MCP é observado dentro desse vínculo. Se o editor não expuser
+o destino, o perfil conserva a referência anterior pelo hash, sem abrir
+o arquivo por suposição. Perfis legados usam a evidência de tipo em
+`owners/` quando disponível. Um novo destino explícito participa da prévia.
+Novas alterações de MCP guardam apenas os dados para desfazer a entrada
+gerenciada e seus digests. Recibos antigos conservam a reversão por arquivo
+íntegro. Proteja ambos com as permissões da conta.
 Consulte [inicialização e reversão](../how-to/initialize-aag.md).
 
 Escolha locais privados fora de qualquer checkout, inclusive para

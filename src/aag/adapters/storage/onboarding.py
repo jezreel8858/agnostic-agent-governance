@@ -94,13 +94,15 @@ def _json(data):
 
 
 class OnboardingFiles:
-    def __init__(self, state, binding, *, project=None, private_dirs=()):
+    def __init__(self, state, binding, *, project=None, private_dirs=(), mcp_undo=None, mcp_restore=None):
         self.root = checked(state / "onboarding")
         self.project = project
         self.private_dirs = (self.root / "runs", self.root / "owners",
                              state / "onboarding-profiles", state / "onboarding-selections", *private_dirs)
         self.check_destinations()
         self.binding = binding
+        self.mcp_undo = mcp_undo
+        self.mcp_restore = mcp_restore
         self.reads = {}
         self.targets = {}
         self.keys = set()
@@ -153,17 +155,38 @@ class OnboardingFiles:
                     and owner["physical"] == directory_id(checked(path).lstat())
                     and (owner["kind"] != "mcp" or owner["binding"] == self.binding))
 
-    def track_profile(self, *, retain=False):
+    def track_profile(self, *, retain=False, unobserved_mcp=False, mcp_entry=None):
+        self.mcp_entry = mcp_entry
         # Protect shared personal files when another installation depends on them.
         profile = self.root.parent / "onboarding-profiles" / (self.binding + ".json")
-        keys = sorted(self._owner(path).name for path, (data, kind) in self.targets.items()
-                      if kind not in {"descriptor", "inventory", "project", "selection"} and data is not None)
+        keys = {self._owner(path).name for path, (data, kind) in self.targets.items()
+                if kind not in {"descriptor", "inventory", "project", "selection"} and data is not None}
+        raw = self.read(profile)
+        prior = json.loads(raw) if raw else {}
+        previous = set(prior.get("files", []))
+        mcp = next((self._owner(p).name for p, (_, kind) in self.targets.items() if kind == "mcp"), None)
         if retain:
-            prior = self.read(profile)
-            if prior:
-                dropped = {self._owner(path).name for path, (data, _) in self.targets.items() if data is None}
-                keys = sorted(set(keys).union(json.loads(prior)["files"]) - dropped)
-        self.add(profile, _json({"files": keys}), "profile")
+            dropped = {self._owner(path).name for path, (data, _) in self.targets.items() if data is None}
+            keys = (keys | previous) - dropped
+        elif unobserved_mcp and previous:
+            if prior.get("mcp") in previous:
+                mcp = prior["mcp"]
+                keys.add(mcp)
+            else:
+                # An already matching MCP file may have no owner. Retain MCP
+                # and unclassified legacy hashes until the target is observed.
+                # Never turn an ambiguous set into a single inferred MCP key.
+                for key in sorted(previous - keys):
+                    require(re.fullmatch("[0-9a-f]{64}", key), "invalid_profile", "Check private profile")
+                    record = self.read(self.root / "owners" / key)
+                    kind = json.loads(record).get("kind") if record else None
+                    if kind not in {"skill", "reference", "instructions", "configuration"}:
+                        keys.add(key)
+        # No migration-only writes for existing installations.
+        data = {"files": sorted(keys)}
+        if mcp and (prior.get("mcp") or previous != keys):
+            data["mcp"] = mcp
+        self.add(profile, _json(data), "profile")
 
     def _shared(self):
         directory = checked(self.root.parent / "onboarding-profiles")
@@ -220,7 +243,13 @@ class OnboardingFiles:
         owner = read_file(self._owner(path))
         item = {**change, "previous": json.loads(owner) if owner else None,
                 "backup": str(len(self.record["files"])), "written": False}
-        if original is not None:
+        if change["kind"] == "mcp":
+            # The shared document can contain credentials. Store a checked inverse
+            # edit for this entry only, never a copy of the other servers.
+            undo = _json(self.mcp_undo(original, self.targets[path][0], self.mcp_entry))
+            item["undo_digest"] = digest(undo)
+            _write(self.receipt.parent / item["backup"], undo, None)
+        elif original is not None:
             _write(self.receipt.parent / item["backup"], original, None)
 
         def prepare(physical):
@@ -272,7 +301,8 @@ class OnboardingFiles:
                 expected = {"run": run_id, "after": item["after"],
                             "kind": item["kind"], "binding": self.binding}
                 ownership = json.loads(prior) if prior else {}
-                current = digest(read_file(path))
+                content = read_file(path)
+                current = digest(content)
                 physical = directory_id(path.lstat()) if current is not None else None
                 if preview is not None and path in preview:
                     current, ownership = preview[path]
@@ -287,27 +317,39 @@ class OnboardingFiles:
                 # again. No deletion is needed, and no foreign owner is removed.
                 absent = (current is None and item["kind"] in {"skill", "reference"}
                           and owner.name not in shared and (ours or not prior))
-                resumed = current == item["before"] and (not item["written"] or item.get("restoring") or absent)
+                scoped = (item["kind"] == "mcp" and "undo_digest" in item and ours
+                          and preview is None and content is not None)
+                resumed = current == item.get("restored_digest", item["before"]) and (
+                    not item["written"] or item.get("restoring") or absent)
                 if resumed:
                     if item.get("restoring") and "restored_physical" in item:
                         require(physical == item["restored_physical"], "onboarding_changed", "Keep edits")
                 elif ((owner.name in shared and not restores_shared)
-                      or current != item["after"] or ours and physical != ownership["physical"]
+                      or (not scoped and current != item["after"]) or ours and physical != ownership["physical"]
                       or not ours and (item["written"] or physical != item["physical"])):
                     conflicts.append(str(path))
                     continue
-                if not resumed and item["before"] is not None:
+                backup = None
+                if not resumed and item["kind"] == "mcp" and "undo_digest" in item:
+                    undo = read_file(self.receipt.parent / str(index))
+                    require(undo and digest(undo) == item["undo_digest"], "backup_changed", "Check private backup")
+                    backup = self.mcp_restore(content, json.loads(undo))
+                    require(current != item["after"] or digest(backup) == item["before"],
+                            "backup_changed", "Check private backup")
+                elif not resumed and item["before"] is not None:
                     backup = read_file(self.receipt.parent / str(index))
                     require(digest(backup) == item["before"], "backup_changed", "Check private backup")
                 if preview is not None:
                     preview[path] = item["before"], previous or {}
                     continue
                 if not resumed:
+                    item["restored_digest"] = digest(backup)
+
                     def restoring(identity, item=item):
                         item.update(restoring=True, restored_physical=identity)
                         self._save()
 
-                    if item["before"] is None:
+                    if backup is None:
                         restoring(None)
                         require(digest(read_file(path)) == current and directory_id(path.lstat()) == physical,
                                 "onboarding_changed", "Keep edits")
