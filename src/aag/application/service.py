@@ -15,8 +15,6 @@ from aag.adapters.evidence.filesystem import workspace_root
 from aag.adapters.evidence.manifest import observe_manifest, observed_at
 from aag.adapters.execution import local
 from aag.adapters.hosts import TARGETS as HOST_TARGETS
-from aag.adapters.hosts import ecosystem_bundle, project_bundle
-from aag.adapters.hosts.inventory import ProjectionHistory, check_staging
 from aag.adapters.storage.coordination import Coordination
 from aag.adapters.storage.ecosystems import Registry, direct_entry
 from aag.adapters.storage.locking import WorkspaceLock
@@ -38,7 +36,6 @@ from aag.application.consultations import (
     SourceCatalog,
 )
 from aag.application.documents import Documents
-from aag.application.ecosystem_plans import ecosystem_plan_status
 from aag.application.operations import OperationContext, Operations
 from aag.application.plans import Plans
 from aag.application.project import PROJECT_FILE, check_parameters, initialize, load_project
@@ -281,6 +278,7 @@ def audit_skills(workspace: Path | None, runtime_dir: Path | None, config_file: 
                  host: str | None = None, destination: Path | None = None, base: str | None = None,
                  no_catalog: bool = False, ecosystem: Ecosystem | None = None) -> dict:
     """Read-only operator inspection, independent of admission for new projections."""
+    from aag.adapters.hosts.inventory import ProjectionHistory
     from aag.adapters.hosts.skill_audit import inspect_copies
     from aag.domain.skill_audit import SkillAudit
 
@@ -329,6 +327,9 @@ def render_bundle(workspace: Path, target: str, output: Path, *, host_version: s
                   skills: list[str] | None = None, executable: Path | None = None,
                   verify: bool = False, destination: Path | None = None,
                   register: bool = False, base: str | None = None) -> dict:
+    from aag.adapters.hosts import project_bundle
+    from aag.adapters.hosts.inventory import ProjectionHistory, check_staging
+
     root = workspace_root(workspace)
     paths = resolve_paths(runtime_dir, config_file)
     _check_runtime(root, paths)
@@ -387,6 +388,18 @@ def _load_context(workspace: Path, capability: str | None = None) -> OperationCo
                          approval_effects=tuple(e for e in policy.approval_effects if e != KNOWLEDGE_EFFECT))
     return OperationContext(PROJECT_FILE, digest, policy,
                             partial(check_parameters, project, digest))
+
+
+def cancellable_read(stop, operation, *args, **kwargs):
+    """Bind a single read to its caller without changing shared services or writer paths."""
+    from aag.adapters import worktrees
+
+    token = worktrees.read_stop.set(stop)
+    try:
+        worktrees.check_read()
+        return operation(*args, **kwargs)
+    finally:
+        worktrees.read_stop.reset(token)
 
 
 def parallel_runtime(window="default", runtime_dir=None, config_file=None, *,
@@ -470,7 +483,7 @@ def parallel_runtime(window="default", runtime_dir=None, config_file=None, *,
                       identity=identity, check_binding=check_binding,
                       open_project=open_project, initialize=initialize,
                       load_project=load_project, check_config=check_config, validate_tree=worktrees.validate_checkout,
-                      anchor=workspace_root(workspace) if workspace else None,
+                      check_read=worktrees.check_read, anchor=workspace_root(workspace) if workspace else None,
                       check_registered=(lambda alias, path: registry.check_project(
                           alias, _database(path, paths))) if registry else None)
     return Parallel(windows, worktrees, portability)
@@ -809,6 +822,8 @@ class Ecosystem:
         return {"ecosystem_id": self.ecosystem_id, "project_ref": project_ref, "result": result}
 
     def plan_status(self, plan: dict, *, windows=None) -> dict:
+        from aag.application.ecosystem_plans import ecosystem_plan_status
+
         if windows is not None:
             current = windows.selected()
             aliases = {p["alias"]: ref for ref, p in current["projects"].items()}
@@ -844,6 +859,9 @@ class Ecosystem:
     def render(self, target: str, output: Path, host_version: str, skills: list[str] | None = None,
                executable: Path | None = None, verify: bool = False,
                destination: Path | None = None, register: bool = False, base: str | None = None) -> dict:
+        from aag.adapters.hosts import ecosystem_bundle
+        from aag.adapters.hosts.inventory import ProjectionHistory, check_staging
+
         self.registry.check()
         output = output.expanduser().absolute()
         self.registry.require_external(output)

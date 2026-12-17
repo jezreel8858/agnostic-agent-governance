@@ -6,11 +6,14 @@ import os
 import re
 import shutil
 import stat
-import subprocess
 from collections.abc import Callable
+from concurrent.futures import CancelledError
+from contextvars import ContextVar
 from pathlib import Path
-from threading import Timer
+from threading import Event
+from time import monotonic
 
+from aag.adapters.git_process import run_git
 from aag.adapters.storage.paths import directory_id, portable_path
 from aag.domain.errors import GovernanceError
 from aag.domain.serialization import canonical_digest
@@ -19,10 +22,19 @@ _BASE = "refs/remotes/origin/develop"
 _OID = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 _TIMEOUT = 30
 _LIMIT = 1 << 20
+# A binding belongs only to the current read and its copies in inventory workers.
+read_stop: ContextVar[Event | None] = ContextVar("git_read_stop", default=None)
+
+
+def check_read():
+    stop = read_stop.get()
+    if stop is not None and stop.is_set():
+        raise CancelledError
 
 
 def _git(root: Path, *args: str, missing_ok: bool = False) -> str:
     """No shell, inherited Git options, interactive prompts, hooks or lazy fetch."""
+    deadline = monotonic() + _TIMEOUT
     executable = shutil.which("git.exe" if os.name == "nt" else "git")
     if (not executable or not Path(executable).is_absolute()
             or Path(executable).resolve().is_relative_to(root)):
@@ -36,21 +48,7 @@ def _git(root: Path, *args: str, missing_ok: bool = False) -> str:
                "-c", "core.fsmonitor=false", "-c", "submodule.recurse=false",
                "-c", "gc.auto=0", "-c", "maintenance.auto=false", *args]
     try:
-        with subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL,
-                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
-            timer = Timer(_TIMEOUT, proc.kill)
-            timer.start()
-            try:
-                assert proc.stdout is not None
-                output = proc.stdout.read(_LIMIT + 1)
-                if len(output) > _LIMIT:
-                    proc.kill()
-                    raise GovernanceError("git_output_limit", "Narrow the Git observation")
-                code = proc.wait()
-                if not timer.is_alive():
-                    raise GovernanceError("git_timeout", "Inspect Git state before retrying")
-            finally:
-                timer.cancel()
+        code, output = run_git(command, env, deadline=deadline, limit=_LIMIT, stop=read_stop.get())
     except OSError as exc:
         raise GovernanceError("git_unavailable", "Cannot run local Git") from exc
     if code != 0 and not (missing_ok and code == 1):

@@ -1,7 +1,9 @@
 """Operator admission and per-window snapshots. Inventory never grants access."""
 
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from pathlib import Path
+from threading import Lock
 
 from aag.contracts.validation import validate
 from aag.domain.discovery import discrepancy, reconcile
@@ -12,7 +14,7 @@ from aag.domain.work import require
 
 class Windows:
     def __init__(self, index, discovery, *, settings, registered, check, identity, check_binding,
-                 open_project, initialize, load_project, check_config, validate_tree,
+                 open_project, initialize, load_project, check_config, validate_tree, check_read,
                  anchor=None, check_registered=None):
         self.index = index
         self.discovery = discovery
@@ -28,6 +30,7 @@ class Windows:
         self.anchor = anchor
         self.check_registered = check_registered
         self.validate_tree = validate_tree
+        self.check_read = check_read
         self._bound_scope = None
 
     def bind_scope(self):
@@ -100,6 +103,7 @@ class Windows:
 
     def inventory(self, current, *, observing=False):
         def verify(ref):
+            self.check_read()
             project = current["projects"][ref]
             try:
                 self.project(current, ref)
@@ -114,10 +118,28 @@ class Windows:
         # Each returned context requires live Git and database identity checks. Overlap
         # independent reads within this call without caching their results or changing order.
         if observing and len(refs) >= 4:
+            pending = iter(enumerate(refs))
+            admission = Lock()
+            rows = [None] * len(refs)
+
+            def worker():
+                while True:
+                    with admission:
+                        self.check_read()
+                        item = next(pending, None)
+                    if item is None:
+                        return
+                    index, ref = item
+                    rows[index] = verify(ref)
+
             with ThreadPoolExecutor(max_workers=4) as pool:
-                rows = list(pool.map(verify, refs))
+                # Unlike to_thread, a pool does not propagate the caller's context.
+                workers = [pool.submit(copy_context().run, worker) for _ in range(4)]
+                for future in workers:
+                    future.result()
         else:
             rows = [verify(ref) for ref in refs]
+        self.check_read()
         projects = [row for row in rows if "context" in row]
         suspended = [row for row in rows if "reason" in row]
         if self.bound:
@@ -183,6 +205,7 @@ class Windows:
                    if ref not in current["projects"]}
         result = {}
         for path, tree in trees.items():
+            self.check_read()
             try:
                 ref = tree["project_ref"]
                 require(ref in active and path not in retired, "project_not_in_window", "Select a visible project")
@@ -227,6 +250,7 @@ class Windows:
             return {}, changes + [discrepancy(code)]
         changes.extend(discrepancy(row["reason"]) for row in pending)
         for root, modules in sorted(roots.items()):
+            self.check_read()
             alias = aliases[str(root)]
             try:
                 if root in known:

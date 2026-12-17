@@ -9,8 +9,10 @@ import inspect
 import re
 from collections.abc import Callable
 from contextvars import ContextVar
+from copy import deepcopy
 from functools import partial, wraps
 from pathlib import Path
+from threading import Event
 from typing import Annotated, Any, Literal, Protocol
 from urllib.parse import urlsplit
 from urllib.request import url2pathname
@@ -18,6 +20,7 @@ from urllib.request import url2pathname
 from aag.application.service import (
     Ecosystem,
     GovernanceService,
+    cancellable_read,
     observation_sink,
     operator_settings,
     parallel_runtime,
@@ -36,7 +39,7 @@ from aag.interfaces.mcp_contracts import (
     check_work_access,
     project_input,
 )
-from aag.interfaces.mcp_recovery import recovery
+from aag.interfaces.mcp_recovery import is_read, recovery
 from aag.interfaces.observations import Observation
 
 
@@ -142,6 +145,14 @@ def _envelope(name: str, inputs: dict, parameters) -> None:
             raise ContractError("arguments", "type", key, ("object",))
 
 
+def is_cancellable_read(tool: str, inputs: dict) -> bool:
+    """Handoff and citation checks can stop local Git without granting a retry."""
+    if is_read(tool, inputs) or tool == "consultation_verify":
+        return True
+    request = inputs.get("request")
+    return tool == "work_context" and isinstance(request, dict) and request.get("action") == "handoff"
+
+
 def _dispatch(handler, inputs: dict) -> dict:
     """Reject malformed payloads before resolving checkouts or entering writer guards."""
     for key, kind in CONTRACTS.get(handler.__name__, {}).items():
@@ -217,6 +228,25 @@ def create_server(
     current = ContextVar("mcp_observation")
     selection = ContextVar("work_context", default=None)
     discovery = DiscoveryCache()
+    draining = set()
+
+    def drained(worker):
+        draining.discard(worker)
+        if not worker.cancelled():
+            worker.exception()  # A concurrent failure has no waiting caller.
+
+    async def read(operation, *args, **kwargs):
+        # The SDK cancels the handler for both notifications/cancelled and stdio EOF.
+        # Keep the worker observable until its private process tree has been reaped.
+        stop = Event()
+        worker = asyncio.create_task(asyncio.to_thread(cancellable_read, stop, operation, *args, **kwargs))
+        try:
+            return await asyncio.shield(worker)
+        except asyncio.CancelledError:
+            stop.set()
+            draining.add(worker)
+            worker.add_done_callback(drained)
+            raise
 
     def rejected(exc, name, arguments):
         trace = current.get()
@@ -233,11 +263,32 @@ def create_server(
     class GovernanceMCP(FastMCP):
         """Keep SDK registration, connection handling, argument binding and result conversion."""
 
+        _catalog = None
+
+        async def _prepare_catalog(self):
+            # The profile and registrations are fixed at creation. Publish only a
+            # complete projection, private to this server. The SDK may mutate results.
+            if self._catalog is None:
+                tools = await super().list_tools()
+                for tool in tools:
+                    tool.inputSchema = project_input(tool.name, tool.inputSchema, enabled, bound is not None)
+                self._catalog = tools
+
+        async def run_stdio_async(self):
+            # Build only the active contracts before accepting initialize.
+            # A first tools/list must not stall other requests on the event loop.
+            await self._prepare_catalog()
+            try:
+                await super().run_stdio_async()
+            finally:
+                # Let cancelled reads finish cleanup before the client's stdio
+                # shutdown deadline. Never cancel an independent read or writer.
+                if draining:
+                    await asyncio.wait(tuple(draining), timeout=1.25)
+
         async def list_tools(self):
-            tools = await super().list_tools()
-            for tool in tools:
-                tool.inputSchema = project_input(tool.name, tool.inputSchema, enabled, bound is not None)
-            return tools
+            await self._prepare_catalog()
+            return deepcopy(self._catalog)
 
         async def call_tool(self, name, arguments):
             known = name in signatures
@@ -320,6 +371,8 @@ def create_server(
             try:
                 if inspect.iscoroutinefunction(handler):
                     return await handler(**inputs)
+                if is_cancellable_read(handler.__name__, inputs):
+                    return await read(_dispatch, handler, inputs)
                 return await asyncio.to_thread(_dispatch, handler, inputs)
             except Exception as exc:
                 return rejected(exc, handler.__name__, {**inputs, "work_context": selection.get()})
@@ -414,13 +467,13 @@ def create_server(
             discovery.invalidate(session() or server, window)
             return await asyncio.to_thread(windows.refresh)
         if observe == "off":
-            inventory = await asyncio.to_thread(lambda: windows.inventory(windows.selected()))
+            inventory = await read(lambda: windows.inventory(windows.selected()))
             if inventory["suspended"]:
                 discovery.invalidate(session() or server, window)
             return inventory
         client = session()
         return await discovery.read(client or server, window, windows,
-                                    negotiated_roots=partial(negotiated_roots, client),
+                                    read=read, negotiated_roots=partial(negotiated_roots, client),
                                     force=observe == "force", modules=modules, target=target)
 
     @ecosystem_tool

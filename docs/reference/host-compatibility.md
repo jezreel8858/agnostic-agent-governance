@@ -320,6 +320,20 @@ ferramentas nem emite autorização.
 
 ## Transporte MCP
 
+Na partida stdio, o servidor confere o vínculo e prepara o catálogo das
+capacidades selecionadas antes de atender `initialize`. Cada `tools/list`
+entrega uma cópia independente. Uma mudança de perfil requer outra instância.
+As chamadas continuam passando pelos contratos canônicos, pela seleção e
+pelos controles de estado vigentes. O catálogo não guarda contextos, decisões
+ou respostas. A reutilização por cinco segundos se limita às pastas
+normalizadas conforme o [ADR 0017](../architecture/decisions/0017-workspace-observation.md).
+
+O [benchmark stdio](../../benchmarks/README.md) observa as quatro listagens
+anunciadas pelo SDK, em sequência e simultaneamente, e a primeira leitura
+na mesma conexão. O `doctor --probe --mcp` usa outro processo sintético.
+O prazo efetivo e a inicialização automática no IntelliJ e no VS Code com
+Copilot aguardam o [piloto nativo](../how-to/onboarding-pilot.md).
+
 `create_server(workspace, ...)` ou `create_server(ecosystem=...)` cria o
 servidor opcional. `serve(...)` inicia somente stdio. O SDK é opcional ao
 importar domínio ou CLI. O inventário abaixo descreve o conjunto padrão.

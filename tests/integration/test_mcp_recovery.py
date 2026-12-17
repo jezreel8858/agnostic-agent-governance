@@ -14,7 +14,8 @@ from test_mcp_windows import setup
 from aag.application.service import Ecosystem
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
-from aag.interfaces.mcp import create_server
+from aag.interfaces.mcp import create_server, is_cancellable_read
+from aag.interfaces.mcp_recovery import recovery
 
 pytest.importorskip("mcp")
 
@@ -205,6 +206,33 @@ def test_no_retry_of_effects_or_guessing_unavailable_failures(caplog):
 
     asyncio.run(run())
     assert SECRET not in caplog.text
+
+
+def test_cooperative_cancellation_excludes_effects():
+    assert is_cancellable_read("workspace_inventory", {"observe": "force"})
+    assert not is_cancellable_read("workspace_inventory", {"refresh": True})
+    for tool in ("workspace_roots", "plan_register", "plan_record", "prepare", "execute", "reconcile",
+                 "consultation_prepare", "consultation_execute", "consultation_reconcile",
+                 "task_prepare", "task_execute", "task_reconcile"):
+        assert not is_cancellable_read(tool, {}), tool
+    for action in ("create", "join", "claim", "renew", "release"):
+        assert not is_cancellable_read("work_context", {"request": {"action": action}}), action
+    for action in ("list", "status", "integration", "handoff"):
+        assert is_cancellable_read("work_context", {"request": {"action": action}}), action
+
+
+@pytest.mark.parametrize("code", ["inventory_conflict", "workspace_busy"])
+@pytest.mark.parametrize(("tool", "inputs"), [
+    ("work_context", {"request": {**VERSION, **TREE, "action": "handoff", "plan_id": "p"}}),
+    ("consultation_verify", {"work_context": {**VERSION, **SESSION, "window": "w", "revision": 1,
+                                              "inventory_generation": 1}}),
+])
+def test_cancellation_does_not_grant_a_retry(code, tool, inputs):
+    assert is_cancellable_read(tool, inputs)
+    error = recovery(GovernanceError(code, SECRET), "correlation", tool, inputs,
+                     {tool, "workspace_inventory", "work_context"}, bound=True)
+    assert error["code"] == code and error["operator_action_required"] and not error["retryable"]
+    assert "Never replay" in error["remediation"]
 
 
 @pytest.mark.parametrize("bound", [False, True])

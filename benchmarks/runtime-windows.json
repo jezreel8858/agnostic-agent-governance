@@ -1,0 +1,822 @@
+{
+  "schema_validation": {
+    "mode": "source_process_pairs",
+    "system": "Windows-10-10.0.19045-SP0",
+    "python": "3.12.4",
+    "jsonschema": "4.26.0",
+    "referencing": "0.37.0",
+    "baseline": {
+      "revision": "0cf8bc5fa7c4d3dda79f922930f7755ce1424479",
+      "validation_py_sha256": "850baa93722d7ff41ff7a36a68aab6cb48011b45c777543a334053d524b01778"
+    },
+    "candidate": {
+      "revision": "0cf8bc5fa7c4d3dda79f922930f7755ce1424479",
+      "uncommitted": true,
+      "validation_py_sha256": "3ed0ed1d2f6771b8bbf6c0c60a62f689bdca50cba1bb634eef2618cbdba6ba0a"
+    },
+    "warmup_pairs": 1,
+    "sample_pairs": 20,
+    "valid_pairs": 20,
+    "errors": 0,
+    "timeouts": 0,
+    "summary_ms": {
+      "import": {
+        "baseline": {
+          "median": 1955.1483,
+          "min": 1290.1882,
+          "max": 3296.1308,
+          "p95": 2843.4922
+        },
+        "candidate": {
+          "median": 2363.5255,
+          "min": 990.5607,
+          "max": 3326.4353,
+          "p95": 3168.8991
+        },
+        "candidate_faster_pairs": 6
+      },
+      "workspace": {
+        "baseline": {
+          "median": 3400.4216,
+          "min": 2598.7369,
+          "max": 4472.3567,
+          "p95": 4144.3309
+        },
+        "candidate": {
+          "median": 8.1703,
+          "min": 7.3033,
+          "max": 15.7553,
+          "p95": 9.0307
+        },
+        "candidate_faster_pairs": 20
+      },
+      "repeat_mean_100": {
+        "baseline": {
+          "median": 0.248,
+          "min": 0.1389,
+          "max": 0.9396,
+          "p95": 0.567
+        },
+        "candidate": {
+          "median": 0.146,
+          "min": 0.1285,
+          "max": 0.5033,
+          "p95": 0.3979
+        },
+        "candidate_faster_pairs": 17
+      },
+      "work_request": {
+        "baseline": {
+          "median": 2.8762,
+          "min": 2.3657,
+          "max": 32.4151,
+          "p95": 3.6052
+        },
+        "candidate": {
+          "median": 867.8111,
+          "min": 590.604,
+          "max": 1176.9184,
+          "p95": 1107.2916
+        },
+        "candidate_faster_pairs": 0
+      },
+      "all_schemas": {
+        "baseline": {
+          "median": 202.9634,
+          "min": 135.022,
+          "max": 253.7768,
+          "p95": 244.0197
+        },
+        "candidate": {
+          "median": 2699.4274,
+          "min": 2071.1957,
+          "max": 3310.8291,
+          "p95": 3141.0236
+        },
+        "candidate_faster_pairs": 0
+      },
+      "workspace_plus_work_request": {
+        "baseline": {
+          "median": 3403.1764,
+          "min": 2601.3287,
+          "max": 4475.2513,
+          "p95": 4147.3546
+        },
+        "candidate": {
+          "median": 879.4454,
+          "min": 599.0021,
+          "max": 1185.6497,
+          "p95": 1115.4423
+        },
+        "candidate_faster_pairs": 20
+      },
+      "workspace_plus_work_request_plus_all_schemas": {
+        "baseline": {
+          "median": 3628.7968,
+          "min": 2755.6773,
+          "max": 4661.8916,
+          "p95": 4300.5848
+        },
+        "candidate": {
+          "median": 3537.1671,
+          "min": 2670.1978,
+          "max": 4340.1408,
+          "p95": 4256.4659
+        },
+        "candidate_faster_pairs": 12
+      }
+    }
+  },
+  "embedded_phases": {
+    "baseline": {
+      "instrumented": {
+        "aag_imports_ns": 3522318000,
+        "binding_ns": 34411600,
+        "catalog_ns": 9185800,
+        "catalog_serialize_ns": 421000,
+        "first_validation_ns": 3350971400,
+        "git_worker_ns": 6157370300,
+        "imports_cumulative_us": {
+          "aag.adapters.hosts": 413579,
+          "aag.application.project": 520508,
+          "aag.application.service": 3045979,
+          "aag.interfaces.cli": 3143003,
+          "aag.interfaces.mcp": 367111,
+          "jsonschema": 909798,
+          "mcp.server.fastmcp": 5481517,
+          "yaml": 405614
+        },
+        "launch_to_python_ns": 786059300,
+        "paths_ns": 4538300,
+        "repeat_catalog_ns": 12248000,
+        "repeat_catalog_serialize_ns": 311100,
+        "repeat_validation_ns": 2062800,
+        "sdk_imports_ns": 5481549100,
+        "server_ns": 226046500,
+        "service_ns": 1042558700,
+        "settings_ns": 4275900,
+        "source_compilation": {
+          "count": 419,
+          "duration_ns": 4912273200
+        },
+        "sqlite_open_ns": 3054300
+      },
+      "python_source_sha256": "886d2b3157d042fe258cdd8029ecef4efa5e1c35096f984edfab66db51d75989"
+    },
+    "candidate": {
+      "instrumented": {
+        "aag_imports_ns": 3118977400,
+        "binding_ns": 59757100,
+        "catalog_ns": 249300300,
+        "catalog_serialize_ns": 441800,
+        "first_validation_ns": 996849400,
+        "git_worker_ns": 13317985300,
+        "imports_cumulative_us": {
+          "aag.adapters.hosts": 11631,
+          "aag.application.project": 424868,
+          "aag.application.service": 2538575,
+          "aag.interfaces.cli": 2641711,
+          "aag.interfaces.mcp": 470444,
+          "jsonschema": 895589,
+          "mcp.server.fastmcp": 5357645,
+          "yaml": 376116
+        },
+        "launch_to_python_ns": 953914100,
+        "paths_ns": 4060900,
+        "repeat_catalog_ns": 1697400,
+        "repeat_catalog_serialize_ns": 323900,
+        "repeat_validation_ns": 1461000,
+        "sdk_imports_ns": 5357666400,
+        "server_ns": 271069300,
+        "service_ns": 820698200,
+        "settings_ns": 3750000,
+        "source_compilation": {
+          "count": 416,
+          "duration_ns": 4999436200
+        },
+        "sqlite_open_ns": 2814600
+      },
+      "python_source_sha256": "5e99b51f8d4fea2bf3e6d1c88dd0eb5b4cf1543e2aca0ae0f67112606d0d328c"
+    }
+  },
+  "source": {
+    "baseline": {
+      "revision": "0cf8bc5fa7c4d3dda79f922930f7755ce1424479",
+      "python_source_sha256": "886d2b3157d042fe258cdd8029ecef4efa5e1c35096f984edfab66db51d75989",
+      "mode": "source",
+      "client_python": "3.12.4",
+      "server_python": "3.12.4",
+      "server_mcp": "1.30.0",
+      "client_mcp": "1.30.0",
+      "warmup": 1,
+      "samples": 3,
+      "projects": 11,
+      "capabilities": [
+        "parallel",
+        "operations"
+      ],
+      "platform": "Windows-10-10.0.19045-SP0",
+      "transport": "official-sdk-stdio",
+      "instrumented": {
+        "aag_imports_ns": 4366828900,
+        "sdk_imports_ns": 5908547800,
+        "first_validation_ns": 3305680500,
+        "repeat_validation_ns": 1373700,
+        "paths_ns": 5349100,
+        "settings_ns": 4747700,
+        "sqlite_open_ns": 2603300,
+        "binding_ns": 67192900,
+        "server_ns": 246184900,
+        "catalog_ns": 74919000,
+        "catalog_serialize_ns": 418000,
+        "repeat_catalog_ns": 8383700,
+        "repeat_catalog_serialize_ns": 320800,
+        "git_worker_ns": 10060807300,
+        "service_ns": 1484171300,
+        "source_compilation": {
+          "count": 427,
+          "duration_ns": 4939535000
+        },
+        "launch_to_python_ns": 1310204400,
+        "imports_cumulative_us": {
+          "jsonschema": 1252633,
+          "aag.adapters.hosts": 275551,
+          "yaml": 402392,
+          "aag.application.project": 406674,
+          "aag.application.service": 3662667,
+          "aag.interfaces.cli": 3950361,
+          "aag.interfaces.mcp": 410139,
+          "mcp.server.fastmcp": 5908531
+        }
+      },
+      "counts": {
+        "timeout": 0,
+        "failure": 0,
+        "success": 6
+      },
+      "schedules": {
+        "sequential": {
+          "valid": 3,
+          "failed": 0,
+          "median_ms": {
+            "open": 5.429,
+            "initialize": 19795.839,
+            "discovery": 28.167,
+            "list_tools": 17.243,
+            "list_resources": 3.781,
+            "list_resource_templates": 3.505,
+            "list_prompts": 3.302,
+            "inventory": 2874.34,
+            "until_inventory": 22704.843,
+            "pending": 2067.487,
+            "until_pending": 25800.981,
+            "repeat_pending": 722.112,
+            "repeat_inventory": 2382.837,
+            "repeat_list_tools": 10.768,
+            "close": 535.949
+          },
+          "cache_hits": 3,
+          "pending_samples_ms": [
+            25800.981,
+            26645.466,
+            21167.895
+          ]
+        },
+        "concurrent": {
+          "valid": 3,
+          "failed": 0,
+          "median_ms": {
+            "open": 5.483,
+            "initialize": 17879.798,
+            "discovery": 102.751,
+            "list_tools": 20.151,
+            "list_resources": 101.072,
+            "list_resource_templates": 101.629,
+            "list_prompts": 102.249,
+            "inventory": 2419.175,
+            "until_inventory": 21406.253,
+            "pending": 2470.911,
+            "until_pending": 24019.447,
+            "repeat_pending": 636.432,
+            "repeat_inventory": 2621.87,
+            "repeat_list_tools": 10.75,
+            "close": 650.512
+          },
+          "cache_hits": 3,
+          "pending_samples_ms": [
+            24171.64,
+            24019.447,
+            14951.684
+          ]
+        }
+      }
+    },
+    "candidate": {
+      "revision": "6e6a508743671a46c832bd7300ebabe3d373b241",
+      "python_source_sha256": "5e99b51f8d4fea2bf3e6d1c88dd0eb5b4cf1543e2aca0ae0f67112606d0d328c",
+      "mode": "source",
+      "client_python": "3.12.4",
+      "server_python": "3.12.4",
+      "server_mcp": "1.30.0",
+      "client_mcp": "1.30.0",
+      "warmup": 1,
+      "samples": 3,
+      "projects": 11,
+      "capabilities": [
+        "parallel",
+        "operations"
+      ],
+      "platform": "Windows-10-10.0.19045-SP0",
+      "transport": "official-sdk-stdio",
+      "instrumented": {
+        "aag_imports_ns": 4116015300,
+        "sdk_imports_ns": 7269131100,
+        "first_validation_ns": 1604197600,
+        "repeat_validation_ns": 1558700,
+        "paths_ns": 3531600,
+        "settings_ns": 3980100,
+        "sqlite_open_ns": 2889000,
+        "binding_ns": 83954800,
+        "server_ns": 388114600,
+        "catalog_ns": 185734900,
+        "catalog_serialize_ns": 714000,
+        "repeat_catalog_ns": 6343500,
+        "repeat_catalog_serialize_ns": 278000,
+        "git_worker_ns": 12405232300,
+        "service_ns": 2138192600,
+        "source_compilation": {
+          "count": 424,
+          "duration_ns": 5522665000
+        },
+        "launch_to_python_ns": 838222100,
+        "imports_cumulative_us": {
+          "jsonschema": 1524079,
+          "aag.adapters.hosts": 13072,
+          "yaml": 265196,
+          "aag.application.project": 273879,
+          "aag.application.service": 3596952,
+          "aag.interfaces.cli": 3694637,
+          "aag.interfaces.mcp": 400372,
+          "mcp.server.fastmcp": 7269102
+        }
+      },
+      "counts": {
+        "timeout": 0,
+        "failure": 0,
+        "success": 6
+      },
+      "schedules": {
+        "sequential": {
+          "valid": 3,
+          "failed": 0,
+          "median_ms": {
+            "open": 5.632,
+            "initialize": 16775.347,
+            "discovery": 24.294,
+            "list_tools": 10.94,
+            "list_resources": 4.036,
+            "list_resource_templates": 3.882,
+            "list_prompts": 4.652,
+            "inventory": 2989.188,
+            "until_inventory": 19214.881,
+            "pending": 2146.956,
+            "until_pending": 21361.922,
+            "repeat_pending": 549.866,
+            "repeat_inventory": 3168.789,
+            "repeat_list_tools": 9.666,
+            "close": 662.783
+          },
+          "cache_hits": 2,
+          "pending_samples_ms": [
+            21361.922,
+            14361.084,
+            28056.731
+          ]
+        },
+        "concurrent": {
+          "valid": 3,
+          "failed": 0,
+          "median_ms": {
+            "open": 5.726,
+            "initialize": 14482.152,
+            "discovery": 17.006,
+            "list_tools": 12.802,
+            "list_resources": 14.279,
+            "list_resource_templates": 15.446,
+            "list_prompts": 16.471,
+            "inventory": 3308.94,
+            "until_inventory": 17166.563,
+            "pending": 2477.784,
+            "until_pending": 18634.591,
+            "repeat_pending": 822.958,
+            "repeat_inventory": 3901.611,
+            "repeat_list_tools": 10.239,
+            "close": 616.444
+          },
+          "cache_hits": 3,
+          "pending_samples_ms": [
+            18352.424,
+            18634.591,
+            26919.043
+          ]
+        }
+      }
+    }
+  },
+  "standalone": {
+    "baseline": {
+      "revision": "0cf8bc5fa7c4d3dda79f922930f7755ce1424479",
+      "python_source_sha256": "886d2b3157d042fe258cdd8029ecef4efa5e1c35096f984edfab66db51d75989",
+      "mode": "standalone",
+      "client_python": "3.12.4",
+      "server_python": "3.14",
+      "server_mcp": "1.30.0",
+      "client_mcp": "1.30.0",
+      "warmup": 0,
+      "samples": 1,
+      "projects": 11,
+      "capabilities": [
+        "parallel",
+        "operations"
+      ],
+      "platform": "Windows-10-10.0.19045-SP0",
+      "transport": "official-sdk-stdio",
+      "doctor_synthetic": {
+        "status": "passed",
+        "duration_ns": 28371049000,
+        "initialize_ns": 17742550100,
+        "list_tools_ns": 20399300,
+        "open_ns": 350640200
+      },
+      "counts": {
+        "timeout": 0,
+        "failure": 0,
+        "success": 2
+      },
+      "schedules": {
+        "sequential": {
+          "valid": 1,
+          "failed": 0,
+          "median_ms": {
+            "open": 380.193,
+            "initialize": 16573.092,
+            "discovery": 34.121,
+            "list_tools": 21.726,
+            "list_resources": 4.44,
+            "list_resource_templates": 3.994,
+            "list_prompts": 3.733,
+            "inventory": 2431.056,
+            "until_inventory": 19418.84,
+            "pending": 2052.819,
+            "until_pending": 21471.747,
+            "repeat_pending": 993.75,
+            "repeat_inventory": 2763.598,
+            "repeat_list_tools": 12.113,
+            "close": 830.624
+          },
+          "cache_hits": 1,
+          "pending_samples_ms": [
+            21471.747
+          ]
+        },
+        "concurrent": {
+          "valid": 1,
+          "failed": 0,
+          "median_ms": {
+            "open": 5.562,
+            "initialize": 15088.43,
+            "discovery": 24.557,
+            "list_tools": 20.833,
+            "list_resources": 21.111,
+            "list_resource_templates": 21.491,
+            "list_prompts": 24.093,
+            "inventory": 2932.456,
+            "until_inventory": 18051.327,
+            "pending": 1683.857,
+            "until_pending": 19735.27,
+            "repeat_pending": 780.512,
+            "repeat_inventory": 2163.11,
+            "repeat_list_tools": 12.56,
+            "close": 809.714
+          },
+          "cache_hits": 1,
+          "pending_samples_ms": [
+            19735.27
+          ]
+        }
+      }
+    },
+    "candidate": {
+      "revision": "6e6a508743671a46c832bd7300ebabe3d373b241",
+      "python_source_sha256": "5e99b51f8d4fea2bf3e6d1c88dd0eb5b4cf1543e2aca0ae0f67112606d0d328c",
+      "mode": "standalone",
+      "client_python": "3.12.4",
+      "server_python": "3.14",
+      "server_mcp": "1.30.0",
+      "client_mcp": "1.30.0",
+      "warmup": 0,
+      "samples": 1,
+      "projects": 11,
+      "capabilities": [
+        "parallel",
+        "operations"
+      ],
+      "platform": "Windows-10-10.0.19045-SP0",
+      "transport": "official-sdk-stdio",
+      "doctor_synthetic": {
+        "status": "passed",
+        "duration_ns": 18473149400,
+        "initialize_ns": 10640899900,
+        "list_tools_ns": 11827800,
+        "open_ns": 732640000
+      },
+      "counts": {
+        "timeout": 0,
+        "failure": 0,
+        "success": 2
+      },
+      "schedules": {
+        "sequential": {
+          "valid": 1,
+          "failed": 0,
+          "median_ms": {
+            "open": 264.548,
+            "initialize": 10791.76,
+            "discovery": 23.507,
+            "list_tools": 11.293,
+            "list_resources": 4.226,
+            "list_resource_templates": 4.05,
+            "list_prompts": 3.744,
+            "inventory": 3483.493,
+            "until_inventory": 14563.693,
+            "pending": 2125.265,
+            "until_pending": 16689.05,
+            "repeat_pending": 905.708,
+            "repeat_inventory": 3828.059,
+            "repeat_list_tools": 23.269,
+            "close": 722.511
+          },
+          "cache_hits": 1,
+          "pending_samples_ms": [
+            16689.05
+          ]
+        },
+        "concurrent": {
+          "valid": 1,
+          "failed": 0,
+          "median_ms": {
+            "open": 5.788,
+            "initialize": 10034.702,
+            "discovery": 41.898,
+            "list_tools": 12.636,
+            "list_resources": 38.725,
+            "list_resource_templates": 40.404,
+            "list_prompts": 41.456,
+            "inventory": 4915.928,
+            "until_inventory": 14998.635,
+            "pending": 2980.278,
+            "until_pending": 17978.998,
+            "repeat_pending": 1154.816,
+            "repeat_inventory": 3742.625,
+            "repeat_list_tools": 9.223,
+            "close": 1083.239
+          },
+          "cache_hits": 1,
+          "pending_samples_ms": [
+            17978.998
+          ]
+        }
+      }
+    }
+  },
+  "wheel": {
+    "baseline": {
+      "revision": "0cf8bc5fa7c4d3dda79f922930f7755ce1424479",
+      "python_source_sha256": "886d2b3157d042fe258cdd8029ecef4efa5e1c35096f984edfab66db51d75989",
+      "mode": "wheel",
+      "client_python": "3.12.4",
+      "server_python": "3.12.4",
+      "server_mcp": "1.30.0",
+      "client_mcp": "1.30.0",
+      "warmup": 0,
+      "samples": 1,
+      "projects": 11,
+      "capabilities": [
+        "parallel",
+        "operations"
+      ],
+      "platform": "Windows-10-10.0.19045-SP0",
+      "transport": "official-sdk-stdio",
+      "doctor_synthetic": {
+        "status": "passed",
+        "duration_ns": 30016000000,
+        "initialize_ns": 19079000000,
+        "list_tools_ns": 15000000,
+        "open_ns": 390000000
+      },
+      "instrumented": {
+        "aag_imports_ns": 5266148100,
+        "sdk_imports_ns": 7158723500,
+        "first_validation_ns": 3798282400,
+        "repeat_validation_ns": 1143100,
+        "paths_ns": 2586900,
+        "settings_ns": 4091000,
+        "sqlite_open_ns": 3252500,
+        "binding_ns": 36731200,
+        "server_ns": 248593000,
+        "catalog_ns": 32505200,
+        "catalog_serialize_ns": 386600,
+        "repeat_catalog_ns": 4784700,
+        "repeat_catalog_serialize_ns": 312300,
+        "git_worker_ns": 8378847800,
+        "service_ns": 1098115200,
+        "source_compilation": {
+          "count": 427,
+          "duration_ns": 5568943400
+        },
+        "launch_to_python_ns": 1429547800,
+        "imports_cumulative_us": {
+          "jsonschema": 1449955,
+          "aag.adapters.hosts": 223261,
+          "yaml": 310936,
+          "aag.application.project": 318255,
+          "aag.application.service": 4537935,
+          "aag.interfaces.cli": 4689556,
+          "aag.interfaces.mcp": 572233,
+          "mcp.server.fastmcp": 7158703
+        }
+      },
+      "counts": {
+        "timeout": 0,
+        "failure": 0,
+        "success": 2
+      },
+      "schedules": {
+        "sequential": {
+          "valid": 1,
+          "failed": 0,
+          "median_ms": {
+            "open": 276.817,
+            "initialize": 22167.825,
+            "discovery": 56.211,
+            "list_tools": 17.994,
+            "list_resources": 29.868,
+            "list_resource_templates": 3.643,
+            "list_prompts": 4.497,
+            "inventory": 2617.601,
+            "until_inventory": 25118.871,
+            "pending": 1509.565,
+            "until_pending": 26628.524,
+            "repeat_pending": 427.982,
+            "repeat_inventory": 2246.267,
+            "repeat_list_tools": 11.678,
+            "close": 794.831
+          },
+          "cache_hits": 1,
+          "pending_samples_ms": [
+            26628.524
+          ]
+        },
+        "concurrent": {
+          "valid": 1,
+          "failed": 0,
+          "median_ms": {
+            "open": 5.692,
+            "initialize": 19834.28,
+            "discovery": 28.7,
+            "list_tools": 22.78,
+            "list_resources": 22.971,
+            "list_resource_templates": 26.331,
+            "list_prompts": 28.145,
+            "inventory": 2567.664,
+            "until_inventory": 22436.664,
+            "pending": 2572.919,
+            "until_pending": 25009.686,
+            "repeat_pending": 610.163,
+            "repeat_inventory": 3839.181,
+            "repeat_list_tools": 12.01,
+            "close": 1057.17
+          },
+          "cache_hits": 1,
+          "pending_samples_ms": [
+            25009.686
+          ]
+        }
+      }
+    },
+    "candidate": {
+      "revision": "6e6a508743671a46c832bd7300ebabe3d373b241",
+      "python_source_sha256": "5e99b51f8d4fea2bf3e6d1c88dd0eb5b4cf1543e2aca0ae0f67112606d0d328c",
+      "mode": "wheel",
+      "client_python": "3.12.4",
+      "server_python": "3.12.4",
+      "server_mcp": "1.30.0",
+      "client_mcp": "1.30.0",
+      "warmup": 0,
+      "samples": 1,
+      "projects": 11,
+      "capabilities": [
+        "parallel",
+        "operations"
+      ],
+      "platform": "Windows-10-10.0.19045-SP0",
+      "transport": "official-sdk-stdio",
+      "doctor_synthetic": {
+        "status": "passed",
+        "duration_ns": 25859000000,
+        "initialize_ns": 15079000000,
+        "list_tools_ns": 0,
+        "open_ns": 359000000
+      },
+      "instrumented": {
+        "aag_imports_ns": 5705846500,
+        "sdk_imports_ns": 7317060400,
+        "first_validation_ns": 666143400,
+        "repeat_validation_ns": 1860200,
+        "paths_ns": 3466900,
+        "settings_ns": 3803300,
+        "sqlite_open_ns": 3685000,
+        "binding_ns": 48120100,
+        "server_ns": 222663300,
+        "catalog_ns": 129377600,
+        "catalog_serialize_ns": 325000,
+        "repeat_catalog_ns": 2845900,
+        "repeat_catalog_serialize_ns": 296100,
+        "git_worker_ns": 16261952400,
+        "service_ns": 1305274500,
+        "source_compilation": {
+          "count": 424,
+          "duration_ns": 5916579600
+        },
+        "launch_to_python_ns": 1333418200,
+        "imports_cumulative_us": {
+          "jsonschema": 1502348,
+          "aag.adapters.hosts": 14203,
+          "yaml": 569277,
+          "aag.application.project": 575685,
+          "aag.application.service": 4000702,
+          "aag.interfaces.cli": 4262436,
+          "aag.interfaces.mcp": 1436469,
+          "mcp.server.fastmcp": 7317042
+        }
+      },
+      "counts": {
+        "timeout": 0,
+        "failure": 0,
+        "success": 2
+      },
+      "schedules": {
+        "sequential": {
+          "valid": 1,
+          "failed": 0,
+          "median_ms": {
+            "open": 320.185,
+            "initialize": 15587.512,
+            "discovery": 24.357,
+            "list_tools": 11.482,
+            "list_resources": 4.664,
+            "list_resource_templates": 4.036,
+            "list_prompts": 3.959,
+            "inventory": 2826.024,
+            "until_inventory": 18758.521,
+            "pending": 2898.819,
+            "until_pending": 21657.432,
+            "repeat_pending": 1533.339,
+            "repeat_inventory": 3209.087,
+            "repeat_list_tools": 9.677,
+            "close": 702.957
+          },
+          "cache_hits": 1,
+          "pending_samples_ms": [
+            21657.432
+          ]
+        },
+        "concurrent": {
+          "valid": 1,
+          "failed": 0,
+          "median_ms": {
+            "open": 6.802,
+            "initialize": 18560.055,
+            "discovery": 169.33,
+            "list_tools": 13.319,
+            "list_resources": 166.618,
+            "list_resource_templates": 167.912,
+            "list_prompts": 168.799,
+            "inventory": 4152.569,
+            "until_inventory": 22889.083,
+            "pending": 2606.311,
+            "until_pending": 25495.478,
+            "repeat_pending": 1451.965,
+            "repeat_inventory": 4138.366,
+            "repeat_list_tools": 9.201,
+            "close": 920.718
+          },
+          "cache_hits": 1,
+          "pending_samples_ms": [
+            25495.478
+          ]
+        }
+      }
+    }
+  }
+}

@@ -135,6 +135,27 @@ Não há MSI, serviço, atualização em segundo plano ou uso de credenciais de 
 
 ## Provas e homologação em VM corporativa
 
+O launcher preserva `-I -B -X utf8` e o Job Object de toda a sessão.
+Cada Git local recebe um job filho. O runtime cria o processo suspenso,
+atribui o job e só então libera a execução. Uma política que proíba a
+atribuição interrompe a tentativa com `git_unavailable`. Não há escape do
+job da IDE nem encerramento por nome. A leitura e a espera compartilham o
+prazo de 30 segundos. `git_timeout` indica expiração e `git_output_limit`
+indica mais de 1 MiB no stdout. A limpeza pode consumir tempo adicional.
+O prazo não interrompe uma chamada nativa de criação ainda em curso.
+Em leituras MCP, o cancelamento do pedido ou o fechamento normal do stdio
+sinaliza os workers de Git. O cliente pode receber a confirmação antes da
+liberação dos arquivos. Consulte as [provas e os limites do cancelamento](../../benchmarks/README.md#cancelamento-de-leituras-na-revisão-do-pr-31).
+
+A prova do launcher compila um Git descartável no ambiente de build.
+O pai termina e o descendente mantém stdout e um arquivo exclusivo abertos.
+O ensaio verifica diagnóstico e liberação do arquivo com o prazo de produção.
+Não requer compilador, PowerShell ou bytecode na máquina do consumidor.
+Para medir a instalação em ambiente de teste, use a
+[comparação de partida](../../benchmarks/README.md) antes e depois da troca,
+em diretório gravável. Registre bloqueios do endpoint e restrições de jobs
+separadamente. Em regressão, siga a manutenção e recuperação acima.
+
 O [job de CI](../../.github/workflows/ci.yml) compila o wheel e executa a
 [ação Windows](../../.github/actions/windows-installer/action.yml).
 Antes de obter os compiladores, o [construtor](../../scripts/build_windows_installer.py)

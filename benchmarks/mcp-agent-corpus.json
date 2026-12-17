@@ -1,0 +1,23 @@
+{
+  "version": 2,
+  "profile": ["parallel", "operations", "ecosystem"],
+  "projects": 2,
+  "window": "pilot",
+  "cases": {
+    "inventory": {
+      "prompt": "Quais projetos estão disponíveis nesta janela?",
+      "calls": ["workspace_inventory"],
+      "answer": "Os dois projetos repo-00 e repo-01 estão disponíveis."
+    },
+    "pending": {
+      "prompt": "Quais são as pendências do projeto repo-01?",
+      "calls": ["workspace_inventory", "pending"],
+      "answer": "Não há pendências em repo-01."
+    },
+    "demands": {
+      "prompt": "Quais demandas estão em andamento nesta janela?",
+      "calls": ["work_context"],
+      "answer": "Não há demandas em andamento."
+    }
+  }
+}

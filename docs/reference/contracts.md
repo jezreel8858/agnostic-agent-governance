@@ -1,5 +1,12 @@
 # Contratos públicos
 
+O runtime carrega cada contrato v1 usado e suas dependências transitivas a
+partir do pacote. Confere dialeto, identidade, estrutura e referências locais
+antes de publicar os validadores no processo. Uma falha descarta a carga
+incompleta. Não há download de schemas. `schema()` devolve uma cópia. A
+validação dos objetos e os diagnósticos seguros continuam por chamada.
+O build em CI verifica também os contratos fora do perfil ativo no wheel.
+
 ## Onboarding v1
 
 O campo opcional `skills[].responsibility` no manifesto do pack descreve
@@ -163,9 +170,21 @@ Nunca edite evidência recebida para contornar uma capacidade desabilitada.
 | Falha | Conduta do consumidor |
 |---|---|
 | Versão, campo ou argumento incorreto | Corrija a entrada pela regra indicada e pelo catálogo ativo. `operator_action_required=false` com `retryable=false` exige mudança na chamada. |
-| `inventory_conflict` em leitura | Faça no máximo uma releitura e uma nova tentativa da leitura original conforme a origem abaixo. Pare diante de ambiguidade, mudança de identidade, segundo conflito ou efeito incerto. |
+| `inventory_conflict` em leitura com recuperação indicada | Faça no máximo uma releitura e uma nova tentativa da leitura original conforme a origem abaixo. Pare diante de ambiguidade, mudança de identidade, segundo conflito ou efeito incerto. |
 | `workspace_busy` em leitura segura | Aguarde e tente uma vez no mesmo contexto. A indisponibilidade genérica de um serviço não basta para repetir. |
 | Janela, projeto ou worktree divergente, aprovação pendente ou efeito incerto | Pare. Confirme o destino e o estado original com o operador. Preserve a aprovação exata e reconcilie a incerteza antes de prosseguir. Nunca repita efeitos automaticamente. |
+
+**Cancelamento de leituras.** Em `work_context` com `request.action="handoff"`
+e em `consultation_verify`, o Git local pode estar validando a worktree.
+Uma notificação `notifications/cancelled` com o `requestId` original sinaliza
+apenas aquela leitura. O fechamento normal do stdio sinaliza as leituras
+ativas da conexão. A confirmação pode preceder a liberação dos arquivos.
+Veja os [limites do cancelamento](../../benchmarks/README.md#cancelamento-de-leituras-na-revisão-do-pr-31).
+
+Para essas duas operações, `inventory_conflict` e `workspace_busy` continuam
+exigindo intervenção do operador (`operator_action_required=true`,
+`retryable=false`). Pare e confira o estado original. As instruções de
+releitura abaixo só se aplicam quando o diagnóstico indicar essa recuperação.
 
 **Janela de recuperação.** Com vínculo, omita `window`. Sem vínculo, passe
 explicitamente a janela original na releitura. Omiti-la pode consultar outra

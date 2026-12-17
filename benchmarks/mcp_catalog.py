@@ -7,13 +7,35 @@ from importlib.metadata import version
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from experience import size, source_digest
-
 import aag
 from aag.application.service import Ecosystem, parallel_runtime
 from aag.interfaces.mcp import create_server
 
+if __package__:
+    from .experience import size, source_digest
+else:
+    from experience import size, source_digest
+
 CAPABILITIES = ["parallel", "documents", "operations", "tasks", "collaboration", "ecosystem", "knowledge"]
+
+
+def catalog_metrics(tools: list[dict]) -> dict:
+    schemas = [tool["inputSchema"] for tool in tools]
+    work = next(tool for tool in tools if tool["name"] == "work_context")
+    project_schemas = [schema for schema in schemas if "work_context" in schema["properties"]]
+    contexts = [schema["properties"]["work_context"] for schema in project_schemas]
+    return {
+        "tools": len(tools),
+        "schema_bytes": size(tools),
+        "work_context_bytes": size(work),
+        "project_tools": len(project_schemas),
+        "project_input_bytes": sum(map(size, project_schemas)),
+        "context_argument_bytes": sum(map(size, contexts)),
+        "repeated_argument_bytes": sum(map(size, contexts))
+        - sum(map(size, {json.dumps(value, sort_keys=True): value for value in contexts}.values())),
+        "input_bytes": sum(map(size, schemas)),
+        "description_bytes": sum(size(tool["description"]) for tool in tools),
+    }
 
 
 async def list_calls(server, bound: bool, *, omit_version: bool) -> int:
@@ -50,8 +72,9 @@ async def measure(root: Path, ecosystem: bool, bound: bool) -> dict:
         "[ecosystems.demo.projects]\napi='project'\n",
         encoding="utf-8",
     )
-    eco = Ecosystem("demo", config_file=config) if ecosystem else None
-    target = {"ecosystem": eco} if eco else {"workspace": project, "config_file": config}
+    paths = {"config_file": config, "runtime_dir": root / "runtime"}
+    eco = Ecosystem("demo", **paths) if ecosystem else None
+    target = {"ecosystem": eco} if eco else {"workspace": project, **paths}
     runtime = eco.parallel("bench") if eco else parallel_runtime("bench", **target)
     runtime.windows.setup(project)
     server = create_server(**target, window="bench" if bound else None)
@@ -59,17 +82,8 @@ async def measure(root: Path, ecosystem: bool, bound: bool) -> dict:
         tool.model_dump(mode="json", by_alias=True, exclude_none=True)
         for tool in await server.list_tools()
     ]
-    schemas = [tool["inputSchema"] for tool in tools]
-    work = next(tool for tool in tools if tool["name"] == "work_context")
-    project_schemas = [schema for schema in schemas if "work_context" in schema["properties"]]
     return {
-        "tools": len(tools),
-        "schema_bytes": size(tools),
-        "work_context_bytes": size(work),
-        "project_tools": len(project_schemas),
-        "project_input_bytes": sum(map(size, project_schemas)),
-        "input_bytes": sum(map(size, schemas)),
-        "description_bytes": sum(size(tool["description"]) for tool in tools),
+        **catalog_metrics(tools),
         "first_read_calls": await list_calls(server, bound, omit_version=False),
         "recovery_calls": await list_calls(server, bound, omit_version=True),
     }

@@ -22,7 +22,7 @@ _EXTRA = {"additionalProperties", "propertyNames", "unevaluatedProperties"}
 _MISSING = {"required", "dependentRequired"}
 
 
-def _reading(tool: str, inputs: dict) -> bool:
+def is_read(tool: str, inputs: dict) -> bool:
     if tool == "work_context":
         request = inputs.get("request")
         return isinstance(request, dict) and request.get("action") in ("list", "status", "integration")
@@ -153,9 +153,9 @@ def recovery(
                 'as work_context. For a worktree use status with the same work_id and session_ref.')
     elif code == "invalid_observation":
         hint = 'Observe with observe="auto" and omit refresh. Do not publish changes.'
-    elif code == "inventory_conflict" and _reading(tool, inputs) and "workspace_inventory" in enabled:
+    elif code == "inventory_conflict" and is_read(tool, inputs) and "workspace_inventory" in enabled:
         hint = _inventory_hint(tool, inputs, bound)
-    elif code == "workspace_busy" and _reading(tool, inputs):
+    elif code == "workspace_busy" and is_read(tool, inputs):
         hint = "Wait for the owner. Retry this read once in the same context, then stop. Never remove locks."
     if hint:
         error.update(message=hint, remediation=hint, operator_action_required=False)
