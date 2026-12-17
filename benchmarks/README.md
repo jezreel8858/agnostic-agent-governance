@@ -207,6 +207,32 @@ de contexto. Após a primeira descoberta, um conflito em `pending` com
 identidade preservada exige três chamadas no cenário sintético, incluindo
 a falha, a releitura do inventário e uma nova consulta.
 
+### Custo após a revisão do PR #29
+
+A correção dos diagnósticos e da janela de recuperação manteve os quatro
+totais do candidato `92593a2`, com variação de **0 bytes**. As mensagens
+de recuperação só aparecem em caso de erro. Para avaliar o custo por
+perfil, repetimos `measure` duas vezes com listas menores em `CAPABILITIES`,
+mantendo `ecosystem` para o roteamento dos modos de ecossistema.
+
+| Modo | `parallel` | `parallel` e `operations` | Sete grupos |
+|---|---:|---:|---:|
+| Individual, sem vínculo | 4.663 | 10.679 | 36.322 |
+| Individual, vinculado | 4.843 | 11.012 | 37.114 |
+| Ecossistema, sem vínculo | 5.310 | 11.844 | 40.445 |
+| Ecossistema, vinculado | 5.490 | 12.164 | 41.185 |
+
+Todos os perfis preservaram a primeira listagem em uma chamada e a
+correção de versão em duas. O perfil mínimo inclui as demandas e o
+inventário. Acrescentar `operations` disponibiliza `pending` e as operações.
+Escolha apenas os grupos necessários no perfil do operador. Em hosts com
+descoberta progressiva, vale medir o carregamento das ferramentas de
+projeto sob demanda e a reutilização local dos schemas repetidos dentro
+da mesma conexão. O host deve preservar a definição completa de cada
+ferramenta e invalidar o cache quando o catálogo mudar. Isso pode reduzir
+o contexto enviado ao modelo sem alterar o JSON de `tools/list`. As tabelas
+medem bytes serializados. Tokens e créditos dependem do host e do modelo.
+
 ## Experiência e transporte MCP
 
 O [ensaio offline](experience.py) abre processos reais do AAG via SDK MCP

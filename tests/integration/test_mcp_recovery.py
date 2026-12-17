@@ -4,13 +4,15 @@ import asyncio
 import json
 import sys
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
+from test_mcp_catalog import DOCUMENT, SESSION, TREE, configure, previous_handoff
 from test_mcp_windows import profiles as profiles
 from test_mcp_windows import setup
 
 from aag.application.service import Ecosystem
+from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
 from aag.interfaces.mcp import create_server
 
@@ -36,8 +38,9 @@ def test_stdio_raw_inputs_keep_safe_errors_and_one_final_metric(profiles, tmp_pa
     from mcp.client.stdio import stdio_client
 
     root, _, config = profiles
+    configure(config, ["operations", "tasks", "parallel", "collaboration", "documents"])
     with config.open("a", encoding="utf-8") as stream:
-        stream.write("[observability]\nenabled=true\n")
+        stream.write("\n[observability]\nenabled=true\n")
     setup(profiles, "editor")
     params = StdioServerParameters(
         command=sys.executable, args=["-B", "-m", "aag", "--workspace", str(root),
@@ -51,6 +54,14 @@ def test_stdio_raw_inputs_keep_safe_errors_and_one_final_metric(profiles, tmp_pa
         async with stdio_client(params, errlog=log) as streams, ClientSession(*streams) as client:
             await client.initialize()
             await client.list_tools()
+            task = {**VERSION, "task_id": "t", "proposal_revision": 1, "objective": SECRET,
+                    "workflow": "bounded-change", "changes": [{"path": SECRET, "before_sha256": None}],
+                    "checks": [{"name": "test", "inputs": [SECRET]}]}
+            previous = previous_handoff()
+            handoff = previous.pop("handoff")
+            work = {**VERSION, "action": "handoff", **TREE, "plan_id": "p", "previous": previous}
+            remote = {**VERSION, "request_id": "x", "capability": "knowledge.query",
+                      "effect": "external_write", "parameters": {}, "targets": [], "remote": {}}
             for tool, arguments, code, hint in (
                 ("work_context", {}, "invalid_contract", "request"),
                 ("work_context", {"request": json.dumps(LIST)}, "invalid_contract", "object"),
@@ -73,6 +84,21 @@ def test_stdio_raw_inputs_keep_safe_errors_and_one_final_metric(profiles, tmp_pa
                 ("pending", {"work_context": {**VERSION, "window": "editor"}}, "invalid_contract", "work_context"),
                 ("pending", {"limit": SECRET + "sdk"}, "invalid_contract", "limit"),
                 ("workspace_inventory", {"refresh": "true"}, "invalid_contract", "boolean"),
+                ("task_prepare", {"request": task}, "invalid_contract", "request.changes[].content"),
+                ("task_prepare", {"request": {**task, "changes": [{**task["changes"][0], "content": SECRET}],
+                                              "checks": [{"name": SECRET}]}},
+                 "invalid_contract", "request.checks[].inputs"),
+                ("task_prepare", {"request": {**task, "changes": [{SECRET: SECRET}]}},
+                 "invalid_contract", "request.changes[]"),
+                ("prepare", {"request": remote}, "invalid_contract", "request.remote.connection_id"),
+                ("work_context", {"request": work}, "invalid_contract", "request.previous.handoff"),
+                ("plan_status", {"plan_id": "p", "handoff": {**handoff, "document_refs": [VERSION]}},
+                 "invalid_contract", "handoff.document_refs[].kind"),
+                ("plan_status", {"plan_id": "p", "document_refs": [{**DOCUMENT, SECRET: SECRET}]},
+                 "invalid_contract", "document_refs[]"),
+                ("work_context", {"request": {**work, "previous": {**previous, "handoff": {
+                    **handoff, "document_refs": [{**DOCUMENT, "digest": SECRET}]}}}},
+                 "invalid_contract", "request.previous.handoff.document_refs[].digest"),
                 ("prepare", {"request": {**VERSION, "request_id": "x", "capability": "knowledge.query",
                                          "effect": "external_write", "parameters": {}, "targets": [],
                                          "remote": {SECRET + "nested": SECRET + "credential"}}},
@@ -83,6 +109,13 @@ def test_stdio_raw_inputs_keep_safe_errors_and_one_final_metric(profiles, tmp_pa
                 assert not error["retryable"] and not error["operator_action_required"]
                 assert all(action not in error["message"] for action in ("sessions", "transfer", "pause"))
                 failures.append(error)
+            # Apply the indicated corrections to the input objects without issuing any effect.
+            task["changes"][0]["content"] = SECRET
+            remote["remote"].update(connection_id="a", destination_id="b", collection_ref="c", source_ids=["d"])
+            previous["handoff"] = handoff
+            validate("task_request", task)
+            validate("operation_request", remote)
+            validate("work_request", {**work, "window": "editor"})
             assert not (await client.call_tool("work_context", {"request": LIST})).isError
 
     with captures.open("wb") as log:
@@ -172,3 +205,65 @@ def test_no_retry_of_effects_or_guessing_unavailable_failures(caplog):
 
     asyncio.run(run())
     assert SECRET not in caplog.text
+
+
+@pytest.mark.parametrize("bound", [False, True])
+def test_conflict_guidance_tracks_the_origin_without_reissuing_calls(profiles, monkeypatch, bound):
+    a, _, config = profiles
+    eco = Ecosystem("demo", config_file=config)
+    window = SECRET + "window"
+    setup(profiles, window, ecosystem=eco)
+    server = create_server(ecosystem=eco, window=window if bound else None)
+    failure = GovernanceError("inventory_conflict", SECRET + "detail")
+    request = Mock(side_effect=failure)
+    read = Mock(side_effect=failure)
+    refresh = Mock(side_effect=failure)
+    observe = AsyncMock(side_effect=failure)
+    route = Mock(side_effect=failure)
+    monkeypatch.setattr("aag.application.parallel.Parallel.request", request)
+    monkeypatch.setattr("aag.application.windows.Windows.refresh", refresh)
+    monkeypatch.setattr("aag.interfaces.mcp.DiscoveryCache.read", observe)
+    monkeypatch.setattr("aag.application.parallel.Parallel.route", route)
+    monkeypatch.setattr(eco, "projects", read)
+
+    async def run():
+        scope = {} if bound else {"window": window}
+        for action, args in (("list", {}), ("status", {"work_id": TREE["work_id"]}),
+                             ("integration", {"work_id": TREE["work_id"]}), ("claim", SESSION),
+                             ("create", {"request_id": SECRET})):
+            request.reset_mock()
+            payload = {**VERSION, **scope, "action": action, **args}
+            error = error_of(await server.call_tool("work_context", {"request": payload}))
+            request.assert_called_once_with({**payload, "window": window})
+            assert error["code"] == "inventory_conflict" and not error["retryable"]
+            hint = error["remediation"]
+            if action in {"claim", "create"}:
+                assert error["operator_action_required"] and "Never replay" in hint
+            else:
+                assert not error["operator_action_required"] and "workspace_inventory" in hint
+                assert ("omit window" if bound else "window=request.window") in hint
+                assert "same request" in hint and "work_context" not in hint
+        context = {**VERSION, **SESSION, "window": window, "revision": 1, "inventory_generation": 1}
+        error = error_of(await server.call_tool("pending", {"project_ref": TREE["project_ref"], "work_context": context}))
+        route.assert_called_once_with(context)
+        assert error["code"] == "inventory_conflict" and "status" in error["remediation"]
+        assert ("omit request.window" if bound else "request.window=work_context.window") in error["remediation"]
+        observe.assert_not_awaited()
+        error = error_of(await server.call_tool("workspace_inventory", {**scope, "observe": "force", "modules": True}))
+        observe.assert_awaited_once()
+        assert error["code"] == "inventory_conflict" and not error["operator_action_required"]
+        hint = error["remediation"]
+        assert "same arguments" in hint and "already recovering" in hint and "work_context" not in hint
+        assert ("omit window" if bound else "original window") in hint
+        error = error_of(await server.call_tool("workspace_inventory", {**scope, "refresh": True}))
+        assert error["operator_action_required"] and "Never replay" in error["remediation"]
+        refresh.assert_called_once()
+        error = error_of(await server.call_tool("ecosystem_projects", {}))
+        read.assert_called_once()
+        assert "work_context" not in error["remediation"]
+        if bound:
+            assert "workspace_inventory" in error["remediation"] and "omit window" in error["remediation"]
+        else:
+            assert error["operator_action_required"] and "workspace_inventory" not in error["remediation"]
+
+    asyncio.run(run())

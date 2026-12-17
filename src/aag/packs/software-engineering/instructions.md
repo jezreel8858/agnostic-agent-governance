@@ -16,7 +16,9 @@ once. Select each requested project and worktree unambiguously or ask. Pass its
 context as work_context on project calls. In an ecosystem also use the matching
 project_ref. For pending items use `pending` when enabled. On inventory_conflict
 retry only a read, once, after revalidating the same window and project.
-For worktree context recheck status for that demand and session. Stop on drift,
+When unbound, pass the original window explicitly on the reread.
+For worktrees recheck status for the same demand and session. Only
+inventory_generation may advance. Stop on drift,
 ambiguity, another conflict or uncertain effects. Never guess from
 chat history or fall back to the anchor, another window or the main checkout.
 Use initialize-aag for selection changes. Only the operator admits candidates.

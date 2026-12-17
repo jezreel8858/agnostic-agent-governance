@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 from functools import lru_cache
 from importlib.resources import files
-from itertools import pairwise
 from typing import Any
 
 from jsonschema import Draft202012Validator
@@ -47,11 +46,17 @@ class ContractError(GovernanceError):
         expected: tuple[str, ...] = (),
         *,
         code: str = "invalid_contract",
+        location: str | None = None,
     ) -> None:
         self.contract = contract
         self.rule = rule
         self.field = field
         self.expected = expected
+        # For missing fields this identifies the receiving object, not the first
+        # missing property. Keep field and the public CLI message compatible.
+        self.location = location if location is not None else (
+            "" if rule in {"required", "dependentRequired"} else field or ""
+        )
         message = f"Invalid {contract} at {field or '$'}: {rule}."
         if code == "unsupported_schema_version":
             message = "Public contracts require schema_version '1'."
@@ -121,6 +126,25 @@ def schema(kind: str) -> dict[str, Any]:
     return json_copy(_validator(_kind(kind)).schema)
 
 
+def _schema_location(error: ValidationError) -> tuple[str, str | None]:
+    """Follow trusted schema edges, including across resolved references and variants."""
+    path = iter(error.absolute_schema_path)
+    parts = []
+    field = None
+    for keyword in path:
+        if keyword == "properties":
+            field = next(path)
+            parts.append(field)
+        elif keyword == "items" and parts:
+            parts[-1] += "[]"
+        elif keyword == "patternProperties":
+            next(path)  # Never print a regex or the instance key it matched.
+            parts.append("*")
+        elif keyword == "additionalProperties" and error.validator != "additionalProperties":
+            parts.append("*")
+    return ".".join(parts), field
+
+
 def _diagnostic(
     contract: str, definition: dict, value: dict, error: ValidationError
 ) -> ContractError:
@@ -154,11 +178,7 @@ def _diagnostic(
             if error.path and error.path[0] not in allowed:
                 return ContractError(contract, "propertyNames", expected=allowed)
 
-    # Instance paths can contain arbitrary keys. Read only property names from
-    # the schema path, even when validation crossed a $ref or an array.
-    path = error.absolute_schema_path
-    fields = [name for key, name in pairwise(path) if key == "properties"]
-    field = fields[-1] if fields else None
+    location, field = _schema_location(error)
     rule = error.validator or "schema"
     constraint = error.validator_value
     expected = ()
@@ -173,13 +193,13 @@ def _diagnostic(
         field = expected[0]
     elif rule == "additionalProperties":
         expected = tuple(error.schema.get("properties", {}))
-    elif "propertyNames" in path:
+    elif "propertyNames" in error.absolute_schema_path:
         if rule == "enum":
             expected = tuple(constraint)
         rule = "propertyNames"
     elif rule in {"enum", "type", "const"}:
         expected = tuple(map(str, constraint)) if isinstance(constraint, list) else (str(constraint),)
-    return ContractError(contract, rule, field, expected)
+    return ContractError(contract, rule, field, expected, location=location)
 
 
 def validate(kind: str, payload: dict[str, Any]) -> dict[str, Any]:

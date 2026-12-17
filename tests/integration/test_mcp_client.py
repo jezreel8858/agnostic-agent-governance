@@ -11,7 +11,7 @@ from test_parallel_scenario import setup as setup_parallel
 from test_service import request as operation
 from test_workspace_discovery import inventory
 
-from aag.application.service import parallel_runtime
+from aag.application.service import Ecosystem, parallel_runtime
 
 
 def work_call(catalog, intent, item=None):
@@ -61,16 +61,21 @@ def test_catalog_only_first_list_then_status(profiles, existing):
     assert runtime.request({**fixture, "action": "list"}) == before
 
 
-async def read_pending(call, original):
+async def read_pending(call, original, route):
     """Consumer policy for a single intent. Never rebuild server context identifiers."""
     previous = original["context"]
-    result = await call("pending", work_context=previous)
+    result = await call("pending", work_context=previous, **route)
     if not result.isError:
         return result
     error = result.structuredContent["error"]
     assert error["code"] == "inventory_conflict" and not error["operator_action_required"]
-    assert "workspace_inventory" in error["remediation"] and "once" in error["remediation"]
-    observed = await call("workspace_inventory", observe="auto")
+    hint = error["remediation"]
+    assert "workspace_inventory" in hint and "once" in hint
+    assert previous["window"] not in hint and previous["project_ref"] not in hint
+    window = {} if "omit window" in hint else {"window": previous["window"]}
+    if window:
+        assert "window=work_context.window" in hint
+    observed = await call("workspace_inventory", observe="auto", **window)
     if observed.isError or observed.structuredContent["window"] != previous["window"]:
         return None
     candidates = [
@@ -82,54 +87,76 @@ async def read_pending(call, original):
         and row["context"]["inventory_generation"] > previous["inventory_generation"]
     ]
     if len(candidates) == 1:
-        return await call("pending", work_context=candidates[0])
+        return await call("pending", work_context=candidates[0], **route)
     return None
 
 
-@pytest.mark.parametrize("case", ["same", "removed", "ambiguous", "conflict_again"])
+@pytest.mark.parametrize("case", ["same", "removed", "ambiguous", "changed", "conflict_again",
+                                  "unbound", "unbound_ecosystem"])
 def test_inventory_conflict_recovery_is_one_read_for_the_exact_target(profiles, case):
     anchor, _, config = profiles
-    selected = setup(profiles, "live")
-    windows = parallel_runtime("live", workspace=anchor, config_file=config).windows
+    eco = Ecosystem("demo", config_file=config) if case == "unbound_ecosystem" else None
+    bound = not case.startswith("unbound")
+    if not bound:
+        setup(profiles, "default", ecosystem=eco, multi=False)  # Only A, never the intended B.
+    selected = setup(profiles, "idea", ecosystem=eco)
+    windows = (eco.parallel("idea") if eco else parallel_runtime("idea", workspace=anchor, config_file=config)).windows
+    scope = {} if bound else {"window": "idea"}
 
     async def scenario():
-        async with connect_window(config, anchor, "live") as client:
-            initial = await client.call_tool("workspace_inventory", {"observe": "auto"})
-            alias = "B" if case == "removed" else "A"
+        async with connect_window(config, anchor, "idea" if bound else None, ecosystem=bool(eco)) as client:
+            initial = await client.call_tool("workspace_inventory", {"observe": "auto", **scope})
+            alias = "B" if case == "removed" or not bound else "A"
             original, = [row for row in initial.structuredContent["projects"] if row["alias"] == alias]
-            # External fixture change: retire B before the client uses its cached inventory.
-            inventory(selected, anchor)
-            current = windows.refresh()
+            route = {"project_ref": original["project_ref"]} if eco else {}
+            if bound:
+                inventory(selected, anchor)
+                current = windows.refresh()
+            else:
+                alternate = inventory(config.parent / "next.json", anchor, profiles[1])
+                windows.sync(source="inventory", inventory=alternate)
+                current = windows.inventory(windows.selected())
             calls = []
 
             async def call(name, **inputs):
                 calls.append((name, inputs))
+                if name == "workspace_inventory":
+                    assert inputs == {"observe": "auto", **scope}  # Guard before any unintended query.
                 result = await client.call_tool(name, inputs)
                 if name == "workspace_inventory":
                     assert not result.isError and result.structuredContent["projects"] == current["projects"]
+                    assert result.structuredContent["window"] == "idea"
                     if case == "ambiguous":
                         # A duplicate injected at the client boundary, never published by AAG.
                         rows = result.structuredContent["projects"]
                         rows.append(rows[0])
+                    elif case == "changed":
+                        result.structuredContent["projects"][0]["project_id"] = "different"
                     elif case == "conflict_again":
                         # The operator switches inventory files without changing the project.
                         alternate = inventory(config.parent / "alternate.json", anchor)
                         windows.sync(source="inventory", inventory=alternate)
                 return result
 
-            result = await read_pending(call, original)
-            expected = [("pending", {"work_context": original["context"]}),
-                        ("workspace_inventory", {"observe": "auto"})]
-            if case in {"removed", "ambiguous"}:
+            result = await read_pending(call, original, route)
+            expected = [("pending", {"work_context": original["context"], **route}),
+                        ("workspace_inventory", {"observe": "auto", **scope})]
+            if case in {"removed", "ambiguous", "changed"}:
                 assert result is None
             else:
-                expected.append(("pending", {"work_context": current["projects"][0]["context"]}))
+                target, = [row for row in current["projects"] if row["alias"] == alias]
+                expected.append(("pending", {"work_context": target["context"], **route}))
                 if case == "conflict_again":
                     assert result.isError and result.structuredContent["error"]["code"] == "inventory_conflict"
                 else:
-                    assert not result.isError and result.structuredContent["items"] == []
+                    assert not result.isError
+                    data = result.structuredContent
+                    if eco:
+                        assert data["project_ref"] == route["project_ref"]
+                        data = data["result"]
+                    assert data["items"] == []
             assert calls == expected
-            assert list(windows.selected()["projects"]) == [current["projects"][0]["project_ref"]]
+            assert set(windows.selected()["projects"]) == {row["project_ref"] for row in current["projects"]}
 
     asyncio.run(scenario())
 
@@ -160,9 +187,16 @@ def test_work_context_recovery_reads_same_work_and_session_in_ecosystem(tmp_path
             target = {"project_ref": original["project_ref"]}
             failed = await call("pending", "inventory_conflict", work_context=original, **target)
             hint = failed["error"]["remediation"]
-            assert all(key in hint for key in ("status", "work_id", "session_ref", "worktree_ref"))
+            assert all(key in hint for key in ("status", "request.window=work_context.window", "work_id",
+                                                "session_ref", "worktree_ref", "project_ref", "revision",
+                                                "generation", "inventory_generation"))
+            assert all(value not in hint for value in original.values() if isinstance(value, str) and len(value) > 1)
             recovered = same_work(original, await call("work_context", request=request))
             assert recovered["inventory_generation"] > original["inventory_generation"]
+            for key in ("window", "work_id", "session_ref", "project_ref", "worktree_ref", "revision", "generation"):
+                drifted = {**recovered, key: "other" if isinstance(recovered[key], str) else recovered[key] + 1}
+                assert same_work(original, {"targets": [{"context": drifted}]}) is None
+            assert same_work(original, {"targets": [{"context": recovered}] * 2}) is None
             result = await call("pending", work_context=recovered, **target)
             assert result["project_ref"] == target["project_ref"] and result["result"]["items"] == []
 

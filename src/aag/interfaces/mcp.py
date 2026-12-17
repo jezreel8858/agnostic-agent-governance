@@ -220,7 +220,7 @@ def create_server(
 
     def rejected(exc, name, arguments):
         trace = current.get()
-        error = recovery(exc, trace.id, name, arguments, enabled)
+        error = recovery(exc, trace.id, name, arguments, enabled, bound=bound is not None)
         trace.finish(error=error)
         message = error["message"]
         if error["remediation"] != message:

@@ -147,12 +147,43 @@ transversal. Para `plan_status` reutilize o handoff devolvido ou selecione
 referências documentais revisadas conforme a vista. Os resumos de tipos,
 campos e discriminadores não substituem a validação integral da aplicação.
 
+O diagnóstico identifica o argumento e o local no contrato. Em
+`request.changes[].content`, complete o item de `changes` que perdeu
+`content`. Adicioná-lo na raiz viola `additionalProperties`. Para
+`request.remote.connection_id`, corrija o objeto `remote`. Em
+`request.previous.handoff`, recupere a referência completa devolvida
+pelo servidor. `[]` identifica um elemento de lista e `*` uma entrada
+de mapa, sem reproduzir índices ou chaves da instância.
+
+Siga a variante da ação no catálogo ativo. Sem `collaboration`, omita
+os campos de plano de `claim`. Sem `documents`, omita referências opcionais.
+Um handoff completo conserva a lista obrigatória vazia nesse perfil.
+Nunca edite evidência recebida para contornar uma capacidade desabilitada.
+
 | Falha | Conduta do consumidor |
 |---|---|
 | Versão, campo ou argumento incorreto | Corrija a entrada pela regra indicada e pelo catálogo ativo. `operator_action_required=false` com `retryable=false` exige mudança na chamada. |
-| `inventory_conflict` em leitura | Releia uma vez o inventário da mesma janela. Para contexto de demanda, consulte o estado da mesma demanda e sessão. Compare projeto, janela, worktree, revisão e geração da reserva quando aplicáveis. Só refaça a leitura com correspondência única e contexto novo devolvido pelo servidor. Pare diante de ambiguidade, mudança de identidade ou novo conflito. |
+| `inventory_conflict` em leitura | Faça no máximo uma releitura e uma nova tentativa da leitura original conforme a origem abaixo. Pare diante de ambiguidade, mudança de identidade, segundo conflito ou efeito incerto. |
 | `workspace_busy` em leitura segura | Aguarde e tente uma vez no mesmo contexto. A indisponibilidade genérica de um serviço não basta para repetir. |
 | Janela, projeto ou worktree divergente, aprovação pendente ou efeito incerto | Pare. Confirme o destino e o estado original com o operador. Preserve a aprovação exata e reconcilie a incerteza antes de prosseguir. Nunca repita efeitos automaticamente. |
+
+**Janela de recuperação.** Com vínculo, omita `window`. Sem vínculo, passe
+explicitamente a janela original na releitura. Omiti-la pode consultar outra
+janela antes mesmo da comparação de identidade.
+
+| Origem do conflito | Releitura e condição para prosseguir |
+|---|---|
+| Ferramenta de projeto com contexto de inventário | Consulte `workspace_inventory` com `observe="auto"` e, sem vínculo, `window` de `work_context.window`. Exija uma única correspondência de janela, `project_ref` e `project_id`. |
+| Ferramenta de projeto com contexto de worktree | Consulte `work_context` com `request.action="status"`, versão 1, os mesmos `work_id` e `session_ref` e, sem vínculo, `request.window` de `work_context.window`. Em `targets[].context`, confira também janela, `project_ref`, `worktree_ref`, `revision` e `generation` da reserva. |
+| `work_context` com `list`, `status` ou `integration` | Observe o inventário com `observe="auto"` e, sem vínculo, `window` de `request.window`. Confirme a seleção e repita o mesmo `request` integralmente. |
+| `workspace_inventory` sem atualização | A única repetição com os mesmos argumentos já é a releitura. Preserve a janela original, inclusive se foi omitida. Se a observação já fazia parte de uma recuperação, pare. Nunca repita `refresh=true`. |
+| Outras leituras sem contexto | Com vínculo, observe o inventário da janela vinculada, confira a seleção e repita a leitura sem mudar os argumentos. Sem uma janela identificável, pare e confirme com o operador. |
+
+Somente as ferramentas de projeto recebem o argumento `work_context`.
+Reutilize o contexto único devolvido, sem reconstruí-lo. Apenas
+`inventory_generation` pode avançar. Preserve também o `project_ref`
+do argumento de ecossistema. A recuperação não se aplica a mutações,
+reservas, aprovações ou efeitos externos.
 
 O servidor responde uma vez por chamada. O limite de recuperação cabe ao
 cliente. O erro mantém `code`, `message`, `component`, `remediation`,

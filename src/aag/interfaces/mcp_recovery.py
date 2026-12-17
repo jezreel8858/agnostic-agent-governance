@@ -2,7 +2,7 @@
 
 from aag.contracts.validation import ContractError
 from aag.domain.errors import GovernanceError
-from aag.interfaces.mcp_contracts import CONTRACTS, work_actions, work_fields
+from aag.interfaces.mcp_contracts import CONTRACTS, documents_enabled, work_actions, work_fields
 from aag.interfaces.presentation import failure
 
 _STOP = {
@@ -17,6 +17,9 @@ _STOP = {
     "collaboration_disabled": "Plan access requires the operator to enable collaboration.",
     "documents_disabled": "Document references require the operator to enable documents.",
 }
+_OMIT = "Omit unavailable fields. Follow the active variant in the catalog."
+_EXTRA = {"additionalProperties", "propertyNames", "unevaluatedProperties"}
+_MISSING = {"required", "dependentRequired"}
 
 
 def _reading(tool: str, inputs: dict) -> bool:
@@ -31,26 +34,71 @@ def _reading(tool: str, inputs: dict) -> bool:
     }
 
 
-def _contract_hint(exc: ContractError, tool: str, inputs: dict, enabled: set[str]) -> str | None:
+def _inventory_hint(tool: str, inputs: dict, bound: bool) -> str | None:
+    """Describe one consumer recovery, using argument names only. Never select a window here."""
+    stop = "Stop on ambiguity, changed identity, another conflict or uncertain effects."
+    if tool == "workspace_inventory":
+        window = "omit window" if bound else "keep the original window, omit only if originally omitted"
+        return ("If already recovering, stop. Otherwise retry workspace_inventory once "
+                f"with the same arguments ({window}, no refresh). "
+                f"Verify the original selection. {stop}")
+
+    context = inputs.get("work_context")
+    if context and "work_id" in context:
+        window = "omit request.window" if bound else "set request.window=work_context.window"
+        return ('Call work_context once with request.action="status", request.schema_version="1" and the same '
+                f"work_id and session_ref ({window}). Match window, work_id, session_ref, project_ref, "
+                "worktree_ref, revision and reservation generation exactly. Only inventory_generation may advance. "
+                f"Retry the original read once with the unique matching targets[].context as work_context. {stop}")
+
+    if bound:
+        source = 'workspace_inventory(observe="auto") (omit window)'
+    elif tool == "work_context":
+        source = 'workspace_inventory(window=request.window, observe="auto")'
+    elif context:
+        source = 'workspace_inventory(window=work_context.window, observe="auto")'
+    else:
+        # An unbound, context-free read has no window identity to recover.
+        return None
+
+    if context:
+        retry = ("Match the original window, project_ref and project_id. Only inventory_generation may advance. "
+                 "Retry the original read once with that unique returned context as work_context.")
+    elif tool == "work_context":
+        retry = "Verify the original window and selection. Retry once with the same request unchanged."
+    else:
+        retry = "Verify the original selection. Retry the same read once with unchanged arguments."
+    return f"Reread {source} once. {retry} {stop}"
+
+
+def _contract_hint(exc: ContractError, tool: str, inputs: dict, enabled: set[str], bound: bool) -> str | None:
     field, rule, choices = exc.field, exc.rule, exc.expected
     if exc.contract in {"workspace_context", "work_context"} or (
         exc.contract == "arguments" and field == "work_context"
     ):
-        source = "work_context status with the same work_id and session_ref" if (
-            exc.contract == "work_context"
-        ) else 'workspace_inventory(observe="auto") for the intended project or status for the same worktree'
-        return f"Invalid work_context ({field or 'fields'}, {rule}). Reuse the full context from {source}."
+        window = "omit window" if bound else "supply the original window explicitly"
+        source = ("work_context status with the same work_id and session_ref" if exc.contract == "work_context"
+                  else 'workspace_inventory with observe="auto" for the same project or status for the same worktree')
+        return f"Invalid work_context ({field or 'fields'}, {rule}). Reuse the full context from {source} ({window})."
     if exc.contract == "work_request":
         key = "request"
         action = inputs["request"].get("action")
-        if field != "schema_version" and action not in work_actions(enabled):
+        if exc.code == "unsupported_schema_version":
+            return f'Use request.schema_version "{choices[0]}".'
+        if action not in work_actions(enabled):
             return "Use request.action from " + ", ".join(work_actions(enabled)) + ". Start with list."
+        # A common property constraint can fail before the action discriminator.
+        # Restrict the entire subtree, not just the fields named by required.
+        active = work_fields(action, enabled)
+        root = exc.location.partition(".")[0].removesuffix("[]")
+        if root and root not in active:
+            return _OMIT
+        if not root and rule in _MISSING and not set(choices).issubset(active):
+            return _OMIT
+        if not root and rule in _EXTRA:
+            choices = active
         if action == "status" and field == "work_id" and rule == "required":
             return "Status requires work_id. Discover it with list. An empty list is valid."
-        if rule in {"propertyNames", "additionalProperties"} and field is None:
-            choices = work_fields(action, enabled)
-        if rule == "dependentRequired" and not set(choices).issubset(work_fields(action, enabled)):
-            return "Omit fields for disabled capabilities. Follow the active action in the catalog."
     elif exc.contract == "arguments":
         key = "arguments"
     else:
@@ -58,23 +106,39 @@ def _contract_hint(exc: ContractError, tool: str, inputs: dict, enabled: set[str
         if key is None:
             # A failing output or internal contract is not an invitation to amend inputs.
             return None
+        if key == "document_refs":
+            key += "[]"
+    target = f"{key}.{exc.location}" if exc.location else key
+    if not documents_enabled(enabled) and tool in {"work_context", "plan_status"}:
+        # A returned handoff still requires its empty array. Never suggest
+        # editing that evidence or supplying a reference the profile rejects.
+        if "handoff.document_refs" in target or (
+            target.endswith("handoff") and rule in _MISSING and "document_refs" in choices
+        ):
+            return "Reuse a complete returned handoff without document references. Follow the active catalog."
+        if target.startswith(("document_refs[]", "arguments.document_refs")):
+            return _OMIT
+        if rule in _EXTRA:
+            choices = tuple(k for k in choices if k != "document_refs")
     if exc.code == "unsupported_schema_version":
-        return f'Use schema_version "{choices[0]}" in {key}.'
+        return f'Use {target} "{choices[0]}".'
     names = ", ".join(choices[:12])
-    if rule in {"required", "dependentRequired"} and names:
-        return f"Include {names} in {key}."
-    if rule in {"additionalProperties", "propertyNames", "unevaluatedProperties"}:
-        return f"Use only these fields in {field or key}: {names}." if names and len(choices) <= 12 else (
-            f"Remove extra fields in {field or key}. Follow the catalog for this variant."
+    if rule in _MISSING and names:
+        return "Include " + ", ".join(f"{target}.{name}" for name in choices[:12]) + "."
+    if rule in _EXTRA:
+        return f"Use only these fields in {target}: {names}." if names and len(choices) <= 12 else (
+            f"Remove extra fields in {target}. Follow the catalog for this variant."
         )
     if rule in {"enum", "type", "const"} and names:
-        return f"Use {names} for {field or key}."
+        return f"Use {names} for {target}."
     if rule == "maxItems" and names:
-        return f"Supply at most {names} items in {field}."
-    return f"Check {field or key} against the catalog ({rule})."
+        return f"Supply at most {names} items in {target}."
+    return f"Check {target} against the catalog ({rule})."
 
 
-def recovery(exc: Exception, correlation_id: str, tool: str, inputs: dict, enabled: set[str]) -> dict:
+def recovery(
+    exc: Exception, correlation_id: str, tool: str, inputs: dict, enabled: set[str], *, bound: bool = False,
+) -> dict:
     if not isinstance(exc, GovernanceError):
         exc = GovernanceError("operation_error", "Operation failed")
     code = exc.code
@@ -82,18 +146,15 @@ def recovery(exc: Exception, correlation_id: str, tool: str, inputs: dict, enabl
     error = failure(GovernanceError(code, code.replace("_", " ").capitalize()), correlation_id)
     hint = None
     if isinstance(exc, ContractError):
-        hint = _contract_hint(exc, tool, inputs, enabled)
+        hint = _contract_hint(exc, tool, inputs, enabled, bound)
     elif code == "work_context_required" and "workspace_inventory" in enabled:
-        hint = ('Select the intended project context from workspace_inventory(observe="auto") as work_context. '
-                'For a worktree use status with the same work_id and session_ref.')
+        window = "omit window" if bound else "supply the original window explicitly"
+        hint = (f'Select the intended project context from workspace_inventory with observe="auto" ({window}) '
+                'as work_context. For a worktree use status with the same work_id and session_ref.')
     elif code == "invalid_observation":
         hint = 'Observe with observe="auto" and omit refresh. Do not publish changes.'
     elif code == "inventory_conflict" and _reading(tool, inputs) and "workspace_inventory" in enabled:
-        context = inputs.get("work_context") or {}
-        source = ("work_context status with the same work_id and session_ref. Verify worktree_ref, revision "
-                  "and generation" if "work_id" in context else 'workspace_inventory(observe="auto")')
-        hint = (f"Reread {source} once. Match the exact window and project_ref. Reuse only the returned "
-                "context for the same read. Stop on ambiguity, changed identity or another conflict.")
+        hint = _inventory_hint(tool, inputs, bound)
     elif code == "workspace_busy" and _reading(tool, inputs):
         hint = "Wait for the owner. Retry this read once in the same context, then stop. Never remove locks."
     if hint:

@@ -19,6 +19,19 @@ SESSION = {**TREE, "session_ref": "session-" + "d" * 32, "generation": 1}
 DOCUMENT = {"schema_version": "1", "kind": "memory", "id": "doc", "revision": 1, "digest": "a" * 64}
 
 
+def previous_handoff():
+    return {
+        "schema_version": "1", "authority": "guidance_only", "status": "current", "changes": [],
+        **TREE, "branch": "SENTINEL-branch", "head": "a"*40,
+        "handoff": {
+            "schema_version": "1", "authority": "guidance_only", "project_binding": "a"*64, "plan_id": "p",
+            "plan_revision": 1, "plan_digest": "b"*64, "version": 0, "task_id": None,
+            "observation_digest": "c"*64, "record_ids": [], "check_run_ids": [], "decisions": [],
+            "document_refs": [], "pending": [], "limitations": ["revalidate_on_resume", "explicit_inputs_only"],
+        },
+    }
+
+
 def configure(config, groups):
     lines = config.read_text(encoding="utf-8").splitlines()
     config.write_text("\n".join(
@@ -202,5 +215,85 @@ def test_administrative_actions_and_disabled_documents_are_rejected_even_when_ca
         plan = {"plan_id": "p", "document_refs": [DOCUMENT]}
         assert not Validator(tools["plan_status"]["inputSchema"]).is_valid(plan)
         await call(server, "plan_status", "documents_disabled", **plan)
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("collaboration", [False, True])
+def test_claim_diagnostics_only_suggest_active_fields(profiles, collaboration):
+    a, _, config = profiles
+    if not collaboration:
+        configure(config, ["parallel"])
+    server = create_server(a, config_file=config)
+
+    async def scenario():
+        shape = (await catalog(server))["work_context"]["inputSchema"]["properties"]["request"]
+        case, = [c for c in shape["oneOf"] if c["properties"]["action"]["const"] == "claim"]
+        active = set(case["propertyNames"]["enum"])
+        optional = {"plan_id", "revision", "expected_version"}
+        assert optional.intersection(active) == (optional if collaboration else set())
+        claim = {"schema_version": "1", "window": "w", "action": "claim", **SESSION}
+        for key, invalid in (("plan_id", ""), ("plan_id", " "), ("plan_id", []),
+                             ("revision", 0), ("revision", 2**31), ("expected_version", -1),
+                             ("expected_version", "SENTINEL"), ("plan_id", "p")):
+            result = await server.call_tool("work_context", {"request": {**claim, key: invalid}})
+            error = result.structuredContent["error"]
+            assert result.isError and error["code"] == "invalid_contract"
+            assert not error["operator_action_required"] and not error["retryable"]
+            assert "SENTINEL" not in result.model_dump_json()
+            if collaboration:
+                assert ("revision" if invalid == "p" else key) in error["remediation"]
+            else:
+                assert not any(k in result.model_dump_json() for k in optional)
+                assert "Omit" in error["remediation"] and "catalog" in error["remediation"]
+        for key in ("SENTINEL", "role"):
+            reply = await server.call_tool("work_context", {"request": {**claim, key: "review"}})
+            hint = reply.structuredContent["error"]["remediation"]
+            assert all(name in hint for name in active)
+            assert key not in hint and (collaboration or not any(k in hint for k in optional))
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("documents", [False, True])
+def test_invalid_document_hints_respect_the_profile_at_every_depth(profiles, documents):
+    a, _, config = profiles
+    if documents:
+        configure(config, ["parallel", "collaboration", "documents"])
+    server = create_server(a, config_file=config)
+
+    async def scenario():
+        tools = await catalog(server)
+        shape = tools["work_context"]["inputSchema"]
+        work = {"schema_version": "1", "window": "w", "action": "handoff", **TREE, "plan_id": "p"}
+        previous = previous_handoff()
+        handoff = previous["handoff"]
+        Validator(shape).validate({"request": {**work, "previous": previous}})
+        for key, value in (("kind", "SENTINEL"), ("schema_version", "SENTINEL"), ("id", [])):
+            refs = [{**DOCUMENT, key: value}]
+            handoff["document_refs"] = refs
+            for tool, args, path in (
+                ("work_context", {"request": {**work, "document_refs": refs}}, "request.document_refs[]"),
+                ("work_context", {"request": {**work, "previous": previous}}, "request.previous.handoff.document_refs[]"),
+                ("plan_status", {"plan_id": "p", "handoff": handoff}, "handoff.document_refs[]"),
+                ("plan_status", {"plan_id": "p", "document_refs": refs}, "document_refs[]"),
+            ):
+                reply = await server.call_tool(tool, args)
+                error = reply.structuredContent["error"]
+                assert reply.isError and "SENTINEL" not in reply.model_dump_json()
+                assert error["code"] in {"invalid_contract", "unsupported_schema_version"}
+                hint = error["remediation"]
+                if documents:
+                    assert f"{path}.{key}" in hint
+                else:
+                    assert all(k not in hint for k in ("document_refs", "kind", "schema_version", "specification"))
+                    assert "catalog" in hint
+        if not documents:
+            handoff["document_refs"] = [DOCUMENT]
+            await call(server, "work_context", "documents_disabled", request={**work, "previous": previous})
+            del handoff["document_refs"]
+            reply = await server.call_tool("work_context", {"request": {**work, "previous": previous}})
+            assert "document_refs" not in reply.model_dump_json()
+            assert "handoff" in reply.structuredContent["error"]["remediation"]
 
     asyncio.run(scenario())

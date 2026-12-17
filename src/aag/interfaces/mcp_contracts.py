@@ -27,8 +27,12 @@ def work_actions(enabled: set[str]) -> tuple[str, ...]:
     return tuple(a for a in _WORK_ACTIONS if a != "handoff" or "plan_status" in enabled)
 
 
+def documents_enabled(enabled: set[str]) -> bool:
+    return "memory_query" in enabled
+
+
 def check_plan_access(handoff: dict | None, document_refs: list | None, enabled: set[str]) -> None:
-    if "memory_query" not in enabled and (document_refs or (handoff and handoff.get("document_refs"))):
+    if not documents_enabled(enabled) and (document_refs or (handoff and handoff.get("document_refs"))):
         raise GovernanceError("documents_disabled", "Enable document queries to verify document references")
 
 
@@ -40,7 +44,7 @@ def check_work_access(request: dict, enabled: set[str]) -> None:
         "plan_id" in request and "plan_status" not in enabled
     ):
         raise GovernanceError("collaboration_disabled", "Enable collaboration for plan access")
-    if "document_refs" in request and "memory_query" not in enabled:
+    if "document_refs" in request and not documents_enabled(enabled):
         raise GovernanceError("documents_disabled", "Enable document queries")
     check_plan_access(request.get("previous", {}).get("handoff"), None, enabled)
 
@@ -75,7 +79,7 @@ def _summary(node: dict, root: dict, depth: int = 2) -> dict:
 
 
 def _documents(enabled: set[str]) -> dict:
-    if "memory_query" not in enabled:
+    if not documents_enabled(enabled):
         return {"type": "array", "maxItems": 0}
     refs = schema("plan_handoff")["properties"]["document_refs"]
     return _summary(refs, refs)
@@ -101,7 +105,7 @@ def _work_cases(request: dict, enabled: set[str]) -> list[dict]:
     excluded = set()
     if "plan_status" not in enabled:
         excluded.add("plan_id")
-    if "memory_query" not in enabled:
+    if not documents_enabled(enabled):
         excluded.add("document_refs")
     for case in cases:
         dependencies = case.get("dependentRequired", {})
