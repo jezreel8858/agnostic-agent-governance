@@ -31,6 +31,26 @@ def _observe_exit(pid, deadline):
             time.sleep(min(.001, _remaining(deadline)))
 
 
+def _finish_group(proc, timeout):
+    import signal
+
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    except PermissionError as denied:
+        if sys.platform != "darwin":
+            raise
+        # Darwin may report EPERM for a group with no live members *before*
+        # waitpid can collect the leader. A single poll would race that exit
+        # and replace git_output_limit/git_timeout with git_unavailable.
+        try:
+            return proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            raise denied from None
+    return proc.wait(timeout=timeout)
+
+
 @contextmanager
 def _session(command, env):
     import select
@@ -41,23 +61,12 @@ def _session(command, env):
     proc = subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                             stderr=subprocess.DEVNULL, start_new_session=True, bufsize=0)
 
-    def finish(timeout, *, exited=False):
-        try:
-            os.killpg(proc.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        except PermissionError:
-            # Darwin can report EPERM for an empty group with a zombie leader.
-            if sys.platform != "darwin" or (not exited and proc.poll() is None):
-                raise
-        return proc.wait(timeout=timeout)
-
     def wait(timeout):
         # EOF can also mean a child redirected its stdout. Clean up the group
         # before collecting the leader, including on a successful Git exit.
         deadline = time.monotonic() + timeout
         _observe_exit(proc.pid, deadline)
-        return finish(_remaining(deadline), exited=True)
+        return _finish_group(proc, _remaining(deadline))
 
     try:
         assert proc.stdout is not None
@@ -70,7 +79,7 @@ def _session(command, env):
         # still identifies this private group while a descendant owns stdout.
         if proc.returncode is None:
             with suppress(subprocess.TimeoutExpired):
-                finish(1)
+                _finish_group(proc, 1)
 
 
 def _remaining(deadline):

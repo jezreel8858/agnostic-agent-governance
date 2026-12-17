@@ -490,8 +490,9 @@ bloqueia a entrega por variação de velocidade.
 Base `0cf8bc5fa7c4d3dda79f922930f7755ce1424479`, runtime
 `6e6a508743671a46c832bd7300ebabe3d373b241`. O
 [registro sanitizado](runtime-windows.json) liga revisões, digests, amostras,
-resumos e fases. A correção posterior do fechamento de `kqueue` no macOS
-muda o digest da árvore final, sem alterar o caminho medido em Windows.
+resumos e fases. As correções posteriores de fechamento de `kqueue` e
+coleta do processo no macOS mudam o digest da árvore final, sem alterar
+o caminho medido em Windows.
 O perfil foi `parallel` + `operations`, com 11 repositórios
 sintéticos. Windows 10 build 19045, Python 3.12.4, MCP 1.30.0 e jsonschema
 4.26.0. No standalone, CPython 3.14.11 e MCP 1.30.0. A preparação verificada

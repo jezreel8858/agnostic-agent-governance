@@ -3,6 +3,7 @@
 import os
 import select
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -64,6 +65,29 @@ def test_darwin_exit_monitor_closes_queue_on_timeout(monkeypatch):
     with pytest.raises(TimeoutError):
         git_process._observe_exit(42, time.monotonic() + 10)
     assert closed == [True]
+
+
+def test_darwin_empty_group_can_precede_collectable_leader(monkeypatch):
+    def empty_group(pid, sig):
+        assert pid == 42 and sig == signal.SIGKILL
+        raise PermissionError
+
+    def collect(timeout):
+        assert timeout == 0.25
+        return 0
+
+    monkeypatch.setattr(git_process, "sys", SimpleNamespace(platform="darwin"))
+    monkeypatch.setattr(signal, "SIGKILL", 9, raising=False)
+    monkeypatch.setattr(os, "killpg", empty_group, raising=False)
+    leader = SimpleNamespace(pid=42, poll=lambda: None, wait=collect)
+    assert git_process._finish_group(leader, 0.25) == 0
+
+    def still_running(timeout):
+        raise subprocess.TimeoutExpired("git", timeout)
+
+    leader.wait = still_running
+    with pytest.raises(PermissionError):
+        git_process._finish_group(leader, 0.25)
 
 
 def _released(marker):
