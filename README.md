@@ -2,7 +2,7 @@
 
 ## Comece pela IDE
 
-**Na versão em desenvolvimento após 0.2.0**, o agente pode preparar o
+**Na versão 0.3.0**, o agente pode preparar o
 ambiente sem uma sequência de comandos manuais quando o host e as
 permissões permitirem.
 
@@ -26,7 +26,7 @@ Em uma janela de ecossistema, a seleção fica limitada aos projetos registrados
 e admitidos nessa janela. Mantenha as configurações pessoais e o runtime
 fora de todos os repositórios.
 
-Para a distribuição **0.2.0**, siga a [instalação manual](docs/how-to/installation.md).
+Quem ainda usa **0.2.0** pode seguir a [instalação manual](docs/how-to/installation.md).
 O [piloto de onboarding](docs/how-to/onboarding-pilot.md) separa o teste
 local do transporte das evidências que exigem a IDE.
 
@@ -43,7 +43,7 @@ referências verificáveis; e coordenar demandas e projetos sem exigir uma
 hierarquia própria de agentes. Os ganhos de custo e produtividade ainda
 precisam ser medidos em pilotos reais.
 
-**Versão descrita: 0.2.0 (alpha).** Confira a disponibilidade e a proveniência
+**Versão 0.3.0 (alpha).** Confira a disponibilidade e a proveniência
 nos [GitHub Releases](https://github.com/jezreel8858/agnostic-agent-governance/releases)
 e na [página do pacote no PyPI](https://pypi.org/project/agnostic-agent-governance/).
 A [documentação completa no GitHub](https://github.com/jezreel8858/agnostic-agent-governance/tree/main/docs)
@@ -76,7 +76,7 @@ e omita `--mcp`. `aag distribution` mostra a revisão declarada e a origem
 local da instalação quando identificável. O [guia](docs/how-to/installation.md)
 inclui pipx, pip em venv, índice corporativo e caminhos sem PATH global.
 
-Para selecionar uma versão específica, use o pin `==0.2.0` após confirmar
+Para selecionar uma versão específica, use o pin `==0.3.0` após confirmar
 que ela está disponível no índice autorizado. O AAG não exige Git para
 instalar ou executar o núcleo; worktrees e operações que dependem de Git
 exigem o executável Git local.
@@ -93,7 +93,7 @@ o [procedimento do kit](docs/how-to/installation.md#b-instalar-o-kit-corporativo
 Com Python 3.12 e o kit MCP já verificado, use
 
 ~~~powershell
-& 'D:/Python aprovado/python.exe' -I -B 'D:/Pacotes/aag-0.2.0-windows-x64-py312-mcp.zip' --home D:/aag
+& 'D:/Python aprovado/python.exe' -I -B 'D:/Pacotes/aag-0.3.0-windows-x64-py312-mcp.zip' --home D:/aag
 $aag = 'D:\aag\entry\Scripts\aag.exe'
 $config = 'D:\aag\config\config.toml'
 & $aag --version
@@ -142,6 +142,7 @@ Não é necessário um script `.sh` para operar a CLI no Windows.
 | Vários projetos | Um runtime e MCP opcional, com seleção explícita e autorizações independentes por projeto. |
 | Desenvolvimento paralelo | Demandas, worktrees Git, participantes, reservas por geração e análise consultiva de integração. |
 | Descoberta de IDE | Comparação sob demanda entre a fonte da janela e os projetos autorizados, com módulos internos e admissão pelo operador. |
+| [Módulos opcionais](docs/how-to/modules.md) | O perfil Essencial mantém o núcleo. Ative agentes, roteiros ou prompts por escopo e confira a origem das revisões. |
 | Integrações e skills | Projeções para os hosts, pack canônico e importação de skills externas com curadoria por digest. |
 | Conhecimento externo | Consulta governada a provedor opcional, fontes e revisões verificáveis, resposta consultiva e conferência focal de citações. |
 | Experiência operacional | Doctor, self-test, comparação de bundles, auditoria de skills e métricas locais opcionais. |

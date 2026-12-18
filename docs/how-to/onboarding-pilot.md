@@ -6,8 +6,9 @@ aprovadas. Não envie dados privados para o repositório ou para o PR.
 
 ## Preparar
 
-- Obtenha uma construção de desenvolvimento posterior a 0.2.0, confira a
-  procedência e os digests e disponibilize [initialize-aag](initialize-aag.md).
+- Confira a versão 0.3.0, a origem e os digests da instalação autorizada.
+  Registre o commit ou o artefato usado no ensaio e disponibilize a skill
+  [initialize-aag](initialize-aag.md) da mesma versão.
 - Use uma conta comum, um diretório alternativo autorizado com espaços e
   Unicode e um temporário gravável. Mantenha pelo menos um servidor MCP,
   uma skill independente e instruções corporativas preexistentes.

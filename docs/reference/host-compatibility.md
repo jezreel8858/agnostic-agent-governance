@@ -1,6 +1,6 @@
 # Compatibilidade dos hosts
 
-## Onboarding após 0.2.0
+## Onboarding no AAG 0.3.0
 
 As [projeções pessoais e os formatos de cada cliente](../how-to/host-bundles.md)
 usam um destino de descoberta por vez. No processo vinculado,

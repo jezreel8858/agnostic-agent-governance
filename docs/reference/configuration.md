@@ -2,7 +2,7 @@
 
 ## Perfil de onboarding
 
-Na implementação posterior a 0.2.0, `--config` e `AAG_CONFIG_FILE` têm
+A partir da versão 0.3.0, `--config` e `AAG_CONFIG_FILE` têm
 precedência sobre `--home/config/config.toml`. Use um TOML externo e caminhos
 absolutos para as opções de onboarding. O TOML criado com `--home` usa o
 runtime dessa instalação, respeitadas as substituições explícitas.

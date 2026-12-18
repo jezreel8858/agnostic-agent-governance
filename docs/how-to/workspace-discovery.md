@@ -7,7 +7,7 @@ janela com a mesma âncora pode ter pastas diferentes.
 
 Use [initialize-aag](initialize-aag.md) para selecionar os projetos com o
 agente, revisar a configuração e vincular o servidor à janela. Essa opção
-pertence à próxima versão após a 0.2.0. O percurso manual a seguir também
+está disponível a partir da versão 0.3.0. O percurso manual a seguir também
 serve para verificar uma configuração existente.
 
 ## Acompanhar mudanças após a configuração
