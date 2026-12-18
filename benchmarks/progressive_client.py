@@ -106,7 +106,8 @@ class Discovery:
         missing = [c for name, c in self._inventory.items() if name not in self._visible]
         if missing:
             self.counts["full_bytes"] += size([c.definition() for c in missing])
-        self._visible.update(self._inventory)
+        # Preserve the original tools/list order even after out-of-order selections.
+        self._visible = self._inventory.copy()
         self._index = {}
 
     def available(self, name):
