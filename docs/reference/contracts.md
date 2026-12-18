@@ -21,6 +21,12 @@ para o nome projetado. O ID interno e a política de aprovação são preservado
 | [onboarding_result](../../src/aag/contracts/v1/onboarding_result.schema.json) | Execução, arquivos alterados, conflitos e geração quando aplicável. `unchanged` dispensa novo recibo. `incomplete` pede reconciliação. |
 | [onboarding_verification](../../src/aag/contracts/v1/onboarding_verification.schema.json) | Evidências distintas para bytes, configuração de descoberta, inventário, transporte e observação nativa. |
 
+Em uma operação incompleta de módulos pelo onboarding, `error` preserva
+a causa e `recovery` identifica o recibo, a ação, o escopo e os parâmetros
+de instalação conhecidos. `remediation` orienta a retomada. O recibo não
+substitui a autorização de escrita. A CLI aceita `--work-context` no
+`onboard rollback` de agentes de projeto para a recuperação após adoção.
+
 A decisão para aplicar arquivos é separada da admissão do conjunto exato.
 A CLI conserva o digest de admissão da prévia e o apresenta ao sincronizar.
 Nenhuma ferramenta MCP faz aprovação administrativa. O resultado local
@@ -874,6 +880,19 @@ Os [schemas v1](../../src/aag/contracts/v1/) são fechados e resolvidos no pacot
 | `delegation_result` | Até 12 KiB de retorno consultivo com referências, origem declarada, escopo, testes e achados. `runtime_observation` fica reservado a verificações de identidade pelo runtime. |
 | `review_requirement` | Requisito opcional e versionado da tarefa. Faz parte do digest do plano. |
 | `review_provenance` | Origem, confirmação explícita, validade, veredito, identidade examinada e digest do registro. Disponível no detalhe da revisão. |
+
+A CLI local expõe em `modules doctor` os recibos pendentes da seleção ou
+dos arquivos nativos em `pending`. Para uma operação incompleta o código
+de saída é 1. Uma publicação com destinos sobrepostos indica
+`module_recovery_required`. A consulta usa os recibos privados do onboarding
+e não adiciona ferramentas MCP. O custo dessa inspeção e da verificação de
+sobreposição depende da quantidade de recibos locais.
+
+Na prévia de `modules rollback`, `effective` vincula ao `plan_digest` a
+origem (`project`, `user` ou `default`), a identidade da seleção, o perfil,
+o digest e os IDs efetivos a restaurar. A identidade padrão é nula.
+O runtime revalida aprovações, limites, capacidades, digests e dependências
+dos recursos reativados antes de desfazer arquivos.
 
 A entrada pública `plan_record` aceita fatos manuais v1. A propriedade
 `delegation` é exclusiva do histórico gerado pelo runtime. Para registrar

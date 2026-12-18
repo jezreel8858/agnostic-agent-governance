@@ -268,13 +268,14 @@ def _load(path: Path) -> dict:
 
 
 def _dispatch(args: argparse.Namespace) -> dict | None:
-    if args.command == "onboard":
+    if args.command == "onboard" and (args.work_context is None or args.action != "rollback"):
         return onboarding.dispatch(args)
     if args.work_context is not None:
         from aag.contracts.validation import validate as validate_context
 
         if args.project or args.command not in {
-            "modules", "delegation", "plan", "next", "explain", "pending", "task", "consultation", "evaluate", "risk",
+            "modules", "onboard", "delegation", "plan", "next", "explain", "pending", "task",
+            "consultation", "evaluate", "risk",
             "prepare", "approve", "execute", "reconcile", "resolve", "status",
         }:
             raise GovernanceError("ambiguous_workspace", "Use one work context for a project command")
@@ -282,7 +283,12 @@ def _dispatch(args: argparse.Namespace) -> dict | None:
         validate_context("work_context" if "work_id" in context else "workspace_context", context)
         eco = Ecosystem(args.ecosystem, args.runtime_dir, args.config) if args.ecosystem else None
         instance = parallel.runtime(args, context["window"], eco)
-        return _project_command(args, instance.route(context))
+        service = instance.route(context)
+        if args.command == "onboard":
+            return onboarding.dispatch(args, service=service)
+        if args.command == "modules" and args.workspace and workspace_root(args.workspace) != service.workspace:
+            raise GovernanceError("ambiguous_workspace", "Select the exact project of this work context")
+        return _project_command(args, service)
     if args.ecosystem is None and (args.project is not None or args.command in {"projects", "project", "ecosystem-plan"}):
         raise GovernanceError("ecosystem_required", "Select --ecosystem explicitly")
     if args.project is not None and args.command in {

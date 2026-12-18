@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from dataclasses import replace
 from functools import partial, wraps
 from inspect import signature
@@ -512,19 +512,35 @@ def _agent_writer(workspace, paths, service=None):
     """Take the workspace lock inside the common file lock, only for native changes."""
     require(service is None or (service.workspace == workspace and service.paths == paths),
             "project_binding_changed", "Use the writer bound to the selected checkout")
-    lock = service.workspace_lock if service else WorkspaceLock(
-        _database(workspace, paths).with_suffix(".sqlite3.lock"))
     expected = _agent_binding(workspace, paths)
 
-    def authorize():
-        require(_agent_binding(workspace, paths) == expected, "project_binding_changed",
-                "Restore the selected checkout")
-        if service:
-            service.authorize_write("module_profiles", {})
-        else:
-            Coordination(paths.state).require_unmanaged(workspace)
+    @contextmanager
+    def writer(parents):
+        from aag.adapters.worktrees import publication_checkout
 
-    return lock, authorize
+        root, physical = publication_checkout(workspace)
+        lock = (service.workspace_lock if service and root == workspace else
+                WorkspaceLock(_database(root, paths).with_suffix(".sqlite3.lock")))
+
+        def authorize():
+            require(_agent_binding(workspace, paths) == expected
+                    and publication_checkout(workspace) == (root, physical)
+                    and all(publication_checkout(parent, fallback=workspace) == (root, physical)
+                            for parent in parents),
+                    "project_binding_changed", "Restore the selected checkout")
+            if service:
+                require(not service.work_guard or root == workspace, "work_context_required",
+                        "Use the context for the exact destination")
+                service.authorize_write("module_profiles", {"physical": physical})
+            else:
+                options = {"physical": physical} if physical else {}
+                Coordination(paths.state).require_unmanaged(workspace, **options)
+
+        with lock:
+            authorize()
+            yield authorize
+
+    return writer
 
 
 def module_library(workspace, paths, scope=None, *, files=None, settings=None, service=None, ecosystem=None):
@@ -561,7 +577,7 @@ def module_library(workspace, paths, scope=None, *, files=None, settings=None, s
                    refresh=refresh)
 
 
-def onboard(options, *, probe=None):
+def onboard(options, *, probe=None, service=None):
     """Compose the local operator flow. No administrative entry is exposed by MCP."""
     from aag.adapters import onboarding as environment
     from aag.adapters.hosts.mcp_config import prepare_mcp_undo, restore_mcp
@@ -581,7 +597,9 @@ def onboard(options, *, probe=None):
                             mcp_undo=partial(prepare_mcp_undo, toml=options["host"] == "codex"),
                             project=anchor if options["scope"] == "project" else None,
                             agent_binding=_agent_binding(anchor, paths),
-                            agent_writer=_agent_writer(anchor, paths),
+                            agent_writer=_agent_writer(anchor, paths, service),
+                            onboard={k: options[k] for k in ("host", "profile", "scope", "window", "ecosystem")
+                                     if options.get(k)},
                             private_dirs=(paths.cache, paths.logs, paths.temporary))
     runtime = paths.launch_options()["runtime_dir"]
 
@@ -684,7 +702,8 @@ class GovernanceService:
         """Recheck routing and lease under the target workspace lock."""
         if self.work_guard is None:
             pending = Coordination(self.paths.state).require_unmanaged(
-                self.workspace, recovery=method in RECOVERY_METHODS)
+                self.workspace, recovery=method in RECOVERY_METHODS,
+                physical=inputs.get("physical") if method == "module_profiles" else None)
             if pending:
                 from aag.adapters import worktrees
 

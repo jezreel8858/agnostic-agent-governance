@@ -133,6 +133,22 @@ def _identity(path: Path) -> str:
     return identity
 
 
+def _workspace_id(root: Path, git_dir: Path) -> str:
+    return canonical_digest({"root": _identity(root), "git": _identity(git_dir)})
+
+
+def publication_checkout(path: Path, *, fallback: Path | None = None) -> tuple[Path, str | None]:
+    """Find the same physical checkout as inspect_checkout, without a Git status or subprocess."""
+    roots = _roots(_direct(path))
+    if not roots:
+        return fallback or path, None
+    if len(roots) != 1:
+        raise GovernanceError("nested_git_checkout", "Nested Git roots and submodules are unsupported")
+    root = _direct(roots[0])
+    git_dir, _ = _metadata(root, None)
+    return root, _workspace_id(root, git_dir)
+
+
 def inspect_checkout(path: Path, *, include_dirty: bool = True,
                      guard: Callable[[Path], None] | None = None) -> dict:
     """Inspect one directory or module. No recursive discovery or remote access."""
@@ -167,7 +183,7 @@ def inspect_checkout(path: Path, *, include_dirty: bool = True,
         return {
             "root": str(root), "git_dir": str(git_dir), "common_dir": str(common),
             "repository_id": canonical_digest({"common": _identity(common)}),
-            "workspace_id": canonical_digest({"root": _identity(root), "git": _identity(git_dir)}),
+            "workspace_id": _workspace_id(root, git_dir),
             "linked": git_dir != common, "branch": branch, "head": head, "dirty": dirty,
         }
     except (OSError, RuntimeError, UnicodeError) as exc:

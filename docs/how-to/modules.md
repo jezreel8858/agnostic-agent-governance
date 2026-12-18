@@ -58,8 +58,13 @@ aag modules enable --scope project --portable aag-agents/aag-reviewer
 ```
 
 A primeira prévia mostra o arquivo de descoberta. Repita `--host` para
-a lista desejada. Os três destinos Copilot compartilham um arquivo.
-`--portable` retira as projeções gerenciadas e conserva a orientação.
+a lista desejada. Um destino novo exige a validação dos agentes que
+precisam de arquivo e de todas as suas dependências. Isso inclui agentes
+privados e agentes exigidos por outro recurso. Os corpos de roteiros e
+prompts independentes ficam fora dessa verificação. Mantenha os índices
+disponíveis para identificar os tipos. Os três destinos Copilot compartilham
+um arquivo. Acrescentar outra superfície que já usa esse arquivo dispensa
+nova publicação. `--portable` retira as projeções gerenciadas e conserva a orientação.
 O perfil indica o recurso e a seleção de sua publicação. Confira
 `projection_digest` quando presente, ou `selection_digest` para uma
 publicação da seleção corrente. No MCP use sempre o identificador da
@@ -71,9 +76,13 @@ Numa worktree gerenciada, use `--work-context CONTEXTO.json` antes de
 `modules` com a reserva geral de implementação do destino. A prévia
 pode ser consultada sem reserva. Confirmação, retirada e reversão que
 alteram arquivos de agentes revalidam o escritor e a geração sob o lock
-do workspace. Uma reserva específica de tarefa só cobre a proposta
-vinculada. O onboarding direto também recusa essa publicação numa
-worktree gerenciada.
+da raiz do checkout. Essa proteção alcança também `--workspace` em uma
+subpasta, mesmo com manifesto próprio. A CLI compara os diretórios
+ancestrais e a identidade física no índice do mesmo runtime. Um contexto
+da raiz só permite publicar no projeto exato dele. Uma reserva específica
+de tarefa só cobre a proposta vinculada. O onboarding direto também recusa
+essa publicação numa worktree gerenciada. Outros runtimes e editores
+externos não participam da exclusão cooperativa.
 
 Para o mesmo projeto físico e configuração, CLI e onboarding reconhecem
 os mesmos arquivos de agentes. Cada entrada mantém seu recibo. Em
@@ -236,8 +245,18 @@ local em conta. Um novo registro de implementação exige outro parecer.
   continuam disponíveis até revogação ou remoção.
 - Para desfazer uma alteração use `aag modules rollback --scope project
   --run-id ID`, confira os destinos e repita com `--confirm DIGEST`.
+  Confira em `effective` a origem, o perfil, a identidade e os recursos
+  que voltarão a valer. Ao retirar a primeira seleção do projeto, o
+  runtime considera a seleção pessoal atual ou o Essencial padrão. A
+  mudança da seleção herdada invalida a prévia. Se um recurso reativado
+  perder aprovação, integridade ou capacidade, a seleção atual permanece.
   Reverta em ordem inversa. Use `onboard rollback` para alterações feitas
-  por onboarding. Não substitua arquivos modificados para forçar reversão.
+  por onboarding. Essa entrada também verifica o que será reativado antes
+  da primeira alteração.
+- Se receber `incomplete` ou `module_recovery_required`, use `aag modules
+  doctor --scope project`. Confira `pending` e siga o
+  [procedimento de recuperação](recovery.md#publicação-parcial-de-agentes).
+  Não substitua arquivos modificados para forçar reversão.
 
 Veja o [ADR 0018](../architecture/decisions/0018-modular-capabilities.md)
 e o [protocolo de pilotos](collaboration-pilots.md).

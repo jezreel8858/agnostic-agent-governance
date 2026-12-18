@@ -12,7 +12,6 @@ from uuid import uuid4
 
 from aag.adapters.storage.locking import WorkspaceLock
 from aag.adapters.storage.paths import direct, directory_id, portable_path, private_path
-from aag.domain.errors import GovernanceError
 from aag.domain.serialization import canonical_digest, canonical_json
 from aag.domain.work import require
 
@@ -96,7 +95,9 @@ def _json(data):
 
 class OnboardingFiles:
     def __init__(self, state, binding, *, project=None, private_dirs=(), mcp_undo=None, mcp_restore=None,
-                 agent_binding=None, agent_writer=None):
+                 agent_binding=None, agent_writer=None, onboard=None):
+        self.onboard = onboard
+        self.rollback_error = None
         self.agent_binding = agent_binding
         self.agent_writer = agent_writer
         self._agent_check = None
@@ -157,23 +158,27 @@ class OnboardingFiles:
     @contextmanager
     def publication(self, changes):
         """Authorize the entire batch before its first effect. Also cover receipt recovery."""
-        if not any(c["kind"] == "agent" and not c.get("restored") for c in changes):
+        if not any(c["kind"] == "agent" for c in changes) or all(c.get("restored") for c in changes):
             yield
             return
         require(self.project and self.agent_writer and self.agent_binding, "work_context_required",
                 "Select a project before publishing native agents")
-        lock, check = self.agent_writer
-        with lock:
-            check()
-            previous, self._agent_check = self._agent_check, check
+        if self._agent_check:
+            self._agent_check()
+            yield
+            return
+        parents = {Path(row["path"]).parent for row in changes if row["kind"] == "agent"}
+        with self.agent_writer(parents) as check:
+            self._agent_check = check
             try:
                 yield
             finally:
-                self._agent_check = previous
+                self._agent_check = None
 
     def _authorize(self, kind):
         if kind == "agent":
             require(self._agent_check, "work_context_required", "Revalidate the selected checkout")
+        if self._agent_check:
             self._agent_check()
 
     def owned(self, path, *, kind=None):
@@ -237,6 +242,36 @@ class OnboardingFiles:
         require(re.fullmatch("[0-9a-f]{32}", run_id or ""), "invalid_run_id", "Use the onboarding run ID")
         return self.root / "runs" / run_id / "receipt.json"
 
+    def recovery(self, record, selection):
+        module = record["binding"] == selection.stem
+        scope = "project" if selection.stem == self.agent_binding else "user"
+        return dict(run_id=record["run_id"], status=record["status"], scope=scope,
+                    action="modules rollback" if module else "onboard rollback") | record.get("onboard", {})
+
+    def pending(self, selection, *, touched=None, exclude=None):
+        """Inspect only the existing receipt directory, never project files or backup contents."""
+        runs = checked(self.root / "runs")
+        if not runs.exists():
+            return []
+        pending = []
+        for directory in sorted(runs.iterdir()):
+            if directory.name == exclude or not re.fullmatch("[0-9a-f]{32}", directory.name):
+                continue
+            raw = read_file(self._receipt(directory.name))
+            if not raw:
+                continue
+            record = json.loads(raw)
+            if record["status"] not in {"partial", "incomplete"}:
+                continue
+            local = selection.stem == self.agent_binding == record.get("agent_binding")
+            paths = {Path(row["path"]) for row in record["files"] if not row.get("restored")
+                     and (local and row["kind"] == "agent" or
+                          row["kind"] == "selection" and Path(row["path"]) == selection)}
+            if paths and (touched is None or not paths.isdisjoint(touched)):
+                require(record["run_id"] == directory.name, "onboarding_run_mismatch", "Check private receipt")
+                pending.append(self.recovery(record, selection))
+        return pending
+
     def _save(self):
         _write(self.receipt, _json(self.record), self.last_digest)
         self.last_digest = digest(_json(self.record))
@@ -247,6 +282,8 @@ class OnboardingFiles:
         self.last_digest = None
         self.record = {"run_id": run_id, "plan_digest": plan_digest, "binding": self.binding,
                        "files": [], "intent": self.changes(), "status": "partial"}
+        if self.onboard:
+            self.record["onboard"] = self.onboard
         if any(row["kind"] == "agent" for row in self.record["intent"]):
             self.record["agent_binding"] = self.agent_binding
         self._save()
@@ -272,6 +309,7 @@ class OnboardingFiles:
 
     def write(self, change):
         path = Path(change["path"])
+        self._authorize(change["kind"])
         private = self._private(path, change["kind"])
         original = self.reads[path]
         owner = read_file(self._owner(path))
@@ -316,7 +354,8 @@ class OnboardingFiles:
         self.record["status"] = status
         self._save()
 
-    def rollback(self, run_id, *, reconcile=False, preview=None, validate_restore=None):
+    def rollback(self, run_id, *, reconcile=False, preview=None, validate_restore=None, native_only=False):
+        self.rollback_error = None
         self.receipt = self._receipt(run_id)
         raw = read_file(self.receipt)
         require(raw, "onboarding_run_missing", "Select the original runtime and run")
@@ -327,17 +366,29 @@ class OnboardingFiles:
         if "agent_binding" in self.record:
             require(self.record["agent_binding"] == self.agent_binding, "onboarding_run_mismatch",
                     "Restore the original physical project")
-        with self.publication(self.record["files"] if preview is None else ()):
-            if validate_restore and preview is None:
+        require(not native_only or "agent_binding" in self.record,
+                "onboarding_run_mismatch", "Use a work context only for native agent recovery")
+        if self.record["status"] == "rolled_back":
+            return [], []
+        changes = self.record["intent"] if native_only else self.record["files"]
+        with self.publication(changes if preview is None else ()):
+            if validate_restore:
                 selections, agents = {}, set()
                 for index, item in enumerate(self.record["files"]):
+                    if preview is None and Path(item["path"]) in self.targets:
+                        # Compensation within the publishing call must observe
+                        # the state after the interruption, not its staging cache.
+                        self.reads.pop(Path(item["path"]), None)
                     if item.get("restored"):
                         continue
                     if item["kind"] == "agent" and item["before"] is not None:
                         agents.add(Path(item["path"]))
-                    if item["kind"] == "selection" and item["before"] is not None:
-                        data = read_file(self.receipt.parent / str(index))
-                        require(digest(data) == item["before"], "backup_changed", "Check private backup")
+                    if item["kind"] == "selection":
+                        # A removal also changes the effective selection via inheritance.
+                        data = None
+                        if item["before"] is not None:
+                            data = read_file(self.receipt.parent / str(index))
+                            require(digest(data) == item["before"], "backup_changed", "Check private backup")
                         selections[Path(item["path"])] = data
                 if selections or agents:
                     validate_restore(selections, agents)
@@ -347,9 +398,15 @@ class OnboardingFiles:
         conflicts, restored = [], []
         shared = self._shared()
         items = reversed(list(enumerate(self.record["files"])))
-        for index, item in sorted(items, key=lambda row: row[1]["kind"] == "profile"):
+        # Restore native files before making a previous selection effective. A
+        # failed agent undo leaves the selection available for the next attempt.
+        native = "agent_binding" in self.record
+        for index, item in sorted(items, key=lambda row: (
+                native and row[1]["kind"] != "agent", row[1]["kind"] == "profile")):
             if item.get("restored") or item["kind"] in {"descriptor", "inventory"}:
                 continue
+            if conflicts and native:
+                break
             if conflicts and item["kind"] == "profile":
                 continue
             path = Path(item["path"])
@@ -368,6 +425,12 @@ class OnboardingFiles:
                     physical = ownership.get("physical")
                 ours = expected.items() <= ownership.items()
                 previous = item["previous"]
+                restored_owner = (dict(previous, physical=item["restored_physical"])
+                                  if previous and item.get("restoring") else None)
+                if (item["kind"] in {"agent", "selection"} and not ours
+                        and ownership not in (previous or {}, restored_owner)):
+                    conflicts.append(str(path))
+                    continue
                 restores_shared = (previous and previous["after"] == item["before"]
                                    and (previous["binding"] != self._binding(item["kind"]) or
                                         reconcile and item["kind"] in {"skill", "reference"}
@@ -407,6 +470,7 @@ class OnboardingFiles:
                     def restoring(identity, item=item):
                         self._authorize(item["kind"])
                         item.update(restoring=True, restored_physical=identity)
+                        self.record["status"] = "partial"
                         self._save()
 
                     if backup is None:
@@ -417,16 +481,25 @@ class OnboardingFiles:
                     else:
                         _write(path, backup, current, private=private, staged=restoring)
                     restored.append(str(path))
-                if ours:
-                    if item["previous"] and item["before"] is not None:
-                        restored_owner = {**item["previous"], "physical": directory_id(checked(path).lstat())}
+                if ours or (previous and ownership == previous and not item["written"] and item.get("restoring")):
+                    if previous and (item["before"] is not None or previous["after"] is None):
+                        physical = directory_id(checked(path).lstat()) if item["before"] is not None else None
+                        restored_owner = {**previous, "physical": physical}
                         _write(owner, _json(restored_owner), digest(prior))
                     else:
                         checked(owner).unlink()
                 item["restored"] = True
                 self._save()
-            except (GovernanceError, OSError, ValueError):
+            except (OSError, ValueError, RuntimeError) as exc:
+                self.rollback_error = getattr(exc, "code", "rollback_failed")
                 conflicts.append(str(path))
         if preview is None:
-            self.finish("incomplete" if conflicts else "rolled_back")
+            try:
+                self.finish("incomplete" if conflicts else "rolled_back")
+            except (OSError, ValueError, RuntimeError) as exc:
+                if not native:
+                    raise
+                self.record["status"] = "incomplete"
+                self.rollback_error = self.rollback_error or getattr(exc, "code", "receipt_update_failed")
+                conflicts.append("receipt_update_failed")
         return restored, conflicts

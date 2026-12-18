@@ -40,9 +40,10 @@ class Modules:
         self.checked = []
         self.inspected = set()
 
-    def _state(self):
+    def _state(self, restored=None):
         for level in (("project", "user") if self.scope != "user" else ("user",)):
-            data = self.files.read(self.paths[level])
+            path = self.paths[level]
+            data = restored[path] if restored and path in restored else self.files.read(path)
             if data:
                 return json.loads(data), level
         return _empty(), "default"
@@ -180,6 +181,9 @@ class Modules:
             report["profiles"] = PROFILES
             report["hosts"] = self._profiles(state, state, enabled, stage=False)
         if doctor:
+            pending = self.files.pending(self.paths[self.scope or "project"])
+            if pending:
+                report.update(status="incomplete", pending=pending, remediation=self._guidance())
             for name, lib in self.libraries.items():
                 try:
                     lib.inspect()
@@ -236,6 +240,19 @@ class Modules:
         require(not enabled.keys() & (self.official.keys() | state["imports"].keys()), "module_collision",
                 "Module names cannot shadow individual resources")
         requested.update(v for k, v in rebuilt.items() if prior.get(k) != v)
+        # A new host needs the resolved agents (including indirect ones), not
+        # every portable root. Copilot surfaces can share one physical file.
+        added = set(state["hosts"]) - set(before["hosts"])
+        if added:
+            prior_paths = {self.workspace / path for path in before.get("native", ())}
+            for key, ref in enabled.items():
+                name, resource = ref.split("/")
+                if name in indexes and indexes[name][resource]["kind"] != "agent":
+                    continue
+                if any(self.project(self.workspace, host, key, ref, "", "")[0] not in prior_paths
+                       for host in added):
+                    require(name in indexes, "module_unavailable", "Restore the index to identify native agents")
+                    requested.add(ref)
         active, missing = resolve(selected, indexes, state["replacements"], self.allowed, self.capabilities,
                                   roots=sorted(requested))
         for ref in sorted(requested):
@@ -355,34 +372,69 @@ class Modules:
         requested = set()
         if action == "enable":
             requested = {r for r in state["selected"] if profile or r in selectors or r.partition("/")[0] in selectors}
-        if set(state["hosts"]) - set(before["hosts"]):
-            requested.update(state["selected"])
         if action == "approve":
             requested.update(r for r in state["selected"] if r.partition("/")[0] == module)
         retained, missing = self._resolve_change(before, state, indexes, requested)
         hosts = self._native(before if origin == self.scope else {}, state, retained)
         self.files.add(self.paths[self.scope], canonical_json(state).encode(), "selection")
+        conflicts = ["module_capability_missing"] if missing else []
+        pending = self.files.pending(self.paths[self.scope], touched=self.files.targets)
+        if pending:
+            conflicts.append("module_recovery_required")
         return dict(profile=state["profile"], source=self.scope, previous=origin, enabled=state["resolved"],
                     capabilities=sorted(self.capabilities), capability_scope=self.capability_scope, allowed=self.allowed,
                     selection_digest=_selection_digest(state), missing=missing, hosts=hosts,
                     retained=sorted(retained), failures=self.failures,
-                    conflicts=["module_capability_missing"] if missing else [], inspection=inspection,
+                    conflicts=conflicts, inspection=inspection,
+                    **({"pending": pending, "remediation": self._guidance()} if pending else {}),
                     modules={name: dict(version=lib.manifest["version"], origin=lib.manifest["origin"],
                                         digest=lib.digest) for name, lib in self.libraries.items()},
                     affected=sorted(set(before["selected"]) ^ set(state["selected"])))
 
+    def rollback_preview(self, run_id):
+        snapshot, report = {}, {"run_id": run_id}
+
+        def describe(selections, agents):
+            if self.paths[self.scope] in selections or agents:
+                state, source = self._state(selections)
+                report["effective"] = dict(source=source, profile=state["profile"],
+                                           identity=self.paths[source].stem if source != "default" else None,
+                                           selection_digest=_selection_digest(state),
+                                           enabled=state.get("resolved", {}))
+
+        _, conflicts = self.files.rollback(run_id, preview=snapshot, validate_restore=describe)
+        pending = self.files.pending(self.paths[self.scope], touched=snapshot, exclude=run_id)
+        if pending:
+            conflicts.append("module_recovery_required")
+            report.update(pending=pending, remediation=self._guidance())
+        report.update(conflicts=conflicts, restore={str(k): v[0] for k, v in snapshot.items()})
+        return report
+
     def validate_restore(self, selections, agents):
         """Recheck only approvals, resources and native files that would become active again."""
-        data = selections.get(self.paths[self.scope])
-        if not data and not agents:
+        path = self.paths[self.scope]
+        if path not in selections and not agents:
             return
-        current, _ = self._state()
-        state = json.loads(data) if data else current
-        changed = {ref for key, ref in state.get("resolved", {}).items()
-                   if current.get("resolved", {}).get(key) != ref or any(
-                       self.project(self.workspace, host, key, ref, "", "")[0] in agents for host in state["hosts"])}
+        touched = {Path(row["path"]) for row in self.files.record["files"] if not row.get("restored")}
+        require(not self.files.pending(path, touched=touched, exclude=self.files.record["run_id"]),
+                "module_recovery_required", self._guidance())
+        current, origin = self._state()
+        state, source = self._state(selections)
+        changed = set()
+        for key, ref in state.get("resolved", {}).items():
+            name = ref.partition("/")[0]
+            if (origin != source or current.get("resolved", {}).get(key) != ref
+                    or current.get("pins", {}).get(name) != state["pins"][name]
+                    or current["imports"].get(name) != state["imports"].get(name)
+                    or any(self.project(self.workspace, host, key, ref, "", "")[0] in agents
+                           for host in state["hosts"])):
+                changed.add(ref)
+        # Inheritance does not grant any new approval. An explicit undo of a
+        # revocation does, so inspect that whole library before restoring it.
         approvals = {name for name, entry in state["imports"].items()
-                     if entry["approved"] and entry != current["imports"].get(name)}
+                     if selections.get(path) and entry["approved"] and not entry.get("inherited")
+                     and entry != current["imports"].get(name)}
+        self.libraries.clear()
         indexes = self._catalog(state, approvals | state.get("pins", {}).keys())
         for name in approvals:
             require(name in indexes, "module_changed", "Restore the approved library before rollback")
@@ -392,21 +444,33 @@ class Modules:
         require(not missing, "module_capability_missing", "Check operator capabilities")
         for alias, ref in entries.items():
             name = ref.partition("/")[0]
-            require(state["resolved"].get(alias) == ref and self.libraries[name].digest == state["pins"][name],
+            target = state["replacements"].get(ref, ref).partition("/")[0]
+            require(state["resolved"].get(alias) == ref and self.libraries[name].digest == state["pins"][name]
+                    and self.libraries[target].digest == state["pins"][target],
                     "module_changed", "Restore the exact selected revision")
             self._load(state, ref)
         self.files.recheck()
         self.refresh()
+
+    def check_pending(self):
+        require(not self.files.pending(self.paths[self.scope], touched=self.files.targets),
+                "module_recovery_required", self._guidance())
+
+    @staticmethod
+    def _guidance():
+        return ("Inspect modules doctor and preserve external edits. Use the original run_id and scope "
+                "with the indicated rollback. In a managed checkout use the current general writer.")
+
+    def recovery(self, error):
+        return dict(error=error, recovery=self.files.recovery(self.files.record, self.paths[self.scope]),
+                    remediation=self._guidance())
 
     def change(self, action, *, confirm=None, run_id=None, **kwargs):
         require(self.scope in {"user", "project"}, "module_scope", "Select user or project")
         with self.files.lock():
             if action == "rollback":
                 require(re.fullmatch("[0-9a-f]{32}", run_id or ""), "invalid_run_id", "Use the module receipt")
-                snapshot = {}
-                _, conflicts = self.files.rollback(run_id, preview=snapshot)
-                report = dict(run_id=run_id, conflicts=conflicts,
-                              restore={str(k): v[0] for k,v in snapshot.items()})
+                report = self.rollback_preview(run_id)
             else:
                 report = self.stage(action, **kwargs)
                 report["changes"] = self.files.changes()
@@ -418,6 +482,8 @@ class Modules:
                     "module_preview_changed", "Resolve conflicts and confirm a fresh preview")
             if action == "rollback":
                 restored, conflicts = self.files.rollback(run_id, validate_restore=self.validate_restore)
+                if conflicts:
+                    report.update(self.recovery(self.files.rollback_error or "rollback_conflict"))
                 return dict(report, status="incomplete" if conflicts else "rolled_back",
                             restored=restored, conflicts=conflicts)
             if not report["changes"]:
@@ -431,7 +497,16 @@ class Modules:
                         self.files.write(change)
                     self.files.verify_targets()
                     self.files.finish("applied")
-                except (OSError, ValueError, RuntimeError):
-                    restored, conflicts = self.files.rollback(run)
-                    return dict(report, status="incomplete", run_id=run, restored=restored, conflicts=conflicts)
+                except (OSError, ValueError, RuntimeError) as exc:
+                    error = getattr(exc, "code", "write_failed")
+                    try:
+                        restored, conflicts = self.files.rollback(run, validate_restore=self.validate_restore)
+                    except (OSError, ValueError, RuntimeError) as undo:
+                        # Authorization may already have expired. Preserve the original
+                        # failure and receipt, without attempting an unguarded undo.
+                        restored, conflicts = [], [getattr(undo, "code", "rollback_failed")]
+                    report.update(error=error, run_id=run, restored=restored, conflicts=conflicts)
+                    if conflicts:
+                        report.update(self.recovery(error))
+                    return dict(report, status="incomplete")
                 return dict(report, status="applied", run_id=run)

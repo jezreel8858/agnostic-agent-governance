@@ -45,12 +45,19 @@ def add_commands(commands, hosts):
             child.add_argument("--run-id", required=True)
 
 
-def dispatch(args):
-    if args.project or args.work_context or (args.workspace and args.anchor):
+def dispatch(args, *, service=None):
+    if args.project or (args.work_context and not service) or (args.workspace and args.anchor):
         raise GovernanceError("ambiguous_workspace", "Select a workspace or an ecosystem and anchor")
-    if args.ecosystem and not args.anchor:
+    if args.ecosystem and not args.anchor and not service:
         raise GovernanceError("anchor_required", "Choose an explicit ecosystem anchor")
     options = dict(vars(args), anchor=args.anchor or args.workspace or Path.cwd())
+    if service:
+        if args.action != "rollback" or args.scope != "project":
+            raise GovernanceError("ambiguous_workspace", "Select project rollback for this work context")
+        # An explicit --anchor identifies an ecosystem onboarding. Without it
+        # the ecosystem only routes the writer to an adopted standalone project.
+        if not args.anchor:
+            options.update(anchor=args.workspace or service.workspace, ecosystem=None)
     aliases = {}
     for value in args.alias:
         name, sep, raw = value.partition("=")
@@ -64,4 +71,4 @@ def dispatch(args):
         from aag.interfaces.mcp import probe_window
 
         probe = probe_window
-    return onboard(options, probe=probe)
+    return onboard(options, probe=probe, service=service)

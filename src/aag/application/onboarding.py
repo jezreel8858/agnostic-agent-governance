@@ -53,10 +53,16 @@ class Onboarding:
             require(o.get("authorize"), "operator_authorization_required", "Obtain a separate operator decision")
         if self.action == "rollback":
             with self.files.lock():
+                require(self.files.read(self.paths.config_file) == self.raw,
+                        "onboarding_changed", "Refresh settings")
                 restored, conflicts = self.files.rollback(
-                    o["run_id"], validate_restore=self.modules.validate_restore if self.modules else None)
+                    o["run_id"], validate_restore=self.modules.validate_restore if self.modules else None,
+                    native_only=bool(o.get("work_context")))
+            details = {}
+            if conflicts and "agent_binding" in self.files.record:
+                details = self.modules.recovery(self.files.rollback_error or "rollback_conflict")
             return _result("rollback", "incomplete" if conflicts else "rolled_back", o["run_id"],
-                           restored, conflicts)
+                           restored, conflicts, **details)
         selection_path = self.paths.state / "onboarding-selections" / (self.files.binding + ".json")
         stored = self.files.read(selection_path)
         prior = json.loads(stored)["skills"] if stored else []
@@ -270,6 +276,7 @@ class Onboarding:
 
     def _apply(self, plan):
         if self.modules:
+            self.modules.check_pending()
             self.modules.recheck()
         self.files.recheck()
         run_id = self.files.start(plan["plan_digest"])
@@ -287,8 +294,9 @@ class Onboarding:
             self.files.verify_targets()
             self.files.finish("applied")
         except (OSError, ValueError, RuntimeError) as exc:
-            return _result("apply", "incomplete", run_id, changed, [getattr(exc, "code", "write_failed")],
-                           generation=generation)
+            error = getattr(exc, "code", "write_failed")
+            details = self.modules.recovery(error) if self.modules else {}
+            return _result("apply", "incomplete", run_id, changed, [error], generation=generation, **details)
         return _result("apply", "applied", run_id, changed, [], generation=generation)
 
     def _verify(self, plan):

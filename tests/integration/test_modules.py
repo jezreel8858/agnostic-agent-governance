@@ -504,3 +504,103 @@ def test_connection_cannot_gain_a_group_while_opening_selection(service, tmp_pat
 
     monkeypatch.setattr(svc, "modules", changed)
     asyncio.run(call(server, "module_read", "module_settings_changed"))
+
+
+@pytest.mark.parametrize("unrelated", ["hotfix", "java-architecture"])
+def test_new_host_only_reads_selected_agents_and_dependencies(service, tmp_path, monkeypatch, unrelated):
+    from aag.adapters.storage.modules import Library
+
+    root = private_manifest(tmp_path)
+    install(service, root)
+    apply(service, "enable", selectors=["team-java/" + unrelated])
+    (root / (unrelated + ".json")).write_bytes(b"{}")
+    apply(service, "enable", selectors=[REVIEWER])
+    selection = service.modules("project").paths["project"]
+    pins = json.loads(selection.read_bytes())["pins"]
+    reads = []
+    body = Library.body
+
+    def observed(lib, key):
+        reads.append(key)
+        return body(lib, key)
+
+    monkeypatch.setattr(Library, "body", observed)
+    for hosts in (["codex"], ["codex", "copilot-cli"]):
+        reads.clear()
+        published = apply(service, "enable", selectors=[REVIEWER], host=hosts)
+        assert reads == ["aag-reviewer"] * 3  # preview, confirmation and pre-publication check
+        assert unrelated in published["retained"] and len(published["hosts"]) == len(hosts)
+        assert all(Path(row["path"]).is_file() for row in published["hosts"])
+    shared = service.workspace / ".github/agents/aag-reviewer.agent.md"
+    original = shared.stat().st_ino
+    reads.clear()
+    report = apply(service, "enable", host=[*hosts, "copilot-jetbrains", "copilot-vscode"])
+    assert not reads and all(c["kind"] == "selection" for c in report["changes"])
+    assert shared.stat().st_ino == original and json.loads(selection.read_bytes())["pins"] == pins
+    assert service.modules().read(doctor=True)["failures"]["team-java"] == "module_changed"
+
+
+@pytest.mark.parametrize("damage", ["java-review", "team-practices", "hotfix"])
+def test_new_host_checks_all_agents_with_transitive_dependencies(service, tmp_path, damage):
+    root = private_manifest(tmp_path, **{"java-review": {"requires": ["team-practices"]},
+                                         "team-practices": {"requires": ["hotfix"]}})
+    install(service, root)
+    apply(service, "enable", selectors=["team-java/java-review", REVIEWER])
+    (root / (damage + ".json")).write_bytes(b"{}")
+    with pytest.raises(GovernanceError) as denied:
+        service.modules("project").change("enable", selectors=[REVIEWER], host=["codex"])
+    assert denied.value.code == "module_changed"
+    assert not (service.workspace / ".codex").exists()
+
+
+def test_rollback_preview_pins_inherited_selection(service):
+    apply(service, "enable", scope="user", profile="essential")
+    run = apply(service, "enable", profile="development")["run_id"]
+    before = service.modules("project").change("rollback", run_id=run)
+    apply(service, "enable", scope="user", profile="engineering")
+    after = service.modules("project").change("rollback", run_id=run)
+    assert before["plan_digest"] != after["plan_digest"]
+    assert after["effective"]["source"] == "user" and after["effective"]["profile"] == "engineering"
+    with pytest.raises(GovernanceError) as stale:
+        service.modules("project").change("rollback", run_id=run, confirm=before["plan_digest"])
+    assert stale.value.code == "module_preview_changed"
+    assert service.modules().read()["profile"] == "development"
+    apply(service, "rollback", run_id=run)
+    assert len(service.modules().read()["enabled"]) == 28
+
+
+@pytest.mark.parametrize("fault", ["body", "manifest", "source", "capability", "restricted", "revoked", "valid"])
+def test_project_rollback_rechecks_personal_fallback(service, tmp_path, fault):
+    config = tmp_path / "operator.toml"
+    config.write_bytes(b'[mcp]\ncapabilities=["tasks","modules"]')
+    svc = GovernanceService(service.workspace, tmp_path / "state", config)
+    root = private_manifest(tmp_path, **{"java-review": {"requires": ["team-practices"]},
+                                       "team-practices": {"capabilities": ["tasks"]}})
+    imported = apply(svc, "import", scope="user", source=root)
+    apply(svc, "approve", scope="user", module="team-java", digest=imported["inspection"]["digest"])
+    apply(svc, "enable", scope="user", selectors=["team-java/java-review"])
+    run = apply(svc, "enable", profile="essential")["run_id"]
+    preview = svc.modules("project").change("rollback", run_id=run)
+    current = svc.modules("project").paths["project"]
+    original = current.read_bytes()
+    if fault == "body":
+        (root / "team-practices.json").write_bytes(b"{}")
+    elif fault == "manifest":
+        (root / "manifest.json").unlink()
+    elif fault == "source":
+        root.rename(root.with_name("unavailable"))
+    elif fault == "capability":
+        config.write_bytes(b'[mcp]\ncapabilities=["modules"]')
+    elif fault == "restricted":
+        config.write_bytes(b'[mcp]\ncapabilities=["tasks","modules"]\n[modules]\nallowed=["aag-agents"]')
+    elif fault == "revoked":
+        apply(svc, "revoke", scope="user", module="team-java")
+    else:
+        (root / "hotfix.json").write_bytes(b"{}")  # not part of the effective selection
+        restored = svc.modules("project").change("rollback", run_id=run, confirm=preview["plan_digest"])
+        assert restored["status"] == "rolled_back" and not current.exists()
+        assert svc.modules().read("java-review")["source"] == "user"
+        return
+    with pytest.raises(GovernanceError):
+        svc.modules("project").change("rollback", run_id=run, confirm=preview["plan_digest"])
+    assert current.read_bytes() == original and svc.modules().read()["profile"] == "essential"
