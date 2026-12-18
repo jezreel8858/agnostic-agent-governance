@@ -27,15 +27,16 @@ def template(catalog):
             "agent": "A", "cases": {name: blank() for name in CORPUS["cases"]}}
 
 
-async def fixture(*, serve=False):
+async def fixture(*, serve=False, discovery=False):
     from aag.application.service import parallel_runtime
     from aag.interfaces.mcp import create_server
     from scripts.discovery_check import prepare
 
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp).resolve()
+        profile = [*CORPUS["profile"], "collaboration"] if discovery else CORPUS["profile"]
         paths, options, _ = prepare(root / "fixture", CORPUS["projects"],
-                                    capabilities=CORPUS["profile"], ecosystem=True)
+                                    capabilities=profile, ecosystem=True)
         assert options["window"] == CORPUS["window"]
         # Pin the synthetic inventory even when the real MCP client offers roots.
         inventory = root / "folders.json"
@@ -154,10 +155,12 @@ def main():
     action.add_argument("--template", action="store_true")
     action.add_argument("--serve", action="store_true",
                         help="Run the disposable two-project scenario over stdio until disconnect")
+    action.add_argument("--serve-discovery", action="store_true",
+                        help="Serve the isolated IDE pilot with plan discovery enabled")
     action.add_argument("--compare", type=Path, nargs=2)
     args = parser.parse_args()
-    if args.serve:
-        asyncio.run(fixture(serve=True))
+    if args.serve or args.serve_discovery:
+        asyncio.run(fixture(serve=True, discovery=args.serve_discovery))
         return
     report = asyncio.run(fixture()) if args.template else compare(
         *(json.loads(path.read_bytes().decode("utf-8-sig")) for path in args.compare)

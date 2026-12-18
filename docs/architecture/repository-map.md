@@ -39,6 +39,7 @@ O AAG é um monólito modular em um pacote Python. Altere o componente responsá
 | `examples/` | Projetos pequenos, sem credenciais, que demonstram operações permitidas e negadas. |
 | `benchmarks/` | Medições reproduzíveis do núcleo, separadas de avaliações comportamentais de modelos. |
 | `benchmarks/startup.py`, `startup_phases.py`, `schema_cost.py`, `context_matrix.py` e `mcp_agents.py` | Partida stdio, fases instrumentadas, comparação pareada de contratos, matriz de contexto e registros anônimos de avaliação. |
+| `benchmarks/progressive_client.py` e `progressive.py` | Consumidor sintético e comparação de descoberta por conexão MCP stdio, sem dependência no runtime. |
 | `scripts/` | Ferramentas de manutenção do repositório. Nenhuma lógica de runtime indispensável deve ficar aqui. |
 | `scripts/release.py` e `scripts/publish.py` | Identidade, conferência e promoção em `.github/workflows/release.yml`. Política no [guia de release](../how-to/releases.md). |
 | `scripts/build_offline_kit.py` e `scripts/install.py` | Preparação dos ZIPs e bootstrap autônomo. `scripts/distribution_check.py` e `install_check.py` exercitam artefatos fora do checkout. |

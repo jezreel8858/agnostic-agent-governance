@@ -107,6 +107,7 @@ jobs:
         if: matrix.python == '3.13' && runner.os == 'Linux'
         run: |
           python -B -m benchmarks.context_matrix --smoke > "$RUNNER_TEMP/context.json"
+          python -B -m benchmarks.progressive --revision "${{ github.sha }}" > "$RUNNER_TEMP/progressive.json"
           python -B -m benchmarks.mcp_agents --template
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.python == '3.13' && runner.os != 'macOS'
@@ -116,6 +117,7 @@ jobs:
           path: |
             ${{ runner.temp }}/startup.json
             ${{ runner.temp }}/context.json
+            ${{ runner.temp }}/progressive.json
       - name: Run complete test suite on Actions
         run: python -m pytest -q
       - name: Smoke pure policy benchmark
