@@ -95,8 +95,9 @@ async def journey(client, window, bound, target):
     assert project["context"]["inventory_generation"] == inventory["generation"]
     assert project["context"]["window"] == window
     if client.available("pending"):
-        result = await pending(client, project, bound=bound)
-        assert not result.isError, result.structuredContent["error"]
+        result, project = await pending(client, project, bound=bound)
+        if result.isError:
+            raise RuntimeError(result.structuredContent["error"])
         assert not result.structuredContent.get("result", result.structuredContent)["items"]
     if client.available("plan_list"):
         plans = client.select("plan_list")

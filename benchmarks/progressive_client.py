@@ -164,33 +164,35 @@ def project_inputs(contract, row):
 
 
 async def pending(client, original, *, bound):
-    """The sole automatic retry is a recoverable inventory read for this exact project."""
+    """Return the read and its exact selection, or no selection on failure. Retry at most once."""
     contract = client.select("pending")
     arguments = project_inputs(contract, original)
     result = await client.call(contract, arguments)
     if not result.isError:
-        return result
+        return result, original
     error = result.structuredContent["error"]
     previous = original["context"]
     if (error["code"] != "inventory_conflict" or error["operator_action_required"]
             or "workspace_inventory" not in error["remediation"] or "work_id" in previous):
-        return result
+        return result, None
     scope = {} if bound else {"window": previous["window"]}
     observed = await client.call(client.select("workspace_inventory"), {"observe": "auto", **scope})
     if observed.isError:
-        return observed
+        return observed, None
     inventory = observed.structuredContent
     if (inventory["suspended"] or inventory["window"] != previous["window"]
             or inventory["generation"] <= previous["inventory_generation"]):
-        return result
+        return result, None
     matches = [row for row in inventory["projects"]
                if row.get("project_ref") == previous["project_ref"]]
     expected = {**previous, "inventory_generation": inventory["generation"]}
     if (len(matches) != 1 or matches[0].get("project_id") != original["project_id"]
             or matches[0].get("context") != expected):
-        return result
+        return result, None
     client.counts["recoveries"] += 1
-    return await client.call(contract, {**arguments, "work_context": matches[0]["context"]})
+    selected = matches[0]
+    retry = await client.call(contract, project_inputs(contract, selected))
+    return retry, None if retry.isError else selected
 
 
 async def demands(client, window):

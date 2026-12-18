@@ -848,8 +848,22 @@ demanda nas 36 conexões. A redução agregada do consumidor foi de 4,38% em
 Após preservar a ordem de `tools/list` no retorno a `full`, a revisão
 `f8676a0f45bb94b3c486b392d8fea304e9a3e860` passou pelos 12 pares com
 `--empty` (ensaio `936470ff2010…`). Foram 96 chamadas por modo, sem
-`status` nem criação para sondar acesso. As reduções por perfil permaneceram
-iguais. O [teste do piloto](../tests/integration/test_progressive_mcp.py)
+`status` nem criação para sondar acesso. Com a lista vazia, o consumidor
+sintético recebeu menos bytes nos dois modos. A economia absoluta foi a
+mesma, mas passou a representar uma parcela maior do total em `full`.
+Cada linha soma uma repetição das quatro configurações de janela e projeto
+por perfil, incluindo os ciclos frio e aquecido no ambiente descrito acima.
+
+| Perfil | Bytes poupados em cada cenário | Com demanda | Lista vazia |
+| --- | ---: | ---: | ---: |
+| `parallel` | 1.704 | 4,38% | 4,83% |
+| `operations` | 22.060 | 32,29% | 34,07% |
+| Completo | 113.098 | 61,96% | 63,19% |
+
+O catálogo e o tráfego MCP foram iguais entre `full` e `progressive` em
+cada par. O ensaio não mede contexto efetivo do modelo, tokens ou créditos.
+
+O [teste do piloto](../tests/integration/test_progressive_mcp.py)
 também compara as definições e a ordem após o fallback com uma nova
 listagem independente da seleção inicial.
 

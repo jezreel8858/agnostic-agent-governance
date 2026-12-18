@@ -1,6 +1,7 @@
 """Failure controls at the SDK boundary. No language model or remote account."""
 
 import asyncio
+from copy import deepcopy
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -10,7 +11,7 @@ pytest.importorskip("mcp")
 
 from mcp import types
 
-from benchmarks.progressive import compare
+from benchmarks.progressive import compare, journey
 from benchmarks.progressive_client import Discovery, pending
 
 HELLO = SimpleNamespace(protocolVersion="2025-11-25", instructions="Read only.")
@@ -107,8 +108,28 @@ def test_full_without_search_or_with_unavailable_metadata(mode, description):
     asyncio.run(exercise())
 
 
+def test_pending_without_conflict_keeps_the_original_selection():
+    async def exercise():
+        sdk = AsyncMock()
+        sdk.list_tools.return_value = page(tool("pending"))
+        sdk.call_tool.return_value = response({"items": []})
+        client = Discovery("progressive")
+        await client.load(sdk, HELLO, capabilities=GROUPS, window=None)
+        row = {"project_id": "project", "project_ref": "ref",
+               "context": {"window": "left", "project_ref": "ref", "inventory_generation": 2}}
+        result, selected = await pending(client, row, bound=False)
+        assert result is sdk.call_tool.return_value and selected is row
+        sdk.call_tool.assert_awaited_once_with(
+            "pending", {"work_context": row["context"], "project_ref": "ref"}
+        )
+        assert client.counts["recoveries"] == 0
+
+    asyncio.run(exercise())
+
+
 @pytest.mark.parametrize("change", [
-    "same", "generation", "window", "ref", "project", "ambiguous", "suspended", "again",
+    "same", "generation", "stale_context", "window", "ref", "project", "removed", "ambiguous",
+    "suspended", "inventory_error", "again", "retry_error",
 ])
 def test_bounded_inventory_retry_never_switches_scope(change):
     old = {"window": "left", "project_ref": "ref", "inventory_generation": 2}
@@ -118,35 +139,84 @@ def test_bounded_inventory_retry_never_switches_scope(change):
     inventory = {"projects": [current], "window": "left", "generation": 3, "suspended": False}
     if change == "generation":
         inventory["generation"] = new["inventory_generation"] = 2
+    elif change == "stale_context":
+        new["inventory_generation"] = 2
     elif change == "ref":
         current["project_ref"] = new["project_ref"] = "different"
     elif change == "window":
         inventory["window"] = new["window"] = "right"
     elif change == "project":
         current["project_id"] = "other"
+    elif change == "removed":
+        inventory["projects"].clear()
     elif change == "ambiguous":
         inventory["projects"].append(current)
     elif change == "suspended":
         inventory["suspended"] = True
     conflict = response({"error": {"code": "inventory_conflict", "operator_action_required": False,
                                     "remediation": "Reread workspace_inventory once."}}, error=True)
+    observed = (response({"error": {"code": "window_mismatch"}}, error=True)
+                if change == "inventory_error" else response(inventory))
+    retry = response({"items": []})
+    if change == "again":
+        retry = deepcopy(conflict)
+    elif change == "retry_error":
+        retry = response({"error": {"code": "work_context_required"}}, error=True)
 
     async def exercise():
         sdk = AsyncMock()
         sdk.list_tools.return_value = page(tool("pending"), tool("workspace_inventory"))
-        sdk.call_tool.side_effect = [conflict, response(inventory),
-                                     conflict if change == "again" else response({"items": []})]
+        sdk.call_tool.side_effect = [conflict, observed, retry]
         client = Discovery("progressive")
         await client.load(sdk, HELLO, capabilities=GROUPS, window=None)
-        result = await pending(client, row, bound=False)
+        before = deepcopy(row)
+        result, selected = await pending(client, row, bound=False)
+        assert row == before
         calls = [c.args for c in sdk.call_tool.await_args_list]
         assert calls[:2] == [("pending", {"work_context": old, "project_ref": "ref"}),
                              ("workspace_inventory", {"observe": "auto", "window": "left"})]
         assert result.isError == (change != "same")
-        if change in {"same", "again"}:
+        if change == "same":
+            assert selected is observed.structuredContent["projects"][0]
+        else:
+            assert selected is None
+        if change in {"same", "again", "retry_error"}:
+            assert result is retry
             assert calls[2:] == [("pending", {"work_context": new, "project_ref": "ref"})]
         else:
+            assert result is (observed if observed.isError else conflict)
             assert len(calls) == 2
+
+    asyncio.run(exercise())
+
+
+def test_journey_stops_with_the_retry_diagnostic_before_plan_list(monkeypatch):
+    def inventory(generation):
+        context = {"window": "left", "project_ref": "ref", "inventory_generation": generation}
+        row = {"alias": "A", "project_id": "project", "project_ref": "ref", "context": context}
+        return response({"window": "left", "projects": [row], "generation": generation,
+                         "suspended": False})
+
+    async def exercise():
+        monkeypatch.setattr("benchmarks.progressive.demands", AsyncMock(return_value=({}, None)))
+        sdk = AsyncMock()
+        sdk.list_tools.return_value = page(
+            tool("workspace_inventory"), tool("pending"), tool("plan_list")
+        )
+        conflict = {"code": "inventory_conflict", "operator_action_required": False,
+                    "remediation": "Reread workspace_inventory once."}
+        failure = {"code": "window_mismatch", "operator_action_required": True}
+        sdk.call_tool.side_effect = [
+            inventory(2), response({"error": conflict}, error=True),
+            inventory(3), response({"error": failure}, error=True),
+        ]
+        client = Discovery("progressive")
+        await client.load(sdk, HELLO, capabilities=[*GROUPS, "collaboration"], window=None)
+        with pytest.raises(RuntimeError) as diagnostic:
+            await journey(client, "left", False, "A")
+        assert diagnostic.value.args == (failure,)
+        assert [c["tool"] for c in client.calls] == ["workspace_inventory", "pending"] * 2
+        assert client.counts["recoveries"] == 1
 
     asyncio.run(exercise())
 
