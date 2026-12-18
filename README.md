@@ -189,6 +189,10 @@ homologação de uma sessão nativa. Confira a
 escolher a integração. O AAG não promete interceptar todas as ferramentas
 nativas de edição ou execução do host.
 
+O AAG publica as ferramentas do perfil autorizado. O host escolhe quando
+mostrar cada contrato ao modelo. Consulte a [descoberta por host e as opções
+de retorno ao catálogo completo](docs/reference/host-compatibility.md#descoberta-progressiva-por-host).
+
 ## Percursos de uso
 
 Escolha o guia correspondente à sua necessidade:

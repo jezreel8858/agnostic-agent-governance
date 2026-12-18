@@ -34,6 +34,17 @@ participantes. O [laboratório local](../examples/parallel/README.md) cobre Git,
 SQLite, CLI e MCP stdio. A [homologação por IDE](how-to/parallel-work.md#piloto-com-copilot)
 permanece pendente em IntelliJ IDEA e VS Code, inclusive o destino nativo.
 
+## Descoberta progressiva de ferramentas
+
+A [issue #30](https://github.com/jezreel8858/agnostic-agent-governance/issues/30)
+preserva o catálogo MCP autorizado e prioriza a seleção nativa de cada host.
+O [cliente de referência](../benchmarks/README.md#descoberta-progressiva-por-stdio)
+compara a entrega integral com contratos sob demanda na mesma jornada.
+A seleção é opcional e fica fora do runtime. O custo de transporte permanece
+e a vantagem para o consumidor depende do perfil. Continuam pendentes os
+[pilotos separados do Copilot](reference/host-compatibility.md#pilotos-de-descoberta-no-copilot)
+no IntelliJ IDEA e no VS Code, inclusive medições de contexto e consumo reais.
+
 ## Situação da versão 0.2.0
 
 A versão candidata reúne a fundação e as entregas abaixo, já integradas em

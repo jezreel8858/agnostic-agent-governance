@@ -713,6 +713,182 @@ Para cada par `(11, True)` e `(4, False)`, use
 descartável verificado. A fixture requer Git, o SDK e o compilador C# na
 máquina de teste.
 
+## Descoberta progressiva por stdio
+
+Para responder à [issue #30](https://github.com/jezreel8858/agnostic-agent-governance/issues/30),
+o [ensaio pareado](progressive.py) inicia servidores AAG reais com o SDK
+opcional e compara duas formas de apresentar o mesmo catálogo. O
+[cliente de referência](progressive_client.py) fica fora da instalação do AAG.
+É um teste mecânico de intenções explícitas. A precisão de busca de um modelo
+e o consumo de um provedor continuam sem medição.
+
+Use a raiz do checkout, Git no PATH e Python 3.12 ou 3.13 com o extra MCP.
+Grave os JSONs fora do projeto. O padrão faz um par por combinação. Com
+`--samples 3` a ordem dos modos alterna entre repetições. A opção
+`--empty` mantém as duas pastas e omite a criação inicial de uma demanda.
+Informe `--revision SHA` se o checkout não permitir `git rev-parse HEAD`.
+
+~~~bat
+set "PYTHONPATH=src"
+python -B -m benchmarks.mcp_catalog > "%TEMP%\aag-catalog.json"
+python -B -m benchmarks.progressive --samples 3 > "%TEMP%\aag-pairs.json"
+python -B -m benchmarks.progressive --empty > "%TEMP%\aag-empty.json"
+~~~
+
+~~~bash
+PYTHONPATH=src python -B -m benchmarks.mcp_catalog > /tmp/aag-catalog.json
+PYTHONPATH=src python -B -m benchmarks.progressive --samples 3 > /tmp/aag-pairs.json
+PYTHONPATH=src python -B -m benchmarks.progressive --empty > /tmp/aag-empty.json
+~~~
+
+### O que cruza cada fronteira
+
+1. **Servidor → cliente**. Ambos negociam MCP e recebem uma vez todas as
+   definições autorizadas. `catalog_bytes` mede a lista compacta de ferramentas
+   como na #26. `mcp.client_bytes` e `mcp.server_bytes` medem a reserialização
+   UTF-8 das mensagens JSON-RPC nas duas pontas do cliente SDK, com um LF por
+   mensagem. `mcp_bytes` soma ambas as direções, incluindo inicialização,
+   notificações, listagem, chamadas, respostas e `roots/list`. Não some
+   novamente instruções, catálogo ou conteúdo estruturado. É uma medição na
+   fronteira do SDK, sem captura dos pipes do sistema operacional.
+2. **Cliente → consumidor sintético**. Em `full` ficam disponíveis as
+   instruções e a lista integral. Em `progressive`, as mesmas instruções e
+   um índice nome → primeira frase da descrição. A seleção busca por nome
+   exato no material visível. Só depois recebe a definição integral localmente.
+   `exposure_bytes` soma instruções, índice, lista integral quando aplicável e
+   definições individuais entregues pela primeira vez. `first_exposure_bytes`
+   informa o acumulado até a resposta inicial. `consumer_bytes` acrescenta
+   as chamadas com nome e argumentos e os resultados estruturados, uma vez
+   por uso. O total de sessão soma os incrementos frio e aquecido. O índice
+   e as descrições reenviadas com os contratos contam pelo que foi entregue.
+   Não há RPC ou mensagem de modelo para a busca local no ensaio.
+3. **Contexto efetivo do modelo**. Indisponível (`model_context: null`).
+   Um host pode selecionar, resumir, manter ou retransmitir definições.
+4. **Consumo de provedor**. Indisponível (`provider_tokens` e
+   `provider_credits` nulos). Considere eventuais turnos extras de busca
+   antes de adotar a estratégia em um produto.
+
+O ensaio usa os dois projetos do [corpus v2](mcp-agent-corpus.json) e
+estende a sequência para incluir `status`, planos e retorno às demandas.
+A preparação cria a única demanda por API administrativa fora da medição
+quando solicitada pelo cenário. Em cada conexão a primeira leitura é `list`,
+montada pelo [leitor de variantes da #26](context_matrix.py). Com item,
+segue `status` pelo ID devolvido. Depois vêm inventário, seleção explícita
+de `repo-01`, pendências se habilitadas, `plan_list` se habilitada e nova
+lista de demandas. O ciclo aquecido reconstrói todos os argumentos e repete
+as leituras na mesma conexão. Compare as impressões digitais de catálogo,
+argumentos e respostas. Mudanças de perfil, protocolo, vínculo, definição
+ou resultado invalidam o par. Os testes de erros induzidos e fallback são
+[separados](../tests/integration/test_progressive_mcp.py) da jornada nominal.
+
+### Medições da AAG-30
+
+Base `02c8391b37282c13140554c093d94702431c779f`, ensaio
+`5696cf078efd38e7790aebbc7eefea6c94e9e1fd`. Windows 10 build 19045,
+Python 3.12.4, MCP 1.30.0, protocolo 2025-11-25, janela `pilot`, duas
+pastas Git temporárias e uma demanda. O JSON inclui revisão, SHA-256 do
+código AAG (`1c6b7e05ddb6…`), do ensaio (`9d9239f264da…`), do corpus
+(`90179f8cb3c7…`) e identidade do catálogo por configuração.
+
+| Perfil completo | Ferramentas | Catálogo base (B) | Após descrições (B) | Entrada antes e depois (B) |
+| --- | ---: | ---: | ---: | ---: |
+| Individual sem vínculo | 23 | 36.767 | 36.736 | 30.448 |
+| Individual vinculado | 23 | 37.559 | 37.388 | 29.891 |
+| Ecossistema sem vínculo | 26 | 40.890 | 40.859 | 33.742 |
+| Ecossistema vinculado | 26 | 41.630 | 41.459 | 33.133 |
+
+O prefixo das descrições distingue demandas, projetos, pendências e planos
+e indica quando há preparação, execução, consulta de estado ou reconciliação.
+O texto global passou a associar a primeira leitura explicitamente a demandas.
+O catálogo ficou 31 B menor sem vínculo e 171 B menor com vínculo. A comparação
+abaixo já usa as novas descrições nos dois modos.
+
+Cada linha resume três pares com bytes idênticos entre repetições. Ind e Eco
+indicam individual e ecossistema. Com e sem indicam vínculo da janela.
+`operations` acrescenta esse grupo a `parallel`. Eco inclui roteamento.
+Índice e contratos são os custos adicionais progressivos. As duas colunas
+de consumidor incluem as duas jornadas. A última coluna vale para ambos
+os modos. Todos os volumes estão em bytes.
+
+| Modo | Perfil | Ferramentas | Catálogo | Instruções | Índice | Contratos | Consumidor full | Consumidor progressive | Redução | MCP |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Ind sem | parallel | 3 | 4938 | 765 | 178 | 4583 | 9246 | 9069 | 177 | 15453 |
+| Ind com | parallel | 3 | 5118 | 894 | 178 | 4718 | 9419 | 9197 | 222 | 15630 |
+| Ind sem | operations | 8 | 11102 | 851 | 507 | 5573 | 16046 | 11024 | 5022 | 22809 |
+| Ind com | operations | 8 | 11400 | 1054 | 507 | 5742 | 16411 | 11260 | 5151 | 23178 |
+| Ind sem | full | 23 | 36736 | 1405 | 1797 | 8682 | 42742 | 16485 | 26257 | 49997 |
+| Ind com | full | 23 | 37388 | 1608 | 1797 | 8885 | 43461 | 16755 | 26706 | 50720 |
+| Eco sem | parallel | 5 | 5585 | 952 | 372 | 4583 | 10080 | 9450 | 630 | 16285 |
+| Eco com | parallel | 5 | 5765 | 953 | 372 | 4718 | 10125 | 9450 | 675 | 16334 |
+| Eco sem | operations | 10 | 12267 | 1038 | 701 | 5687 | 17820 | 11941 | 5879 | 24899 |
+| Eco com | operations | 10 | 12552 | 1113 | 701 | 5843 | 18044 | 12036 | 6008 | 25127 |
+| Eco sem | full | 26 | 40859 | 1592 | 2093 | 8910 | 47896 | 18040 | 29856 | 55781 |
+| Eco com | full | 26 | 41459 | 1667 | 2093 | 9087 | 48435 | 18156 | 30279 | 56324 |
+
+No último caso, a primeira leitura teve 9.636 B de instruções e definições
+expostas em vez de 43.126 B. O ciclo frio progressivo custou 15.502 B
+incluindo entradas e respostas. O aquecido acrescentou 2.654 B nos dois modos.
+Foram seis seleções locais por ciclo. No progressivo houve quatro cargas e
+dois reúsos no frio e seis reúsos no aquecido. O tráfego foi de 50.179 B e
+6.145 B respectivamente. As duas jornadas juntas produziram, por modo, oito
+processos Git, 34 aberturas SQLite de leitura, oito de leitura e escrita, 64
+aberturas de arquivo para leitura e 20 eventos de escrita ou abertura para
+escrita, incluindo locks. Não houve escrita SQL nem mudança detectada por
+tamanho e data na árvore. Os [contadores da #26](../scripts/discovery_check.py)
+abrangem o servidor durante a sessão, fora da preparação.
+
+Nos 36 pares houve 360 chamadas de ferramentas por modo, uma listagem por
+conexão, nenhuma descoberta MCP extra e uma invalidação por desconexão.
+Nenhum erro evitável, intervenção humana ou recuperação na sequência nominal.
+Os contadores de operações coincidiram em cada par. As leituras produziram
+os mesmos resultados. No progressivo foram 108 contratos carregados sob
+demanda nas 36 conexões. A redução agregada do consumidor foi de 4,38% em
+`parallel`, 32,29% em `operations` e 61,96% no perfil completo.
+
+Após preservar a ordem de `tools/list` no retorno a `full`, a revisão
+`f8676a0f45bb94b3c486b392d8fea304e9a3e860` passou pelos 12 pares com
+`--empty` (ensaio `936470ff2010…`). Foram 96 chamadas por modo, sem
+`status` nem criação para sondar acesso. As reduções por perfil permaneceram
+iguais. O [teste do piloto](../tests/integration/test_progressive_mcp.py)
+também compara as definições e a ordem após o fallback com uma nova
+listagem independente da seleção inicial.
+
+### Latência e decisão
+
+A preparação das duas fixtures levou 1.369 e 1.628 ms. O relatório separa
+configuração, criação do processo até `initialize`, listagem com construção
+do índice, execução instrumentada e duração até o fim da jornada. A primeira
+resposta útil é o resultado de `list`. No ciclo frio o relógio começa antes
+do processo e no aquecido começa na nova jornada. O encerramento fica fora.
+Abaixo, medianas em ms com intervalo mínimo–máximo das três amostras no
+ecossistema vinculado completo.
+
+| Fase | full | progressive |
+| --- | ---: | ---: |
+| Inicialização | 2560 [2548–2936] | 4167 [2581–4847] |
+| Descoberta | 40 [33–44] | 37 [36–68] |
+| Primeira resposta fria | 2629 [2613–3007] | 4284 [2642–4913] |
+| Execução fria | 747 [727–827] | 862 [759–1175] |
+| Jornada fria | 3409 [3349–3707] | 5410 [3376–5745] |
+| Primeira resposta aquecida | 23 [23–24] | 29 [23–36] |
+| Jornada aquecida | 659 [654–814] | 911 [733–977] |
+
+A latência piorou nesse recorte, com alta dispersão já na partida. Nos 36
+pares, as medianas das diferenças progressivo menos integral foram +7,4 ms
+até a primeira resposta fria, +31,7 ms na jornada fria e −8,7 ms na aquecida.
+Máquina compartilhada, instrumentação e poucas repetições limitam inferências.
+O CI confere os invariantes sem impor limiar de tempo.
+
+**Decisão**. Há benefício em bytes na camada do consumidor controlado,
+especialmente com operações e perfil completo. Mantenha o cliente opcional
+para reproduzir esse cenário. Com `parallel` individual a margem de 177 a
+222 B é pequena frente a uma possível troca adicional com o modelo. Preserve
+o fluxo simples. Não há ganho de transporte nem demonstração de ganho de
+latência, tokens ou créditos. Priorize a [descoberta nativa documentada e
+os pilotos por host](../docs/reference/host-compatibility.md#descoberta-progressiva-por-host).
+Para voltar ao catálogo integral, use o modo `full` do cliente ou chame
+`full()` na mesma conexão. Produção já publica o catálogo autorizado.
+
 ## Comparação de agentes no MCP
 
 O [corpus v2](mcp-agent-corpus.json) define três perguntas e os resultados

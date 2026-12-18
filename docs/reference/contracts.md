@@ -105,6 +105,51 @@ O validador da CLI recebe a representação JSON dos documentos. A leitura
 de YAML ocorre durante setup e sincronização. Os contratos anteriores de
 plano, orientação, retomada e resposta de tarefa permanecem inalterados.
 
+### Catálogo autorizado e exposição sob demanda
+
+O AAG mantém uma lista fixa das ferramentas habilitadas por instância. A
+[negociação MCP](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)
+define a revisão da conexão, independente do campo `schema_version` dos
+contratos AAG. O [SDK Python 1.30.0](https://github.com/modelcontextprotocol/python-sdk/blob/v1.30.0/src/mcp/shared/version.py)
+aceita as revisões [2024-11-05](https://modelcontextprotocol.io/specification/2024-11-05/server/tools),
+[2025-03-26](https://modelcontextprotocol.io/specification/2025-03-26/server/tools),
+[2025-06-18](https://modelcontextprotocol.io/specification/2025-06-18/server/tools)
+e [2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25/server/tools).
+Elas preveem `tools/list` paginável, `tools/call` e aviso de alteração
+`notifications/tools/list_changed` ligado à capacidade `tools.listChanged`.
+O ensaio stdio negociou 2025-11-25 e usou `structuredContent`. As versões
+anteriores não foram exercitadas nessa jornada.
+
+O servidor prepara as definições uma vez com os contratos v1 e a configuração
+ativa. A primeira frase descreve a finalidade da ferramenta para clientes
+que indexam descrições. A instrução inicial conserva a chamada de demandas
+e as restrições de edição. Nenhuma chamada desbloqueia novas ferramentas.
+Somente o host decide se o modelo recebe uma definição habilitada e quando.
+
+O [cliente de referência](../../benchmarks/progressive_client.py) recebe a
+listagem completa por conexão. No modo `progressive`, a intenção explícita
+seleciona um nome do índice e só então o consumidor recebe a definição integral.
+Em `full`, recebe todas. Na falta de descrições o cliente expõe a lista
+completa já validada. É possível fazer essa transição durante a conexão com
+`full()`. Uma listagem incompleta, ambígua ou invalidada exige nova descoberta.
+Uma ferramenta ausente continua ausente em ambos os modos.
+
+A identidade inclui revisão negociada, grupos, vínculo, instruções e catálogo.
+Cada listagem produz novos contratos imutáveis. Ao mudar o perfil, reconecte.
+Ao receber aviso de alteração, descarte a vista e solicite nova listagem fora
+do receptor de mensagens. Não execute com a anterior. O cliente não guarda
+contextos operacionais para reutilização. O `DiscoveryCache` do servidor
+continua dedicado às observações do workspace. A seleção local não aprova
+efeitos nem suprime as verificações atuais do servidor.
+
+A recuperação automática do exemplo cobre somente `pending` sobre um contexto
+de inventário com diagnóstico de releitura. Há no máximo uma releitura e uma
+repetição, ambas na seleção original. Janela, identidade e referência devem
+coincidir em um alvo único, com avanço apenas da geração do inventário.
+Um segundo conflito encerra a tentativa. Falhas de entrada, contexto de
+worktree, preparação persistente e execução incerta nunca acionam esse caminho.
+Confira os [limites por host](host-compatibility.md#descoberta-progressiva-por-host).
+
 ### Descoberta e recuperação pelo MCP
 
 **A ferramenta `work_context`** recebe `request`. Em servidor vinculado,
