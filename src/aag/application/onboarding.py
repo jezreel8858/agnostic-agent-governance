@@ -59,8 +59,15 @@ class Onboarding:
                     o["run_id"], validate_restore=self.modules.validate_restore if self.modules else None,
                     native_only=bool(o.get("work_context")))
             details = {}
-            if conflicts and "agent_binding" in self.files.record:
-                details = self.modules.recovery(self.files.rollback_error or "rollback_conflict")
+            if conflicts and self.files.has_module_changes():
+                error = self.files.rollback_error or "rollback_conflict"
+                if self.files.record["status"] == "applied":
+                    details = dict(error=error, remediation="Preserve external edits and check the original receipt.")
+                else:
+                    details = self.modules.recovery(error)
+                if error == "rollback_conflict":
+                    details["remediation"] = ("Undo the most recent operation on these paths first. "
+                                              "Preserve external edits and retry with the original run_id.")
             return _result("rollback", "incomplete" if conflicts else "rolled_back", o["run_id"],
                            restored, conflicts, **details)
         selection_path = self.paths.state / "onboarding-selections" / (self.files.binding + ".json")

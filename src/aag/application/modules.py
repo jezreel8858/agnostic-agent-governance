@@ -403,7 +403,7 @@ class Modules:
                                            enabled=state.get("resolved", {}))
 
         _, conflicts = self.files.rollback(run_id, preview=snapshot, validate_restore=describe)
-        pending = self.files.pending(self.paths[self.scope], touched=snapshot, exclude=run_id)
+        pending = self.files.pending(self.paths[self.scope], touched=snapshot, rollback=True)
         if pending:
             conflicts.append("module_recovery_required")
             report.update(pending=pending, remediation=self._guidance())
@@ -416,7 +416,7 @@ class Modules:
         if path not in selections and not agents:
             return
         touched = {Path(row["path"]) for row in self.files.record["files"] if not row.get("restored")}
-        require(not self.files.pending(path, touched=touched, exclude=self.files.record["run_id"]),
+        require(not self.files.pending(path, touched=touched, rollback=True),
                 "module_recovery_required", self._guidance())
         current, origin = self._state()
         state, source = self._state(selections)

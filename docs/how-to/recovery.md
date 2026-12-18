@@ -63,6 +63,23 @@ da operação original. O AAG não desfaz arquivos com uma reserva vencida.
    continuam disponíveis. Em caso de conflito, examine o arquivo e o
    proprietário com o operador antes de outra tentativa.
 
+Se o onboarding alterar arquivos e falhar ao gravar o recibo final,
+a CLI retorna `incomplete` com saída 1. Guarde o `run_id` e confira
+`error` e `recovery`. O diagnóstico pode mostrar o último estado
+confirmado, `partial`. Recupere esse recibo antes de repetir a aplicação.
+
+Desfaça operações sobre a mesma seleção em ordem inversa. Se o onboarding
+aplicou A e a CLI aplicou B, tentar desfazer A primeiro retorna
+`rollback_conflict` sem alterar arquivos ou criar uma pendência. Desfaça
+B com `modules rollback` e depois A com `onboard rollback`.
+
+Uma versão anterior podia deixar A como `incomplete` nessa tentativa.
+Ainda é possível desfazer B se ele alterou apenas a seleção, o recibo
+comprova a sucessão direta e os agentes já restaurados por A conservam
+conteúdo, identidade física e proprietário. A continua em `pending` até
+sua reversão. Se faltar essa evidência, preserve os recibos e reconcilie
+os arquivos com o operador.
+
 A substituição é atômica por arquivo. Uma interrupção durante a própria
 reversão pode exigir retomar o mesmo recibo. O AAG não garante a
 recuperação de um diário privado perdido.

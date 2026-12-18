@@ -1,17 +1,21 @@
 """Publication and recovery on real disposable checkouts and private runtimes."""
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
-from test_modules import REVIEWER, apply, private_manifest
+from test_modules import FLOW, REVIEWER, apply, private_manifest
 from test_onboarding import session as session
 from test_parallel_scenario import binding, create, participant, request, reserved, setup
 from test_parallel_worktrees import git
 
 from aag.adapters import worktrees
+from aag.adapters.storage import onboarding
 from aag.adapters.storage.onboarding import OnboardingFiles
 from aag.application.service import Ecosystem, GovernanceService, initialize_project
+from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
 from aag.interfaces.cli import main
 
@@ -462,3 +466,210 @@ def test_host_activation_checks_unrequested_private_agent(tmp_path, fault):
         assert "hotfix" in result["retained"]
         return
     assert not (workspace / ".codex").exists()
+
+
+def project_commands(session, host):
+    run, publish, home, workspace, tools = session
+    opts = dict(flags=["--home", tools, "--user-home", home, "--host", host, "--scope", "project"])
+    publish(run("plan", **opts), **opts)
+    config = tools / "config/config.toml"
+    return opts, ["--config", config, "--workspace", workspace, "modules"], tools / "runtime/state"
+
+
+def module_change(capsys, command, action, *arguments):
+    args = [*command, action, "--scope", "project", *arguments]
+    plan = cli(capsys, args)
+    return cli(capsys, [*args, "--confirm", plan["plan_digest"]])
+
+
+def restarted_doctor(command, status=0):
+    result = subprocess.run([sys.executable, "-m", "aag", *command, "doctor", "--scope", "project"],
+                            capture_output=True)
+    assert result.returncode == status, result.stderr
+    return json.loads(result.stdout)
+
+
+def publication_snapshot(state, agents):
+    files = [p for folder in ("onboarding/runs", "onboarding/owners", "modules")
+             for p in (state / folder).rglob("*") if p.is_file()]
+    return {p: (p.stat().st_ino, p.read_bytes()) if p.exists() else None for p in files + agents}
+
+
+@pytest.mark.parametrize("host", ["codex", "copilot-jetbrains", None])
+def test_out_of_order_onboarding_has_no_effect(session, capsys, host):
+    run, publish, *_ = session
+    opts, command, state = project_commands(session, host or "codex")
+    agents = []
+    if host:
+        installed = module_change(capsys, command, "enable", "--host", host, REVIEWER)
+        target = Path(installed["hosts"][0]["path"])
+        agents.append(target)
+        original = target.read_bytes()
+    flags = ["--module-profile", "essential" if host else "development"]
+    first = publish(run("plan", *flags, **opts), *flags, **opts)
+    assert not any(p.exists() for p in agents)
+    second = module_change(capsys, command, "enable", *([FLOW] if host else ["--module-profile", "engineering"]))
+    selection = cli(capsys, [*command, "list"])
+    if host:
+        assert [row["reference"] for row in selection["enabled"]] == [FLOW]
+    else:
+        assert selection["profile"] == "engineering" and not selection["hosts"]
+    undo = ["--run-id", first["run_id"], "--authorize"]
+    previous = publication_snapshot(state, agents)
+    for _ in range(2):
+        refused = run("rollback", *undo, status=1, **opts)
+        assert refused["status"] == "incomplete" and not refused["changed"]
+        assert publication_snapshot(state, agents) == previous
+        assert refused["error"] == "rollback_conflict" and "most recent" in refused["remediation"]
+        assert "recovery" not in refused
+        assert cli(capsys, [*command, "list"]) == selection
+        assert not cli(capsys, [*command, "doctor"]).get("pending")
+    assert not restarted_doctor(command).get("pending")
+    assert not cli(capsys, [*command, "enable", "--scope", "project", "--module-profile", "essential"])["conflicts"]
+    module_change(capsys, command, "rollback", "--run-id", second["run_id"])
+    assert cli(capsys, [*command, "list"])["profile"] == flags[-1]
+    assert run("rollback", *undo, **opts)["status"] == "rolled_back"
+    if host:
+        assert target.read_bytes() == original
+        module_change(capsys, command, "rollback", "--run-id", installed["run_id"])
+        assert not target.exists()
+    assert cli(capsys, [*command, "list"])["source"] == "default"
+
+
+@pytest.mark.parametrize("remove", [True, False])
+def test_final_receipt_failure_is_recoverable(session, capsys, monkeypatch, remove):
+    run, publish, *_ = session
+    opts, command, state = project_commands(session, "codex")
+    initial = [REVIEWER] if remove else ["--module-profile", "essential"]
+    installed = module_change(capsys, command, "enable", "--host", "codex", *initial)
+    selection, = (state / "modules").glob("*.json")
+    previous = selection.read_bytes()
+    flags = ["--module-profile", "essential" if remove else "specialists"]
+    plan = run("plan", *flags, **opts)
+    agents = [Path(row["path"]) for row in plan["changes"] if row["kind"] == "agent"]
+    assert len(agents) == (1 if remove else 9)
+    original = {p: p.read_bytes() if p.exists() else None for p in agents}
+    failures = []
+    replace, write = Path.replace, onboarding._write
+
+    def fail_final(path, data):
+        if path.name == "receipt.json" and json.loads(data)["status"] == "applied":
+            failures.append(path)
+            raise OSError(28, "No space left on device")
+
+    def at_replace(temp, path):
+        fail_final(path, temp.read_bytes())
+        return replace(temp, path)
+
+    def before_staging(path, data, *args, **kwargs):
+        fail_final(path, data)
+        return write(path, data, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        if remove:
+            patch.setattr(Path, "replace", at_replace)
+        else:
+            patch.setattr(onboarding, "_write", before_staging)
+        result = publish(plan, *flags, status=1, **opts)
+    receipt, = failures
+    validate("onboarding_result", result)
+    assert result["status"] == "incomplete" and result["error"] == "write_failed"
+    assert result["conflicts"] == ["write_failed"] and result["remediation"]
+    assert result["run_id"] == result["recovery"]["run_id"] == receipt.parent.name
+    assert result["recovery"]["status"] == json.loads(receipt.read_bytes())["status"] == "partial"
+    assert all(p.exists() != remove and result["changed"].count(str(p)) == 1 for p in agents)
+    assert selection.read_bytes() != previous
+    assert restarted_doctor(command, 1)["pending"] == [result["recovery"]]
+    blocked = cli(capsys, [*command, "enable", "--scope", "project", "--module-profile", "essential"], 1)
+    assert "module_recovery_required" in blocked["conflicts"]
+    undo = ["--authorize", "--run-id", result["run_id"]]
+    assert run("rollback", *undo, **opts)["status"] == "rolled_back"
+    assert selection.read_bytes() == previous
+    assert {p: p.read_bytes() if p.exists() else None for p in agents} == original
+    restored = publication_snapshot(state, agents)
+    assert not run("rollback", *undo, **opts)["changed"]
+    assert publication_snapshot(state, agents) == restored
+    assert not cli(capsys, [*command, "doctor"]).get("pending")
+    module_change(capsys, command, "rollback", "--run-id", installed["run_id"])
+    assert not selection.exists() and not any(p.exists() for p in agents)
+
+
+@pytest.mark.parametrize("native", [True, False])
+def test_legacy_out_of_order_receipt_only_allows_proven_successor_undo(session, capsys, monkeypatch, native):
+    run, publish, *_ = session
+    opts, command, state = project_commands(session, "codex")
+    if native:
+        installed = module_change(capsys, command, "enable", "--host", "codex", REVIEWER)
+        target = Path(installed["hosts"][0]["path"])
+        original = target.read_bytes()
+    flags = ["--module-profile", "essential" if native else "development"]
+    first = publish(run("plan", *flags, **opts), *flags, **opts)
+    second = module_change(capsys, command, "enable", *([FLOW] if native else ["--module-profile", "engineering"]))
+    undo = ["--authorize", "--run-id", first["run_id"]]
+    restore = OnboardingFiles._restore
+
+    def legacy(files, run_id, reconcile, preview):
+        # Reproduce the old journal with real backups, owners and physical identities.
+        return ([], []) if preview is not None else restore(files, run_id, reconcile, preview)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(OnboardingFiles, "_restore", legacy)
+        assert run("rollback", *undo, status=1, **opts)["status"] == "incomplete"
+    pending, = restarted_doctor(command, 1)["pending"]
+    assert pending["status"] == "incomplete" and pending["run_id"] == first["run_id"]
+    if native:
+        assert target.read_bytes() == original
+    blocked = cli(capsys, [*command, "enable", "--scope", "project", "--module-profile", "essential"], 1)
+    assert "module_recovery_required" in blocked["conflicts"]
+    retry = run("rollback", *undo, status=1, **opts)
+    assert not retry["changed"] and "most recent" in retry["remediation"]
+    if native:
+        args = [*command, "rollback", "--scope", "project", "--run-id", second["run_id"]]
+        preview = cli(capsys, args)
+        target.write_bytes(b"external")
+        assert cli(capsys, [*args, "--confirm", preview["plan_digest"]], 2) == "module_preview_changed"
+        assert "module_recovery_required" in cli(capsys, args, 1)["conflicts"]
+        assert target.read_bytes() == b"external"
+        target.write_bytes(original)
+    module_change(capsys, command, "rollback", "--run-id", second["run_id"])
+    assert cli(capsys, [*command, "doctor"], 1)["pending"] == [pending]
+    assert run("rollback", *undo, **opts)["status"] == "rolled_back"
+    assert not cli(capsys, [*command, "doctor"]).get("pending")
+    if native:
+        assert target.read_bytes() == original
+        module_change(capsys, command, "rollback", "--run-id", installed["run_id"])
+    for result in (first, second):
+        receipt = state / "onboarding/runs" / result["run_id"] / "receipt.json"
+        assert json.loads(receipt.read_bytes())["status"] == "rolled_back"
+
+
+@pytest.mark.parametrize("same_bytes", [True, False])
+def test_onboarding_validates_all_agents_before_first_restore(session, capsys, same_bytes):
+    run, publish, *_ = session
+    opts, command, state = project_commands(session, "codex")
+    module_change(capsys, command, "enable", "--host", "codex", "--module-profile", "essential")
+    flags = ["--module-profile", "specialists"]
+    plan = run("plan", *flags, **opts)
+    result = publish(plan, *flags, **opts)
+    agents = [Path(row["path"]) for row in plan["changes"] if row["kind"] == "agent"]
+    target = agents[0]  # Reversed last.
+    replacement = target.with_suffix(".other")
+    replacement.write_bytes(target.read_bytes() if same_bytes else b"external")
+    replacement.replace(target)
+    before = publication_snapshot(state, agents)
+    refused = run("rollback", "--authorize", "--run-id", result["run_id"], status=1, **opts)
+    assert refused["conflicts"] == [str(target)] and not refused["changed"]
+    assert publication_snapshot(state, agents) == before
+    assert not cli(capsys, [*command, "doctor"]).get("pending")
+
+
+def test_module_rollback_rehearses_only_the_managed_mcp_entry(session):
+    run, publish, home, *_ = session
+    config = home / "mcp.json"
+    before = b'{"servers":{"legacy":{"command":"other"}}}'
+    config.write_bytes(before)
+    flags = ["--module-profile", "development"]
+    operation = publish(run("plan", *flags), *flags)
+    config.write_bytes(config.read_bytes().replace(b"other", b"edited"))
+    assert run("rollback", "--run-id", operation["run_id"], "--authorize")["status"] == "rolled_back"
+    assert config.read_bytes() == before.replace(b"other", b"edited")
