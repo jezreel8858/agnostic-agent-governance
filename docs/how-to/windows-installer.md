@@ -1,6 +1,7 @@
 # Instalar o AAG no Windows x64
 
-**Em desenvolvimento.** A release 0.2.0 publicada não contém este EXE.
+**Em desenvolvimento.** A versão 0.2.0 foi publicada sem este EXE.
+O perfil `standard` da versão 0.3.0 também exclui o instalador.
 Os arquivos de teste do Actions são de desenvolvimento, sem assinatura de
 produção. Use-os somente em equipamento de ensaio autorizado. Quando houver
 uma release com instalador, a origem oficial será a seção

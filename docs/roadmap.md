@@ -1,8 +1,14 @@
 # Estado e evolução
 
-## Após 0.2.0 — AAG-Onboarding
+## Versão 0.3.0 — Preparação e uso na IDE
 
-A experiência em desenvolvimento começa com uma skill autônoma.
+A versão 0.3.0 reúne a inicialização guiada, os contratos e diagnósticos
+MCP, o trabalho em worktrees e os módulos opcionais. Consulte o
+[changelog](../CHANGELOG.md) para as mudanças e o [guia de release](how-to/releases.md)
+para as etapas de publicação. Confirme a disponibilidade da versão no
+canal aprovado antes de iniciar o piloto.
+
+A experiência começa com uma skill autônoma.
 O [ADR 0015](architecture/decisions/0015-onboarding.md) separa interação,
 prévia determinística, projeções e contexto persistente. O [piloto real](how-to/onboarding-pilot.md)
 deve medir intervenções manuais, descoberta pelo cliente e retomada em chat
@@ -56,7 +62,7 @@ qualidade com telemetria dos provedores.
 
 ## Situação da versão 0.2.0
 
-A versão candidata reúne a fundação e as entregas abaixo, já integradas em
+A versão 0.2.0 reúne a fundação e as entregas abaixo, já integradas em
 `develop` e promovidas a `main` pelo
 [PR #20](https://github.com/jezreel8858/agnostic-agent-governance/pull/20).
 A [matriz Foundation quality de main@d9928f5](https://github.com/jezreel8858/agnostic-agent-governance/actions/runs/49730981278)
@@ -70,7 +76,7 @@ posteriores nem a uma publicação oficial.
 | AAG-Evolution | Integrado ([PR #15](https://github.com/jezreel8858/agnostic-agent-governance/pull/15)); [continuidade de engenharia](how-to/evolution.md). |
 | AAG-Parallel | Integrado ([PR #17](https://github.com/jezreel8858/agnostic-agent-governance/pull/17)); [demandas e worktrees](how-to/parallel-work.md). |
 | AAG-Distribution | Integrado ([PR #19](https://github.com/jezreel8858/agnostic-agent-governance/pull/19)); [instalação e kits](how-to/installation.md). |
-| Primeira release oficial | Pendente de verificação das proteções efetivas, tag assinada e publicação autorizada segundo o [guia](how-to/releases.md). |
+| Primeira release oficial | A [v0.2.0](https://github.com/jezreel8858/agnostic-agent-governance/releases/tag/v0.2.0) teve os 11 jobs de [publicação](https://github.com/jezreel8858/agnostic-agent-governance/actions/runs/49742647116) aprovados, incluindo PyPI e GitHub Releases. |
 | Piloto corporativo | Pendente: instalação real, Copilot IntelliJ/VS Code, descoberta, retomada e destino da edição nativa. |
 | AAG-Insights | Proposta ainda não implementada ([issue #18](https://github.com/jezreel8858/agnostic-agent-governance/issues/18)); priorizar com base nas evidências do piloto. |
 
@@ -101,7 +107,7 @@ mudanças de comportamento em fixtures. Permanecem pendentes os
 | Pack | Engenharia de software 1.7.0 na base 0.2.0. A evolução 1.8.0 inclui inicialização, planejamento, implementação, revisão e `bounded-change`. | Descoberta e adesão dependem do host e do modelo. |
 | AAG-DX | [Diagnóstico, instalação e self-test](how-to/operational-readiness.md), comparação de bundles e métricas locais opcionais. | A experiência em máquinas e IDEs reais ainda precisa de piloto. |
 | AAG-Evolution | [Retomada](how-to/session-continuity.md), [documentos revisados](how-to/reviewed-documents.md), [integridade dos testes](how-to/test-integrity.md) e verificação de evidências. | Resultados consultivos e cobertura declarada não provam julgamento semântico. |
-| AAG-Distribution | [Wheel e kits offline](how-to/installation.md), proveniência declarada, publicação protegida e lifecycle local. | Primeira publicação oficial e uso no espelho corporativo ainda não comprovados. |
+| AAG-Distribution | [Wheel e kits offline](how-to/installation.md), proveniência declarada, publicação protegida e lifecycle local. | A publicação de cada versão e a disponibilidade no espelho corporativo exigem verificações próprias. |
 | AAG-Parallel | [Demandas e worktrees](how-to/parallel-work.md), descoberta opcional por janela e retomada por referência. | Coordenação local cooperante. Faltam pilotos de Copilot em IntelliJ IDEA e VS Code e prova do destino das edições nativas. |
 | Skills externas | [Seis candidatas offline](tutorials/skill-library.md), importação local ou GitHub e distribuição seletiva. | Aprovação local pendente por versão. [Pilotos](how-to/skill-pilots.md) e comportamento de modelos pendentes. |
 | Ecossistemas | Um servidor MCP local, seleção explícita por projeto e [progresso transversal](tutorials/ecosystem.md). | Sem execução coletiva ou visão atômica. Pilotos nativos de múltiplas raízes em IntelliJ e VS Code pendentes. |
@@ -134,8 +140,8 @@ nativas dos hosts.
 
 ## Evidência operacional ainda a produzir
 
-- Concluir a primeira [publicação autorizada](how-to/releases.md) e validar
-  a instalação da distribuição publicada em ambiente limpo.
+- Validar a instalação da versão selecionada em ambiente limpo, conferindo
+  a procedência e os digests da [publicação autorizada](how-to/releases.md).
 - Exercitar a instalação e o override de paths na máquina corporativa real.
 - Executar uma sessão real de cada host/versão que se queira declarar
   suportado, incluindo comportamento de recusa e controles efetivos.

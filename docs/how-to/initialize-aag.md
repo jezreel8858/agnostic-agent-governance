@@ -1,7 +1,7 @@
 # Inicializar, atualizar e reparar o AAG
 
-O fluxo descrito está **em desenvolvimento após a release 0.2.0**.
-Quem usa essa release pode seguir a [instalação existente](installation.md).
+O fluxo descrito usa o **AAG 0.3.0**. Quem ainda usa a versão 0.2.0
+pode seguir a [instalação manual](installation.md).
 Use a mesma distribuição aprovada para o agente e o runtime.
 
 ## Primeira vez
@@ -184,8 +184,8 @@ a chamada de leitura. Uma rejeição de argumento ou versão numérica isolada
 não justifica trocar a instalação. Reconcilie todo efeito incerto.
 
 Exemplo PowerShell apenas para ambientes onde é permitido. As variáveis e
-caminhos abaixo são sintéticos. Substitua pelo executável aprovado da versão
-em desenvolvimento e pelo arquivo informado pelo editor MCP do Copilot.
+caminhos abaixo são sintéticos. Substitua pelo executável aprovado do AAG
+e pelo arquivo informado pelo editor MCP do Copilot.
 Para a instalação gráfica, use o executável em `bin\aag.exe` e seu próprio
 diretório de instalação em `--home`.
 

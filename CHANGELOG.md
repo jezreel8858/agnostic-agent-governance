@@ -3,7 +3,30 @@
 O histórico registra alterações observáveis e limites relevantes. Uma seção
 de versão não implica publicação automática em um registry.
 
-## Em desenvolvimento após 0.2.0
+## 0.3.0 — Inicialização guiada, trabalho governado e módulos opcionais
+
+### Mudanças para quem usa a IDE
+
+- O onboarding (#24) identifica a instalação e o terminal, apresenta a
+  seleção de projetos e exige autorização antes de alterar a configuração.
+  A verificação separa a prontidão para consultar da prontidão para editar.
+- Os contratos MCP (#25) explicitam os campos de cada ação. Uma consulta
+  pode devolver uma lista vazia. O cliente usa o identificador retornado
+  para consultar a situação de uma demanda. A recuperação de leitura é
+  limitada e preserva efeitos incertos para reconciliação.
+- A instrumentação de partida e os [ensaios de contexto](benchmarks/README.md)
+  (#26 e #30) distinguem descoberta, primeira consulta e custo das leituras.
+  O servidor mantém o catálogo do perfil autorizado. A seleção sob demanda
+  de contratos permanece no cliente experimental.
+- A [jornada em worktree](docs/how-to/parallel-work.md) (#27) verifica a
+  referência de `origin/develop`, o destino e a reserva para editar.
+  Uma interrupção permite retomar a demanda sem repetir efeitos incertos.
+- Para atualizar de 0.2.0, confira a [instalação](docs/how-to/installation.md)
+  e o executável usado pelo MCP. Revise a prévia das skills e do vínculo
+  da janela. Os [pilotos nativos](docs/how-to/onboarding-pilot.md) em
+  IntelliJ IDEA e VS Code permanecem pendentes.
+
+### Bibliotecas, janelas e distribuição
 
 - AAG-32 adiciona [bibliotecas declarativas e delegação](docs/how-to/modules.md),
   perfis reversíveis, leitura MCP optativa e revisão independente por tarefa.
@@ -26,8 +49,9 @@ de versão não implica publicação automática em um registry.
   A instalação pessoal usa nomes próprios do AAG. Bundles de projeto conservam os IDs.
 - A janela opcional do MCP permite recuperar o inventário sem repetir
   parâmetros. O roteamento vinculado valida a seleção do projeto.
-- A publicação futura verifica também os dois ZIPs de skills. Os controles de
-  publicação continuam separados da geração e dos testes.
+- O perfil `standard` da [release](docs/how-to/releases.md) verifica o
+  wheel, os quatro kits Windows e os dois ZIPs de skills. A publicação do
+  instalador Windows exige o perfil de assinatura separado.
 - O [instalador Windows x64](docs/how-to/windows-installer.md) inclui o
   wheel candidato, MCP e CPython privado. A instalação por usuário prepara
   as skills dos clientes selecionados. A primeira janela continua responsável

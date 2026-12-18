@@ -1,6 +1,6 @@
 # Referência da CLI
 
-## Onboarding em desenvolvimento após 0.2.0
+## Onboarding no AAG 0.3.0
 
 `aag [--workspace ABS | --ecosystem ID] [--config ABS] [--runtime-dir ABS] onboard AÇÃO --host HOST [opções]`
 
