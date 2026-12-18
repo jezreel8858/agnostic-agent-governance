@@ -14,9 +14,11 @@ O AAG é um monólito modular em um pacote Python. Altere o componente responsá
 | `src/aag/application/plans.py` | Registro, observação e recuperação focal dos artefatos de colaboração. Regras puras em `domain/plans.py`. |
 | `src/aag/application/project.py` | Leitura e inicialização do YAML local, validação e resolução de checks nomeados. |
 | `src/aag/application/windows.py` e `parallel.py` | Admissão, seleção de janela, demanda, reserva e validação de destinos. |
+| `src/aag/domain/discovery.py` e `src/aag/interfaces/discovery_cache.py` | Reconciliação determinística e cache por conexão, respectivamente. Ver [ADR 0017](decisions/0017-workspace-observation.md). |
 | `src/aag/application/portability.py` | Transporte de planos, retomada e inspeção de integração. |
 | `src/aag/domain/work.py`, `discovery.py` e `portability.py` | Transições, identidade do lote de descoberta, remapeamentos e riscos. |
 | `src/aag/adapters/worktrees.py` e `discovery/` | Git local, descritor, arquivos de inventário, roots e cliente JetBrains opcional. |
+| `src/aag/adapters/git_process.py` e `windows_git.py` | Prazo e limite do stdout de Git, grupo POSIX e Job Object privado no Windows. |
 | `src/aag/adapters/storage/coordination.py` | Índice de coordenação do runtime, separado dos bancos v4. |
 | `src/aag/interfaces/` | Interfaces de entrada CLI e MCP. Traduzem entradas e saídas sem duplicar regras. |
 | `src/aag/adapters/hosts/` | Projeções e tradução de eventos por host. Compatibilidade declarada por operação e controle. |
@@ -36,9 +38,15 @@ O AAG é um monólito modular em um pacote Python. Altere o componente responsá
 | `docs/architecture/decisions/` | Registros curtos de decisões arquiteturais, contexto, consequência e status. |
 | `examples/` | Projetos pequenos, sem credenciais, que demonstram operações permitidas e negadas. |
 | `benchmarks/` | Medições reproduzíveis do núcleo, separadas de avaliações comportamentais de modelos. |
+| `benchmarks/startup.py`, `startup_phases.py`, `schema_cost.py`, `context_matrix.py` e `mcp_agents.py` | Partida stdio, fases instrumentadas, comparação pareada de contratos, matriz de contexto e registros anônimos de avaliação. |
+| `benchmarks/progressive_client.py` e `progressive.py` | Consumidor sintético e comparação de descoberta por conexão MCP stdio, sem dependência no runtime. |
 | `scripts/` | Ferramentas de manutenção do repositório. Nenhuma lógica de runtime indispensável deve ficar aqui. |
 | `scripts/release.py` e `scripts/publish.py` | Identidade, conferência e promoção em `.github/workflows/release.yml`. Política no [guia de release](../how-to/releases.md). |
 | `scripts/build_offline_kit.py` e `scripts/install.py` | Preparação dos ZIPs e bootstrap autônomo. `scripts/distribution_check.py` e `install_check.py` exercitam artefatos fora do checkout. |
+| `packaging/windows/` | Assistente Inno Setup, launcher estável e versões e digests do runtime privado. Decisão no [ADR 0016](decisions/0016-windows-installer.md). |
+| `scripts/build_windows_installer.py` e `scripts/windows_runtime.py` | Preparação do instalador a partir do wheel candidato. `windows_installer_check.py` e `windows_runtime_check.py` exercitam a instalação e o isolamento. |
+| `src/aag/adapters/standalone.py` e `standalone_files.py` | Ciclo da instalação privada, inventário, ativação, migração, recuperação e remoção por propriedade. |
+| `src/aag/adapters/hosts/standalone.py` | Prepara perfis pessoais selecionados com as projeções e os recibos do onboarding antes da primeira janela. |
 | `src/aag/contracts/distribution.py` | Identidade local e recurso de proveniência gerado no build oficial. |
 | `src/aag/adapters/installation_files.py` e `adapters/storage/schema.py` | Inventário dos ambientes e estruturas SQLite compartilhadas com a inspeção de compatibilidade. |
 
@@ -84,7 +92,31 @@ Operações, tarefas e planos podem anotar `RunStore` sob `TYPE_CHECKING`. A com
 
 [O teste de arquitetura](../../tests/unit/test_architecture.py) resolve imports estáticos locais, relativos e de pacotes, confere a matriz também nas anotações e procura ciclos de execução. A biblioteca padrão é permitida fora do domínio. A análise de imports não demonstra ausência de I/O dinâmico nem isolamento de processos.
 
+## Módulos e delegação
+
+O [ADR 0018](decisions/0018-modular-capabilities.md) delimita as responsabilidades.
+
+| Local | Responsabilidade |
+|---|---|
+| `src/aag/packs/modules.py` e `src/aag/packs/modules/` | Índices oficiais fixados e corpos JSON. |
+| `src/aag/domain/modules.py` e `src/aag/domain/delegation.py` | Fechamento de dependências, substituição e correspondência de resultados. |
+| `src/aag/application/modules.py` e `src/aag/application/delegation.py` | Prévia, publicação, consultas e retomada. |
+| `src/aag/adapters/storage/modules.py` e `src/aag/adapters/hosts/agents.py` | Aquisição local e materialização de perfis. |
+| `src/aag/interfaces/modules.py`, `cli.py` e `mcp.py` | Tradução dos comandos e leitura opcional. |
+| `benchmarks/modules.py` e `benchmarks/delegation.py` | Catálogos, custos de contexto e ensaios separados de qualidade. |
+
 ## Fontes canônicas
+
+O [onboarding](decisions/0015-onboarding.md) entra por `interfaces/onboarding.py`.
+`application/service.py` fornece a `application/onboarding.py` a leitura de
+ambiente de `adapters/onboarding.py`, o ciclo de janela e a seleção da biblioteca.
+`adapters/hosts/onboarding.py`, `managed_instructions.py` e `mcp_config.py`
+preparam bytes para um destino. `adapters/storage/paths.py` verifica os
+destinos privados, `adapters/storage/preflight.py` inspeciona pré-requisitos
+e `adapters/storage/onboarding.py` publica arquivos e registra a recuperação.
+O pack deriva nomes
+e orientação de seu manifesto. `scripts/build_skills.py` empacota os recursos
+do wheel e `scripts/onboarding_check.py` exercita o consumidor instalado.
 
 - Ecossistemas locais: `adapters/storage/ecosystems.py` lê o cadastro confiável. `Ecosystem` em `application/service.py` valida o destino e compõe o serviço sob demanda. Consulte o [ADR 0010](decisions/0010-multi-project-ecosystem.md).
 - Contratos: `src/aag/contracts/`.

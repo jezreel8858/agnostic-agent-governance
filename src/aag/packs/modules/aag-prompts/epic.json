@@ -1,0 +1,19 @@
+{
+  "schema_version": "1",
+  "id": "epic",
+  "kind": "prompt",
+  "description": "criar épicos e features",
+  "purpose": "Decomponha o resultado em entregas verificáveis.",
+  "scope": "Somente os alvos autorizados do projeto selecionado.",
+  "required": [
+    "project",
+    "objective"
+  ],
+  "optional": [
+    "branch",
+    "revision",
+    "constraints",
+    "acceptance"
+  ],
+  "completion": "escopo, dependências e aceite por entrega"
+}

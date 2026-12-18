@@ -1,8 +1,66 @@
 # Referência de configuração
 
+## Perfil de onboarding
+
+A partir da versão 0.3.0, `--config` e `AAG_CONFIG_FILE` têm
+precedência sobre `--home/config/config.toml`. Use um TOML externo e caminhos
+absolutos para as opções de onboarding. O TOML criado com `--home` usa o
+runtime dessa instalação, respeitadas as substituições explícitas.
+Uma configuração nova habilita `parallel` e `collaboration`. Uma seleção
+existente é preservada e a prévia propõe as capacidades necessárias.
+O transporte recebe os argumentos de janela e escopo no perfil do operador.
+A seção de instruções do projeto permanece portátil.
+
+Em `state/onboarding/`, recibos por execução e cópias anteriores permitem
+recuperação. Mantenha todo o runtime privado, inclusive os backups que podem
+conter credenciais preexistentes. `state/inventories/` guarda seleções
+explícitas por conteúdo. `onboarding-profiles/` e `onboarding-selections/`
+em state registram uso compartilhado e versões externas selecionadas.
+O vínculo usa âncora, ecossistema, host, escopo, janela, perfil e TOML.
+O destino MCP é observado dentro desse vínculo. Se o editor não expuser
+o destino, o perfil conserva a referência anterior pelo hash, sem abrir
+o arquivo por suposição. Perfis legados usam a evidência de tipo em
+`owners/` quando disponível. Um novo destino explícito participa da prévia.
+Novas alterações de MCP guardam apenas os dados para desfazer a entrada
+gerenciada e seus digests. Recibos antigos conservam a reversão por arquivo
+íntegro. Proteja ambos com as permissões da conta.
+Consulte [inicialização e reversão](../how-to/initialize-aag.md).
+
+Escolha locais privados fora de qualquer checkout, inclusive para
+`--mcp-file`, preferências pessoais, cache, logs, temporários, diários e
+backups. O onboarding examina o destino e seus ancestrais por `.git`
+(arquivo ou pasta), `.aag/project.yaml` e `.aag/workspace.yaml`. Isso inclui
+o runtime relativo ao TOML e as substituições por ambiente. As instruções
+e skills de escopo `project` e os descritores governados continuam nos
+destinos autorizados do projeto.
+
 O manifesto descreve o projeto. A configuração local da máquina define
 caminhos, ecossistemas e conexões opcionais. O descritor de janela identifica
 o agrupamento escolhido e não concede permissões.
+
+## Perfil do instalador Windows x64
+
+Na [instalação por usuário](../how-to/windows-installer.md) a pasta escolhida
+é o `HOME` do AAG. O padrão sugerido é `%LOCALAPPDATA%\Programs\AAG`.
+O launcher `HOME\bin\aag.exe` define `AAG_CONFIG_FILE` para
+`HOME\config\config.toml` e remove `AAG_RUNTIME_DIR` do ambiente do
+subprocesso. As opções explícitas da CLI continuam disponíveis.
+Para manutenção, o TOML deve apontar para o runtime próprio da instalação.
+O valor inicial é `runtime_dir = "../runtime"`.
+
+| Local em `HOME` | Finalidade |
+|---|---|
+| `versions/<id>/` | CPython privado 3.14.11, dependências, AAG, metadados e manifesto da versão. |
+| `state/standalone.json` | Seleção ativa e anterior, identidade da instalação e recibos de integração. |
+| `state/removing.json` | Progresso da remoção, componentes concluídos e arquivos preservados. |
+| `state/installing.json`, `state/guard`, `installation.lock` | Recuperação de manutenção e proteção durante o uso. Não apague esses arquivos manualmente. |
+| `runtime/state/` | Bancos, histórico, inventários e recibos do onboarding, inclusive os das skills pessoais instaladas pelo assistente. |
+
+O interpretador privado executa os subprocessos internos e substitui
+`{python}` nos checks que usam esse marcador. Seus caminhos de importação são
+restritos. Para testes que dependam de bibliotecas ou módulos do projeto,
+configure o executável próprio do projeto no `argv` aprovado e confira o
+ambiente do processo filho. Não injete o checkout no runtime do AAG.
 
 ## Coordenação opcional
 
@@ -32,6 +90,26 @@ coordenação. Cada projeto mantém seu próprio `.aag/project.yaml` e banco.
 O [guia de descoberta](../how-to/workspace-discovery.md) descreve admissão,
 permissões externas e armazenamento alternativo do descritor.
 
+### Observação sob demanda
+
+A F11 reutiliza `parallel`, o perfil e a janela vinculada. Não requer
+outra chave TOML. O servidor segue a seleção salva pela CLI.
+
+| Fonte da janela | Evidência consultada em `auto` e `force` |
+|---|---|
+| `inventory` | Exclusivamente o arquivo do operador, inclusive se estiver ausente ou inválido. |
+| `code-workspace` | Pastas salvas em JSONC. Edições pendentes da IDE podem estar ausentes. |
+| `jetbrains` | Ferramentas negociadas para a âncora indicada em `projectPath` e eventual complemento configurado. Cobertura parcial. |
+| `registry` | `roots/list` se negociado. Sem essa capacidade conserva o inventário como referência estática e a cobertura da IDE é desconhecida. |
+
+O servidor usa até oito entradas de cache em memória, separadas por
+conexão e janela, por cinco segundos de relógio monotônico. A chave inclui
+o escopo, a geração, a configuração de descoberta e o digest do arquivo
+quando presente. Releituras não prolongam o prazo. Atualização explícita,
+troca de fonte ou contexto, alvo desconhecido e falhas de identidade
+invalidam ou ignoram a evidência anterior. Identidades e autorizações são
+verificadas a cada uso. A observação não grava métricas no runtime.
+
 ## Manifesto do projeto
 
 Arquivo: `.aag/project.yaml`, criado por `aag --workspace PATH init`.
@@ -60,6 +138,11 @@ do processo AAG. A aplicação resolve `argv`, timeout e digest da configuraçã
 antes da aprovação de `process.execute`. Mudar o manifesto depois de preparar
 uma tentativa invalida a configuração vinculada; prepare e revise um novo
 pedido.
+
+O exemplo pressupõe que o interpretador importe o módulo de teste no
+diretório atual. O [Python privado no Windows](#perfil-do-instalador-windows-x64)
+restringe essas importações. Nesse caso, indique o Python aprovado do
+projeto no primeiro argumento e valide o check no ambiente do cliente.
 
 Em uma tarefa bounded-change, a proposta referencia esses mesmos checks e
 declara `inputs` para evidência. O serviço inclui `.aag/project.yaml` no
@@ -338,3 +421,41 @@ A confirmação representa a declaração do operador e não comprova
 retrospectivamente a identidade. Um banco já vinculado não aceita nova
 adoção. Clientes antigos recusam a v4 ao reabrir o banco. Não há downgrade
 automático.
+
+## Seleção de orientação
+
+O perfil Essencial é implícito. A CLI grava seleções em `state/modules`
+sob uma chave derivada da configuração e, no projeto, também da raiz e
+identidade física. A seleção de projeto substitui a pessoal. No primeiro
+ajuste incremental recebe uma cópia da seleção efetiva. Uma aprovação
+herdada continua dependendo do registro pessoal original. As decisões
+locais não vêm do manifesto do consumidor.
+
+Exemplo de restrição no TOML do operador e leitura MCP explicitamente
+habilitada para um projeto individual.
+
+```toml
+[modules]
+allowed = ["aag-workflows", "aag-prompts"]
+
+[mcp]
+capabilities = ["parallel", "collaboration", "modules"]
+```
+
+Uma lista vazia bloqueia todas as bibliotecas. Sem a seção, a seleção
+ainda depende de ativação e de aprovação para recursos privados.
+Preserve os grupos já autorizados ao incluir `modules`. Em ecossistemas
+inclua `ecosystem`. Aplique restrições em todas as instalações administradas.
+O novo grupo oferece apenas `module_read`. Na administração portátil, a
+indicação `capability_scope=configured_only` limita o diagnóstico aos grupos
+configurados. O servidor confere os requisitos contra a modalidade da conexão
+em cada acesso. Um servidor individual exclui `ecosystem` mesmo com esse
+grupo no TOML. Vincular uma janela mantém essa distinção. Nenhuma seleção
+habilita ferramentas ou comprova permissões no editor.
+
+A leitura de recortes de plano
+exige também `collaboration` e a observação avulsa exige `operations`.
+Para decisões do operador sobre revisão, veja
+[review_confirmations](../how-to/modules.md#exigir-e-conferir-revisão-independente).
+Mantenha esse arquivo privado, fora de projetos e inacessível para escrita
+pelos agentes. Reinicie a conexão após alterar o TOML.

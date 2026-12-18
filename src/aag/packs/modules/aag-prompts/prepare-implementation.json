@@ -1,0 +1,19 @@
+{
+  "schema_version": "1",
+  "id": "prepare-implementation",
+  "kind": "prompt",
+  "description": "preparar implementação",
+  "purpose": "Delimite a alteração mínima e as pré-condições.",
+  "scope": "Somente os alvos autorizados do projeto selecionado.",
+  "required": [
+    "project",
+    "objective"
+  ],
+  "optional": [
+    "branch",
+    "revision",
+    "constraints",
+    "acceptance"
+  ],
+  "completion": "arquivos, sequência, testes focais e reversão"
+}

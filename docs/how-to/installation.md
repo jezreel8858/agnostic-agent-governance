@@ -1,9 +1,57 @@
 # Instalar e escolher os caminhos locais
 
+## Instalar pelo assistente no Windows x64
+
+Na versão 0.3.0, o
+[instalador gráfico](windows-installer.md) dispensa terminal, Python prévio,
+pip e gerenciadores de pacotes. Use apenas o artefato autorizado para seu
+ambiente. O perfil `standard` de publicação exclui o EXE. A promoção
+oficial do instalador assinado ainda está pendente.
+
+Escolha uma pasta local gravável e separada de projetos, outros ambientes e
+instalações. Selecione os clientes nos quais deseja preparar as skills. Após
+a validação, abra a IDE e prossiga no passo 3 abaixo. O assistente já inclui
+o pack com `initialize-aag` e suas referências. Sem cliente selecionado,
+execute o assistente novamente para preparar o perfil desejado.
+
+Para coexistir com uv, pipx, venv ou kit, mantenha a pasta e os dados
+separados. Para copiar o estado compatível, consulte o procedimento de
+migração no guia do assistente. Pare os escritores antes da cópia e confira
+a configuração da IDE na primeira janela.
+
+## Começar pela IDE
+
+Se seu canal aprovado disponibiliza uma versão com onboarding, use a
+[skill initialize-aag](initialize-aag.md). O bootstrap funciona antes do AAG
+e da conexão MCP. O perfil `standard` da versão 0.3.0 inclui os ZIPs de skills.
+A release original v0.2.0 foi publicada sem esses arquivos.
+
+1. Obtenha `aag-initialize-skill-<versão>.zip` no canal aprovado da release
+   ou no catálogo interno da empresa. Confira o SHA-256 do arquivo por canal
+   independente, vinculado à versão e à revisão. Recuse qualquer divergência.
+   Uma distribuição corporativa pode fornecer a mesma pasta já verificada.
+2. Em uma pasta privada, extraia o diretório `initialize-aag` inteiro,
+   preservando `SKILL.md` e `references/`. Use a instalação nativa do cliente
+   se aceitar essa estrutura ou indique a pasta no mecanismo de descoberta
+   suportado. Evite cópias redundantes e preserve qualquer skill existente.
+3. Abra o projeto na IDE e solicite `/initialize-aag` onde houver esse atalho.
+   Também pode pedir “Use a skill initialize-aag para configurar o AAG”.
+   O agente confere a instalação, prepara a prévia e solicita as decisões
+   de escopo e permissões. Para diagnóstico, peça somente a inspeção.
+
+O arquivo `aag-skills-<versão>.zip` contém os diretórios canônicos completos
+para distribuição interna e instalação assistida. Verifique-o da mesma forma.
+Para instalar no escopo pessoal com os nomes protegidos pelo prefixo do AAG,
+use o onboarding. Não extraia esse pacote diretamente sobre skills pessoais.
+Os ZIPs de skills contêm orientação. Para instalar o executável offline,
+use o assistente autorizado ou o kit Windows compatível descrito na opção B.
+
+## Escolher a instalação do executável
+
 Escolha **A** se um índice autorizado já oferece a versão, **B** se recebeu
-um ZIP de procedência confirmada ou **C** para desenvolver a partir do código.
-A primeira [publicação oficial](releases.md) ainda precisa de autorização e
-verificação. Os percursos A e B dispensam checkout. Use uma conta comum e
+um kit de procedência confirmada ou **C** para desenvolver a partir do código.
+Confira o [processo de publicação](releases.md) e a versão disponível no
+seu canal. Os percursos A e B dispensam checkout. Use uma conta comum e
 um diretório privado, local e gravável fora dos projetos.
 
 ## A. Instalar pelo nome com conexão
@@ -16,10 +64,10 @@ disponíveis. O transporte stdio e o cliente JetBrains opcional usam o extra.
 ~~~console
 uv tool install agnostic-agent-governance
 uv tool install "agnostic-agent-governance[mcp]"
-uv tool install "agnostic-agent-governance[mcp]==0.2.0"
+uv tool install "agnostic-agent-governance[mcp]==0.3.0"
 pipx install agnostic-agent-governance
 pipx install "agnostic-agent-governance[mcp]"
-pipx install "agnostic-agent-governance[mcp]==0.2.0"
+pipx install "agnostic-agent-governance[mcp]==0.3.0"
 ~~~
 
 ### Início rápido no Windows com diretórios autorizados
@@ -39,7 +87,7 @@ $env:UV_PYTHON_INSTALL_DIR = 'D:/aag-tools/python'
 $env:TEMP = 'D:/aag-tools/tmp'
 $env:TMP = $env:TEMP
 New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
-& 'D:/Ferramentas/uv.exe' --no-config --no-python-downloads tool install --python $python --default-index $indice "agnostic-agent-governance[mcp]==0.2.0"
+& 'D:/Ferramentas/uv.exe' --no-config --no-python-downloads tool install --python $python --default-index $indice "agnostic-agent-governance[mcp]==0.3.0"
 $aag = "$env:UV_TOOL_BIN_DIR/aag.exe"
 ~~~
 
@@ -60,7 +108,7 @@ $env:PIPX_HOME = 'D:/aag-tools/pipx'
 $env:PIPX_BIN_DIR = 'D:/aag-tools/pipx-bin'
 $env:PIP_CACHE_DIR = 'D:/aag-tools/pip-cache'
 $env:PIP_INDEX_URL = $indice
-& 'D:/Ferramentas/pipx.exe' install --backend pip --fetch-python never --python $python --index-url $indice "agnostic-agent-governance[mcp]==0.2.0"
+& 'D:/Ferramentas/pipx.exe' install --backend pip --fetch-python never --python $python --index-url $indice "agnostic-agent-governance[mcp]==0.3.0"
 $aag = "$env:PIPX_BIN_DIR/aag.exe"
 ~~~
 
@@ -70,7 +118,7 @@ Dispensa ativação e instalação global.
 ~~~powershell
 & $python -m venv D:/aag-tools/venv
 $venv = 'D:/aag-tools/venv/Scripts/python.exe'
-& $venv -m pip install --index-url $indice "agnostic-agent-governance[mcp]==0.2.0"
+& $venv -m pip install --index-url $indice "agnostic-agent-governance[mcp]==0.3.0"
 $aag = 'D:/aag-tools/venv/Scripts/aag.exe'
 ~~~
 
@@ -81,7 +129,7 @@ No CMD, use `set "PIP_INDEX_URL=https://pacotes.example.org/simple/"` e
 
 ~~~console
 "D:/Python aprovado/python.exe" -m venv D:/aag-tools/venv
-"D:/aag-tools/venv/Scripts/python.exe" -m pip install "agnostic-agent-governance[mcp]==0.2.0"
+"D:/aag-tools/venv/Scripts/python.exe" -m pip install "agnostic-agent-governance[mcp]==0.3.0"
 "D:/aag-tools/venv/Scripts/aag.exe" setup --home D:/aag
 "D:/aag-tools/venv/Scripts/aag.exe" --config D:/aag/config/config.toml doctor --mcp --probe
 "D:/aag-tools/venv/Scripts/aag.exe" self-test --offline
@@ -91,7 +139,7 @@ Em Bash e Zsh no Linux ou macOS com índice aprovado já configurado, use
 
 ~~~sh
 python3 -m venv "$HOME/aag-tools/venv"
-"$HOME/aag-tools/venv/bin/python" -m pip install "agnostic-agent-governance[mcp]==0.2.0"
+"$HOME/aag-tools/venv/bin/python" -m pip install "agnostic-agent-governance[mcp]==0.3.0"
 aag="$HOME/aag-tools/venv/bin/aag"
 "$aag" setup --home "$HOME/aag"
 "$aag" --config "$HOME/aag/config/config.toml" doctor --mcp --probe
@@ -196,7 +244,7 @@ entre a verificação e a execução. Em PowerShell
 
 ~~~powershell
 $python = 'D:/Python aprovado/python.exe'
-$kit = 'D:/Pacotes/aag-0.2.0-windows-x64-py312-mcp.zip'
+$kit = 'D:/Pacotes/aag-0.3.0-windows-x64-py312-mcp.zip'
 $esperado = (Read-Host 'SHA-256 externo aprovado').Trim()
 if ($esperado -notmatch '^[0-9a-fA-F]{64}$' -or (Get-FileHash -Algorithm SHA256 -LiteralPath $kit -ErrorAction Stop).Hash -ne $esperado) { throw 'ZIP não confirmado' }
 & $python -I -B $kit --home D:/aag
@@ -212,8 +260,8 @@ manualmente com o valor externo. Só depois de confirmar a igualdade execute
 o segundo comando, sem depender de scripts PowerShell.
 
 ~~~console
-"D:/Python aprovado/python.exe" -I -c "import hashlib; print(hashlib.file_digest(open('D:/Pacotes/aag-0.2.0-windows-x64-py312-mcp.zip','rb'),'sha256').hexdigest())"
-"D:/Python aprovado/python.exe" -I -B D:/Pacotes/aag-0.2.0-windows-x64-py312-mcp.zip --home D:/aag
+"D:/Python aprovado/python.exe" -I -c "import hashlib; print(hashlib.file_digest(open('D:/Pacotes/aag-0.3.0-windows-x64-py312-mcp.zip','rb'),'sha256').hexdigest())"
+"D:/Python aprovado/python.exe" -I -B D:/Pacotes/aag-0.3.0-windows-x64-py312-mcp.zip --home D:/aag
 ~~~
 
 Não é necessário extrair o ZIP. Se o canal aprovado já entregou a pasta
@@ -411,6 +459,9 @@ adicionais. Em `installation_conflict`, confira manualmente a sintaxe, o
 
 ## Atualizar e reverter o executável
 
+Para a instalação com `bin\aag.exe` abra o [assistente do Windows](windows-installer.md).
+Os comandos abaixo se aplicam ao modo gerenciado com `entry/`.
+
 Pare os servidores MCP e escritores antes da troca. Garanta que não há
 operações em curso. Passe a configuração e os overrides de runtime usados
 na operação. O exemplo usa um novo wheel previamente verificado.
@@ -513,6 +564,14 @@ O [fluxo de release](releases.md) exige disparo autorizado separado.
 PEP 503 local e exercita uv, pipx e pip. Com `--wheelhouse PASTA`, forneça
 as dependências MCP e o pip em wheels locais compatíveis. Para a prova do
 kit, use `--kit ZIP --sha256 DIGEST --shell cmd` em vez da wheelhouse.
+
+O percurso pelo índice com pip mínimo gera os dois ZIPs de skills e confere
+se cada entrada corresponde ao recurso declarado. Para conservá-los, informe
+`--skill-output DIRETÓRIO_NOVO` fora do projeto. Para reproduzir apenas essa
+etapa com o Python do wheel instalado, execute
+`python -I -B scripts/build_skills.py --output DIRETÓRIO_NOVO`. Compare os
+hashes retornados em dois destinos novos e privados. A geração local não
+confere procedência oficial aos arquivos.
 
 Acrescente `--kit-lifecycle` para testar a manutenção pelo ZIP com Git
 disponível. O CI faz essa prova em Windows 3.12 MCP com PowerShell 5.1.

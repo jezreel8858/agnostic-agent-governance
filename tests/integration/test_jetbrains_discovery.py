@@ -14,13 +14,16 @@ from aag.application.project import initialize, load_project
 from aag.domain.errors import GovernanceError
 
 
-def test_jetbrains_negotiates_tools_uses_explicit_anchor_and_never_executes_vendor_actions(tmp_path):
+@pytest.mark.parametrize("format", ["structured", "relative", "text", "missing", "truncated"])
+def test_jetbrains_negotiates_tools_uses_explicit_anchor_and_never_executes_vendor_actions(tmp_path, format):
     pytest.importorskip("mcp")
     anchor = tmp_path / "A"
     anchor.mkdir()
     setup(anchor)
     b = tmp_path / "B"
     b.mkdir()
+    module = anchor / "module"
+    module.mkdir()
     calls = []
 
     class Handler(BaseHTTPRequestHandler):
@@ -47,10 +50,24 @@ def test_jetbrains_negotiates_tools_uses_explicit_anchor_and_never_executes_vend
                 params = body["params"]
                 calls.append((params["name"], params["arguments"]))
                 if params["name"] == "get_repositories":
-                    result = {"content": [], "structuredContent": {
-                        "repositories": [{"path": str(anchor)}, {"path": str(b)}]}}
+                    roots = {"roots": [{"pathRelativeToProject": "", "vcsName": "Git"},
+                                       {"pathRelativeToProject": "../B", "vcsName": "Git"}]}
+                    if format == "text":
+                        result = {"content": [{"type": "text", "text": json.dumps(roots)}]}
+                    elif format == "relative":
+                        result = {"content": [], "structuredContent": {"result": roots}}
+                    elif format == "truncated":
+                        result = {"content": [], "structuredContent": {**roots, "truncated": True}}
+                    elif format == "missing":
+                        result = {"content": [], "structuredContent": {"roots": [{"name": str(anchor)}]}}
+                    else:
+                        result = {"content": [], "structuredContent": {
+                            "repositories": [{"path": str(anchor)}, {"rootPath": str(b)}]}}
                 else:
                     modules = {"modules": [{"name": "not-a-path", "type": "JAVA_MODULE"}]}
+                    if format == "text":
+                        modules = {"modules": [{"name": "not-a-path", "contentRoots": [
+                            {"path": str(module)}, str(anchor)]}, {"name": "b", "path": str(b)}]}
                     result = {"content": [{"type": "text", "text": json.dumps(modules)}]}
             else:
                 self.send_error(400)
@@ -74,7 +91,17 @@ def test_jetbrains_negotiates_tools_uses_explicit_anchor_and_never_executes_vend
             thread.join(timeout=5)
     assert calls == [(name, {"projectPath": str(anchor)})
                      for name in ("get_repositories", "get_project_modules")]
-    assert result["issues"] == ["modules_paths_missing"] and not result["complete"]
+    if format in ("missing", "truncated"):
+        reason = "repositories_truncated" if format == "truncated" else "repositories_paths_missing"
+        assert result["issues"] == ["anchor_not_reported", "modules_paths_missing", reason]
+        assert not result["complete"] and not result["projects"]
+        assert not (anchor / ".aag/project.yaml").exists()
+        return
+    if format == "text":
+        assert result["complete"] and not result["issues"]
+        assert next(row for row in result["projects"] if row["alias"] == "A")["modules"] == ["module"]
+    else:
+        assert result["issues"] == ["modules_paths_missing"] and not result["complete"]
     assert {item["alias"] for item in result["projects"] if item["status"] == "ready"} == {"A", "B"}
     assert not (anchor / "not-a-path").exists()
 

@@ -9,17 +9,33 @@ discovery or open the projected path for the relevant responsibility only.
 Read linked references on demand. Reuse current content and evidence across
 sessions. Answer simple questions directly.
 
-Use only the enabled tools relevant to the request. Reuse a valid project_ref.
-If unknown, use project_resolve with a trusted workspace root or select explicitly
-via ecosystem_projects. Resume known plans with plan_status view=resume. Use
+Use only the enabled tools relevant to the request. Reuse valid context.
+On the matching window-bound server, call `workspace_inventory(observe="auto")`
+only for missing or changed context. For an unknown target use `observe="force"`
+once. Select each requested project and worktree unambiguously or ask. Pass its
+context as work_context on project calls. In an ecosystem also use the matching
+project_ref. For pending items use `pending` when enabled. On inventory_conflict
+retry only a read, once, after revalidating the same window and project.
+When unbound, pass the original window explicitly on the reread.
+For worktrees recheck status for the same demand and session. Only
+inventory_generation may advance. Stop on drift,
+ambiguity, another conflict or uncertain effects. Never guess from
+chat history or fall back to the anchor, another window or the main checkout.
+Use initialize-aag for selection changes. Only the operator admits candidates.
+Follow the implementation skill and respect worktree reservations before editing.
+
+To discover demands call `work_context` with
+`{"request":{"schema_version":"1","action":"list"}}`. Add `window` when unbound.
+An empty list is valid. For status use the returned work_id. Never create a
+demand to probe availability or use the terminal to guess payloads.
+
+For an unbound ecosystem, reuse a valid project_ref or use project_resolve with
+a trusted root or select explicitly via ecosystem_projects.
+Resume known plans with plan_status view=resume. Use
 plan_list only to discover a plan. Inspect just the applicable task or record.
 Use view=guidance for blockers or eligible tasks. Eligibility never authorizes
 parallel work. After compaction or a session change, recheck a saved handoff
 with plan_status view=handoff and the handoff object. Revalidate changed evidence.
-
-For coordinated work, carry the selected work_context on every project call.
-If ambiguous, ask for the window, work and worktree. Never guess from the chat
-or switch to the main checkout. Follow the implementation skill before editing.
 
 External skills are optional advice. Keep platform limits, host permissions,
 operator scope, AAG policy and controls, project instructions and canonical

@@ -1,0 +1,225 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:workspace-observation",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "source",
+    "coverage",
+    "available",
+    "cached",
+    "changed",
+    "issues",
+    "changes",
+    "operator_required"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "source": {
+      "enum": [
+        "inventory",
+        "registry",
+        "code-workspace",
+        "roots",
+        "jetbrains"
+      ]
+    },
+    "coverage": {
+      "enum": [
+        "complete",
+        "partial",
+        "unknown"
+      ]
+    },
+    "available": {
+      "type": "boolean"
+    },
+    "cached": {
+      "type": "boolean"
+    },
+    "changed": {
+      "type": "boolean"
+    },
+    "operator_required": {
+      "type": "boolean"
+    },
+    "issues": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/code"
+      }
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/change"
+      }
+    },
+    "modules": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/alias"
+      },
+      "additionalProperties": {
+        "type": "array",
+        "uniqueItems": true,
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        }
+      }
+    },
+    "target": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "alias"
+          ],
+          "properties": {
+            "status": {
+              "const": "resolved"
+            },
+            "alias": {
+              "$ref": "#/$defs/alias"
+            }
+          }
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/change"
+            },
+            {
+              "properties": {
+                "status": {
+                  "enum": [
+                    "worktree",
+                    "outside_policy",
+                    "ambiguous",
+                    "unavailable",
+                    "identity_changed",
+                    "pending"
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "code": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,95}$"
+    },
+    "alias": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+    },
+    "change": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "new_candidate",
+            "previously_admitted",
+            "module_added",
+            "module_removed",
+            "not_observed",
+            "worktree",
+            "outside_policy",
+            "ambiguous",
+            "unavailable",
+            "identity_changed",
+            "pending"
+          ]
+        },
+        "alias": {
+          "$ref": "#/$defs/alias"
+        },
+        "reason": {
+          "$ref": "#/$defs/code"
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "work_id": {
+          "type": "string",
+          "pattern": "^work-[a-f0-9]{32}$"
+        },
+        "worktree_ref": {
+          "type": "string",
+          "pattern": "^wt-[a-f0-9]{32}$"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "worktree"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "work_id",
+              "worktree_ref",
+              "alias"
+            ]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "work_id"
+                  ]
+                },
+                {
+                  "required": [
+                    "worktree_ref"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "new_candidate",
+                  "previously_admitted",
+                  "module_added",
+                  "module_removed",
+                  "not_observed"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "alias"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

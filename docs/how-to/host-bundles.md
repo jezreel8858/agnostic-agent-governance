@@ -4,6 +4,78 @@ As projeções conectam instruções do host às fontes canônicas do AAG. Elas
 não comprovam execução nativa, interceptação de ferramentas ou permissão
 preventiva na IDE.
 
+## Integrar um host pelo onboarding
+
+Na versão 0.3.0, a [inicialização guiada](initialize-aag.md) prepara
+uma integração no destino escolhido. Os bundles da versão 0.2.0 descritos
+abaixo continuam sendo uma alternativa de revisão e cópia manual.
+
+Para uma prévia, o agente identifica o executável absoluto e os diretórios
+aprovados. Por exemplo, no PowerShell, com as variáveis já preenchidas e o
+arquivo MCP selecionado no editor do Copilot no IntelliJ, pode usar
+
+```powershell
+& $aag --workspace $anchor onboard plan --host copilot-jetbrains --home $aagHome --user-home $userHome --scope user --profile default --window default --mcp-file $mcpFile
+```
+
+`--home` seleciona a instalação e o estado do AAG. `--user-home` representa o
+diretório pessoal do usuário do host. Selecione o ambiente em que o agente
+executará o processo, inclusive em uma sessão remota. A máquina do editor
+pode ser outra. Confirme a superfície, a versão e as políticas da organização
+antes de aplicar a prévia.
+
+| Superfície | Skills e instruções pessoais padrão | Integração privada do servidor |
+|---|---|---|
+| [Copilot IntelliJ](https://docs.github.com/en/copilot/how-tos/copilot-in-your-ide/customize-copilot/configure-custom-instructions/add-repository-instructions-in-your-ide?tool=jetbrains) | `~/.copilot/skills/` e `global-copilot-instructions.md` em `%LOCALAPPDATA%/github-copilot/intellij/` no Windows ou `~/.config/github-copilot/intellij/` no macOS | Abra o [editor MCP do Copilot](https://docs.github.com/en/copilot/how-tos/copilot-in-your-ide/customize-copilot/extend-copilot-with-tools-and-context/extend-copilot-chat-with-mcp?tool=jetbrains) para identificar o `mcp.json` com `servers`. O servidor JetBrains que informa as raízes é independente. |
+| [Copilot VS Code](https://code.visualstudio.com/docs/agents/reference/agent-skills-reference) no ambiente Copilot | `~/.copilot/skills/` e [`~/.copilot/copilot-instructions.md`](https://code.visualstudio.com/docs/agents/reference/custom-instructions-reference) | [Copilot Global](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) usa `~/.copilot/mcp-config.json`, objeto `mcpServers`, tipo `stdio`. O ambiente Local legado usa outro formato, com `servers`, no arquivo de perfil ou em `.vscode/mcp.json`. |
+| [Copilot CLI](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference) | `~/.copilot/skills/` e `~/.copilot/copilot-instructions.md` | [`~/.copilot/mcp-config.json`](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers), objeto `mcpServers`, tipo `local`. Confira eventual compartilhamento com o VS Code. |
+| [Codex](https://developers.openai.com/codex/skills/) | `~/.agents/skills/` e [`AGENTS.md`](https://developers.openai.com/codex/guides/agents-md/) em `CODEX_HOME` (padrão `~/.codex/`). Um `AGENTS.override.md` ativo tem precedência. | [`config.toml`](https://developers.openai.com/codex/mcp/) em `CODEX_HOME`, tabela `mcp_servers`. |
+| [Claude Code](https://code.claude.com/docs/en/skills) | `~/.claude/skills/` e [`~/.claude/CLAUDE.md`](https://code.claude.com/docs/en/memory) | [`~/.claude.json`](https://code.claude.com/docs/en/mcp) no escopo de usuário, objeto `mcpServers`. Esse arquivo pode conter dados privados. Preserve seu acesso restrito. |
+
+Confira substituições como `COPILOT_HOME`, `CODEX_HOME` e `CLAUDE_CONFIG_DIR`
+na conta efetiva. Um `--user-home` alternativo isola a prévia dos diretórios
+da conta atual. Indique `--instructions-file` ou `--mcp-file` com caminho absoluto
+quando a localização depender do cliente. Para uma pasta pessoal externa
+aprovada, use `--skills-dir` e confirme a mesma pasta nas preferências de
+descoberta do host. Evite instalar a mesma skill em cada local pesquisado.
+
+No onboarding do VS Code, confirme a superfície ativa no editor antes de
+escolher o arquivo. Com `--host copilot-vscode`, use a mesma opção de
+superfície em `inspect`, `plan`, `apply` e `verify`.
+
+| Superfície confirmada | Opção | Ação sobre o MCP |
+|---|---|---|
+| Copilot Global | `--mcp-surface copilot-global` | Revise `mcpServers` com tipo `stdio` no diretório Copilot efetivo ou no destino pessoal confirmado por `--mcp-file`. |
+| VS Code Local | `--mcp-surface vscode-local` | Integre apenas a entrada `servers` pelo editor com autorização. Para conferir um arquivo pessoal, indique `--mcp-file`. Deixe arquivos do workspace no editor. |
+| Inconclusiva | Omita a opção e o destino | `mcp_surface_required` deixa a confirmação pendente, sem trecho ou gravação MCP. |
+
+O nome do arquivo, a extensão e uma entrada gerada anteriormente não
+identificam a superfície. Se o formato divergir, confira o ambiente e o
+perfil abertos. Preserve comentários de JSONC, os demais servidores e as
+credenciais no editor. O tipo `local` do Copilot CLI pertence a outra
+integração.
+
+O padrão pessoal usa o prefixo `aag-` e conserva `initialize-aag` para o
+bootstrap. Aplique a orientação só no perfil, workspace e âncora governados.
+Com `--scope project`, a autorização abrange explicitamente o checkout.
+As skills mantêm os nomes canônicos em `.github/skills/`, `.agents/skills/`
+ou `.claude/skills/`, conforme a superfície. O arquivo de instruções é
+`.github/copilot-instructions.md`, `AGENTS.md` ou `CLAUDE.md`, preservando o
+import de `AGENTS.md` quando aplicável. A configuração de lançamento MCP
+continua privada. Uma [skill externa](skill-imports.md) exige aprovação
+vigente e seleção `--skill ID@DIGEST` no projeto.
+
+O perfil `default` usa o servidor `aag`. Outros perfis usam `aag-<perfil>`.
+Uma segunda janela pode compartilhar skills e orientação idênticas.
+A integração preserva o conteúdo fora dos marcadores `AAG:BEGIN` e
+`AAG:END`. Se houver colisão, marcadores danificados ou alterações manuais,
+preserve os dois conteúdos para conciliação e gere outra prévia. Para
+JSONC ou trechos que exijam o editor oficial, revise `assisted` localmente
+e integre apenas a entrada proposta. O trecho pode conter caminhos privados.
+Reinicie o servidor quando necessário e valide uma chamada no host e a
+retomada em chat novo. Uma resposta ao teste local de transporte comprova
+somente o processo testado.
+
 ## Gerar um bundle revisável
 
 Instale o AAG conforme o [guia de instalação](installation.md). Para usar
@@ -249,3 +321,11 @@ Para exercitar a tarefa `bounded-change`, siga o
 [roteiro Codex/Copilot JetBrains](bounded-change-host-pilot.md). Use a sessão
 principal em modo de agente com MCP habilitado. O perfil `aag-reviewer`
 fornecido pelo bundle é somente de revisão e não deve ser usado como executor.
+
+## Projetar um único especialista
+
+O bundle legado ainda gera `aag-reviewer`. Confira se o destino já existe
+antes de usar [modules enable](modules.md#usar-um-especialista). A instalação
+gerenciada recusa substituir arquivos alheios. A projeção nativa contém
+referência e digest. A orientação completa é consultada sob demanda.
+Use `--portable` para retirar os ponteiros instalados.

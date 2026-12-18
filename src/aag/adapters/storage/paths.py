@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+import re
+import stat
 import tempfile
 import tomllib
 import unicodedata
@@ -24,6 +26,46 @@ def portable_path(path: Path) -> Path:
 def directory_id(info: os.stat_result) -> str | None:
     # Keep the full file index, which can exceed SQLite's signed 64-bit integers.
     return f"{info.st_dev}:{info.st_ino}" if info.st_ino else None
+
+
+def direct(path: Path, *, missing_ok: bool = False) -> bool:
+    """Reject symlinks, reparse points, hardlinked files and ambiguous ancestors."""
+    for current in (*reversed(path.parents), path):
+        try:
+            info = current.lstat()
+        except FileNotFoundError:
+            if missing_ok:
+                return False
+            raise GovernanceError("discovery_path_missing", "Path unavailable") from None
+        except OSError as exc:
+            raise GovernanceError("discovery_path_unavailable", "Cannot inspect path") from exc
+        if (stat.S_ISLNK(info.st_mode)
+                or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                or not stat.S_ISDIR(info.st_mode) and
+                (current != path or not stat.S_ISREG(info.st_mode) or info.st_nlink > 1)):
+            raise GovernanceError("discovery_link_rejected", "Use canonical, unlinked local paths")
+    return True
+
+
+def private_path(path: Path) -> Path:
+    """Check just this destination and its ancestors, including untracked worktrees."""
+    code = "private_path_in_workspace"
+    direct(path, missing_ok=True)
+    if (not path.is_absolute() or path.resolve() != path
+            or any(part.casefold() == ".git" for part in path.parts)):
+        raise GovernanceError(code, "Select a direct absolute private location outside projects")
+    for parent in (path, *path.parents):
+        try:
+            if not parent.is_dir():
+                continue
+            if (os.path.lexists(parent / ".git")
+                    or os.path.lexists(parent / ".aag") and direct(parent / ".aag")
+                    and any(os.path.lexists(parent / ".aag" / marker)
+                            for marker in ("project.yaml", "workspace.yaml"))):
+                raise GovernanceError(code, "Choose a private location outside all checkouts and AAG projects")
+        except OSError as exc:
+            raise GovernanceError(code, "Cannot verify private location") from exc
+    return path
 
 
 @dataclass(frozen=True)
@@ -51,6 +93,13 @@ class RuntimePaths:
         }
 
     def ensure(self) -> None:
+        try:
+            for path in (self.state, self.cache, self.temporary, self.logs):
+                private_path(path)
+        except GovernanceError as exc:
+            if exc.code == "private_path_in_workspace":
+                raise
+            raise GovernanceError("runtime_path_unavailable", "Check runtime paths and permissions") from exc
         try:
             for path in (self.state, self.cache, self.temporary, self.logs):
                 path.mkdir(parents=True, exist_ok=True)
@@ -108,19 +157,34 @@ def read_settings(config: Path) -> dict:
     try:
         with config.open("rb") as stream:
             raw = stream.read(1_048_577)
-        if len(raw) > 1_048_576:
-            raise GovernanceError("invalid_local_config", "Local configuration exceeds 1 MiB")
-        values = tomllib.loads(raw.decode("utf-8-sig"))
     except FileNotFoundError as exc:
         raise GovernanceError("invalid_local_config", "File missing. Check --config or AAG_CONFIG_FILE") from exc
     except OSError as exc:
         raise GovernanceError("invalid_local_config", "Cannot open file. Check read permissions") from exc
+    return parse_settings(raw)
+
+
+def parse_settings(raw: bytes) -> dict:
+    if len(raw) > 1_048_576:
+        raise GovernanceError("invalid_local_config", "Local configuration exceeds 1 MiB")
+    try:
+        values = tomllib.loads(raw.decode("utf-8-sig"))
     except UnicodeError as exc:
         raise GovernanceError("invalid_local_config", "Save the operator file as UTF-8") from exc
     except (tomllib.TOMLDecodeError, RecursionError) as exc:
         raise GovernanceError("invalid_local_config", "Invalid TOML. Check syntax and quoting") from exc
-    if set(values) - {"runtime_dir", "knowledge", "ecosystems", "mcp", "observability", "parallel"}:
+    if set(values) - {"runtime_dir", "knowledge", "ecosystems", "mcp", "observability", "parallel", "modules", "review_confirmations"}:
         raise GovernanceError("invalid_local_config", "Unknown local configuration field")
+    modules = values.get("modules", {})
+    if (not isinstance(modules, dict) or modules.keys() - {"allowed"}
+            or not isinstance(modules.get("allowed", []), list)
+            or not all(isinstance(s, str) for s in modules.get("allowed", []))):
+        raise GovernanceError("invalid_local_config", "Check modules.allowed")
+    confirmations = values.get("review_confirmations", {})
+    if (not isinstance(confirmations, dict) or not all(
+            re.fullmatch("[0-9a-f]{64}", key) and isinstance(value, str)
+            and re.fullmatch("[A-Za-z0-9_-]{1,80}", value) for key, value in confirmations.items())):
+        raise GovernanceError("invalid_local_config", "Use review digests and local receipt IDs")
     parallel = values.get("parallel", {})
     if (not isinstance(parallel, dict)
             or parallel.keys() - {"allowed", "worktree_dir", "jetbrains", "lease_seconds"}

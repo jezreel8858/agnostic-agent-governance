@@ -12,7 +12,8 @@ import yaml
 
 from aag.contracts import distribution
 from aag.interfaces.cli import main
-from scripts import publish, release
+from aag.packs import load_manifest, read_pack_file
+from scripts import build_skills, publish, release
 
 ROOT = Path(__file__).resolve().parents[2]
 PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"]
@@ -94,8 +95,13 @@ def inputs(tmp_path, monkeypatch):
     with zipfile.ZipFile(wheel, "w") as archive:
         archive.writestr("test.dist-info/METADATA", f"Name: {INFO['name']}\nVersion: {INFO['version']}\n")
         archive.writestr("aag/contracts/build.json", json.dumps(INFO))
-        for folder in ("contracts/v1", "packs/software-engineering", "adapters/skills/seeds"):
+        for folder in ("contracts/v1", "adapters/skills/seeds"):
             archive.writestr(f"aag/{folder}/file.json", "{}")
+        paths = ["manifest.json"]
+        for skill in load_manifest()["skills"]:
+            paths.extend((skill["path"], *skill.get("references", [])))
+        for path in paths:
+            archive.writestr("aag/packs/software-engineering/" + path, read_pack_file(path))
     sha = release.digest(wheel)
     for os_name, py in release.MATRIX:
         folder = tmp_path / f"proof-{os_name}-{py}"
@@ -107,7 +113,8 @@ def inputs(tmp_path, monkeypatch):
                 with zipfile.ZipFile(kit, "w") as archive:
                     archive.write(wheel, "wheels/" + wheel.name)
                 kits[kit.name] = release.digest(kit)
-        release.save(folder / "report.json", release.proof(INFO, os_name, py, sha, kits))
+        skills = build_skills.build(folder / "skills")
+        release.save(folder / "report.json", release.proof(INFO, os_name, py, sha, kits, skills))
     return dist, tmp_path, sha
 
 
@@ -116,7 +123,11 @@ def test_only_promote_original_run_and_exact_bytes(inputs, monkeypatch):
     sums = release.seal(INFO, *inputs)
     wheel = release.verify_bundle(INFO, dist, sums, sha)
     assert release.digest(wheel) == sha
-    assert len(list(dist.glob("*.zip"))) == 4
+    assert len(list(dist.glob("*.zip"))) == 6
+    for name in build_skills.names(INFO["version"]):
+        digest = release.digest(dist / name)
+        assert json.loads((dist / "release.json").read_bytes())["files"][name] == digest
+        assert f"{digest}  {name}\n" in (dist / "SHA256SUMS").read_text("utf-8")
     with monkeypatch.context() as m:
         m.setenv("GITHUB_RUN_ID", "124")
         with pytest.raises(ValueError, match="workflow run"):
@@ -130,6 +141,24 @@ def test_kit_failure_blocks_sealing(inputs):
     dist, folder, _ = inputs
     report = folder / "proof-windows-3.13/report.json"
     release.save(report, {})
+    with pytest.raises(ValueError, match="proof"):
+        release.seal(INFO, *inputs)
+    assert not (dist / "SHA256SUMS").exists()
+
+
+@pytest.mark.parametrize("all_jobs", [False, True])
+def test_skill_archives_must_match_wheel_even_if_reports_agree(inputs, all_jobs):
+    dist, folder, _ = inputs
+    for os_name, py in release.MATRIX:
+        job = folder / f"proof-{os_name}-{py}"
+        kit = job / "skills" / build_skills.names(INFO["version"])[0]
+        kit.write_bytes(b"different bootstrap")
+        report = job / "report.json"
+        data = json.loads(report.read_bytes())
+        data["skills"][kit.name] = release.digest(kit)
+        release.save(report, data)
+        if not all_jobs:
+            break
     with pytest.raises(ValueError, match="proof"):
         release.seal(INFO, *inputs)
     assert not (dist / "SHA256SUMS").exists()
@@ -228,3 +257,126 @@ def test_release_permissions_and_graph():
         else:
             assert "permissions" not in job
     assert "stage" in jobs["pypi"]["needs"] and "pypi" in jobs["announce"]["needs"]
+    assert data["on"]["workflow_dispatch"]["inputs"]["profile"]["default"] == "standard"
+    assert "windows-signed" in jobs["sign"]["if"] and "github.ref_protected" in jobs["sign"]["if"]
+    assert jobs["sign"]["environment"] == "windows-signing"
+    assert jobs["sign"]["runs-on"]["group"] == "aag-windows-signing"
+    assert "prove" in jobs["sign"]["needs"]
+    assert "sign" in jobs["prove-installer"]["needs"]
+    assert jobs["prove-installer"]["runs-on"] == "windows-2025"
+    assert "prove-installer" in jobs["seal"]["needs"]
+    assert "needs.prove-installer.result == 'success'" in jobs["seal"]["if"]
+    assert "needs.prove-installer.result == 'skipped'" in jobs["seal"]["if"]
+    assert "secrets." not in ci and "windows-signing" not in ci
+    development = yaml.load(ci, Loader=yaml.BaseLoader)["jobs"]["windows-installer"]
+    assert development["runs-on"] == "windows-2025" and "environment" not in development
+    assert "unsigned-development-" in ci
+    action = ROOT / ".github/actions/windows-installer/action.yml"
+    steps = yaml.load(action.read_text("utf-8"), Loader=yaml.BaseLoader)["runs"]["steps"]
+    assert "Get-AuthenticodeSignature" in steps[1]["run"]
+    for step in steps:
+        if step["shell"] == "python":
+            compile(step["run"], str(action), "exec")
+
+
+def test_distribution_profiles_fail_closed(monkeypatch):
+    monkeypatch.setenv("RELEASE_PROFILE", "windows-unsigned")
+    with pytest.raises(ValueError, match="profile"):
+        release.release_profile()
+    monkeypatch.setenv("RELEASE_PROFILE", "windows-signed")
+    monkeypatch.delenv("WINDOWS_SIGN_THUMBPRINT", raising=False)
+    with pytest.raises(ValueError, match="certificate"):
+        release.release_profile()
+
+
+def test_standard_excludes_windows_setup_and_its_proof(inputs):
+    dist, tmp, sha = inputs
+    folder = tmp / release.INSTALLER_PROOF
+    folder.mkdir()
+    with pytest.raises(ValueError, match="proof set"):
+        release.seal(INFO, *inputs)
+    folder.rmdir()
+    sums = release.seal(INFO, *inputs)
+    (dist / release.installer_name(INFO)).write_bytes(b"unexpected")
+    with pytest.raises(ValueError, match="release files"):
+        release.verify_bundle(INFO, dist, sums, sha)
+
+
+@pytest.fixture
+def signed_inputs(monkeypatch):
+    monkeypatch.setenv("RELEASE_PROFILE", "windows-signed")
+    monkeypatch.setenv("WINDOWS_SIGN_THUMBPRINT", "A" * 40)
+
+
+def signed_proof(tmp, sha, monkeypatch):
+    folder = tmp / release.INSTALLER_PROOF
+    folder.mkdir()
+    # A fixture for the proof contract. The Windows job checks the real signature.
+    exe = folder / release.installer_name(INFO)
+    exe.write_bytes(b"fixture")
+    exe_sha = release.digest(exe)
+    monkeypatch.setenv("INSTALLER_SHA", exe_sha)
+    metrics = dict.fromkeys(release.INSTALLER_METRICS, 1)
+    metrics["installer_bytes"] = exe.stat().st_size
+    checks = {"schema": 1, "commit": SHA, "wheel_sha256": sha, "installer_sha256": exe_sha,
+              "launcher_sha256": "b" * 64, "manifest_sha256": "c" * 64, "signer": "A" * 40,
+              "checks": [f"W{i:02}" for i in range(1, 41)],
+              "python": release.EMBEDDED_PYTHON, "metrics": metrics}
+    proof = release.installer_proof(INFO, folder, sha, exe_sha, checks)
+    release.save(folder / "report.json", proof)
+    return exe, proof
+
+
+def test_signed_profile_requires_original_installer_and_evidence(signed_inputs, inputs, monkeypatch):
+    dist, tmp, sha = inputs
+    with pytest.raises(ValueError, match="proof set"):
+        release.seal(INFO, *inputs)
+    exe, proof = signed_proof(tmp, sha, monkeypatch)
+    checks = proof["standalone"]
+    exe_sha = release.digest(exe)
+    release.check_installer(exe, dict(checks, signer=None), SHA, sha, exe_sha, None)
+    for changed in ({"signer": None}, {"signer": "B" * 40}, {"wheel_sha256": "0" * 64},
+                    {"commit": "e" * 40}, {"checks": checks["checks"][:-1]},
+                    {"installer_sha256": "0" * 64}, {"python": "3.13.17"}, {"metrics": {}},
+                    {"metrics": dict(checks["metrics"], installer_bytes=1)}, {"extra": 1}):
+        with pytest.raises(ValueError):
+            release.installer_proof(INFO, exe.parent, sha, exe_sha, checks | changed)
+    exe.write_bytes(b"altered")
+    with pytest.raises(ValueError, match="installer bytes"):
+        release.seal(INFO, *inputs)
+    assert not (dist / "SHA256SUMS").exists()
+
+
+def test_signed_profile_preserves_partial_promotion_and_pypi_is_wheel_only(
+        signed_inputs, inputs, monkeypatch):
+    dist, tmp, sha = inputs
+    exe, proof = signed_proof(tmp, sha, monkeypatch)
+    checks = proof["standalone"]
+    exe_sha = release.digest(exe)
+    sums = release.seal(INFO, *inputs)
+    wheel = release.verify_bundle(INFO, dist, sums, sha)
+    assert f"{exe_sha}  {exe.name}" in (dist / "SHA256SUMS").read_text("utf-8")
+    assert json.loads((dist / "compatibility.json").read_bytes())[-1] == proof
+    assert json.loads((dist / "release.json").read_bytes())["files"][exe.name] == exe_sha
+    assert checks["signer"] in (dist / "release-notes.md").read_text("utf-8")
+    files = [{"name": p.name, "digest": "sha256:" + release.digest(p), "state": "uploaded"}
+             for p in dist.iterdir() if p.name != exe.name]
+    notes = (dist / "release-notes.md").read_text("utf-8")
+    draft = {"draft": True, "prerelease": False, "body": notes, "assets": files}
+    assert publish.missing_assets(draft, notes, dist) == [exe.name]
+    monkeypatch.chdir(tmp)
+    for k, v in {"WHEEL_SHA": sha, "SUMS_SHA": sums, "ACTIONS_ID_TOKEN_REQUEST_URL": "fixture",
+                 "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "fixture", "GITHUB_OUTPUT": str(tmp / "output")}.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setattr(publish, "candidate", lambda: INFO)
+    monkeypatch.setattr(publish, "check_remote", lambda info: None)
+    monkeypatch.setattr(publish, "pypi_exists", lambda *args: False)
+    publish.promote("pypi")
+    assert list((tmp / "pypi").iterdir()) == [tmp / "pypi" / wheel.name]
+    with monkeypatch.context() as context:
+        context.setenv("RELEASE_PROFILE", "standard")
+        with pytest.raises(ValueError, match="release files"):
+            release.verify_bundle(INFO, dist, sums, sha)
+    (dist / exe.name).unlink()
+    with pytest.raises(ValueError, match="release files"):
+        release.verify_bundle(INFO, dist, sums, sha)

@@ -1,5 +1,35 @@
 # Agnostic Agent Governance (AAG)
 
+## Comece pela IDE
+
+**Na versão 0.3.0**, o agente pode preparar o
+ambiente sem uma sequência de comandos manuais quando o host e as
+permissões permitirem.
+
+No **Windows x64**, o [instalador gráfico em desenvolvimento](docs/how-to/windows-installer.md)
+inclui Python privado, AAG, MCP e todas as skills canônicas. Após o download,
+a instalação por usuário funciona offline. Escolha a pasta e os clientes no
+assistente e comece pelo passo 2. O EXE de teste sem assinatura exige um
+ambiente autorizado. A publicação oficial continua pendente.
+
+1. Disponibilize a [skill initialize-aag](docs/how-to/initialize-aag.md) verificada uma vez.
+2. Abra o projeto principal na IDE.
+3. Invoque `/skill:initialize-aag` se o cliente oferecer esse atalho ou peça ao agente para usar a skill `initialize-aag`.
+4. Escolha **Todos** para revisar os adicionais exibidos de uma vez ou selecione individualmente. Confira a lista e as exceções. Autorize a aplicação e a admissão separadamente.
+5. Reinicie o MCP se indicado e abra um chat novo para trabalhar.
+
+Em `onboard verify --probe`, confira `mcp_check`, `evidence` e `readiness`.
+O teste stdio local deixa a descoberta na IDE pendente. A consulta pode funcionar
+com a edição em worktrees bloqueada. Se quiser editar, peça ajuda para
+configurar [um diretório externo de worktrees](docs/how-to/initialize-aag.md#prontidão-para-trabalhar).
+Em uma janela de ecossistema, a seleção fica limitada aos projetos registrados
+e admitidos nessa janela. Mantenha as configurações pessoais e o runtime
+fora de todos os repositórios.
+
+Quem ainda usa **0.2.0** pode seguir a [instalação manual](docs/how-to/installation.md).
+O [piloto de onboarding](docs/how-to/onboarding-pilot.md) separa o teste
+local do transporte das evidências que exigem a IDE.
+
 **Governança local e portátil para engenharia de software assistida por IA.**
 
 Use a IDE, o agente e o modelo de sua escolha. O AAG complementa os recursos
@@ -13,7 +43,7 @@ referências verificáveis; e coordenar demandas e projetos sem exigir uma
 hierarquia própria de agentes. Os ganhos de custo e produtividade ainda
 precisam ser medidos em pilotos reais.
 
-**Versão descrita: 0.2.0 (alpha).** Confira a disponibilidade e a proveniência
+**Versão 0.3.0 (alpha).** Confira a disponibilidade e a proveniência
 nos [GitHub Releases](https://github.com/jezreel8858/agnostic-agent-governance/releases)
 e na [página do pacote no PyPI](https://pypi.org/project/agnostic-agent-governance/).
 A [documentação completa no GitHub](https://github.com/jezreel8858/agnostic-agent-governance/tree/main/docs)
@@ -46,12 +76,16 @@ e omita `--mcp`. `aag distribution` mostra a revisão declarada e a origem
 local da instalação quando identificável. O [guia](docs/how-to/installation.md)
 inclui pipx, pip em venv, índice corporativo e caminhos sem PATH global.
 
-Para selecionar uma versão específica, use o pin `==0.2.0` após confirmar
+Para selecionar uma versão específica, use o pin `==0.3.0` após confirmar
 que ela está disponível no índice autorizado. O AAG não exige Git para
 instalar ou executar o núcleo; worktrees e operações que dependem de Git
 exigem o executável Git local.
 
 ### Windows corporativo offline
+
+O [guia do instalador](docs/how-to/windows-installer.md) descreve o novo
+percurso sem terminal e sem Python prévio. Se a organização distribui o
+kit ZIP, siga as instruções abaixo em uma pasta dedicada ao kit.
 
 Obtenha o kit Windows x64 do seu Python e perfil. **Antes de executar**,
 compare o SHA-256 do ZIP com o digest do canal aprovado independente seguindo
@@ -59,7 +93,7 @@ o [procedimento do kit](docs/how-to/installation.md#b-instalar-o-kit-corporativo
 Com Python 3.12 e o kit MCP já verificado, use
 
 ~~~powershell
-& 'D:/Python aprovado/python.exe' -I -B 'D:/Pacotes/aag-0.2.0-windows-x64-py312-mcp.zip' --home D:/aag
+& 'D:/Python aprovado/python.exe' -I -B 'D:/Pacotes/aag-0.3.0-windows-x64-py312-mcp.zip' --home D:/aag
 $aag = 'D:\aag\entry\Scripts\aag.exe'
 $config = 'D:\aag\config\config.toml'
 & $aag --version
@@ -107,7 +141,8 @@ Não é necessário um script `.sh` para operar a CLI no Windows.
 | Continuidade de engenharia | Planos portáteis, progresso, elegibilidade, handoff, documentos revisados e reaproveitamento de verificações válidas. |
 | Vários projetos | Um runtime e MCP opcional, com seleção explícita e autorizações independentes por projeto. |
 | Desenvolvimento paralelo | Demandas, worktrees Git, participantes, reservas por geração e análise consultiva de integração. |
-| Descoberta de IDE | Cadastro por âncora e janela, agrupamento de módulos internos, descoberta optativa e admissão pelo operador. |
+| Descoberta de IDE | Comparação sob demanda entre a fonte da janela e os projetos autorizados, com módulos internos e admissão pelo operador. |
+| [Módulos opcionais](docs/how-to/modules.md) | O perfil Essencial mantém o núcleo. Ative agentes, roteiros ou prompts por escopo e confira a origem das revisões. |
 | Integrações e skills | Projeções para os hosts, pack canônico e importação de skills externas com curadoria por digest. |
 | Conhecimento externo | Consulta governada a provedor opcional, fontes e revisões verificáveis, resposta consultiva e conferência focal de citações. |
 | Experiência operacional | Doctor, self-test, comparação de bundles, auditoria de skills e métricas locais opcionais. |
@@ -155,6 +190,10 @@ homologação de uma sessão nativa. Confira a
 escolher a integração. O AAG não promete interceptar todas as ferramentas
 nativas de edição ou execução do host.
 
+O AAG publica as ferramentas do perfil autorizado. O host escolhe quando
+mostrar cada contrato ao modelo. Consulte a [descoberta por host e as opções
+de retorno ao catálogo completo](docs/reference/host-compatibility.md#descoberta-progressiva-por-host).
+
 ## Percursos de uso
 
 Escolha o guia correspondente à sua necessidade:
@@ -172,15 +211,34 @@ Escolha o guia correspondente à sua necessidade:
 ## Desenvolver em paralelo
 
 Configure a [janela da IDE](docs/how-to/workspace-discovery.md) uma vez.
+Em outro chat, peça “analise a integração entre A e D”. O agente pode
+recuperar os contextos e as mudanças com `workspace_inventory(observe="auto")`.
+Se abrir E, peça “inclua E na análise”. A skill `initialize-aag` orienta
+a conferir a fonte e revisar a seleção antes de admitir um novo projeto.
+Uma lista explícita continua restrita às pastas escolhidas. Quando faltar
+evidência da janela ou do alvo, o agente pede uma seleção assistida.
+
 O AAG agrupa módulos internos e mantém repositórios separados. Uma demanda
 pode atravessar sessões, projetos e modelos. Para editar, o operador prepara
 uma worktree por demanda e repositório. O índice local coordena os escritores
 cooperantes e cada checkout conserva suas evidências. A edição nativa da IDE
 precisa de confirmação do destino.
 
+Peça “Implemente a correção do BUG-123 no projeto A, utilizando uma
+worktree dedicada”. O agente pode verificar a base local do projeto antes
+da preparação pelo operador. A [jornada até a revisão](docs/how-to/parallel-work.md#da-intenção-à-revisão)
+inclui preimagens, aprovação local da proposta exata e retomada por evidências.
+
 - [Abrir, reservar e retomar uma demanda](docs/how-to/parallel-work.md)
 - [Transportar planos e examinar riscos de integração](docs/how-to/parallel-plans.md)
 - [Reproduzir o cenário offline](examples/parallel/README.md)
+
+## Escolher recursos opcionais
+
+Sem configuração, o perfil Essencial mantém as cinco skills. Peça a
+`initialize-aag` apenas os roteiros, um revisor ou uma combinação de recursos.
+Consulte o [guia de módulos e delegação](docs/how-to/modules.md) para ver
+prévias, importar uma biblioteca privada e voltar ao Essencial.
 
 ## Trabalhar entre sessões
 

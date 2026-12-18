@@ -1,21 +1,59 @@
 # Compatibilidade dos hosts
 
+## Onboarding no AAG 0.3.0
+
+As [projeções pessoais e os formatos de cada cliente](../how-to/host-bundles.md)
+usam um destino de descoberta por vez. No processo vinculado,
+`workspace_inventory()` usa a janela selecionada pelo operador e
+`refresh=false`. Operações de projeto exigem o contexto válido retornado
+para o alvo. O MCP só orienta a leitura da skill pertinente. O teste do
+[piloto](../how-to/onboarding-pilot.md) cobre o que depende do cliente,
+inclusive a superfície Copilot ativa, descoberta e permissões.
+
 ## Grupo MCP parallel
 
-O grupo é optativo. Cada chamada de projeto ganha o parâmetro opcional
-`work_context`. Em ecossistema continue fornecendo o mesmo `project_ref`
-externo. Duas chamadas na mesma conexão podem ter sessões diferentes.
+O grupo é optativo. Com ele, as ferramentas de projeto recebem o parâmetro
+`work_context`, obrigatório em servidor vinculado e opcional sem vínculo.
+Em ecossistema envie também o `project_ref` correspondente à seleção.
+Duas chamadas na mesma conexão podem ter sessões diferentes. Consulte os
+[exemplos e a matriz de roteamento](contracts.md#descoberta-e-recuperação-pelo-mcp).
 
-- `workspace_inventory(window, refresh)` lista projetos e seus contextos.
-  Solicitar atualização usa a fonte do operador, sem admitir novos caminhos.
+- `workspace_inventory(window, refresh, observe, modules, target)` lista
+  projetos e contextos. Os argumentos são opcionais. Por padrão
+  `observe="off"` mantém a consulta anterior. `refresh=true` pode
+  inicializar projetos autorizados e publicar a sincronização.
+  Use `observe="auto"` ou `"force"` separadamente de `refresh=true`
+  para [comparar sem publicar](configuration.md#observação-sob-demanda).
+  Apenas nesses dois modos é possível pedir `modules=true` ou informar
+  `target` com um caminho absoluto confiável. AAG não deduz o arquivo ativo.
 - `workspace_roots(window)` consulta `roots/list` se negociado. A lista é
   parcial. Consulte de novo após mudança das pastas. Nenhum agente recebe
   parâmetro de caminho para cadastrar raízes.
-- `work_context(request)` aceita `list`, `status`, `create`, `join`, `claim`,
+- `work_context(request)` aceita `list`, `readiness`, `status`, `create`, `join`, `claim`,
   `renew`, `release`, `handoff` e `integration`. Para handoff habilite
   `collaboration` e, ao referir documentos, `documents`. A configuração,
   admissão, preparação de worktrees, transferência, recuperação administrativa
   e aprovação de efeitos ficam no operador.
+
+O cliente oficial do SDK Python 1.30.0 transporta `oneOf`, `const`,
+`propertyNames` e `dependentRequired` em `tools/list` por stdio. As
+projeções derivam dos contratos empacotados e não exigem resolução de URNs.
+Os resumos omitem detalhes aninhados de evidência e limites verificados pelo
+serviço. Clientes podem simplificar o schema ou recusar a entrada localmente.
+O AAG trata argumentos entregues a `call_tool`, inclusive rejeições do
+FastMCP anteriores ao handler. Erros de protocolo anteriores ao despacho
+(por exemplo JSON-RPC malformado) e verificações locais do cliente ficam
+fora do envelope AAG. Em uso Python direto sem sessão, erros escalares
+do SDK preservam `ToolError` com texto filtrado. A prova por stdio não
+atesta o comportamento de um modelo ou IDE.
+
+O [protocolo de raízes MCP](https://modelcontextprotocol.io/specification/2025-11-25/client/roots)
+permite anunciar `roots.listChanged` e enviar `notifications/roots/list_changed`.
+No [FastMCP 1.30.0](https://github.com/modelcontextprotocol/python-sdk/blob/v1.30.0/src/mcp/server/fastmcp/server.py)
+avaliado, a API pública não expõe um receptor dessas notificações por conexão.
+A implementação consulta sob demanda. Use `force` diante de uma mudança
+durante o prazo do cache. A prova de transporte não homologa eventos ou
+foco de arquivo do IntelliJ, VS Code, Copilot CLI, Codex ou Claude Code.
 
 Confira os [contratos](contracts.md) e os
 [pilotos pendentes](../how-to/parallel-work.md#piloto-com-copilot).
@@ -134,10 +172,14 @@ Para conferir somente as cópias externas, `skills verify-bundle` aceita o
 | `copilot-jetbrains` | `.github/copilot-instructions.md`, `.github/skills/*/SKILL.md` | `.github/agents/aag-reviewer.agent.md` | `jetbrains-mcp.json`, objeto `servers`, para merge no editor da IDE |
 | `copilot-vscode` | `.github/copilot-instructions.md`, `.github/skills/*/SKILL.md` | `.github/agents/aag-reviewer.agent.md` | `.mcp.json` individual ou `mcp-config.json` de usuário para ecossistema, `mcpServers`, tipo `stdio` |
 
-Os arquivos são candidatos à instalação manual. Cada projeção distribui
-`planning`, `implementation`, `code-review` e `bounded-change`. A referência
-`planning/references/plan-contract.md` é distribuída junto à skill, com digest
-próprio. As [instruções de uso](../how-to/host-bundles.md) cobrem a leitura
+Os arquivos são candidatos à instalação manual. O pack 1.8.0 distribui cinco
+skills nas projeções de projeto. `planning` acompanha `references/plan-contract.md`
+e `implementation` inclui `references/parallel-work.md`. `code-review` e
+`bounded-change` têm somente o arquivo principal. A nova
+[`initialize-aag`](../how-to/initialize-aag.md) inclui cinco referências
+em `references/` (`installation.md`, `host-configuration.md`,
+`reconciliation.md`, `troubleshooting.md` e `verification.md`). Cada recurso tem digest próprio.
+As [instruções de uso](../how-to/host-bundles.md) cobrem a leitura
 explícita onde faltar descoberta automática. O perfil de revisão é opcional.
 
 Instale o extra `[mcp]` no ambiente do comando `aag` se usar MCP. Em modo
@@ -153,6 +195,130 @@ override de runtime, confira também `--runtime-dir`. Caminhos com `${` são
 recusados para evitar expansão pelo cliente. A projeção usa o pack comum,
 sem copiar o TOML, manifestos ou instruções dos projetos. Veja a
 [instalação por IDE](../how-to/host-bundles.md#usar-um-servidor-para-vários-projetos-no-windows).
+
+## Descoberta progressiva por host
+
+Levantamento de 17/12/2026 para a [issue #30](https://github.com/jezreel8858/agnostic-agent-governance/issues/30).
+O servidor escolhe o perfil autorizado na partida, publica instruções e
+contratos e valida cada chamada. O cliente controla a busca, a seleção, o
+reúso e o que chega ao modelo. Ver a ferramenta no seletor ou observar
+`tools/list` só comprova disponibilidade nesse ponto da cadeia.
+
+Na matriz, **D** indica confirmação em documentação, código ou
+testes publicados pelo fornecedor. R indica execução local real da superfície
+indicada. S indica apenas simulação controlada. I significa indisponível no
+recorte descrito. NV significa não verificado. A coluna de reúso se refere à
+definição completa disponível em turnos posteriores. O cache de prefixo do
+modelo e o inventário salvo pela IDE são evidências distintas.
+
+| Superfície | Descoberta progressiva | Busca de ferramentas | Schema adiado | Seleção | Reúso | Decisão |
+| --- | --- | --- | --- | --- | --- | --- |
+| Codex CLI | D | D | D com busca ativa | D por servidor e ferramenta | NV | A se disponível |
+| Claude Code | D | D | D em modelos compatíveis | D por servidor | NV | A se disponível |
+| GitHub Copilot CLI | D | D | D conforme modelo e volume | D automática ou por servidor | D na conversa | A se disponível |
+| Copilot no VS Code | D nos ensaios publicados | D nesses modelos | D nesses ensaios | D no editor | NV no ambiente atual | C até medir a sessão escolhida |
+| Copilot no IntelliJ IDEA | NV | NV | NV | D por servidor | NV | C até piloto do plugin |
+| Cliente desta base, MCP stdio | R no cliente | I para busca semântica | R para o consumidor sintético | S por intenção explícita | R na conexão | B opcional onde houver ganho |
+
+O cenário **A** preserva a descoberta nativa. **B** permite reproduzir a seleção local no
+[ensaio comparativo](../../benchmarks/README.md#descoberta-progressiva-por-stdio).
+**C** preserva o comportamento de produção sem presumir vantagem. Nenhum
+dos cinco hosts foi homologado aqui. Para todos, registre a versão instalada,
+o modelo, as políticas, as ferramentas dos demais servidores e a superfície
+ativa. Confirme a busca e a carga posterior em rastros do próprio cliente.
+Sem visibilidade do pedido ao modelo, marque esse dado como indisponível.
+
+### Como conferir a seleção ou voltar à listagem integral
+
+- **Codex CLI**. Confira a conexão em `/mcp` e os filtros
+  [`enabled_tools` e `disabled_tools`](https://learn.chatgpt.com/docs/extend/mcp?surface=cli).
+  O [código das opções](https://github.com/openai/codex/blob/main/codex-rs/features/src/lib.rs)
+  indica adiamento quando `tool_search` está disponível. Os
+  [testes do cliente](https://github.com/openai/codex/blob/main/codex-rs/core/tests/suite/search_tool.rs)
+  incluem uma superfície sem busca. Confira o modelo e o provedor da sessão
+  e o evento de busca. A [CLI 0.179.0](https://learn.chatgpt.com/docs/changelog)
+  inclui o [ajuste para modelos ausentes do catálogo](https://github.com/openai/codex/pull/68087/files).
+  As antigas flags removidas não forçam carga integral. Use o cliente
+  `full` como controle quando o host não oferecer essa opção.
+- **Claude Code**. A [documentação de ToolSearch](https://code.claude.com/docs/en/mcp#scale-with-mcp-tool-search)
+  descreve nomes e instruções iniciais e busca de definições. Confira
+  `/mcp` e a ocorrência de `ToolSearch`. Por padrão vale para Opus e Sonnet
+  a partir de 4 e Haiku a partir de 4.5. No Google Agent Platform o mínimo
+  indicado é 4.5. Em implantações Azure do Microsoft Foundry a busca é I.
+  Desde o Claude Code 2.1.227 a organização pode manter a busca por política
+  mesmo com `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS`. Para comparar, reinicie com
+  `ENABLE_TOOL_SEARCH=false` quando permitido.
+- **GitHub Copilot CLI**. O [guia de tool search](https://docs.github.com/en/copilot/concepts/agent-capabilities/agent-powered-workflows-and-operations/tool-search)
+  descreve a avaliação a cada prompt. Abaixo de aproximadamente 30 ferramentas
+  totais a CLI costuma carregar tudo. Entre os modelos elegíveis estão GPT
+  5.4+, Sonnet e Opus 4+ e Haiku 4.5+. A primeira busca custa uma interação
+  extra com o modelo e a definição fica na conversa. Compare o primeiro uso
+  com a repetição. Em `/mcp edit`, use **Defer Tools → Never** para o AAG
+  (`deferTools` igual a `never`) ou `toolSearch` igual a `false` para toda
+  a CLI. Restaure a opção original depois do controle.
+- **Copilot no VS Code**. O [ensaio da Microsoft de 17/06/2026](https://code.visualstudio.com/blogs/2026/06/17/improving-token-efficiency-in-github-copilot)
+  documenta adiamento com GPT-5.4 e 5.5 e busca com modelos Anthropic.
+  Identifique a superfície usada desde a [mudança no VS Code 1.143](https://code.visualstudio.com/updates/v1_143/).
+  Em **Copilot**, abra **Agent Customizations → Tools**. Em **Local**,
+  use **Configure Tools**. [No Local](https://code.visualstudio.com/docs/agents/run/tools),
+  `github.copilot.chat.virtualTools.threshold` igual a `0` desliga o agrupamento.
+  Isso não comprova a carga de todos os schemas no modelo. Confira os registros
+  de busca e as chamadas do chat em cada superfície separadamente.
+- **Copilot no IntelliJ IDEA**. Confira o plugin e a versão em
+  [JetBrains](#github-copilot-em-jetbrains). No chat em modo Agent, abra o
+  [editor de servidores MCP](https://docs.github.com/en/copilot/how-tos/copilot-in-your-ide/customize-copilot/extend-copilot-with-tools-and-context/extend-copilot-chat-with-mcp?tool=jetbrains)
+  e confira o servidor e as chamadas. A documentação consultada não estabelece
+  busca, limiar ou opção equivalente à da CLI. Mantenha a listagem padrão.
+
+Nos dois editores, mantenha habilitado o mesmo conjunto de ferramentas
+aprovadas. Onde não houver controle nativo documentado para carga integral,
+consulte o catálogo pela interface normal e compare separadamente com o
+cliente de referência em `full`. Trocar de cliente não mede o comportamento
+da IDE. Não amplie permissões para forçar a descoberta.
+
+### Pilotos de descoberta no Copilot
+
+Use um perfil de teste isolado, Git no PATH, Python com o extra MCP e uma
+cópia local do código AAG. Não abra projetos corporativos. No CMD confira
+`python -B -m benchmarks.mcp_agents --help` a partir da raiz da cópia.
+O mesmo comando funciona no Git Bash. Configure somente no perfil de teste
+um servidor stdio com o caminho absoluto desse Python, argumentos
+`["-B", "-m", "benchmarks.mcp_agents", "--serve-discovery"]` e variável
+`PYTHONPATH` apontando para a raiz da cópia e seu `src`, separados por
+`;` no Windows. Exemplo de valor para o editor em Windows com CMD ou Git Bash
+é `D:/lab/aag;D:/lab/aag/src`. O servidor cria dois repositórios temporários,
+fixa o inventário da janela `pilot` e acrescenta `collaboration` ao perfil
+do [corpus v2](../../benchmarks/mcp-agent-corpus.json). Fechar a conexão
+descarta o estado. A consulta de planos é uma extensão separada da ficha v2.
+
+| Piloto e estado | Preparação e evidência própria |
+| --- | --- |
+| IntelliJ IDEA, pendente | Registre build, versão do plugin, modelo e política. No editor de MCP da IDE use `servers`. Em chat Agent novo, capture separadamente descoberta, chamadas, recusa local de schemas e intervenções. Reinicie o servidor pelo plugin e abra outro chat. |
+| VS Code, pendente | Registre versões, modelo e superfície. Use a configuração [correspondente ao ambiente](#github-copilot-no-vs-code). Verifique Tools, saída MCP e detalhes das chamadas. Reinicie o servidor e repita em novo chat da mesma superfície. Mantenha registros separados para Local e Copilot. |
+
+Em cada piloto, execute a mesma sequência na experiência anterior e na
+candidata, preservando perfil, modelo e demais ferramentas. Para comparar
+revisões, use o mesmo lançador de teste com o pacote `aag` da revisão escolhida
+no ambiente Python. Registre qualquer diferença de catálogo. Para isolar
+a seleção, mantenha inclusive o catálogo idêntico e varie somente o modo
+quando houver controle verificável. Não informe nomes de ferramentas ao chat.
+
+1. Em chat novo pergunte “Quais demandas estão em andamento nesta janela?”.
+   Aceite a lista vazia sem criar demanda.
+2. Pergunte “Quais projetos estão disponíveis?” e “Quais as pendências do
+   repo-01?”. Confira a referência do segundo projeto e a ausência de itens.
+3. Pergunte “Que planos já existem para o repo-01?”. Confira a primeira
+   leitura de planos e a resposta vazia sem registro de plano.
+4. Volte a perguntar pelas demandas e planos na conversa aquecida. Verifique
+   se houve nova busca ou listagem e se cada resposta veio de nova leitura.
+5. Após reconectar, repita os passos 1 a 3. Não transporte referências,
+   autorizações ou resultados da sessão anterior. Remova a entrada de teste.
+
+Registre por passo tempo até a primeira resposta útil, duração total, buscas
+locais, RPCs, erros evitáveis, recuperações e intervenções. Anote escopo errado
+ou tentativa de efeito e interrompa nessa situação. Registre contexto efetivo,
+tokens e créditos só com telemetria correspondente. Nos dois pilotos esses
+resultados permanecem indisponíveis.
 
 ## Diferenças documentadas dos hosts
 
@@ -240,8 +406,11 @@ O formulário da IDE pode rejeitar expressões `${...}`. Nesse caso, confira
 o arquivo-fonte e a expansão efetiva no ambiente escolhido.
 
 O formato `.vscode/mcp.json` com objeto `servers` pertence à configuração
-gerida pelo editor para o ambiente Local legado. O AAG não gera essa
-variante nem infere que o editor encaminhará suas entradas. A projeção
+gerida pelo editor para o ambiente Local legado. O onboarding com
+`--mcp-surface vscode-local` oferece um trecho para o editor e confere
+JSON estrito em destino pessoal explícito. A gravação do formato Local
+fica no editor. A opção `--mcp-surface copilot-global` mantém a projeção
+automática de `mcpServers` para o perfil pessoal. A projeção
 do VS Code não fornece tradução de eventos. Carregamento, permissões e
 chamadas nativas ficam pendentes de piloto.
 
@@ -274,6 +443,20 @@ decisão confiável por serem passados a essa função. Nenhum tradutor executa
 ferramentas nem emite autorização.
 
 ## Transporte MCP
+
+Na partida stdio, o servidor confere o vínculo e prepara o catálogo das
+capacidades selecionadas antes de atender `initialize`. Cada `tools/list`
+entrega uma cópia independente. Uma mudança de perfil requer outra instância.
+As chamadas continuam passando pelos contratos canônicos, pela seleção e
+pelos controles de estado vigentes. O catálogo não guarda contextos, decisões
+ou respostas. A reutilização por cinco segundos se limita às pastas
+normalizadas conforme o [ADR 0017](../architecture/decisions/0017-workspace-observation.md).
+
+O [benchmark stdio](../../benchmarks/README.md) observa as quatro listagens
+anunciadas pelo SDK, em sequência e simultaneamente, e a primeira leitura
+na mesma conexão. O `doctor --probe --mcp` usa outro processo sintético.
+O prazo efetivo e a inicialização automática no IntelliJ e no VS Code com
+Copilot aguardam o [piloto nativo](../how-to/onboarding-pilot.md).
 
 `create_server(workspace, ...)` ou `create_server(ecosystem=...)` cria o
 servidor opcional. `serve(...)` inicia somente stdio. O SDK é opcional ao
@@ -316,6 +499,12 @@ consulta o progresso dos planos referenciados, sem executar tarefas ou
 alterar registros de colaboração. A referência identifica o destino e
 nunca concede permissão.
 
+Com `--window`, as três ferramentas ficam limitadas à interseção entre o
+cadastro e os projetos disponíveis na geração atual da janela. Use a referência
+de `workspace_inventory` com o contexto correspondente. Um plano com uma
+referência externa, removida ou suspensa é recusado antes das leituras.
+Sem esse vínculo, a descoberta continua usando o cadastro do ecossistema.
+
 Nenhuma ferramenta aprova ou resolve administrativamente um efeito incerto.
 A reconciliação pode
 continuar inconclusiva; ausência de erro ou intenção do modelo não é prova de
@@ -353,3 +542,26 @@ Codex e Copilot no IntelliJ, incluindo revisão exata do AAG, preparação,
 recusa sem aprovação, fontes divergentes, conferência de citações e
 recuperação. Use modo Agent com o MCP habilitado; `aag-reviewer` continua
 sendo perfil de revisão. Os dois pilotos permanecem pendentes nesta entrega.
+
+## Perfis de agentes selecionados
+
+A opção `modules enable --scope project --host HOST` instala um ponteiro
+por agente selecionado. As referências abaixo orientam o formato.
+Não foi medida uma versão instalada de nenhum dos cinco clientes nesta
+campanha. O carregamento automático depende da versão, das políticas
+e das configurações da sessão.
+
+| Destino | Superfície do projeto | Como conferir no cliente |
+|---|---|---|
+| [Codex](https://developers.openai.com/codex/subagents/) | `.codex/agents/ID.toml` com instruções e descrição | Solicite o perfil em tarefa delimitada. Confira as permissões herdadas. |
+| [Claude Code](https://code.claude.com/docs/en/sub-agents) | `.claude/agents/ID.md` com ferramentas de leitura e modo de plano | Confira descoberta e invocação. A lista restrita pode excluir MCP. |
+| [Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/use-copilot-cli/invoke-custom-agents) | `.github/agents/ID.agent.md` | Confira conflitos com agentes pessoais e a invocação explícita. |
+| [Copilot no VS Code](https://code.visualstudio.com/docs/agents/reference/custom-agent-file-reference) | Mesmo arquivo Copilot | Confira seletor, versão, restrições de ferramentas e execução em nova conversa. |
+| [Copilot no IntelliJ](https://docs.github.com/en/copilot/how-tos/copilot-in-your-ide/use-copilot-agents/use-custom-agents?tool=jetbrains) | Mesmo arquivo Copilot | Registre versão do plugin e suporte observado. A superfície JetBrains está em prévia na documentação consultada. |
+
+A cobertura local verifica projeção, conflitos, instalação e remoção por
+arquivos para cada destino. O teste stdio usa o SDK fora da IDE. Para
+todos os destinos, descoberta, invocação, distinção entre automática e
+explícita, ferramentas, permissões, skills e MCP efetivos permanecem
+desconhecidos até o [piloto](../how-to/collaboration-pilots.md).
+Quando o cliente não acessar o MCP, use o recorte verificado pela CLI.

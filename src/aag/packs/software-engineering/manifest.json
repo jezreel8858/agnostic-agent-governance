@@ -1,7 +1,7 @@
 {
   "schema_version": "1",
   "id": "software-engineering",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "policy": "policy.json",
   "instructions": "instructions.md",
   "workflows": [
@@ -10,14 +10,34 @@
   ],
   "skills": [
     {
-      "id": "planning", "path": "skills/planning/SKILL.md",
+      "id": "planning", "responsibility": "plan substantial changes",
+      "path": "skills/planning/SKILL.md",
       "references": ["skills/planning/references/plan-contract.md"]
     },
     {
-      "id": "implementation", "path": "skills/implementation/SKILL.md",
+      "id": "implementation", "responsibility": "implement authorized features or fixes",
+      "path": "skills/implementation/SKILL.md",
       "references": ["skills/implementation/references/parallel-work.md"]
     },
-    {"id": "code-review", "path": "skills/code-review/SKILL.md"},
-    {"id": "bounded-change", "path": "skills/bounded-change/SKILL.md"}
+    {
+      "id": "code-review", "responsibility": "review independently",
+      "path": "skills/code-review/SKILL.md"
+    },
+    {
+      "id": "bounded-change", "responsibility": "apply exact changes with known inputs and checks",
+      "path": "skills/bounded-change/SKILL.md"
+    },
+    {
+      "id": "initialize-aag", "responsibility": "set up or repair aag and reconcile window projects",
+      "path": "skills/initialize-aag/SKILL.md",
+      "references": [
+        "skills/initialize-aag/references/installation.md",
+        "skills/initialize-aag/references/selection.md",
+        "skills/initialize-aag/references/host-configuration.md",
+        "skills/initialize-aag/references/troubleshooting.md",
+        "skills/initialize-aag/references/verification.md",
+        "skills/initialize-aag/references/reconciliation.md"
+      ]
+    }
   ]
 }

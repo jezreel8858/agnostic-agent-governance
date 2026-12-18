@@ -1,0 +1,66 @@
+{
+  "platform": "Windows x64",
+  "python": "3.12.4",
+  "mcp": "1.30.0",
+  "mode": "source",
+  "projects": 11,
+  "capabilities": [
+    "parallel",
+    "operations"
+  ],
+  "ide": "unverified",
+  "startup_pairs": [
+    "before-after",
+    "after-before",
+    "before-after"
+  ],
+  "forced_observations_first": "after",
+  "before": {
+    "revision": "bf338201e37870a0401b55f1e6685d9d60632e1d",
+    "python_source_sha256": "1e1022cb453f39dd4976031818d5861b406ffcb17c6da7019a0c5ca47cf8243a",
+    "sequential": {
+      "initialize_ms": [4307.58, 3361.07, 3777.68],
+      "discovery_ms": [15.45, 13.98, 21.15],
+      "inventory_ms": [1736.56, 1081.74, 1046.43],
+      "pending_ms": [375.45, 330.24, 245],
+      "until_pending_ms": [6605.49, 4876.51, 5181.61],
+      "repeat_inventory_ms": [1565.5, 1035.28, 970.95],
+      "close_ms": [307.72, 192.64, 171.51]
+    },
+    "concurrent": {
+      "initialize_ms": [5052.14, 3243.28, 3525.37],
+      "discovery_ms": [14.22, 10.75, 10.25],
+      "inventory_ms": [1277.69, 1033.51, 1005.07],
+      "pending_ms": [242.28, 274.18, 236.86],
+      "until_pending_ms": [6591.78, 4569.14, 4782.03],
+      "repeat_inventory_ms": [1293.06, 1018.94, 1057.63],
+      "close_ms": [272.9, 153.39, 177.72]
+    },
+    "forced_warmup_ms": 1454.2,
+    "forced_observations_ms": [1164.49, 1289.71, 1135.96, 1377.88, 1174.01, 1256.95, 1352.32, 1761.59, 1616.34, 1608.79]
+  },
+  "after": {
+    "revision": "794e88037bab2e130e5f13e718d9824d121bd62e",
+    "python_source_sha256": "a423b824409215c36468df28a5853aed9e875f0374a4986d43a1ab8d1b418f3f",
+    "sequential": {
+      "initialize_ms": [3588.97, 3347.57, 3330.11],
+      "discovery_ms": [17.78, 24.18, 15.53],
+      "inventory_ms": [1343.2, 1133.68, 1129.58],
+      "pending_ms": [233.63, 223.22, 270.36],
+      "until_pending_ms": [5273.05, 4818.78, 4837],
+      "repeat_inventory_ms": [1048.13, 988.88, 919.26],
+      "close_ms": [173.76, 165.45, 169.38]
+    },
+    "concurrent": {
+      "initialize_ms": [3816.19, 3729.3, 3374.57],
+      "discovery_ms": [10.83, 9.65, 11.9],
+      "inventory_ms": [1102.56, 1035.21, 1078.73],
+      "pending_ms": [301.5, 225.8, 238.1],
+      "until_pending_ms": [5238.1, 5005.34, 4708.36],
+      "repeat_inventory_ms": [1080.08, 1112.04, 940.71],
+      "close_ms": [196.59, 183.58, 157.32]
+    },
+    "forced_warmup_ms": 1247.62,
+    "forced_observations_ms": [1062.46, 1063.15, 1159.79, 1071.4, 1057.36, 1195.83, 1234.62, 1283.94, 1809.26, 1091.71]
+  }
+}

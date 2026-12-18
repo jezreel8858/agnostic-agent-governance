@@ -30,6 +30,8 @@ def _tree(work, request):
 
 
 def _reading(service, method, inputs):
+    if method == "delegation_read":
+        return True
     if method == "prepare":
         operation = inputs["request"]
     elif method == "execute":
@@ -46,11 +48,12 @@ def _reading(service, method, inputs):
 
 
 class Parallel:
-    def __init__(self, windows, git, portability):
+    def __init__(self, windows, git, portability, prerequisites):
         self.windows = windows
         self.index = windows.index
         self.git = git
         self.portability = portability
+        self.prerequisites = prerequisites
         self.clock = time.time
 
     def worktree(self, action, work_id, project_ref, *, branch=None, path=None, allow_dirty=False,
@@ -181,6 +184,10 @@ class Parallel:
 
     def _visible(self, snapshot, tree):
         self.windows.project(snapshot, tree["project_ref"])
+        self._visible_path(snapshot, tree)
+
+    @staticmethod
+    def _visible_path(snapshot, tree):
         # A managed tree can be opened separately without explicit publication.
         # If the window also admitted it directly, respect any later removal.
         for ref, project in snapshot["admitted"].items():
@@ -203,13 +210,14 @@ class Parallel:
 
     def route(self, context):
         """No cached service or implicit checkout fallback. Bind each request once."""
-        validate("work_context" if "work_id" in context else "workspace_context", context)
+        context = validate("work_context" if "work_id" in context else "workspace_context", context)
         snapshot = self.windows.selected()
         require(context["window"] == self.index.window
                 and context["inventory_generation"] == snapshot["generation"],
                 "inventory_conflict", "Request current work status")
         if "work_id" not in context:
             service = self.windows.local(snapshot, context["project_ref"])
+            service.delegation_route = dict(context)
 
             def planning_only(method, inputs):
                 require(method in {"record_plan", "register_plan"} or _reading(service, method, inputs),
@@ -227,12 +235,15 @@ class Parallel:
         require(context["revision"] == tree["revision"], "worktree_changed",
                 "Review the new commit and refresh work status")
         service = self._open(snapshot, tree)
+        service.delegation_route = {k: v for k, v in context.items() if k != "session_ref"}
 
         def guard(method, inputs):
             self.windows.check_config()
             self.git.validate_checkout(tree["checkout"])
             require(service.store.evidence_scope() == tree["database"],
                     "database_changed", "Restore the bound database")
+            if method == "module_profiles":
+                self.windows.check_binding(service.workspace, tree)
             reading = _reading(service, method, inputs)
             lease = self.index.verify(snapshot, tree, context, int(self.clock()),
                                       recovery=method in RECOVERY_METHODS, reading=reading)
@@ -250,13 +261,65 @@ class Parallel:
         service.work_guard = guard
         return service
 
-    def _status(self, snapshot, work, session):
+    def _readiness(self, snapshot, ref):
+        """Probe one admitted origin. A creation prerequisite never revokes a bound tree."""
+        self.windows.admitted(snapshot, ref)
+        self.windows.check_read()
+        probe = self.prerequisites([Path(p["path"]) for p in snapshot["admitted"].values()])
+        info = {
+            "schema_version": "1", "window": self.index.window, "inventory_generation": snapshot["generation"],
+            "project_ref": ref, "admitted": True, **probe, "repository": "not_verified",
+            "git_base": "not_verified", "remote_freshness": "not_verified",
+            "proposal_approval": "not_verified", "native_target": "not_verified",
+        }
+        try:
+            project = self.windows.project(snapshot, ref)
+            require(project["repository_id"], "not_git_checkout", "Select an admitted Git checkout")
+            info.update(repository="verified", project_id=project["project_id"])
+            info.update(base=self.git.base_commit({"root": project["path"]}), git_base="verified")
+        except (GovernanceError, OSError) as exc:
+            code = getattr(exc, "code", "workspace_unavailable")
+            if code == "git_unavailable":
+                info["git_available"] = False
+            missing = code == "missing_develop"
+            return dict(info, reason=code, next="operator_refresh" if missing else "inspect",
+                        hint=exc.message if missing else "Ask the operator to check the project and local Git.")
+        if info["worktree_dir"] != "configured":
+            return dict(info, next="operator_configure", reason="worktree_dir_" + info["worktree_dir"],
+                        hint="Ask the operator to configure parallel.worktree_dir outside checkouts.")
+        return dict(info, next="select_work")
+
+    def _focal_status(self, snapshot, work, session, ref):
+        info = self._readiness(snapshot, ref)
+        if info["repository"] != "verified":
+            work.update(links=[], trees=[])
+        else:
+            repository = snapshot["projects"][ref]["repository_id"]
+            if any(t["repository"] == repository and t["project_ref"] != ref for t in work["trees"]):
+                raise GovernanceError("worktree_conflict", "Confirm the original project with the operator")
+            work["trees"] = [t for t in work["trees"] if t["project_ref"] == ref]
+        status = self._status(snapshot, work, session, focus=ref)
+        self.windows.confirm(snapshot)
+        if status["targets"]:
+            info["next"] = status["targets"][0]["next"]
+        elif work["status"] != "active":
+            info.update(next="read_only", reason="work_inactive")
+        elif info["next"] == "select_work":
+            info.update(next="operator_prepare",
+                        hint="Ask the operator to run worktree create for this work_id, window and project_ref.")
+        return {**status, "readiness": info}
+
+    def _status(self, snapshot, work, session, focus=None):
         targets = []
         visible_trees = set()
         for tree in work.pop("trees"):
             target = {"project_ref": tree["project_ref"]}
             try:
-                self._visible(snapshot, tree)
+                if focus:
+                    # The source has already passed live identity verification above.
+                    self._visible_path(snapshot, tree)
+                else:
+                    self._visible(snapshot, tree)
                 visible_trees.add(tree["worktree_ref"])
                 lease = tree["lease"]
                 target = _public(tree)
@@ -264,8 +327,15 @@ class Parallel:
                               expired=bool(lease["holder"] and lease["expires"] <= int(self.clock())),
                               task_id=lease["task_id"], expires=lease["expires"])
                 require("checkout" in tree, "registration_pending", "Repeat worktree preparation")
+                if focus:
+                    self.windows.check(Path(tree["path"]))
                 self.windows.check_binding(Path(tree["path"]), tree)
                 self.git.validate_checkout(tree["checkout"])
+                if focus:
+                    # A transfer can commit during Git. Never hold a transaction over the probe.
+                    require(lease == self.index.current_lease(snapshot, tree), "reservation_stale",
+                            "Read the current holder and generation")
+                    target["expired"] = bool(lease["holder"] and lease["expires"] <= int(self.clock()))
                 mine = session and session == lease["holder"]
                 target["next"] = ("reconcile_or_recover" if target["expired"] else
                                   "continue" if mine else "read_only" if target["occupied"]
@@ -286,10 +356,16 @@ class Parallel:
                 if mine and known_claim(lease) and lease["claim"]["plan"]:
                     target.update(plan=lease["claim"]["plan"], proposal=lease["claim"]["proposal"])
             except (OSError, GovernanceError) as exc:
+                if focus and tree["worktree_ref"] not in visible_trees:
+                    raise
+                if self.windows.bound and tree["worktree_ref"] not in visible_trees:
+                    continue
                 target.update(next="inspect", reason=getattr(exc, "code", "workspace_unavailable"))
             targets.append(target)
         # A link's resources may describe any of its dependencies. Keep it intact or omit it.
-        projects = snapshot["projects"]
+        projects = {focus} if focus else snapshot["projects"]
+        if not focus and self.windows.bound and work["links"]:
+            projects = {p["project_ref"] for p in self.windows.inventory(snapshot)["projects"]}
         work["links"] = [
             link for link in work["links"]
             if link["project_ref"] in projects
@@ -334,7 +410,15 @@ class Parallel:
 
     def _integration(self, snapshot, work, compare):
         targets = []
-        for item in [work, *(self.index.detail(snapshot, other) for other in compare)]:
+        works = [work, *(self.index.detail(snapshot, other) for other in compare)]
+        if self.windows.bound:
+            for item in works:
+                for tree in item["trees"]:
+                    self._visible(snapshot, tree)
+                for link in item["links"]:
+                    for ref in (link["project_ref"], *link.get("dependencies", ())):
+                        self.windows.project(snapshot, ref)
+        for item in works:
             for tree in item["trees"]:
                 target = {key: tree[key] for key in _KEYS}
                 try:
@@ -384,6 +468,10 @@ class Parallel:
             return self.index.create(snapshot, r.get("reference"), r["request_id"])
         if action == "list":
             return self.index.page(snapshot, r.get("reference"), r.get("limit", 10), r.get("after"))
+        if action == "readiness":
+            info = self._readiness(snapshot, r["project_ref"])
+            self.windows.confirm(snapshot)
+            return info
         key = r["work_id"]
         if action == "join":
             return self.index.join(snapshot, key, r["role"], r.get("correlation"), r["request_id"])
@@ -393,6 +481,8 @@ class Parallel:
             return self.index.lifecycle(snapshot, key, action)
         work = self.index.detail(snapshot, key, r.get("session_ref"))
         if action == "status":
+            if "project_ref" in r:
+                return self._focal_status(snapshot, work, r.get("session_ref"), r["project_ref"])
             return self._status(snapshot, work, r.get("session_ref"))
         if action == "integration":
             return self._integration(snapshot, work, r.get("compare", []))

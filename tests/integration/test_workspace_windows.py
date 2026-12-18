@@ -95,11 +95,14 @@ def test_cli_new_edition_preview_bound_to_window_and_stale_inventory_cannot_remo
     report = cli("left", *args, "--dry-run", ecosystem=False)
     digest = report["admission_digest"]
     assert digest and not (b / ".aag").exists()
+    assert cli("left", *args, "--confirm", digest, fails=True, ecosystem=False) == "workspace_admission_changed"
     reason = cli("right", *args, "--admit", digest, fails=True, ecosystem=False)
     assert reason == "workspace_admission_changed" and not (b / ".aag").exists()
     service = parallel_runtime("left", config_file=config).windows
     stale = service.selected()
     assert cli("left", *args, "--admit", digest, ecosystem=False)["complete"]
+    same = cli("left", "sync", "--dry-run", ecosystem=False)
+    assert cli("left", "sync", "--confirm", same["selection_digest"], ecosystem=False)["generation"] == same["generation"]
     assert service.sync()["complete"]  # Server selected before admission sees the committed update.
     generation = stale.pop("generation")
     with pytest.raises(GovernanceError) as err:

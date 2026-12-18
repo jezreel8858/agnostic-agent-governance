@@ -25,6 +25,7 @@
       "type": "object", "additionalProperties": false, "required": ["id", "path"],
       "properties": {
         "id": {"$ref": "#/$defs/id"},
+        "responsibility": {"type": "string", "maxLength": 80, "pattern": "^[a-z][a-z0-9 ,/-]*$"},
         "path": {"$ref": "#/$defs/path"},
         "references": {
           "type": "array", "maxItems": 16, "uniqueItems": true,

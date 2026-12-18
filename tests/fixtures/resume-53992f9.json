@@ -1,0 +1,620 @@
+{
+  "base": "53992f98993cb1fe0aae7577f6fdee34ac55d53c",
+  "schemas": {
+    "plan": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:aag:contracts:v1:plan",
+      "title": "Portable implementation plan",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "plan_id",
+        "plan_revision",
+        "objective",
+        "scope",
+        "baseline",
+        "decisions",
+        "tasks",
+        "acceptance_criteria",
+        "validation"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "1"
+        },
+        "plan_id": {
+          "$ref": "#/$defs/id"
+        },
+        "plan_revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "objective": {
+          "$ref": "#/$defs/text"
+        },
+        "scope": {
+          "$ref": "#/$defs/scope"
+        },
+        "baseline": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "repository",
+            "revision"
+          ],
+          "properties": {
+            "repository": {
+              "$ref": "#/$defs/text"
+            },
+            "revision": {
+              "$ref": "#/$defs/text"
+            }
+          }
+        },
+        "decisions": {
+          "$ref": "#/$defs/notes"
+        },
+        "tasks": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/task"
+          }
+        },
+        "acceptance_criteria": {
+          "$ref": "#/$defs/criteria"
+        },
+        "validation": {
+          "$ref": "#/$defs/criteria"
+        },
+        "requirements": {
+          "$ref": "#/$defs/notes"
+        },
+        "evidence": {
+          "$ref": "#/$defs/notes"
+        },
+        "risks": {
+          "$ref": "#/$defs/notes"
+        },
+        "compatibility": {
+          "$ref": "#/$defs/notes"
+        },
+        "migration": {
+          "$ref": "#/$defs/notes"
+        },
+        "rollback": {
+          "$ref": "#/$defs/notes"
+        },
+        "open_decisions": {
+          "$ref": "#/$defs/notes"
+        },
+        "assumptions": {
+          "$ref": "#/$defs/notes"
+        },
+        "limitations": {
+          "$ref": "#/$defs/notes"
+        }
+      },
+      "$defs": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+          "not": {
+            "pattern": "\\s"
+          }
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 2048,
+          "pattern": "\\S"
+        },
+        "notes": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/text"
+          }
+        },
+        "criteria": {
+          "$ref": "#/$defs/notes",
+          "minItems": 1
+        },
+        "scope": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 128,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "digest": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "task": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "task_id",
+            "objective",
+            "scope",
+            "acceptance_criteria",
+            "validation"
+          ],
+          "properties": {
+            "task_id": {
+              "$ref": "#/$defs/id"
+            },
+            "objective": {
+              "$ref": "#/$defs/text"
+            },
+            "scope": {
+              "$ref": "#/$defs/scope",
+              "maxItems": 32
+            },
+            "depends_on": {
+              "type": "array",
+              "maxItems": 63,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/$defs/id"
+              }
+            },
+            "acceptance_criteria": {
+              "$ref": "#/$defs/criteria"
+            },
+            "validation": {
+              "$ref": "#/$defs/criteria"
+            },
+            "review_required": {
+              "type": "boolean"
+            },
+            "bounded_change": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "task_id",
+                "proposal_revision",
+                "proposal_digest"
+              ],
+              "properties": {
+                "task_id": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "\\S"
+                },
+                "proposal_revision": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9223372036854775807
+                },
+                "proposal_digest": {
+                  "$ref": "#/$defs/digest"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "plan_resume": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:aag:contracts:v1:plan-resume",
+      "title": "Focal continuation from current collaboration evidence",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "plan_id",
+        "plan_revision",
+        "plan_digest",
+        "version",
+        "objective",
+        "baseline",
+        "is_current",
+        "resume_state",
+        "next_task_id",
+        "task",
+        "task_count",
+        "reported_count",
+        "decisions",
+        "open_decisions",
+        "limitations",
+        "pending",
+        "evidence",
+        "attention",
+        "review_refs",
+        "authority",
+        "omitted",
+        "details"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "1"
+        },
+        "plan_id": {
+          "$ref": "urn:aag:contracts:v1:plan#/$defs/id"
+        },
+        "plan_revision": {
+          "$ref": "urn:aag:contracts:v1:plan#/$defs/revision"
+        },
+        "plan_digest": {
+          "$ref": "urn:aag:contracts:v1:plan#/$defs/digest"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 256
+        },
+        "objective": {
+          "$ref": "urn:aag:contracts:v1:plan#/$defs/text"
+        },
+        "baseline": {
+          "$ref": "urn:aag:contracts:v1:plan#/properties/baseline"
+        },
+        "is_current": {
+          "type": "boolean"
+        },
+        "authority": {
+          "const": "guidance_only"
+        },
+        "resume_state": {
+          "enum": [
+            "superseded",
+            "reported",
+            "pending",
+            "blocked",
+            "inconsistent",
+            "no_eligible_task"
+          ]
+        },
+        "next_task_id": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:aag:contracts:v1:plan#/$defs/id"
+            }
+          ]
+        },
+        "task": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:aag:contracts:v1:plan#/$defs/task"
+            }
+          ]
+        },
+        "task_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "reported_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 64
+        },
+        "decisions": {
+          "$ref": "urn:aag:contracts:v1:plan#/$defs/notes"
+        },
+        "open_decisions": {
+          "$ref": "urn:aag:contracts:v1:plan#/$defs/notes"
+        },
+        "pending": {
+          "$ref": "urn:aag:contracts:v1:plan#/$defs/notes"
+        },
+        "limitations": {
+          "type": "array",
+          "maxItems": 96,
+          "items": {
+            "$ref": "urn:aag:contracts:v1:plan#/$defs/text"
+          }
+        },
+        "evidence": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/summary"
+            }
+          ]
+        },
+        "attention": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/summary"
+          }
+        },
+        "review_refs": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "required": [
+              "task_id",
+              "record_id",
+              "verdict",
+              "current",
+              "origin",
+              "independence",
+              "findings",
+              "limitations"
+            ],
+            "properties": {
+              "independence": {
+                "const": "unverified"
+              }
+            }
+          }
+        },
+        "omitted": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "details": {
+          "type": "object",
+          "required": [
+            "operation",
+            "view",
+            "selectors",
+            "export"
+          ],
+          "properties": {
+            "operation": {
+              "const": "plan_status"
+            },
+            "view": {
+              "const": "full"
+            }
+          }
+        }
+      },
+      "$defs": {
+        "summary": {
+          "type": "object",
+          "required": [
+            "task_id",
+            "state",
+            "implementation_current",
+            "mode"
+          ],
+          "properties": {
+            "task_id": {
+              "$ref": "urn:aag:contracts:v1:plan#/$defs/id"
+            },
+            "implementation_current": {
+              "type": "boolean"
+            },
+            "mode": {
+              "enum": [
+                "guided",
+                "governed"
+              ]
+            },
+            "state": {
+              "enum": [
+                "pending",
+                "implementation_pending",
+                "stale",
+                "review_pending",
+                "changes_requested",
+                "inconclusive",
+                "reported"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "plan_resume_with_reuse": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:aag:contracts:v1:plan-resume-with-reuse",
+      "title": "Plan continuation and reuse of the selected task's verification",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "resume",
+        "reuse"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "1"
+        },
+        "resume": {
+          "$ref": "urn:aag:contracts:v1:plan-resume"
+        },
+        "reuse": {
+          "description": "Null when the selected task has no governed verification report.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:aag:contracts:v1:verification-reuse"
+            }
+          ]
+        }
+      }
+    },
+    "verification_reuse": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:aag:contracts:v1:verification-reuse",
+      "title": "Current applicability of checks observed for one bounded proposal",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "reusable",
+        "authority",
+        "binding",
+        "run_ids",
+        "scope",
+        "invalidations",
+        "repeat_checks",
+        "limitations"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "1"
+        },
+        "authority": {
+          "const": "evidence_only"
+        },
+        "reusable": {
+          "type": "boolean"
+        },
+        "binding": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "task_id",
+            "proposal_revision",
+            "proposal_digest",
+            "manifest_digest"
+          ],
+          "properties": {
+            "task_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "proposal_revision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9223372036854775807
+            },
+            "proposal_digest": {
+              "$ref": "urn:aag:contracts:v1:plan#/$defs/digest"
+            },
+            "manifest_digest": {
+              "$ref": "urn:aag:contracts:v1:plan#/$defs/digest"
+            }
+          }
+        },
+        "scope": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "project_digest",
+            "policy_digest",
+            "workflow_digest",
+            "file_count",
+            "checks"
+          ],
+          "properties": {
+            "project_digest": {
+              "$ref": "urn:aag:contracts:v1:plan#/$defs/digest"
+            },
+            "policy_digest": {
+              "$ref": "urn:aag:contracts:v1:plan#/$defs/digest"
+            },
+            "workflow_digest": {
+              "$ref": "urn:aag:contracts:v1:plan#/$defs/digest"
+            },
+            "file_count": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 257
+            },
+            "checks": {
+              "$ref": "#/$defs/checks"
+            }
+          }
+        },
+        "run_ids": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "invalidations": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "repeat_checks": {
+          "$ref": "#/$defs/checks"
+        },
+        "limitations": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "reusable": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "run_ids": {
+            "minItems": 1
+          },
+          "invalidations": {
+            "maxItems": 0
+          },
+          "repeat_checks": {
+            "maxItems": 0
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "run_ids": {
+            "maxItems": 0
+          },
+          "invalidations": {
+            "minItems": 1
+          }
+        }
+      },
+      "$defs": {
+        "checks": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        }
+      }
+    }
+  }
+}

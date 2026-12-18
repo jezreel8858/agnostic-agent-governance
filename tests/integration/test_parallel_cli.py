@@ -25,7 +25,10 @@ def test_cli_explicit_work_context_guidance_and_handoff(root, capsys):
         out, err = capsys.readouterr()
         if error:
             assert status == 2 and not out, (out, err)
-            assert json.loads(err)["error"]["code"] == error
+            if "human" in args:
+                assert error in err
+            else:
+                assert json.loads(err)["error"]["code"] == error
             return
         assert status == 0, (out, err)
         return out if "human" in args else json.loads(out)
@@ -55,6 +58,10 @@ def test_cli_explicit_work_context_guidance_and_handoff(root, capsys):
     imported = cli("work", "import", *fields)
     assert imported["destination"]["project_binding"] != imported["source"]["project_binding"]
     status = ("work", "status", *who, "--session-ref", actor)
+    cli(*status, "--context-only", error="work_context_required")
+    cli("work", "status", *origin, "--context-only", error="work_context_required")
+    cli(*status, "--project-ref", project, "--context-only", "--format", "human", error="invalid_format")
+    assert cli(*status, "--project-ref", project, "--context-only") == cli(*status)["targets"][0]["context"]
     assert not cli(*status)["targets"][0]["occupied"]
     claim = ("work", "claim", *fields, "--session-ref", actor, "--task-id", "fix",
              "--generation", "0", "--expected-version")

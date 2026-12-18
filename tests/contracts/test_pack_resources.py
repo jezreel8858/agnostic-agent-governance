@@ -1,17 +1,21 @@
 """The manifest is the only source of projected files."""
 
 import json
+import re
 import shutil
 import stat
 from pathlib import Path
 from types import SimpleNamespace
+from zipfile import ZipFile
 
 import pytest
 
 from aag import packs
 from aag.adapters.hosts import project_bundle
+from aag.contracts.capabilities import GROUPS
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
+from scripts import build_skills
 
 
 @pytest.fixture
@@ -39,6 +43,133 @@ def test_planning_reference_supplies_a_portable_plan_without_requiring_a_server(
     reference = packs.read_pack_file(planner["references"][0])
     example = json.loads(reference.split("```json\n", 1)[1].split("```", 1)[0])
     assert validate("plan", example) == example
+
+
+def test_archives_are_reproducible_and_bootstrap_resolves_without_checkout(bundle, tmp_path):
+    (bundle / "skills/initialize-aag/references/private.md").write_bytes(b"not declared")
+    first, second = tmp_path / "build one", tmp_path / "build dois ação"
+    hashes = build_skills.build(first)
+    assert hashes == build_skills.build(second)
+    standalone, complete = sorted(hashes)
+    for name in hashes:
+        assert (first / name).read_bytes() == (second / name).read_bytes()
+    expected = {
+        path.removeprefix("skills/"): packs.read_pack_file(path).encode()
+        for skill in packs.load_manifest()["skills"]
+        for path in (skill["path"], *skill.get("references", []))
+    }
+    with ZipFile(first / complete) as archive:
+        assert archive.namelist() == sorted(expected)
+        assert {path: archive.read(path) for path in archive.namelist()} == expected
+    detached = tmp_path / "detached"
+    with ZipFile(first / standalone) as archive:
+        assert archive.namelist() == sorted(p for p in expected if p.startswith("initialize-aag/"))
+        archive.extractall(detached)
+    with pytest.raises(FileExistsError):
+        build_skills.build(first)
+    entry = detached / "initialize-aag/SKILL.md"
+    assert entry.read_bytes() == expected["initialize-aag/SKILL.md"]
+    bootstrap = entry.read_text(encoding="utf-8")
+    assert all(term in bootstrap for term in ("Windows", "verify", "standalone", "repair", "Python", "uv"))
+    installation = (entry.parent / "references/installation.md").read_text(encoding="utf-8")
+    assert all(term in installation for term in (
+        "AAGStandalone_is1", "distribution", "installation.manager", "standalone", "bin\\aag.exe"))
+    assert installation not in bootstrap
+    links = re.findall(r"\]\(([^)]+)\)", bootstrap)
+    assert set(links) == {
+        "references/installation.md", "references/host-configuration.md",
+        "references/troubleshooting.md", "references/verification.md",
+        "references/reconciliation.md", "references/selection.md",
+    }
+    for link in links:
+        assert (entry.parent / link).read_bytes() == expected[f"initialize-aag/{link}"]
+    guide = (entry.parent / "references/reconciliation.md").read_text(encoding="utf-8")
+    assert 'workspace_inventory(observe="auto")' in guide
+    assert all(term in guide for term in ("--dry-run", "--admit DIGEST", "--confirm DIGEST"))
+    assert guide not in entry.read_text(encoding="utf-8")
+
+
+def _bootstrap(resource):
+    return packs.read_pack_file(f"skills/initialize-aag/{resource}")
+
+
+def test_terminal_decisions_precede_bootstrap_even_without_an_installation():
+    entry = _bootstrap("SKILL.md")
+    before, after = entry.split("](references/installation.md)")
+    decisions = dict(re.findall(r"^\| ([^|]+?) \| ([^|]+?) \|$", before, re.M))
+    assert "Reuse" in decisions["Active shell compatible and allowed"]
+    forbidden = decisions["PowerShell prohibited"]
+    assert all(item in forbidden for item in ("Never invoke", "powershell.exe", "pwsh", "CMD", "Git Bash"))
+    assert "Ask once" in decisions["Shell or permissions unknown"]
+    assert "Stop before changes" in decisions["Execution blocked"]
+    assert "](references/selection.md)" in after
+    install = _bootstrap("references/installation.md")
+    assert install.index("InstallLocation") < install.index("where.exe aag")
+    assert "AAGStandalone_is1" in install and "standalone" in install and "uv" in install
+    assert "installer_sha256" in install and "commit" in install
+    assert "onboard inspect --help" in install
+    assert "--home HOME onboard" not in install
+
+
+def test_selection_and_first_query_stay_in_sync_with_the_contracts():
+    selection = _bootstrap("references/selection.md")
+    choices = re.findall(r"^\d+\. (.+)$", selection, re.M)
+    assert choices == [
+        "**Todos os 10 adicionais · 11 projetos no total**",
+        "Choose individual projects",
+        "Keep the anchor only",
+    ]
+    assert "nothing preselected" in selection and "Todos menos 3 e 8" in selection
+    assert "at most one recommendation" in selection and "recomendada" in selection
+    assert "--root ABS" in selection and "**without** `--source roots`" in selection
+    host = _bootstrap("references/host-configuration.md")
+    assert all(f"`{tool}`" in host for tool in GROUPS["parallel"])
+    assert all(term in host for term in ("--mcp-surface copilot-global", "--mcp-surface vscode-local",
+                                         "mcp_surface_required", "mcpServers", "servers"))
+    verify = _bootstrap("references/verification.md")
+    assert all(skill["id"] in verify for skill in packs.load_manifest()["skills"])
+    example = json.loads(re.search(r"`(\{\"request\":.+?\})`", verify)[1])
+    assert "window" not in example["request"]
+    request = dict(example["request"], window="bound")
+    assert validate("work_request", request)["action"] == "list"
+
+
+def test_manifest_extension_drives_archives_and_compact_guidance(bundle, tmp_path, monkeypatch):
+    manifest = packs.load_manifest()
+    entry = "skills/sample-role/SKILL.md"
+    (bundle / entry).parent.mkdir()
+    (bundle / entry).write_bytes(
+        b"---\nname: sample-role\ndescription: Assess samples.\n---\n\nExample task."
+    )
+    manifest["skills"].append({"id": "sample-role", "path": entry, "responsibility": "assess samples"})
+    (bundle / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    output = tmp_path / "archives"
+    standalone, complete = sorted(build_skills.build(output))
+    with ZipFile(output / complete) as archive:
+        assert archive.read("sample-role/SKILL.md") == (bundle / entry).read_bytes()
+    with ZipFile(output / standalone) as archive:
+        assert "sample-role/SKILL.md" not in archive.namelist()
+
+    original = packs.read_pack_file
+
+    def metadata_only(path, name):
+        assert path == "manifest.json"
+        return original(path, name)
+
+    monkeypatch.setattr(packs, "read_pack_file", metadata_only)
+    assert "assess samples (aag-sample-role)" in packs.skill_guidance("user")
+    assert "assess samples (sample-role)" in packs.skill_guidance("project")
+    assert packs.projected_name("initialize-aag", "user") == "initialize-aag"
+    with pytest.raises(GovernanceError):
+        packs.skill_guidance("unknown")
+
+
+def test_broken_bootstrap_cannot_produce_either_archive(bundle, tmp_path):
+    entry = bundle / "skills/initialize-aag/SKILL.md"
+    entry.write_bytes(entry.read_bytes() + b"\n[Absent](references/absent.md)\n")
+    with pytest.raises(ValueError, match="references"):
+        build_skills.build(tmp_path / "archives")
+    assert not (tmp_path / "archives").exists()
 
 
 @pytest.mark.parametrize("change", [

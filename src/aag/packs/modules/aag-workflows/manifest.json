@@ -1,0 +1,90 @@
+{
+  "schema_version": "1",
+  "id": "aag-workflows",
+  "version": "1.0.0",
+  "origin": "aag",
+  "revision": "1",
+  "compatibility": "aag-v1",
+  "resources": [
+    {
+      "id": "feature",
+      "kind": "workflow",
+      "version": "1.0.0",
+      "responsibility": "desenvolver uma funcionalidade",
+      "skills": [],
+      "requires": [],
+      "capabilities": [],
+      "digest": "2122cd35dbc8fb3bcd6dfcfbce6460f96e93d371b7718eafe011504025dbafcd"
+    },
+    {
+      "id": "bugfix",
+      "kind": "workflow",
+      "version": "1.0.0",
+      "responsibility": "corrigir um defeito",
+      "skills": [],
+      "requires": [],
+      "capabilities": [],
+      "digest": "9a772778d21fd19e47b19642c01c4007b0e819d1e9fcea3a2bd29a35628a08d5"
+    },
+    {
+      "id": "refactor",
+      "kind": "workflow",
+      "version": "1.0.0",
+      "responsibility": "refatorar preservando comportamento",
+      "skills": [],
+      "requires": [],
+      "capabilities": [],
+      "digest": "cdcb7daf16593d8e2f61dcbfb7d4bbbce6fa9ca320420f584d830dfec5af4ab5"
+    },
+    {
+      "id": "review",
+      "kind": "workflow",
+      "version": "1.0.0",
+      "responsibility": "revisar código",
+      "skills": [],
+      "requires": [],
+      "capabilities": [],
+      "digest": "48cff4b5480299d83d1aaf2a80ca0a0887573ced71e7950199ca4d68e82e2bda"
+    },
+    {
+      "id": "performance",
+      "kind": "workflow",
+      "version": "1.0.0",
+      "responsibility": "investigar desempenho",
+      "skills": [],
+      "requires": [],
+      "capabilities": [],
+      "digest": "ac9010d9b430f1797c987eee1d66df2fe5a3bb41f9492623b7c916a0c02d2bee"
+    },
+    {
+      "id": "release",
+      "kind": "workflow",
+      "version": "1.0.0",
+      "responsibility": "preparar release",
+      "skills": [],
+      "requires": [],
+      "capabilities": [],
+      "digest": "21e72f7ec3382ef9a0f555e46152ee41c57f5eb24b185b4adcd198431234ed24"
+    },
+    {
+      "id": "discovery",
+      "kind": "workflow",
+      "version": "1.0.0",
+      "responsibility": "realizar descoberta técnica",
+      "skills": [],
+      "requires": [],
+      "capabilities": [],
+      "digest": "ac1a37559e9197af3213a663966d26cbc63bb87655c3070b5aa11257f0f7ee7c"
+    },
+    {
+      "id": "legacy",
+      "kind": "workflow",
+      "version": "1.0.0",
+      "responsibility": "modernizar legado",
+      "skills": [],
+      "requires": [],
+      "capabilities": [],
+      "digest": "1f64efce3ad5d37c8b5f87e0b856061a3a21f4d4c6e5f241aa3d7be236ea7a59"
+    }
+  ]
+}

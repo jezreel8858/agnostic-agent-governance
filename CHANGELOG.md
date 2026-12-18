@@ -3,6 +3,67 @@
 O histórico registra alterações observáveis e limites relevantes. Uma seção
 de versão não implica publicação automática em um registry.
 
+## 0.3.0 — Inicialização guiada, trabalho governado e módulos opcionais
+
+### Mudanças para quem usa a IDE
+
+- O onboarding (#24) identifica a instalação e o terminal, apresenta a
+  seleção de projetos e exige autorização antes de alterar a configuração.
+  A verificação separa a prontidão para consultar da prontidão para editar.
+- Os contratos MCP (#25) explicitam os campos de cada ação. Uma consulta
+  pode devolver uma lista vazia. O cliente usa o identificador retornado
+  para consultar a situação de uma demanda. A recuperação de leitura é
+  limitada e preserva efeitos incertos para reconciliação.
+- A instrumentação de partida e os [ensaios de contexto](benchmarks/README.md)
+  (#26 e #30) distinguem descoberta, primeira consulta e custo das leituras.
+  O servidor mantém o catálogo do perfil autorizado. A seleção sob demanda
+  de contratos permanece no cliente experimental.
+- A [jornada em worktree](docs/how-to/parallel-work.md) (#27) verifica a
+  referência de `origin/develop`, o destino e a reserva para editar.
+  Uma interrupção permite retomar a demanda sem repetir efeitos incertos.
+- Para atualizar de 0.2.0, confira a [instalação](docs/how-to/installation.md)
+  e o executável usado pelo MCP. Revise a prévia das skills e do vínculo
+  da janela. Os [pilotos nativos](docs/how-to/onboarding-pilot.md) em
+  IntelliJ IDEA e VS Code permanecem pendentes.
+
+### Bibliotecas, janelas e distribuição
+
+- AAG-32 adiciona [bibliotecas declarativas e delegação](docs/how-to/modules.md),
+  perfis reversíveis, leitura MCP optativa e revisão independente por tarefa.
+  Configurações existentes continuam no Essencial. O SQLite conserva o layout
+  e as visões v1 mantêm a indicação conservadora de independência.
+
+- A F11 acrescenta observação sob demanda a `workspace_inventory`, com
+  cache curto por conexão, módulos opcionais e indicação de alvo. A
+  observação preserva admissões e reservas. `workspace sync --confirm`
+  permite confirmar a composição revisada sem novas admissões. A descoberta
+  JetBrains conserva vínculos ausentes da consulta à âncora.
+- Projetos retirados permanecem fora da seleção ativa até a readmissão
+  explícita. A reaparição por MCP conserva o histórico sem conceder acesso.
+- Reordenar `--root` no onboarding reutiliza o inventário privado. Atualizar
+  apenas os módulos do mesmo checkout preserva a geração e os contextos,
+  com autorização para publicar os metadados.
+
+- AAG-Onboarding acrescenta a skill autônoma `initialize-aag`, o pacote de
+  skills e os comandos `onboard inspect`, `plan`, `apply`, `verify` e `rollback`.
+  A instalação pessoal usa nomes próprios do AAG. Bundles de projeto conservam os IDs.
+- A janela opcional do MCP permite recuperar o inventário sem repetir
+  parâmetros. O roteamento vinculado valida a seleção do projeto.
+- O perfil `standard` da [release](docs/how-to/releases.md) verifica o
+  wheel, os quatro kits Windows e os dois ZIPs de skills. A publicação do
+  instalador Windows exige o perfil de assinatura separado.
+- O [instalador Windows x64](docs/how-to/windows-installer.md) inclui o
+  wheel candidato, MCP e CPython privado. A instalação por usuário prepara
+  as skills dos clientes selecionados. A primeira janela continua responsável
+  pelos projetos e pelo vínculo MCP. A manutenção preserva `bin/aag.exe` como
+  entrada estável. A assinatura e a promoção oficial do EXE estão pendentes.
+- O MCP vinculado limita descoberta, resolução e planos agregados ao
+  inventário atual do ecossistema na janela. O onboarding impede destinos
+  privados em outros checkouts e distingue consulta de edição em `readiness`.
+- O instalador recusa migração de estado vinculado à identidade local,
+  registra o progresso da remoção e confere os recursos compartilhados das
+  skills antes de voltar à versão anterior.
+
 ## 0.2.0 — Primeira versão distribuível
 
 Esta versão reúne as entregas integradas desde a fundação 0.1.0. A presença

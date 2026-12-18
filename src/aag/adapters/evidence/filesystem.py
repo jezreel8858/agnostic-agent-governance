@@ -56,6 +56,17 @@ def confined_path(root: Path, relative: str, *, allow_missing: bool = False) -> 
     return current
 
 
+def file_present(path: Path) -> bool:
+    """Only a missing file can supply an absent preimage. Propagate other stat failures."""
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return False
+    except OSError as exc:
+        raise GovernanceError("target_unavailable", path.name) from exc
+    return True
+
+
 def read_bounded(path: Path) -> bytes:
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
     try:

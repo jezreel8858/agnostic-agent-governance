@@ -7,6 +7,12 @@ on:
         description: Existing stable tag at protected main HEAD (vMAJOR.MINOR.PATCH)
         required: true
         type: string
+      profile:
+        description: Include Windows setup only with authorized Authenticode signing
+        required: true
+        type: choice
+        default: standard
+        options: [standard, windows-signed]
 
 permissions:
   contents: read
@@ -17,6 +23,8 @@ concurrency:
 
 env:
   RELEASE_TAG: ${{ inputs.tag }}
+  RELEASE_PROFILE: ${{ inputs.profile }}
+  WINDOWS_SIGN_THUMBPRINT: ${{ vars.WINDOWS_SIGN_THUMBPRINT }}
   PYTHONIOENCODING: utf-8
   PIP_DISABLE_PIP_VERSION_CHECK: '1'
 
@@ -43,7 +51,7 @@ jobs:
         run: python -m scripts.publish preflight
         env:
           GH_TOKEN: ${{ github.token }}
-      - run: python -m pip install "build>=1.2,<2"
+      - run: python -m pip install --only-binary=":all:" --require-hashes -r .github/wheel-build.txt
       - id: candidate
         run: python -m scripts.release build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -84,13 +92,96 @@ jobs:
           name: proof-${{ matrix.os }}-${{ matrix.python }}
           path: proof/
 
-  seal:
+  sign:
     needs: [build, prove]
+    if: >-
+      inputs.profile == 'windows-signed' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'jezreel8858/agnostic-agent-governance' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      github.workflow_ref == 'jezreel8858/agnostic-agent-governance/.github/workflows/release.yml@refs/heads/main'
+    runs-on:
+      group: aag-windows-signing
+      labels: windows
+    environment: windows-signing
+    timeout-minutes: 45
+    env:
+      WHEEL_SHA: ${{ needs.build.outputs.wheel_sha }}
+    outputs:
+      installer_sha: ${{ steps.sign.outputs.installer-sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14.11'
+          architecture: x64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          digest-mismatch: error
+          name: wheel-${{ github.run_id }}
+          path: dist
+      - uses: ./.github/actions/windows-installer
+        id: sign
+        env:
+          WINDOWS_TIMESTAMP_URL: ${{ vars.WINDOWS_TIMESTAMP_URL }}
+        with:
+          mode: sign
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          if-no-files-found: error
+          name: signed-${{ github.run_id }}
+          path: installer/*.exe
+
+  prove-installer:
+    needs: [build, sign]
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      WHEEL_SHA: ${{ needs.build.outputs.wheel_sha }}
+      INSTALLER_SHA: ${{ needs.sign.outputs.installer_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14.11'
+          architecture: x64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          digest-mismatch: error
+          name: wheel-${{ github.run_id }}
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          digest-mismatch: error
+          name: signed-${{ github.run_id }}
+          path: installer
+      - uses: ./.github/actions/windows-installer
+        with:
+          mode: prove
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          if-no-files-found: error
+          name: proof-windows-installer
+          path: installer/
+
+  seal:
+    needs: [build, prove, sign, prove-installer]
+    if: >-
+      needs.build.result == 'success' && needs.prove.result == 'success' && !cancelled() &&
+      ((inputs.profile == 'standard' && needs.sign.result == 'skipped' && needs.prove-installer.result == 'skipped') ||
+       (inputs.profile == 'windows-signed' && needs.sign.result == 'success' && needs.prove-installer.result == 'success'))
     runs-on: ubuntu-latest
     outputs:
       sums_sha: ${{ steps.seal.outputs.sums_sha }}
     env:
       WHEEL_SHA: ${{ needs.build.outputs.wheel_sha }}
+      INSTALLER_SHA: ${{ needs.sign.outputs.installer_sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -109,7 +200,8 @@ jobs:
           digest-mismatch: error
           pattern: proof-*
           path: proofs
-      - id: seal
+      - name: Verify wheel, Windows kits and reproducible skill archives across all proofs
+        id: seal
         run: python -m scripts.release seal
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -120,6 +212,7 @@ jobs:
   stage:
     needs: [build, seal]
     if: >-
+      needs.build.result == 'success' && needs.seal.result == 'success' && !cancelled() &&
       github.event_name == 'workflow_dispatch' &&
       github.repository == 'jezreel8858/agnostic-agent-governance' &&
       github.ref == 'refs/heads/main' && github.ref_protected &&
@@ -154,6 +247,7 @@ jobs:
   pypi:
     needs: [build, seal, stage]
     if: >-
+      needs.build.result == 'success' && needs.seal.result == 'success' && needs.stage.result == 'success' && !cancelled() &&
       github.event_name == 'workflow_dispatch' &&
       github.repository == 'jezreel8858/agnostic-agent-governance' &&
       github.ref == 'refs/heads/main' && github.ref_protected &&
@@ -193,6 +287,7 @@ jobs:
   announce:
     needs: [build, seal, pypi]
     if: >-
+      needs.build.result == 'success' && needs.seal.result == 'success' && needs.pypi.result == 'success' && !cancelled() &&
       github.event_name == 'workflow_dispatch' &&
       github.repository == 'jezreel8858/agnostic-agent-governance' &&
       github.ref == 'refs/heads/main' && github.ref_protected &&

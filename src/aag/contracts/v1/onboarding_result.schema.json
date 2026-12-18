@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:onboarding-result",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "action": {
+      "enum": [
+        "apply",
+        "rollback"
+      ]
+    },
+    "status": {
+      "enum": [
+        "applied",
+        "rolled_back",
+        "incomplete",
+        "unchanged"
+      ]
+    },
+    "run_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "changed": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "conflicts": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "error": {"type": "string"},
+    "remediation": {"type": "string"},
+    "recovery": {
+      "type": "object",
+      "required": ["run_id", "action", "scope", "status"],
+      "properties": {
+        "run_id": {"type": "string", "pattern": "^[a-f0-9]{32}$"},
+        "action": {"const": "onboard rollback"},
+        "scope": {"enum": ["project", "user"]},
+        "status": {"enum": ["partial", "incomplete"]},
+        "host": {"type": "string"},
+        "profile": {"type": "string"},
+        "window": {"type": "string"},
+        "ecosystem": {"type": "string"}
+      },
+      "additionalProperties": false
+    },
+    "generation": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "schema_version",
+    "action",
+    "status",
+    "run_id",
+    "changed",
+    "conflicts"
+  ],
+  "additionalProperties": false
+}

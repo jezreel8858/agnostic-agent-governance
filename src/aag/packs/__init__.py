@@ -87,6 +87,39 @@ def load_manifest(name: str = "software-engineering") -> dict[str, Any]:
     return manifest
 
 
+def projected_name(skill_id: str, scope: str) -> str:
+    """Keep project identities stable and the standalone bootstrap discoverable."""
+    if scope not in ("user", "project"):
+        raise GovernanceError("invalid_scope", "Expected a user or project skill scope.")
+    return f"aag-{skill_id}" if scope == "user" and skill_id != "initialize-aag" else skill_id
+
+
+def skill_guidance(scope: str) -> str:
+    """Share compact role selection across hosts and MCP without loading skill bodies."""
+    roles = ", ".join(
+        f"{skill.get('responsibility', skill['id'])} ({projected_name(skill['id'], scope)})"
+        for skill in load_manifest()["skills"]
+    )
+    return (
+        "Answer simple questions directly. Apply AAG only in a matching governed profile, "
+        "workspace and anchor. Preserve existing work. Reuse valid context. On a bound server "
+        'call workspace_inventory(observe="auto") only for missing or changed context. '
+        'For an unknown target observe="force" once. Ask about ambiguous windows, projects '
+        "or worktrees. Never fall back to the anchor or expand access. Use each selected "
+        "project's unchanged context as work_context, with matching project_ref in ecosystems. "
+        "For demands call work_context with request (schema_version \"1\", action list). Empty is valid. "
+        "Use status only with a returned work_id. Never create to probe or guess inputs in a shell. "
+        "On inventory_conflict reread once for the same read. Revalidate identity and stop on another conflict. "
+        "Observation grants no access. Use initialize-aag for selection changes and local "
+        "operator admission. Resume work and plans from records "
+        "(plan_status view=resume when available) without relying on chat history. "
+        "Respect worktree reservations and exact operator approvals. Never replay uncertain "
+        "effects. Consult only the relevant "
+        f"skill on demand — {roles}. If native loading fails, read its verified SKILL.md "
+        "directly. Read references only as needed. Guidance grants no permissions."
+    )
+
+
 def load_policy(name: str = "software-engineering") -> Policy:
     manifest = load_manifest(name)
     return Policy.from_dict(validate("policy", _read_json(manifest["policy"], name)))
@@ -111,4 +144,5 @@ def load_workflow(workflow_id: str, name: str = "software-engineering") -> dict[
     return workflow
 
 
-__all__ = ["load_default_policy", "load_manifest", "load_policy", "load_workflow", "read_pack_file"]
+__all__ = ["load_default_policy", "load_manifest", "load_policy", "load_workflow",
+           "projected_name", "read_pack_file", "skill_guidance"]

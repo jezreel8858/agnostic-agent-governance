@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from dataclasses import replace
 from functools import partial, wraps
 from inspect import signature
@@ -15,8 +15,6 @@ from aag.adapters.evidence.filesystem import workspace_root
 from aag.adapters.evidence.manifest import observe_manifest, observed_at
 from aag.adapters.execution import local
 from aag.adapters.hosts import TARGETS as HOST_TARGETS
-from aag.adapters.hosts import ecosystem_bundle, project_bundle
-from aag.adapters.hosts.inventory import ProjectionHistory, check_staging
 from aag.adapters.storage.coordination import Coordination
 from aag.adapters.storage.ecosystems import Registry, direct_entry
 from aag.adapters.storage.locking import WorkspaceLock
@@ -38,12 +36,11 @@ from aag.application.consultations import (
     SourceCatalog,
 )
 from aag.application.documents import Documents
-from aag.application.ecosystem_plans import ecosystem_plan_status
 from aag.application.operations import OperationContext, Operations
 from aag.application.plans import Plans
 from aag.application.project import PROJECT_FILE, check_parameters, initialize, load_project
 from aag.application.tasks import BoundedChange
-from aag.contracts.capabilities import tool_names
+from aag.contracts.capabilities import effective_groups, groups, tool_names
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
 from aag.domain.knowledge import KNOWLEDGE_CAPABILITY, KNOWLEDGE_CONTROLS, KNOWLEDGE_EFFECT
@@ -52,13 +49,13 @@ from aag.domain.plans import check_page
 from aag.domain.risk import assess_risk
 from aag.domain.serialization import canonical_digest
 from aag.domain.work import RECOVERY_METHODS, require
-from aag.packs import load_default_policy, load_workflow
+from aag.packs import load_default_policy, load_workflow, skill_guidance
 
 __all__ = ["Ecosystem", "GovernanceService", "HOST_TARGETS", "bind_legacy_state", "doctor",
            "initialize_project", "render_bundle", "workspace_root", "skill_library",
            "import_seeds", "import_skill", "curate_skill", "verify_skill_bundle",
            "operator_settings", "observation_sink", "manage_installation", "diagnostics", "inspect_task",
-           "review_tests", "inconclusive_review", "audit_skills"]
+           "review_tests", "inconclusive_review", "audit_skills", "skill_guidance", "onboard"]
 
 
 def _database(workspace: Path, paths: RuntimePaths) -> Path:
@@ -210,7 +207,7 @@ def manage_installation(**options) -> dict:
 
 def operator_settings(paths: RuntimePaths, workspace: Path | None = None) -> dict:
     settings = read_settings(paths.config_file) if paths.config_selected else {}
-    if workspace is not None and {"mcp", "observability", "parallel"} & settings.keys():
+    if workspace is not None and {"mcp", "observability", "parallel", "modules", "review_confirmations"} & settings.keys():
         _require_operator_file(paths, workspace)
     return settings
 
@@ -281,6 +278,7 @@ def audit_skills(workspace: Path | None, runtime_dir: Path | None, config_file: 
                  host: str | None = None, destination: Path | None = None, base: str | None = None,
                  no_catalog: bool = False, ecosystem: Ecosystem | None = None) -> dict:
     """Read-only operator inspection, independent of admission for new projections."""
+    from aag.adapters.hosts.inventory import ProjectionHistory
     from aag.adapters.hosts.skill_audit import inspect_copies
     from aag.domain.skill_audit import SkillAudit
 
@@ -329,6 +327,9 @@ def render_bundle(workspace: Path, target: str, output: Path, *, host_version: s
                   skills: list[str] | None = None, executable: Path | None = None,
                   verify: bool = False, destination: Path | None = None,
                   register: bool = False, base: str | None = None) -> dict:
+    from aag.adapters.hosts import project_bundle
+    from aag.adapters.hosts.inventory import ProjectionHistory, check_staging
+
     root = workspace_root(workspace)
     paths = resolve_paths(runtime_dir, config_file)
     _check_runtime(root, paths)
@@ -389,8 +390,20 @@ def _load_context(workspace: Path, capability: str | None = None) -> OperationCo
                             partial(check_parameters, project, digest))
 
 
+def cancellable_read(stop, operation, *args, **kwargs):
+    """Bind a single read to its caller without changing shared services or writer paths."""
+    from aag.adapters import worktrees
+
+    token = worktrees.read_stop.set(stop)
+    try:
+        worktrees.check_read()
+        return operation(*args, **kwargs)
+    finally:
+        worktrees.read_stop.reset(token)
+
+
 def parallel_runtime(window="default", runtime_dir=None, config_file=None, *,
-                     ecosystem=None, workspace=None):
+                     ecosystem=None, workspace=None, preview=None, inspection_roots=()):
     """Compose removable local capabilities only when explicitly selected."""
     from aag.adapters import discovery, worktrees
     from aag.adapters.storage.sqlite import workspace_evidence_scope
@@ -401,8 +414,11 @@ def parallel_runtime(window="default", runtime_dir=None, config_file=None, *,
     require(isinstance(window, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", window),
             "invalid_window", "Choose an explicit portable window identifier")
     registry = ecosystem.registry if ecosystem else None
-    paths = registry.paths if registry else resolve_paths(runtime_dir, config_file)
-    settings = registry.settings if registry else operator_settings(paths, workspace)
+    if preview:
+        paths, settings = preview
+    else:
+        paths = registry.paths if registry else resolve_paths(runtime_dir, config_file)
+        settings = registry.settings if registry else operator_settings(paths, workspace)
     namespace = canonical_digest({"config": str(paths.config_file),
                                   "ecosystem": ecosystem.ecosystem_id if ecosystem else None})
     index = Coordination(paths.state, namespace, window)
@@ -410,6 +426,8 @@ def parallel_runtime(window="default", runtime_dir=None, config_file=None, *,
     def check_config():
         if registry:
             registry.check()
+        if preview:
+            return
         require(operator_settings(paths) == settings, "ecosystem_changed", "Restart after TOML changes")
 
     def check(path):
@@ -438,6 +456,7 @@ def parallel_runtime(window="default", runtime_dir=None, config_file=None, *,
                 "database_changed", "Restore the original physical database")
 
     def open_project(path, expected=None):
+        require(not preview, "preview_only", "Preview cannot open a project")
         check(path)
         if expected and "candidate" in expected and "checkout" not in expected:
             # An interrupted adoption must never silently create a replacement store.
@@ -456,13 +475,156 @@ def parallel_runtime(window="default", runtime_dir=None, config_file=None, *,
                     "database_changed", "Restore the original physical database")
         return service
 
-    windows = Windows(index, discovery, settings=settings.get("parallel", {}),
+    parallel_settings = dict(settings.get("parallel", {}))
+    if inspection_roots:
+        parallel_settings["allowed"] = [*parallel_settings.get("allowed", []), *inspection_roots]
+    windows = Windows(index, discovery, settings=parallel_settings,
                       registered=registry.roots if registry else {}, check=check,
                       identity=identity, check_binding=check_binding,
                       open_project=open_project, initialize=initialize,
-                      load_project=load_project, check_config=check_config,
-                      anchor=workspace_root(workspace) if workspace else None)
-    return Parallel(windows, worktrees, portability)
+                      load_project=load_project, check_config=check_config, validate_tree=worktrees.validate_checkout,
+                      check_read=worktrees.check_read, anchor=workspace_root(workspace) if workspace else None,
+                      check_registered=(lambda alias, path: registry.check_project(
+                          alias, _database(path, paths))) if registry else None)
+
+    def prerequisites(projects):
+        from aag.adapters.storage.preflight import parallel_readiness
+
+        probe = parallel_readiness(paths, settings, projects)
+        configured = probe["worktree_dir"] != "missing"
+        enabled = groups(settings)
+        return {
+            "mcp": {name: name in enabled for name in ("parallel", "operations", "tasks")},
+            "worktree_dir": probe["worktree_dir"],
+            "write_access": probe["worktree_check"]["write_access"] if configured else "not_verified",
+            "git_available": probe["git_available"],
+        }
+
+    return Parallel(windows, worktrees, portability, prerequisites)
+
+
+def _agent_binding(workspace, paths):
+    return canonical_digest({"config": str(paths.config_file), "workspace": str(workspace),
+                             "identity": directory_id(workspace.stat())})
+
+
+def _agent_writer(workspace, paths, service=None):
+    """Take the workspace lock inside the common file lock, only for native changes."""
+    require(service is None or (service.workspace == workspace and service.paths == paths),
+            "project_binding_changed", "Use the writer bound to the selected checkout")
+    expected = _agent_binding(workspace, paths)
+
+    @contextmanager
+    def writer(parents):
+        from aag.adapters.worktrees import publication_checkout
+
+        root, physical = publication_checkout(workspace)
+        lock = (service.workspace_lock if service and root == workspace else
+                WorkspaceLock(_database(root, paths).with_suffix(".sqlite3.lock")))
+
+        def authorize():
+            require(_agent_binding(workspace, paths) == expected
+                    and publication_checkout(workspace) == (root, physical)
+                    and all(publication_checkout(parent, fallback=workspace) == (root, physical)
+                            for parent in parents),
+                    "project_binding_changed", "Restore the selected checkout")
+            if service:
+                require(not service.work_guard or root == workspace, "work_context_required",
+                        "Use the context for the exact destination")
+                service.authorize_write("module_profiles", {"physical": physical})
+            else:
+                options = {"physical": physical} if physical else {}
+                Coordination(paths.state).require_unmanaged(workspace, **options)
+
+        with lock:
+            authorize()
+            yield authorize
+
+    return writer
+
+
+def module_library(workspace, paths, scope=None, *, files=None, settings=None, service=None, ecosystem=None):
+    from aag.adapters.hosts.agents import agent_profile
+    from aag.adapters.storage.modules import Library, installed
+    from aag.adapters.storage.onboarding import OnboardingFiles
+    from aag.adapters.storage.paths import private_path
+    from aag.application.modules import Modules
+    from aag.packs.modules import OFFICIAL
+
+    _check_runtime(workspace, paths)
+    private_path(paths.state / "modules")
+    config = str(paths.config_file)
+    personal = canonical_digest({"config": config, "scope": "user"})
+    local = _agent_binding(workspace, paths)
+    targets = {k: paths.state / "modules" / (v + ".json")
+               for k, v in (("project", local), ("user", personal))}
+    onboarding = files is not None
+    if files is None:
+        files = OnboardingFiles(paths.state, local if scope != "user" else personal, project=workspace,
+                                agent_binding=local, agent_writer=_agent_writer(workspace, paths, service))
+    if settings is None:
+        settings = operator_settings(paths, workspace)
+
+    def refresh():
+        require(onboarding or operator_settings(paths, workspace) == settings, "module_settings_changed",
+                "Reopen after operator settings change")
+
+    return Modules(workspace=workspace, files=files, scope=scope, paths=targets,
+                   official=OFFICIAL, installed=installed, acquire=Library, project=agent_profile,
+                   capabilities=set(groups(settings)) if ecosystem is None else effective_groups(ecosystem, settings),
+                   capability_scope="configured_only" if ecosystem is None else "server",
+                   allowed=settings.get("modules", {}).get("allowed"),
+                   refresh=refresh)
+
+
+def onboard(options, *, probe=None, service=None):
+    """Compose the local operator flow. No administrative entry is exposed by MCP."""
+    from aag.adapters import onboarding as environment
+    from aag.adapters.hosts.mcp_config import prepare_mcp_undo, restore_mcp
+    from aag.adapters.hosts.onboarding import project_host
+    from aag.adapters.storage.onboarding import OnboardingFiles, checked
+    from aag.adapters.storage.preflight import parallel_readiness
+    from aag.application.onboarding import Onboarding
+    from aag.application.project import project_template
+
+    anchor = checked(options["anchor"]).resolve(strict=True)
+    options = dict(options, anchor=anchor)
+    paths, raw, settings = environment.observe(options, anchor)
+    binding = canonical_digest({k: str(options.get(k)) for k in
+                                ("anchor", "ecosystem", "host", "scope", "window", "profile")}
+                               | {"config": str(paths.config_file)})
+    files = OnboardingFiles(paths.state, binding, mcp_restore=restore_mcp,
+                            mcp_undo=partial(prepare_mcp_undo, toml=options["host"] == "codex"),
+                            project=anchor if options["scope"] == "project" else None,
+                            agent_binding=_agent_binding(anchor, paths),
+                            agent_writer=_agent_writer(anchor, paths, service),
+                            onboard={k: options[k] for k in ("host", "profile", "scope", "window", "ecosystem")
+                                     if options.get(k)},
+                            private_dirs=(paths.cache, paths.logs, paths.temporary))
+    runtime = paths.launch_options()["runtime_dir"]
+
+    def windows(preview, inspections):
+        eco = Ecosystem(options["ecosystem"], runtime, paths.config_file) if options.get("ecosystem") else None
+        if eco:
+            require(anchor in eco.registry.roots.values(), "window_mismatch", "Select a registered anchor")
+        return parallel_runtime(options["window"], runtime, paths.config_file, ecosystem=eco, workspace=anchor,
+                                preview=(paths, settings) if preview else None,
+                                inspection_roots=inspections).windows
+
+    def selection(selectors, snapshot):
+        if not selectors:
+            return nullcontext()
+        return skill_library(None, paths=paths).selection(selectors, snapshot=snapshot)
+
+    modules = None
+    if options.get("module_profile") or options.get("module") or options["action"] == "rollback":
+        modules = module_library(anchor, paths, options["scope"], files=files, settings=settings,
+                                 ecosystem=bool(options.get("ecosystem")))
+    return Onboarding(options, modules=modules, files=files, paths=paths, windows=windows, selection=selection,
+                      inspect=partial(environment.inspect_environment, options, paths, raw),
+                      readiness=partial(parallel_readiness, paths, settings),
+                      project=project_host, inventory=environment.inventory_file, template=project_template,
+                      probe=probe, raw=raw, settings=settings).run()
 
 
 def _writer(method):
@@ -476,18 +638,7 @@ def _writer(method):
             Coordination(self.paths.state).require_unmanaged(self.workspace)
             return method(self, *args, **kwargs)
         with self.workspace_lock:
-            if self.work_guard is None:
-                pending = Coordination(self.paths.state).require_unmanaged(
-                    self.workspace, recovery=method.__name__ in RECOVERY_METHODS)
-                if pending:
-                    from aag.adapters import worktrees
-
-                    worktrees.validate_checkout(pending["candidate"])
-                    require(self.store.evidence_scope() == pending["database"]
-                            and _registered_project(self.workspace) == pending["project_id"],
-                            "project_binding_changed", "Restore the original project and database")
-            else:
-                self.work_guard(method.__name__, parameters.bind(self, *args, **kwargs).arguments)
+            self.authorize_write(method.__name__, parameters.bind(self, *args, **kwargs).arguments)
             return method(self, *args, **kwargs)
     return checked
 
@@ -511,6 +662,7 @@ class GovernanceService:
         self.store = RunStore(_database(self.workspace, self.paths), workspace=self.workspace)
         self.workspace_lock = WorkspaceLock(self.store.database.with_suffix(".sqlite3.lock"))
         self.work_guard = None
+        self.delegation_route = None
 
         observe = partial(observe_manifest, self.workspace)
         self._consultations = Consultations(
@@ -542,8 +694,25 @@ class GovernanceService:
             store=self.store, operations=self._operations, task_status=self._tasks.status,
             task_risk=self.task_risk, task_reuse=views.verification_reuse,
             document_current=self.documents.reference_current,
-            namespace=canonical_digest(namespace),
+            namespace=canonical_digest(namespace), confirmations=self.review_confirmations,
+            checkout=self.checkout_reference, validate_submission=self._validate_submission,
         )
+
+    def authorize_write(self, method, inputs):
+        """Recheck routing and lease under the target workspace lock."""
+        if self.work_guard is None:
+            pending = Coordination(self.paths.state).require_unmanaged(
+                self.workspace, recovery=method in RECOVERY_METHODS,
+                physical=inputs.get("physical") if method == "module_profiles" else None)
+            if pending:
+                from aag.adapters import worktrees
+
+                worktrees.validate_checkout(pending["candidate"])
+                require(self.store.evidence_scope() == pending["database"]
+                        and _registered_project(self.workspace) == pending["project_id"],
+                        "project_binding_changed", "Restore the original project and database")
+        else:
+            self.work_guard(method, inputs)
 
     @property
     def host(self) -> HostCapabilities:
@@ -579,9 +748,16 @@ class GovernanceService:
             return views.run_summary(self.store.get(run_id))
         return self._operations.status(run_id)
 
+    def review_confirmations(self):
+        settings = operator_settings(self.paths, self.workspace)
+        if settings.get("review_confirmations"):
+            from aag.adapters.storage.paths import private_path
+            private_path(self.paths.config_file)
+        return settings.get("review_confirmations", {})
+
     def pending(self, limit: int = 10) -> dict:
         check_page(limit)
-        items = self.store.pending(limit + 1)
+        items = self.store.pending(limit + 1, confirmations=self.review_confirmations)
         return validate("pending", {
             "schema_version": "1", "validity": "historical",
             "items": items[:limit], "has_more": len(items) > limit,
@@ -656,6 +832,50 @@ class GovernanceService:
     def record_plan(self, record: dict) -> dict:
         return self._plans.record(record)
 
+    def checkout_reference(self):
+        from aag.adapters.worktrees import inspect_checkout
+
+        try:
+            current = inspect_checkout(self.workspace, include_dirty=False)
+        except GovernanceError as exc:
+            if exc.code == "not_git_checkout":
+                return None
+            raise
+        return {k: current[k] for k in ("workspace_id", "branch", "head")}
+
+    def _validate_submission(self, context, result):
+        record = self.delegation().validate_submission(context, result)
+        self.authorize_write("record_plan", {"record": record})
+        return record
+
+    def delegation(self):
+        from aag.application.delegation import Delegation
+        from aag.packs import load_manifest, read_pack_file
+
+        def route():
+            if self.work_guard:
+                self.work_guard("delegation_read", {})
+            return self.delegation_route
+
+        def skill(key):
+            paths = {s["id"]: s["path"] for s in load_manifest()["skills"]}
+            require(key in paths, "delegation_reference", "Use a canonical skill ID")
+            return read_pack_file(paths[key])
+
+        return Delegation(identity=self.store.evidence_scope, route=route, observe=self._plans.delegation_scope,
+                          checkout=self.checkout_reference, skill=skill, status=self.plan_status,
+                          submit=self._plans.record_result,
+                          lock=self.workspace_lock)
+
+    def modules(self, scope=None, *, ecosystem=None, expected_settings=None):
+        # Compare and compose from the same snapshot. A later TOML edit cannot
+        # add groups to a connection whose tool catalog was already published.
+        settings = operator_settings(self.paths, self.workspace)
+        require(expected_settings is None or settings == expected_settings, "module_settings_changed",
+                "Reconnect with current operator settings")
+        return module_library(self.workspace, self.paths, scope, service=self, ecosystem=ecosystem,
+                              settings=settings)
+
     def plan_list(self, query: str = "", limit: int = 10, after: str | None = None) -> dict:
         return self._plans.list_plans(query, limit, after)
 
@@ -696,11 +916,17 @@ class Ecosystem:
         self.registry.check_project(alias, _database(root, self.registry.paths))
         return root
 
-    def project_resolve(self, workspace: str) -> dict:
+    def project_resolve(self, workspace: str, *, windows=None) -> dict:
         """Only compare absolute roots. Never probe an arbitrary client-supplied path."""
         if (not isinstance(workspace, str) or not 1 <= len(workspace) <= 4096
                 or "\x00" in workspace or not Path(workspace).is_absolute()):
             raise GovernanceError("invalid_project_path", "Supply one absolute registered workspace root")
+        if windows is not None:
+            for row in self.projects(windows=windows)["projects"]:
+                if self.registry.roots[row["alias"]] == Path(workspace):
+                    return validate("project_resolution", {
+                        "schema_version": "1", "ecosystem_id": self.ecosystem_id, **row})
+            raise GovernanceError("project_not_in_window", "Select a project from this window")
         matches = [alias for alias, root in self.registry.roots.items() if root == Path(workspace)]
         if len(matches) != 1:
             raise GovernanceError("unknown_project", "Select one registered root or inspect projects")
@@ -713,7 +939,12 @@ class Ecosystem:
             "project_ref": ref, "project_id": project_id, "available": True, "initialized": True,
         })
 
-    def projects(self) -> dict:
+    def projects(self, *, windows=None) -> dict:
+        if windows is not None:
+            rows = windows.inventory(windows.selected())["projects"]
+            return {"ecosystem_id": self.ecosystem_id, "projects": [
+                {**{k: row[k] for k in ("alias", "project_ref", "project_id")},
+                 "available": True, "initialized": True} for row in rows]}
         self.registry.check()
         projects = []
         for alias in sorted(self.registry.roots):
@@ -744,7 +975,34 @@ class Ecosystem:
     def envelope(self, project_ref: str, result: dict) -> dict:
         return {"ecosystem_id": self.ecosystem_id, "project_ref": project_ref, "result": result}
 
-    def plan_status(self, plan: dict) -> dict:
+    def plan_status(self, plan: dict, *, windows=None) -> dict:
+        from aag.application.ecosystem_plans import ecosystem_plan_status
+
+        if windows is not None:
+            current = windows.selected()
+            aliases = {p["alias"]: ref for ref, p in current["projects"].items()}
+            routes = {}
+
+            def authorize(refs):
+                for ref in refs:
+                    alias = ref.partition("@")[0]
+                    target = aliases.get(alias)
+                    require(target and alias in self.registry.roots
+                            and ref in (target, self._reference(alias)),
+                            "project_not_in_window", "Select a project from this window")
+                    try:
+                        windows.project(current, target)
+                    except (GovernanceError, OSError):
+                        raise GovernanceError("project_not_in_window", "Select an available project") from None
+                    routes[ref] = target
+                windows.confirm(current)
+
+            def local(ref):
+                windows.confirm(current)
+                return windows.local(current, routes[ref])
+
+            return ecosystem_plan_status(self.ecosystem_id, plan, local, authorize=authorize)
+
         def initialized(project_ref: str) -> GovernanceService:
             service = self.service(project_ref)
             _registered_project(service.workspace)
@@ -755,6 +1013,9 @@ class Ecosystem:
     def render(self, target: str, output: Path, host_version: str, skills: list[str] | None = None,
                executable: Path | None = None, verify: bool = False,
                destination: Path | None = None, register: bool = False, base: str | None = None) -> dict:
+        from aag.adapters.hosts import ecosystem_bundle
+        from aag.adapters.hosts.inventory import ProjectionHistory, check_staging
+
         self.registry.check()
         output = output.expanduser().absolute()
         self.registry.require_external(output)

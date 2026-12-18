@@ -38,13 +38,14 @@ def _unique(pairs: list[tuple]) -> dict:
     return data
 
 
-def _file(source: str, inventory: Path | None) -> tuple[list[dict], list[str]]:
+def _file(source: str, inventory: Path | None, preview: bytes | None = None) -> tuple[list[dict], list[str]]:
     if inventory is None:
         raise GovernanceError("workspace_inventory_required", "Select an inventory file")
     path = Path(os.path.abspath(inventory))
-    direct(path)
+    if preview is None:
+        direct(path)
     try:
-        text = read_bounded(path).decode("utf-8-sig")
+        text = (preview if preview is not None else read_bounded(path)).decode("utf-8-sig")
         data = json.loads(_jsonc(text) if source == "code-workspace" else text,
                           object_pairs_hook=_unique)
     except (ValueError, RecursionError) as exc:
@@ -62,12 +63,12 @@ def _file(source: str, inventory: Path | None) -> tuple[list[dict], list[str]]:
         if not isinstance(item, dict) or "path" not in item or "uri" in item:
             issues.append("unsupported_workspace_folder")
             continue
-        entries.append({"path": _local(item["path"], path.parent),
+        entries.append({"path": local_path(item["path"], path.parent),
                         "alias": item.get("alias") if source == "inventory" else None})
     return entries, issues
 
 
-def _local(value: str, base: Path | None = None) -> Path:
+def local_path(value: str, base: Path | None = None) -> Path:
     if (not isinstance(value, str) or not value.strip() or len(value) > 4096
             or value.startswith(("//", "\\\\")) or "://" in value
             or any(c in "*?\x00\r\n" or 0xD800 <= ord(c) <= 0xDFFF for c in value)):
@@ -87,9 +88,9 @@ def _local(value: str, base: Path | None = None) -> Path:
 
 
 def collect(anchor: Path, source: str, admitted: dict[str, Path], inventory: Path | None,
-            folders: list[Path] | None, jetbrains: dict | None) -> tuple[list[dict], list[str]]:
+            folders: list[Path] | None, jetbrains: dict | None, preview=None) -> tuple[list[dict], list[str]]:
     if source in {"inventory", "code-workspace"}:
-        return _file(source, inventory)
+        return _file(source, inventory, preview)
     if source == "registry":
         return [{"path": path} for path in {anchor, *admitted.values()}], []
     if source == "roots":
@@ -98,12 +99,12 @@ def collect(anchor: Path, source: str, admitted: dict[str, Path], inventory: Pat
         if len(folders) > MAX_FOLDERS:
             raise GovernanceError("discovery_limit", "At most 128 folders")
         # The host may expose a strict subset. Never retire entries from roots/list alone.
-        return [{"path": _local(str(path))} for path in folders], ["roots_coverage_unknown"]
+        return [{"path": local_path(str(path))} for path in folders], ["roots_coverage_unknown"]
     if source == "jetbrains":
         from .jetbrains import query
 
         paths, issues = query(anchor, jetbrains, MAX_FOLDERS)
-        entries = [{"path": _local(path, anchor)} for path in paths]
+        entries = [{"path": local_path(path, anchor)} for path in paths]
         if inventory is not None:
             extra, gaps = _file("inventory", inventory)
             entries.extend(extra)

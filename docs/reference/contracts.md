@@ -1,5 +1,94 @@
 # Contratos públicos
 
+O runtime carrega cada contrato v1 usado e suas dependências transitivas a
+partir do pacote. Confere dialeto, identidade, estrutura e referências locais
+antes de publicar os validadores no processo. Uma falha descarta a carga
+incompleta. Não há download de schemas. `schema()` devolve uma cópia. A
+validação dos objetos e os diagnósticos seguros continuam por chamada.
+O build em CI verifica também os contratos fora do perfil ativo no wheel.
+
+## Onboarding v1
+
+O campo opcional `skills[].responsibility` no manifesto do pack descreve
+quando consultar uma skill. O cliente recebe a orientação de descoberta
+para o nome projetado. O ID interno e a política de aprovação são preservados.
+
+| Contrato | Semântica |
+|---|---|
+| [onboarding_windows](../../src/aag/contracts/v1/onboarding_windows.schema.json) | `anchor_windows` lista os vínculos da âncora nesta configuração, sem abrir os outros projetos. |
+| [onboarding_inspection](../../src/aag/contracts/v1/onboarding_inspection.schema.json) | Ambiente observado, capacidade atual e proposta, destino, escopo, arquivos, seleção, problemas e integração assistida. |
+| [onboarding_plan](../../src/aag/contracts/v1/onboarding_plan.schema.json) | Prévia com SHA-256 do JSON canônico sem `plan_digest`. `inputs_digest` vincula entradas, saídas e inventário. `before=null` identifica criação. |
+| [onboarding_result](../../src/aag/contracts/v1/onboarding_result.schema.json) | Execução, arquivos alterados, conflitos e geração quando aplicável. `unchanged` dispensa novo recibo. `incomplete` pede reconciliação. |
+| [onboarding_verification](../../src/aag/contracts/v1/onboarding_verification.schema.json) | Evidências distintas para bytes, configuração de descoberta, inventário, transporte e observação nativa. |
+
+Em uma operação incompleta de módulos pelo onboarding, `error` preserva
+a causa e `recovery` identifica o recibo, a ação, o escopo e os parâmetros
+de instalação conhecidos. `remediation` orienta a retomada. O recibo não
+substitui a autorização de escrita. A CLI aceita `--work-context` no
+`onboard rollback` de agentes de projeto para a recuperação após adoção.
+
+A decisão para aplicar arquivos é separada da admissão do conjunto exato.
+A CLI conserva o digest de admissão da prévia e o apresenta ao sincronizar.
+Nenhuma ferramenta MCP faz aprovação administrativa. O resultado local
+não atesta o carregamento nativo de uma skill nem a continuidade em outro chat.
+
+Na inspeção e no plano, `projects[].status=previously_admitted` identifica
+um vínculo histórico válido fora da seleção ativa. Readmiti-lo exige a
+decisão de admissão do onboarding. O diagnóstico `inventory_update` indica
+que a seleção de módulos do inventário privado precisa ser aplicada.
+Essa atualização preserva os contextos dos mesmos projetos.
+
+Em `selection`, compare `selected`, `recognized`, `pending` e `to_admit`
+com os projetos agrupados em `projects`. A última contagem identifica
+inclusões previstas na janela, antes de considerar bloqueios. Examine
+`removals` separadamente. `window_bound` e `anchor_windows` descrevem o
+vínculo atual. `coverage=complete` vale para o inventário declarado ou
+arquivo de workspace lido sem lacunas. Outros casos permanecem `unknown`.
+Essa declaração não certifica o que a IDE abriu. `parallel_tools` deriva
+do grupo canônico. Compare `current_capabilities` e `capabilities`.
+
+Em inspeção, plano e verificação, `mcp_check` expõe o nome esperado
+da entrada, o estado e os nomes de diferenças permitidas pelo schema.
+Para `copilot-vscode`, inclui também `surface` com `copilot-global`,
+`vscode-local` ou `unknown`. A superfície integra o digest do plano.
+Em inspeção e plano, `mcp_proposal` contém apenas a entrada gerada pelo
+AAG quando houver alteração automática, ou `null`. No fluxo assistido,
+`assisted.mcp` contém apenas o trecho para o editor quando há um formato
+confirmado. Sem superfície confirmada ou com formato incompatível no VS
+Code, não há trecho. O formato Local exige edição pelo editor.
+
+| Estado | Interpretação local |
+|---|---|
+| `unknown_target` | O editor ainda precisa identificar o destino. |
+| `invalid_json`, `invalid_toml` | O formato não pôde ser verificado com o parser estrito. Preserve comentários no editor. |
+| `missing`, `disabled` | Falta a entrada ou o cliente a desativou. Respeite a política do host. |
+| `mismatch` | Os campos de lançamento divergem. Confira o executável e o escopo pretendidos. |
+| `conflict` | Há ambiguidade, campos não gerenciados ou colisão com outra definição. |
+| `match` | Os campos conferem com a projeção local. A sessão do cliente ainda precisa de prova. |
+
+`environment.path_status` compara o launcher do terminal com o selecionado
+(`missing`, `match`, `mismatch`). O probe usa a instalação invocada, sem
+executar valores lidos da configuração compartilhada.
+
+Leia `readiness` em inspeção, plano e verificação v1.
+`initialization`, `mcp` e `project_selection` distinguem `verified` de
+`not_verified`. `planning` e `parallel_coordination` informam configuração
+observada ou ausência de verificação. `worktree_implementation` também
+admite `blocked`. Consulte `git_available`, `coordination_index`,
+`worktree_dir` e a sugestão opcional `worktree_suggestion`. Nenhum desses
+campos autoriza efeitos. Um resultado geral `verified` continua descrevendo
+o onboarding e pode coexistir com edição bloqueada.
+
+`worktree_check` descreve o destino proposto, configurado ou sugerido.
+`exists=null` indica que a existência não foi conferida. `write_access`
+é uma estimativa (`estimated`), impedimento (`blocked`) ou falta de prova
+(`not_verified`). No onboarding geral, `git_base` permanece sem verificação.
+`evidence.transport` registra apenas o teste stdio. `client_discovery`,
+`host_call`, `native_skills` por ID, `new_chat` e `provenance` permanecem
+`not_verified` na CLI. Registre a observação independente no
+[piloto](../how-to/onboarding-pilot.md). Consumidores estritos devem atualizar
+os schemas juntos e recalcular a prévia ao trocar de versão.
+
 ## Documentos de trabalho paralelo
 
 Os schemas fechados v1 são instalados com o pacote e aceitos por
@@ -10,6 +99,7 @@ referência exige conferência no serviço selecionado.
 |---|---|
 | [workspace](../../src/aag/contracts/v1/workspace.schema.json) | Descritor YAML v1 com âncora relativa e ID portátil. |
 | [workspace_inventory](../../src/aag/contracts/v1/workspace_inventory.schema.json) | Inventário explícito de pastas e sinal de cobertura. |
+| [workspace_observation](../../src/aag/contracts/v1/workspace_observation.schema.json) | Resumo de diferenças no campo `observation` da ferramenta MCP. Não altera `workspace_context`. |
 | [workspace_context](../../src/aag/contracts/v1/workspace_context.schema.json) | Seleção de projeto por janela e geração para leitura ou planejamento. |
 | [work_request](../../src/aag/contracts/v1/work_request.schema.json) | Ações e campos aceitos pelo serviço. O MCP oferece um subconjunto. |
 | [work_context](../../src/aag/contracts/v1/work_context.schema.json) | Seleção de demanda, sessão, projeto, worktree e gerações. |
@@ -20,6 +110,188 @@ referência exige conferência no serviço selecionado.
 O validador da CLI recebe a representação JSON dos documentos. A leitura
 de YAML ocorre durante setup e sincronização. Os contratos anteriores de
 plano, orientação, retomada e resposta de tarefa permanecem inalterados.
+
+### Catálogo autorizado e exposição sob demanda
+
+O AAG mantém uma lista fixa das ferramentas habilitadas por instância. A
+[negociação MCP](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)
+define a revisão da conexão, independente do campo `schema_version` dos
+contratos AAG. O [SDK Python 1.30.0](https://github.com/modelcontextprotocol/python-sdk/blob/v1.30.0/src/mcp/shared/version.py)
+aceita as revisões [2024-11-05](https://modelcontextprotocol.io/specification/2024-11-05/server/tools),
+[2025-03-26](https://modelcontextprotocol.io/specification/2025-03-26/server/tools),
+[2025-06-18](https://modelcontextprotocol.io/specification/2025-06-18/server/tools)
+e [2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25/server/tools).
+Elas preveem `tools/list` paginável, `tools/call` e aviso de alteração
+`notifications/tools/list_changed` ligado à capacidade `tools.listChanged`.
+O ensaio stdio negociou 2025-11-25 e usou `structuredContent`. As versões
+anteriores não foram exercitadas nessa jornada.
+
+O servidor prepara as definições uma vez com os contratos v1 e a configuração
+ativa. A primeira frase descreve a finalidade da ferramenta para clientes
+que indexam descrições. A instrução inicial conserva a chamada de demandas
+e as restrições de edição. Nenhuma chamada desbloqueia novas ferramentas.
+Somente o host decide se o modelo recebe uma definição habilitada e quando.
+
+O [cliente de referência](../../benchmarks/progressive_client.py) recebe a
+listagem completa por conexão. No modo `progressive`, a intenção explícita
+seleciona um nome do índice e só então o consumidor recebe a definição integral.
+Em `full`, recebe todas. Na falta de descrições o cliente expõe a lista
+completa já validada. É possível fazer essa transição durante a conexão com
+`full()`. Uma listagem incompleta, ambígua ou invalidada exige nova descoberta.
+Uma ferramenta ausente continua ausente em ambos os modos.
+
+A identidade inclui revisão negociada, grupos, vínculo, instruções e catálogo.
+Cada listagem produz novos contratos imutáveis. Ao mudar o perfil, reconecte.
+Ao receber aviso de alteração, descarte a vista e solicite nova listagem fora
+do receptor de mensagens. Não execute com a anterior. O cliente não guarda
+contextos operacionais para reutilização. O `DiscoveryCache` do servidor
+continua dedicado às observações do workspace. A seleção local não aprova
+efeitos nem suprime as verificações atuais do servidor.
+
+A recuperação automática do exemplo cobre somente `pending` sobre um contexto
+de inventário com diagnóstico de releitura. Há no máximo uma releitura e uma
+repetição, ambas na seleção original. Janela, identidade e referência devem
+coincidir em um alvo único, com avanço apenas da geração do inventário.
+Um segundo conflito encerra a tentativa. Falhas de entrada, contexto de
+worktree, preparação persistente e execução incerta nunca acionam esse caminho.
+Confira os [limites por host](host-compatibility.md#descoberta-progressiva-por-host).
+
+### Descoberta e recuperação pelo MCP
+
+**A ferramenta `work_context`** recebe `request`. Em servidor vinculado,
+liste as demandas da janela com a chamada abaixo.
+
+```json
+{"request":{"schema_version":"1","action":"list"}}
+```
+
+Uma lista vazia é um resultado válido para a consulta. Nunca crie uma demanda
+para testar acesso. Para inspecionar uma demanda, substitua o marcador
+abaixo pelo `work_id` de um item retornado. Sem vínculo, acrescente a
+`window` selecionada dentro de cada `request`. Com vínculo, omita a janela
+ou informe exatamente a mesma.
+
+```json
+{"request":{"schema_version":"1","action":"status","work_id":"<work_id retornado>"}}
+```
+
+Para verificar a criação de um destino sem criar demanda, envie
+`{"request":{"schema_version":"1","action":"readiness","project_ref":"<referência do inventário>"}}`.
+Se já tiver a demanda, acrescente `project_ref` ao `status`. Nesse caso,
+`work_id` continua obrigatório e o diagnóstico vem em `readiness`. A seleção
+focal limita os destinos e vínculos ao projeto. Sem esse campo o formato
+anterior de `status` permanece disponível.
+
+- `mcp` informa os grupos configurados. `admitted` identifica a seleção,
+  `git_available` a disponibilidade local, `repository` a identidade Git
+  verificada e `worktree_dir` e `write_access` a estimativa do destino externo.
+- `git_base=verified` inclui em `base` o OID do commit apontado diretamente
+  pela referência local exata `refs/remotes/origin/develop`. A ausência produz
+  `missing_develop`. Outro tipo de objeto produz `invalid_git_revision`.
+  A atualidade remota, a aprovação de proposta e o destino de edição nativa
+  permanecem `not_verified` nessa consulta. Em `missing_develop`, solicite
+  intervenção do operador antes de preparar uma nova worktree.
+  O destino já preparado conserva sua própria base e validação.
+- `next` indica a ação sugerida. Sem destino, `operator_prepare` orienta a
+  criação administrativa. Não existe contexto de edição até a preparação.
+  Siga [`targets[].next`](../how-to/parallel-work.md#decidir-sobre-a-reserva)
+  para cada destino. Confira `reason`, `occupied`, `expired`, o papel
+  da sessão e a validade da proposta na tarefa. A resposta não autoriza efeitos.
+
+| Identidade | Uso |
+|---|---|
+| `request_id` | Idempotência de uma solicitação de criação ou participação. Repetir com dados incompatíveis gera conflito. |
+| `session_ref` | Participação declarada. A conexão e o chat não autenticam participantes. |
+| `work_id` e `worktree_ref` | Demanda e destino físico vinculado, respectivamente. |
+| `inventory_generation` e `revision` | Geração da seleção e revisão do checkout observado. |
+| `generation` | Geração da reserva. Um novo titular exige novo contexto, inclusive no retorno ao anterior. |
+| `proposal_revision` e `proposal_digest` | Revisão da proposta de `task_id` e identidade do conteúdo congelado para aprovação. |
+
+**O argumento `work_context`** de uma ferramenta de projeto recebe um objeto
+`context` devolvido pelo servidor. Reutilize-o sem montar identificadores.
+Na janela vinculada, consulte `workspace_inventory(observe="auto")`, sem
+`refresh`, e selecione um único projeto admitido. Use seu contexto de
+inventário em `pending` quando disponível ou em `plan_list` para descobrir
+planos. Esse contexto dispensa `work_id`. Para uma worktree, peça `status`
+com a participação legítima em `session_ref` e confira `targets[].context`.
+A autorização depende da operação, da sessão, da reserva e das verificações
+atuais do serviço. `linked=false` pode identificar o checkout principal e
+independe da admissão. Reavalie evidência com `validity=historical` antes
+de usá-la como prova atual.
+
+| Servidor com `parallel` | Ferramentas de projeto |
+|---|---|
+| Individual sem vínculo | Contexto opcional. Sem ele, permanece a rota individual configurada. |
+| Individual vinculado | Contexto obrigatório da janela vinculada. Nunca substitua uma seleção inválida pelo checkout principal. |
+| Ecossistema sem vínculo | Envie o `project_ref` de `ecosystem_projects` ou `project_resolve`. Ao enviar contexto, use a referência desse mesmo contexto de janela. |
+| Ecossistema vinculado | Envie o contexto e o `project_ref` correspondente. A seleção respeita o registro e a admissão na janela. |
+
+Sem `parallel` não há vínculo, ferramenta de demanda ou argumento de contexto.
+O [catálogo por perfil](host-compatibility.md#grupo-mcp-parallel) inclui
+`pending` com `operations` ou `tasks`. Cada fluxo conserva o contrato v1
+da sua entrada. `prepare`, `task_prepare` e `consultation_prepare` recebem,
+respectivamente, pedidos de operação, tarefa delimitada e consulta externa.
+`consultation_verify` recebe propostas de citações. `plan_register`,
+`plan_record` e `ecosystem_plan_status` recebem plano, registro e plano
+transversal. Para `plan_status` reutilize o handoff devolvido ou selecione
+referências documentais revisadas conforme a vista. Os resumos de tipos,
+campos e discriminadores não substituem a validação integral da aplicação.
+
+O diagnóstico identifica o argumento e o local no contrato. Em
+`request.changes[].content`, complete o item de `changes` que perdeu
+`content`. Adicioná-lo na raiz viola `additionalProperties`. Para
+`request.remote.connection_id`, corrija o objeto `remote`. Em
+`request.previous.handoff`, recupere a referência completa devolvida
+pelo servidor. `[]` identifica um elemento de lista e `*` uma entrada
+de mapa, sem reproduzir índices ou chaves da instância.
+
+Siga a variante da ação no catálogo ativo. Sem `collaboration`, omita
+os campos de plano de `claim`. Sem `documents`, omita referências opcionais.
+Um handoff completo conserva a lista obrigatória vazia nesse perfil.
+Nunca edite evidência recebida para contornar uma capacidade desabilitada.
+
+| Falha | Conduta do consumidor |
+|---|---|
+| Versão, campo ou argumento incorreto | Corrija a entrada pela regra indicada e pelo catálogo ativo. `operator_action_required=false` com `retryable=false` exige mudança na chamada. |
+| `inventory_conflict` em leitura com recuperação indicada | Faça no máximo uma releitura e uma nova tentativa da leitura original conforme a origem abaixo. Pare diante de ambiguidade, mudança de identidade, segundo conflito ou efeito incerto. |
+| `workspace_busy` em leitura segura | Aguarde e tente uma vez no mesmo contexto. A indisponibilidade genérica de um serviço não basta para repetir. |
+| Janela, projeto ou worktree divergente, aprovação pendente ou efeito incerto | Pare. Confirme o destino e o estado original com o operador. Preserve a aprovação exata e reconcilie a incerteza antes de prosseguir. Nunca repita efeitos automaticamente. |
+
+**Cancelamento de leituras.** Em `work_context` com `request.action="handoff"`
+e em `consultation_verify`, o Git local pode estar validando a worktree.
+Uma notificação `notifications/cancelled` com o `requestId` original sinaliza
+apenas aquela leitura. O fechamento normal do stdio sinaliza as leituras
+ativas da conexão. A confirmação pode preceder a liberação dos arquivos.
+Veja os [limites do cancelamento](../../benchmarks/README.md#cancelamento-de-leituras-na-revisão-do-pr-31).
+
+Para essas duas operações, `inventory_conflict` e `workspace_busy` continuam
+exigindo intervenção do operador (`operator_action_required=true`,
+`retryable=false`). Pare e confira o estado original. As instruções de
+releitura abaixo só se aplicam quando o diagnóstico indicar essa recuperação.
+
+**Janela de recuperação.** Com vínculo, omita `window`. Sem vínculo, passe
+explicitamente a janela original na releitura. Omiti-la pode consultar outra
+janela antes mesmo da comparação de identidade.
+
+| Origem do conflito | Releitura e condição para prosseguir |
+|---|---|
+| Ferramenta de projeto com contexto de inventário | Consulte `workspace_inventory` com `observe="auto"` e, sem vínculo, `window` de `work_context.window`. Exija uma única correspondência de janela, `project_ref` e `project_id`. |
+| Ferramenta de projeto com contexto de worktree | Consulte `work_context` com `request.action="status"`, versão 1, os mesmos `work_id` e `session_ref` e, sem vínculo, `request.window` de `work_context.window`. Em `targets[].context`, confira também janela, `project_ref`, `worktree_ref`, `revision` e `generation` da reserva. |
+| `work_context` com `list`, `status` ou `integration` | Observe o inventário com `observe="auto"` e, sem vínculo, `window` de `request.window`. Confirme a seleção e repita o mesmo `request` integralmente. |
+| `workspace_inventory` sem atualização | A única repetição com os mesmos argumentos já é a releitura. Preserve a janela original, inclusive se foi omitida. Se a observação já fazia parte de uma recuperação, pare. Nunca repita `refresh=true`. |
+| Outras leituras sem contexto | Com vínculo, observe o inventário da janela vinculada, confira a seleção e repita a leitura sem mudar os argumentos. Sem uma janela identificável, pare e confirme com o operador. |
+
+Somente as ferramentas de projeto recebem o argumento `work_context`.
+Reutilize o contexto único devolvido, sem reconstruí-lo. Apenas
+`inventory_generation` pode avançar. Preserve também o `project_ref`
+do argumento de ecossistema. A recuperação não se aplica a mutações,
+reservas, aprovações ou efeitos externos.
+
+O servidor responde uma vez por chamada. O limite de recuperação cabe ao
+cliente. O erro mantém `code`, `message`, `component`, `remediation`,
+`retryable`, `operator_action_required` e `correlation_id` em
+`structuredContent.error`. O texto inclui o código e a orientação segura.
+As métricas opcionais usam a mesma correlação, sem registrar argumentos.
 
 ### Identidade e alcance da edição
 
@@ -49,6 +321,28 @@ Na [descoberta por MCP](../how-to/workspace-discovery.md), a atualização
 distingue `projects`, `candidates`, `pending`, `outside_policy` e `suspended`.
 `operator_action` orienta a prévia local quando houver candidatos. O digest
 confirmável vem da CLI. A alteração da composição revisada exige nova prévia.
+
+Em `observe="auto"` ou `"force"`, os contextos autorizados permanecem
+em `projects` e as suspensões em `suspended`. O objeto `observation` v1
+contém `source`, `coverage`, `available`, `cached`, `changed`, `issues`,
+`changes` e `operator_required`. A cobertura vale para a fonte consultada.
+Uma observação indisponível pode retornar `changed=false` sem comprovar
+estabilidade. Uma ausência parcial não encerra a autorização.
+
+| Evidência | Interpretação |
+|---|---|
+| `new_candidate`, `previously_admitted` | Rever nova admissão ou reativação de um vínculo. Nenhum desses itens fornece contexto. |
+| `module_added`, `module_removed` | Diferença em relação à sincronização, com contagem. A remoção exige cobertura completa. |
+| `not_observed` | Projeto ainda autorizado que faltou na resposta. Confira cobertura e disponibilidade. |
+| `identity_changed`, `ambiguous`, `outside_policy`, `pending`, `unavailable` | Verificar o código em `reason`. A observação não corrige o problema. |
+| `worktree` | Consultar `work_context` com a ação `status` da demanda e confirmar a worktree e a sessão. |
+
+`modules=true` acrescenta `modules`, que associa aliases a caminhos
+relativos observados. Quando o cliente indica um arquivo ou diretório
+local, `target` pode retornar `resolved` com um alias, `worktree` com
+`work_id` e `worktree_ref`, ou um impedimento. O agente seleciona o
+contexto de cada projeto solicitado em `projects`. Um alvo sinalizado
+como worktree exige a rota própria da demanda.
 
 Os schemas JSON Schema 2020-12 ficam em
 [`src/aag/contracts/v1/`](../../src/aag/contracts/v1/) e são distribuídos no
@@ -323,6 +617,16 @@ Os alvos das operações locais são paths lógicos relativos, com `/` como sepa
 para arquivos regulares permitidos no workspace. Caminhos absolutos, traversal
 e links que ultrapassem a fronteira suportada são rejeitados.
 
+Em `workspace.read`, `parameters` aceita somente o campo opcional booleano
+`metadata_only`. Com `true`, cada item de `result.evidence` contém apenas
+`path`, `bytes` e `sha256` dos bytes integrais até 1 MiB por arquivo. Esse
+modo de preimagem recusa caminhos protegidos pela política. Omitir a opção
+ou usar `false` preserva a consulta comum com trecho de conteúdo.
+Use um novo `request_id` para uma nova observação, confira `succeeded` e
+correlacione o caminho exato. Nunca calcule o hash sobre conteúdo exibido.
+Falha de leitura ou de acesso não comprova ausência. Reserve
+`before_sha256: null` exclusivamente para criar arquivo inexistente.
+
 ## Pedido de escrita
 
 ```json
@@ -563,3 +867,58 @@ O resultado local associa tentativa, pedido, autorização e evidência. O campo
 `verification.kind` identifica o que foi observado: conteúdo de arquivo,
 hash, comando nomeado ou relato do operador. A evidência deve ser interpretada
 nesse limite. Veja [fronteiras de confiança](../explanation/trust-boundaries.md).
+
+## Bibliotecas, delegação e procedência
+
+Os [schemas v1](../../src/aag/contracts/v1/) são fechados e resolvidos no pacote.
+
+| Contrato | Significado |
+|---|---|
+| `module_manifest`, `module_resource` | Índice de até 256 recursos com versão, origem, revisão, compatibilidade, SHA-256, capacidades e dependências. Raiz plana com índice de até 256 KiB e corpo de até 16 KiB. |
+| `delegation_request` | Papel, objetivo, aceite, restrições, limitações, até 32 arquivos e três skills. Plano e tarefa são opcionais em conjunto. Até 12 KiB. |
+| `delegation_context` | Até 24 KiB com digest canônico dos demais campos, projeto físico, política, escopo, referência Git quando disponível e handoff aplicável. |
+| `delegation_result` | Até 12 KiB de retorno consultivo com referências, origem declarada, escopo, testes e achados. `runtime_observation` fica reservado a verificações de identidade pelo runtime. |
+| `review_requirement` | Requisito opcional e versionado da tarefa. Faz parte do digest do plano. |
+| `review_provenance` | Origem, confirmação explícita, validade, veredito, identidade examinada e digest do registro. Disponível no detalhe da revisão. |
+
+A CLI local expõe em `modules doctor` os recibos pendentes da seleção ou
+dos arquivos nativos em `pending`. Para uma operação incompleta o código
+de saída é 1. Uma publicação com destinos sobrepostos indica
+`module_recovery_required`. A consulta usa os recibos privados do onboarding
+e não adiciona ferramentas MCP. O custo dessa inspeção e da verificação de
+sobreposição depende da quantidade de recibos locais.
+
+Na prévia de `modules rollback`, `effective` vincula ao `plan_digest` a
+origem (`project`, `user` ou `default`), a identidade da seleção, o perfil,
+o digest e os IDs efetivos a restaurar. A identidade padrão é nula.
+O runtime revalida aprovações, limites, capacidades, digests e dependências
+dos recursos reativados antes de desfazer arquivos.
+
+A entrada pública `plan_record` aceita fatos manuais v1. A propriedade
+`delegation` é exclusiva do histórico gerado pelo runtime. Para registrar
+um retorno, entregue o contexto e o resultado a `delegation record`.
+O runtime compara o recorte com o estado observado, confere as evidências
+da tarefa e calcula a procedência sob o lock do workspace. A versão vem
+do handoff. Uma retransmissão idêntica recupera a posição original.
+O relato do emissor, inclusive `host_observation`, não é autenticação.
+O CAS continua usando `expected_version` e `record_id`.
+
+Em `resume` e `resume_with_reuse`, a tarefa com independência obrigatória
+expõe `review_required: true` e preserva o formato fechado da tarefa v1.
+A exigência completa permanece no plano canônico, no digest e na consulta
+`full` da tarefa. As visões legadas preservam `unverified`.
+O novo requisito se reflete no estado `review_pending`, nos pré-requisitos
+locais e entre projetos e na retomada. `pending` indica referências históricas.
+Revalide o conteúdo com `plan_status` antes de agir. Transferir um plano
+preserva o requisito e descarta observações e decisões locais.
+
+`module_read()` lista até 32 entradas. Use `next_offset` em `offset` junto
+de `selection_id` igual ao valor retornado em `selection`. Para obter um
+corpo, envie esse ID da seleção e `resource`. Para um prompt inclua
+`parameters`. Outra forma de leitura recebe `context` e um `detail`
+opcional de delegação. Uma conexão ou rota diferente exige nova seleção.
+As dependências usam os mesmos IDs substituídos em todas as páginas e na
+leitura de corpo. A lista consulta índices e aprovações. O corpo e suas
+dependências são conferidos no acesso. O catálogo MCP permanece estável. A API de prompts nativa exigiria
+descoberta e atualização adicionais por cliente. A CLI e a consulta
+única bastam para visualização e cópia sem pressupor esse suporte.

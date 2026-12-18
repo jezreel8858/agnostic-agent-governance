@@ -1,13 +1,68 @@
 # Estado e evolução
 
+## Versão 0.3.0 — Preparação e uso na IDE
+
+A versão 0.3.0 reúne a inicialização guiada, os contratos e diagnósticos
+MCP, o trabalho em worktrees e os módulos opcionais. Consulte o
+[changelog](../CHANGELOG.md) para as mudanças e o [guia de release](how-to/releases.md)
+para as etapas de publicação. Confirme a disponibilidade da versão no
+canal aprovado antes de iniciar o piloto.
+
+A experiência começa com uma skill autônoma.
+O [ADR 0015](architecture/decisions/0015-onboarding.md) separa interação,
+prévia determinística, projeções e contexto persistente. O [piloto real](how-to/onboarding-pilot.md)
+deve medir intervenções manuais, descoberta pelo cliente e retomada em chat
+novo no IntelliJ e VS Code. Uma prova sintética por stdio cobre a instalação
+local e o contrato de transporte. A validação de cada superfície permanece pendente.
+
+A F10 acrescenta o [instalador por usuário para Windows x64](how-to/windows-installer.md).
+O [ADR 0016](architecture/decisions/0016-windows-installer.md) complementa o
+ADR 0014 com o runtime privado, o custo de manter o interpretador e a
+política de assinatura. O teste do EXE no Actions, o ensaio em VM limpa, o
+piloto com políticas corporativas e a promoção assinada produzem evidências
+distintas. A distribuição por wheel e kits continua independente da
+disponibilidade da assinatura Windows.
+
+A F11 permite [observar mudanças da janela](how-to/workspace-discovery.md)
+e retomar o contexto em outra conversa. O [ADR 0017](architecture/decisions/0017-workspace-observation.md)
+registra os limites de cobertura e a separação entre descoberta e admissão.
+
 Este documento distingue funcionalidades implementadas, evidências de teste,
 publicação oficial e homologação operacional. A presença de código ou de um
 workflow de CI não comprova seu resultado. Identifique a revisão e os artefatos
 pelos commits e digests efetivamente conferidos.
 
+## Desenvolvimento governado de ponta a ponta
+
+A [issue #27](https://github.com/jezreel8858/agnostic-agent-governance/issues/27)
+reúne a prontidão focal, a tarefa delimitada em worktree e a retomada entre
+participantes. O [laboratório local](../examples/parallel/README.md) cobre Git,
+SQLite, CLI e MCP stdio. A [homologação por IDE](how-to/parallel-work.md#piloto-com-copilot)
+permanece pendente em IntelliJ IDEA e VS Code, inclusive o destino nativo.
+
+## Descoberta progressiva de ferramentas
+
+A [issue #30](https://github.com/jezreel8858/agnostic-agent-governance/issues/30)
+preserva o catálogo MCP autorizado e prioriza a seleção nativa de cada host.
+O [cliente de referência](../benchmarks/README.md#descoberta-progressiva-por-stdio)
+compara a entrega integral com contratos sob demanda na mesma jornada.
+A seleção é opcional e fica fora do runtime. O custo de transporte permanece
+e a vantagem para o consumidor depende do perfil. Continuam pendentes os
+[pilotos separados do Copilot](reference/host-compatibility.md#pilotos-de-descoberta-no-copilot)
+no IntelliJ IDEA e no VS Code, inclusive medições de contexto e consumo reais.
+
+## Bibliotecas e delegação
+
+A [issue #32](https://github.com/jezreel8858/agnostic-agent-governance/issues/32)
+acrescenta [módulos opcionais](how-to/modules.md), seleção por escopo e
+continuidade por artefato. O custo local e os pilotos de modelos têm
+[protocolos separados](../benchmarks/README.md). Permanecem pendentes as
+sessões reais dos cinco hosts, a cobertura corporativa e a comparação de
+qualidade com telemetria dos provedores.
+
 ## Situação da versão 0.2.0
 
-A versão candidata reúne a fundação e as entregas abaixo, já integradas em
+A versão 0.2.0 reúne a fundação e as entregas abaixo, já integradas em
 `develop` e promovidas a `main` pelo
 [PR #20](https://github.com/jezreel8858/agnostic-agent-governance/pull/20).
 A [matriz Foundation quality de main@d9928f5](https://github.com/jezreel8858/agnostic-agent-governance/actions/runs/49730981278)
@@ -21,14 +76,14 @@ posteriores nem a uma publicação oficial.
 | AAG-Evolution | Integrado ([PR #15](https://github.com/jezreel8858/agnostic-agent-governance/pull/15)); [continuidade de engenharia](how-to/evolution.md). |
 | AAG-Parallel | Integrado ([PR #17](https://github.com/jezreel8858/agnostic-agent-governance/pull/17)); [demandas e worktrees](how-to/parallel-work.md). |
 | AAG-Distribution | Integrado ([PR #19](https://github.com/jezreel8858/agnostic-agent-governance/pull/19)); [instalação e kits](how-to/installation.md). |
-| Primeira release oficial | Pendente de verificação das proteções efetivas, tag assinada e publicação autorizada segundo o [guia](how-to/releases.md). |
+| Primeira release oficial | A [v0.2.0](https://github.com/jezreel8858/agnostic-agent-governance/releases/tag/v0.2.0) teve os 11 jobs de [publicação](https://github.com/jezreel8858/agnostic-agent-governance/actions/runs/49742647116) aprovados, incluindo PyPI e GitHub Releases. |
 | Piloto corporativo | Pendente: instalação real, Copilot IntelliJ/VS Code, descoberta, retomada e destino da edição nativa. |
 | AAG-Insights | Proposta ainda não implementada ([issue #18](https://github.com/jezreel8858/agnostic-agent-governance/issues/18)); priorizar com base nas evidências do piloto. |
 
 A distribuição inclui provas por índice local e ZIPs Windows x64 com CPython
 3.12/3.13. A configuração administrativa deve ser conferida antes de cada
-release. Um binário sem Python pré-instalado depende do
-[critério do ADR 0014](architecture/decisions/0014-python-distribution.md).
+release. O [ADR 0014](architecture/decisions/0014-python-distribution.md)
+registra os critérios que orientaram a escolha dos kits para 0.2.0.
 
 ## Disponível na base
 
@@ -49,10 +104,10 @@ mudanças de comportamento em fixtures. Permanecem pendentes os
 | Autorização | Aprovação de digest pela CLI do operador. | Confiança local, sem autenticação de identidade humana. |
 | Persistência | SQLite por workspace, revisão, lock entre processos e recuperação explícita. | Coordenação cooperativa local; efeitos externos podem ficar incertos. |
 | Paths | Defaults da plataforma e override explícito de runtime. | Permissões do ambiente continuam necessárias. |
-| Pack | Engenharia de software 1.7.0 com planejamento, implementação, revisão e `bounded-change`. | Descoberta e adesão dependem do host e do modelo. |
+| Pack | Engenharia de software 1.7.0 na base 0.2.0. A evolução 1.8.0 inclui inicialização, planejamento, implementação, revisão e `bounded-change`. | Descoberta e adesão dependem do host e do modelo. |
 | AAG-DX | [Diagnóstico, instalação e self-test](how-to/operational-readiness.md), comparação de bundles e métricas locais opcionais. | A experiência em máquinas e IDEs reais ainda precisa de piloto. |
 | AAG-Evolution | [Retomada](how-to/session-continuity.md), [documentos revisados](how-to/reviewed-documents.md), [integridade dos testes](how-to/test-integrity.md) e verificação de evidências. | Resultados consultivos e cobertura declarada não provam julgamento semântico. |
-| AAG-Distribution | [Wheel e kits offline](how-to/installation.md), proveniência declarada, publicação protegida e lifecycle local. | Primeira publicação oficial e uso no espelho corporativo ainda não comprovados. |
+| AAG-Distribution | [Wheel e kits offline](how-to/installation.md), proveniência declarada, publicação protegida e lifecycle local. | A publicação de cada versão e a disponibilidade no espelho corporativo exigem verificações próprias. |
 | AAG-Parallel | [Demandas e worktrees](how-to/parallel-work.md), descoberta opcional por janela e retomada por referência. | Coordenação local cooperante. Faltam pilotos de Copilot em IntelliJ IDEA e VS Code e prova do destino das edições nativas. |
 | Skills externas | [Seis candidatas offline](tutorials/skill-library.md), importação local ou GitHub e distribuição seletiva. | Aprovação local pendente por versão. [Pilotos](how-to/skill-pilots.md) e comportamento de modelos pendentes. |
 | Ecossistemas | Um servidor MCP local, seleção explícita por projeto e [progresso transversal](tutorials/ecosystem.md). | Sem execução coletiva ou visão atômica. Pilotos nativos de múltiplas raízes em IntelliJ e VS Code pendentes. |
@@ -85,8 +140,8 @@ nativas dos hosts.
 
 ## Evidência operacional ainda a produzir
 
-- Concluir a primeira [publicação autorizada](how-to/releases.md) e validar
-  a instalação da distribuição publicada em ambiente limpo.
+- Validar a instalação da versão selecionada em ambiente limpo, conferindo
+  a procedência e os digests da [publicação autorizada](how-to/releases.md).
 - Exercitar a instalação e o override de paths na máquina corporativa real.
 - Executar uma sessão real de cada host/versão que se queira declarar
   suportado, incluindo comportamento de recusa e controles efetivos.
@@ -204,7 +259,7 @@ de entrega ou prazo.
 | Mais packs ou seleção de workflow | Segundo cenário concreto que não caiba nos contratos atuais. |
 | Medição adicional de integração | Pergunta de desempenho ou confiabilidade que os ensaios atuais não respondam. |
 | Avaliação comportamental com LLM | Corpus, autorização e critérios de avaliação explícitos. |
-| Distribuição autossuficiente | Instalação Python comprovadamente inviável para usuários prioritários. |
+| Distribuição autossuficiente em outra plataforma | Demanda comprovada e capacidade de manter e validar o runtime privado dessa plataforma. |
 | Serviço compartilhado | Necessidade real de coordenação entre máquinas ou identidades. |
 
 UI, marketplace, broker, banco remoto e autenticação distribuída não fazem

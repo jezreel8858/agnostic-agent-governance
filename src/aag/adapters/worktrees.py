@@ -6,11 +6,14 @@ import os
 import re
 import shutil
 import stat
-import subprocess
 from collections.abc import Callable
+from concurrent.futures import CancelledError
+from contextvars import ContextVar
 from pathlib import Path
-from threading import Timer
+from threading import Event
+from time import monotonic
 
+from aag.adapters.git_process import run_git
 from aag.adapters.storage.paths import directory_id, portable_path
 from aag.domain.errors import GovernanceError
 from aag.domain.serialization import canonical_digest
@@ -19,10 +22,19 @@ _BASE = "refs/remotes/origin/develop"
 _OID = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 _TIMEOUT = 30
 _LIMIT = 1 << 20
+# A binding belongs only to the current read and its copies in inventory workers.
+read_stop: ContextVar[Event | None] = ContextVar("git_read_stop", default=None)
+
+
+def check_read():
+    stop = read_stop.get()
+    if stop is not None and stop.is_set():
+        raise CancelledError
 
 
 def _git(root: Path, *args: str, missing_ok: bool = False) -> str:
     """No shell, inherited Git options, interactive prompts, hooks or lazy fetch."""
+    deadline = monotonic() + _TIMEOUT
     executable = shutil.which("git.exe" if os.name == "nt" else "git")
     if (not executable or not Path(executable).is_absolute()
             or Path(executable).resolve().is_relative_to(root)):
@@ -36,21 +48,7 @@ def _git(root: Path, *args: str, missing_ok: bool = False) -> str:
                "-c", "core.fsmonitor=false", "-c", "submodule.recurse=false",
                "-c", "gc.auto=0", "-c", "maintenance.auto=false", *args]
     try:
-        with subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL,
-                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
-            timer = Timer(_TIMEOUT, proc.kill)
-            timer.start()
-            try:
-                assert proc.stdout is not None
-                output = proc.stdout.read(_LIMIT + 1)
-                if len(output) > _LIMIT:
-                    proc.kill()
-                    raise GovernanceError("git_output_limit", "Narrow the Git observation")
-                code = proc.wait()
-                if not timer.is_alive():
-                    raise GovernanceError("git_timeout", "Inspect Git state before retrying")
-            finally:
-                timer.cancel()
+        code, output = run_git(command, env, deadline=deadline, limit=_LIMIT, stop=read_stop.get())
     except OSError as exc:
         raise GovernanceError("git_unavailable", "Cannot run local Git") from exc
     if code != 0 and not (missing_ok and code == 1):
@@ -135,6 +133,22 @@ def _identity(path: Path) -> str:
     return identity
 
 
+def _workspace_id(root: Path, git_dir: Path) -> str:
+    return canonical_digest({"root": _identity(root), "git": _identity(git_dir)})
+
+
+def publication_checkout(path: Path, *, fallback: Path | None = None) -> tuple[Path, str | None]:
+    """Find the same physical checkout as inspect_checkout, without a Git status or subprocess."""
+    roots = _roots(_direct(path))
+    if not roots:
+        return fallback or path, None
+    if len(roots) != 1:
+        raise GovernanceError("nested_git_checkout", "Nested Git roots and submodules are unsupported")
+    root = _direct(roots[0])
+    git_dir, _ = _metadata(root, None)
+    return root, _workspace_id(root, git_dir)
+
+
 def inspect_checkout(path: Path, *, include_dirty: bool = True,
                      guard: Callable[[Path], None] | None = None) -> dict:
     """Inspect one directory or module. No recursive discovery or remote access."""
@@ -169,7 +183,7 @@ def inspect_checkout(path: Path, *, include_dirty: bool = True,
         return {
             "root": str(root), "git_dir": str(git_dir), "common_dir": str(common),
             "repository_id": canonical_digest({"common": _identity(common)}),
-            "workspace_id": canonical_digest({"root": _identity(root), "git": _identity(git_dir)}),
+            "workspace_id": _workspace_id(root, git_dir),
             "linked": git_dir != common, "branch": branch, "head": head, "dirty": dirty,
         }
     except (OSError, RuntimeError, UnicodeError) as exc:
@@ -216,12 +230,18 @@ def _oid(value: str) -> str:
 
 
 def base_commit(source: dict) -> str:
-    """The operator refreshes remote-tracking refs. Never infer a default branch."""
-    revision = _git(Path(source["root"]), "rev-parse", "--verify", "-q",
-                    f"{_BASE}^{{commit}}", missing_ok=True).strip()
-    if not revision:
-        raise GovernanceError("missing_develop", "Fetch origin/develop before preparing a worktree")
-    return _oid(revision)
+    """Read the exact local tracking ref and its direct object in one Git call."""
+    # Revision parsing can substitute a branch or tag. This pattern also lists descendants.
+    refs = _git(Path(source["root"]), "for-each-ref",
+                "--format=%(refname)%00%(objectname)%00%(objecttype)", _BASE)
+    for row in refs.split("\n"):
+        fields = row.rstrip("\r").split("\0")
+        if fields[0] == _BASE:
+            if len(fields) != 3 or fields[2] != "commit":
+                raise GovernanceError("invalid_git_revision", f"Local {_BASE} must point directly to a commit")
+            return _oid(fields[1])
+    raise GovernanceError("missing_develop", f"Local {_BASE} is missing. Ask the operator to "
+                          "refresh it with authorization before preparing a new worktree")
 
 
 def merge_base(checkout: dict, base: str) -> str:

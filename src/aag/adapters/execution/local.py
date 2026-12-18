@@ -16,6 +16,7 @@ from pathlib import Path
 from aag.adapters.evidence.filesystem import (
     MAX_FILE_BYTES,
     confined_path,
+    file_present,
     observe,
     read_bounded,
     sha256,
@@ -46,8 +47,6 @@ def validate_operation(root: Path, request: OperationRequest, *,
         raise GovernanceError("capability_effect_mismatch", request.capability)
     params = request.parameters
     if request.effect == "read":
-        if params:
-            raise GovernanceError("invalid_operation_parameters", "Read accepts no parameters")
         for target in request.targets:
             # Only guided preflight supplies prospective read targets. Prepared
             # operations still require every leaf and all parents to exist.
@@ -91,7 +90,7 @@ def _preflight_changes(root: Path, request: OperationRequest) -> list[tuple[Path
     prepared = []
     for change in request.parameters["changes"]:
         path = confined_path(root, change["path"], allow_missing=change["before_sha256"] is None)
-        if path.exists():
+        if file_present(path):
             before = sha256(read_bounded(path))
             mode = stat.S_IMODE(path.stat().st_mode)
         else:
@@ -105,7 +104,8 @@ def _preflight_changes(root: Path, request: OperationRequest) -> list[tuple[Path
 def execute(root: Path, request: OperationRequest, temporary: Path) -> dict:
     validate_operation(root, request)
     if request.effect == "read":
-        return {"schema_version": "1", "outcome": "succeeded", "evidence": observe(root, request.targets, include_content=True),
+        evidence = observe(root, request.targets, include_content=not request.parameters.get("metadata_only"))
+        return {"schema_version": "1", "outcome": "succeeded", "evidence": evidence,
                 "verification": {"kind": "file_observation", "semantic_review": False}}
     if request.effect == "write":
         changes = _preflight_changes(root, request)
@@ -121,7 +121,7 @@ def execute(root: Path, request: OperationRequest, temporary: Path) -> dict:
                 os.chmod(scratch, mode)
                 # Recheck the path immediately before replacement; no hostile-parent-race claim.
                 confined_path(root, path.relative_to(root).as_posix(), allow_missing=True)
-                current = sha256(read_bounded(path)) if path.exists() else None
+                current = sha256(read_bounded(path)) if file_present(path) else None
                 if current != request.parameters["changes"][index]["before_sha256"]:
                     raise GovernanceError("preimage_mismatch", path.relative_to(root).as_posix())
                 if request.parameters["changes"][index]["before_sha256"] is None:
@@ -179,7 +179,7 @@ def reconcile(root: Path, request: OperationRequest) -> dict:
     states, evidence = [], []
     for change in request.parameters["changes"]:
         path = confined_path(root, change["path"], allow_missing=True)
-        current = sha256(read_bounded(path)) if path.exists() else None
+        current = sha256(read_bounded(path)) if file_present(path) else None
         after = sha256(change["content"].encode("utf-8"))
         evidence.append({"path": change["path"], "sha256": current})
         states.append("after" if current == after else "before" if current == change["before_sha256"]

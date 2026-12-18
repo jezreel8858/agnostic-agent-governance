@@ -1,0 +1,19 @@
+{
+  "schema_version": "1",
+  "id": "architecture",
+  "kind": "prompt",
+  "description": "analisar arquitetura",
+  "purpose": "Mapeie dependências, fronteiras de confiança e alternativas.",
+  "scope": "Somente os alvos autorizados do projeto selecionado.",
+  "required": [
+    "project",
+    "objective"
+  ],
+  "optional": [
+    "branch",
+    "revision",
+    "constraints",
+    "acceptance"
+  ],
+  "completion": "diagrama, trade-offs e decisão pendente"
+}

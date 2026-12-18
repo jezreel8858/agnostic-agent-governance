@@ -1,0 +1,414 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:onboarding-inspection",
+  "$defs": {
+    "change": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "before": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "after": {
+          "type": ["string", "null"],
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "kind",
+        "path",
+        "before",
+        "after"
+      ],
+      "additionalProperties": false
+    },
+    "mcp_check": {
+      "type": "object",
+      "properties": {
+        "surface": {"enum": ["copilot-global", "vscode-local", "unknown"]},
+        "status": {"enum": ["unknown_target", "invalid_json", "invalid_toml", "missing", "disabled",
+                            "mismatch", "conflict", "match"]},
+        "entry": {"type": "string", "pattern": "^aag(-[a-z][a-z0-9_-]{0,47})?$"},
+        "differences": {
+          "type": "array", "uniqueItems": true,
+          "items": {"enum": ["command", "args", "type", "tools", "enabled", "entry", "server", "scope", "format"]}
+        }
+      },
+      "required": ["status", "entry", "differences"],
+      "additionalProperties": false
+    },
+    "selection": {
+      "type": "object",
+      "properties": {
+        "anchor_windows": {"type": "array", "uniqueItems": true, "items": {"type": "string"}},
+        "window_bound": {"type": "boolean"},
+        "selected": {"type": "integer", "minimum": 0},
+        "recognized": {"type": "integer", "minimum": 0},
+        "pending": {"type": "integer", "minimum": 0},
+        "to_admit": {"type": "integer", "minimum": 0},
+        "coverage": {"enum": ["complete", "unknown"]}
+      },
+      "required": ["anchor_windows", "window_bound", "selected", "recognized", "pending", "to_admit", "coverage"],
+      "additionalProperties": false
+    },
+    "readiness": {
+      "type": "object",
+      "properties": {
+        "initialization": {"enum": ["verified", "not_verified"]},
+        "mcp": {"enum": ["verified", "not_verified"]},
+        "project_selection": {"enum": ["verified", "not_verified"]},
+        "planning": {"enum": ["configured", "not_verified"]},
+        "worktree_implementation": {"enum": ["configured", "blocked", "not_verified"]},
+        "parallel_coordination": {"enum": ["configured", "not_verified"]},
+        "worktree_dir": {"enum": ["missing", "invalid", "configured"]},
+        "worktree_suggestion": {"type": "string", "minLength": 1},
+        "git_base": {"const": "not_verified"},
+        "worktree_check": {
+          "type": "object",
+          "properties": {
+            "path": {"type": "string", "minLength": 1},
+            "location": {"enum": ["external", "blocked", "not_verified"]},
+            "exists": {"type": ["boolean", "null"]},
+            "write_access": {"enum": ["estimated", "blocked", "not_verified"]}
+          },
+          "required": ["path", "location", "exists", "write_access"],
+          "additionalProperties": false
+        },
+        "git_available": {"type": "boolean"},
+        "coordination_index": {"type": "boolean"}
+      },
+      "required": ["initialization", "mcp", "project_selection", "planning", "worktree_implementation",
+                   "parallel_coordination", "worktree_dir", "git_available", "coordination_index",
+                   "git_base", "worktree_check"],
+      "additionalProperties": false
+    },
+    "base": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": "1"
+        },
+        "modules": {
+          "type": "object", "additionalProperties": false,
+          "required": ["source", "profile", "selection_digest", "enabled", "missing"],
+          "properties": {
+            "source": {"enum": ["user", "project"]},
+            "profile": {"enum": ["essential", "development", "specialists", "engineering", "custom"]},
+            "selection_digest": {"$ref": "urn:aag:contracts:v1:plan#/$defs/digest"},
+            "enabled": {"type": "object", "maxProperties": 256, "additionalProperties": {"type": "string"}},
+            "missing": {"type": "array", "items": {"type": "string"}}
+          }
+        },
+        "action": {
+          "enum": [
+            "inspect",
+            "plan"
+          ]
+        },
+        "host": {
+          "type": "string"
+        },
+        "profile": {
+          "type": "string"
+        },
+        "scope": {
+          "enum": [
+            "user",
+            "project"
+          ]
+        },
+        "anchor": {
+          "type": "string"
+        },
+        "window": {
+          "type": "string"
+        },
+        "ecosystem": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "environment": {
+          "type": "object",
+          "properties": {
+            "os": {
+              "type": "string"
+            },
+            "architecture": {
+              "type": "string"
+            },
+            "python": {
+              "type": "string"
+            },
+            "interpreter": {
+              "type": "string"
+            },
+            "executable": {
+              "type": "string"
+            },
+            "available": {
+              "type": "boolean"
+            },
+            "executable_digest": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "path_matches": {
+              "type": "boolean"
+            },
+            "path_status": {"enum": ["match", "missing", "mismatch"]},
+            "venv": {
+              "type": "boolean"
+            },
+            "manager": {
+              "type": "string"
+            },
+            "mcp": {
+              "type": "boolean"
+            },
+            "build": {
+              "type": "object"
+            },
+            "pack": {
+              "type": "object",
+              "properties": {
+                "version": {
+                  "type": "string"
+                },
+                "resources": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "record_hashes": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "version",
+                "resources",
+                "record_hashes"
+              ],
+              "additionalProperties": false
+            },
+            "tools": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "os",
+            "architecture",
+            "python",
+            "interpreter",
+            "executable",
+            "available",
+            "executable_digest",
+            "path_matches",
+            "path_status",
+            "venv",
+            "manager",
+            "mcp",
+            "build",
+            "pack",
+            "tools"
+          ],
+          "additionalProperties": false
+        },
+        "configuration": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "current_capabilities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "skills": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "assisted": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "source": {
+          "type": "string"
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "projects": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "path",
+              "status"
+            ],
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "ready",
+                  "would_initialize",
+                  "needs_admission",
+                  "previously_admitted",
+                  "pending"
+                ]
+              }
+            }
+          }
+        },
+        "suspended": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "issues": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "removals": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "admission_required": {
+          "type": "boolean"
+        },
+        "admission_digest": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:aag:contracts:v1:onboarding-inspection#/$defs/change"
+          }
+        },
+        "conflicts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "readiness": {"$ref": "#/$defs/readiness"},
+        "mcp_check": {"$ref": "#/$defs/mcp_check"},
+        "mcp_proposal": {"type": ["string", "null"]},
+        "selection": {"$ref": "#/$defs/selection"},
+        "parallel_tools": {"type": "array", "uniqueItems": true, "items": {"type": "string"}},
+        "diagnostics": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "remediation": {"type": "object", "additionalProperties": {"type": "string"}},
+        "inputs_digest": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "files_read": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "schema_version",
+        "action",
+        "host",
+        "profile",
+        "scope",
+        "anchor",
+        "window",
+        "ecosystem",
+        "environment",
+        "configuration",
+        "capabilities",
+        "current_capabilities",
+        "parallel_tools",
+        "selection",
+        "mcp_check",
+        "mcp_proposal",
+        "readiness",
+        "skills",
+        "assisted",
+        "source",
+        "generation",
+        "projects",
+        "suspended",
+        "issues",
+        "removals",
+        "admission_required",
+        "admission_digest",
+        "changes",
+        "conflicts",
+        "diagnostics",
+        "remediation",
+        "inputs_digest",
+        "files_read"
+      ]
+    }
+  },
+  "$ref": "#/$defs/base",
+  "properties": {
+    "action": {
+      "const": "inspect"
+    }
+  },
+  "unevaluatedProperties": false
+}

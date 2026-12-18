@@ -1,0 +1,100 @@
+# Choose the window and projects
+
+## Resolve the binding
+
+Use only the chosen installation, effective config, runtime, anchor and
+ecosystem. Reuse a known binding. Otherwise check `selection.anchor_windows`
+if available or run `onboard windows` with the same global selectors, host
+and home. Reuse an unambiguous match, offer a choice among several, or
+offer to name a new window if none matches. If listing is unavailable,
+`window_missing` concerns only the name queried. Never infer that `default`
+is the right choice or import another installation's state.
+
+Distinguish “Name the window and keep current profile (PROFILE)” from
+“Change profile”. The window selects the logical project set. The profile
+identifies the host integration and can distinguish coexisting servers.
+Preserve a supplied name through `--window`, verification and the new chat.
+Keep `--profile` unchanged when naming a window. Clarify ambiguous free text
+before writing. Binding a server and admitting projects are separate decisions.
+
+## Ask once for the exact inspection scope
+
+Use permitted host evidence and existing inventory restrictions. If multiple
+projects are visible or coverage is insufficient, offer selection **before**
+asking for changes. List exact eligible paths privately with stable numbers.
+Group modules by project, keep the anchor once and distinguish duplicate names
+by path. Keep exclusions, unavailable and pending items outside the choices.
+Show the source, coverage and limits of each page or partial view.
+
+Say that choosing authorizes inspection of those paths to prepare a preview.
+Offer these options in order with **nothing preselected**. Compute counts from
+the displayed set. For an anchor and ten additional projects, for example,
+
+1. **Todos os 10 adicionais · 11 projetos no total**
+2. Choose individual projects
+3. Keep the anchor only
+
+One gesture selects all displayed eligible additions. Offer review and
+exceptions before applying. If the form is limited accept equivalent text,
+e.g. “Todos menos 3 e 8” (9 total here), or a list of numbers, in one reply.
+Show the resulting list and count. Never match by prefix or include hidden,
+unseen, future or excluded items. With no additions skip the bulk question.
+Never scan the parent folder. Preserve an explicit restriction unless the
+operator separately requests and approves a change.
+
+When justified, put at most one recommendation first and state its effect
+and evidence. Keep the label even if the UI controls ordering. With unknown
+IDE coverage, “A — Revisar a lista dos 11 projetos (recomendada)” lets the
+operator check the exact scope before deciding. Keep all choices neutral for
+preferences, trust, access expansion, admissions and factual confirmations.
+Respect another choice without asking again. Advice grants no authority.
+
+## Build the preview
+
+* For an explicitly complete selection, state that meaning in the choice
+  itself when appropriate. Otherwise establish completeness separately.
+  Use `--root ABS` for every selected folder including the anchor exactly
+  once, **without** `--source roots` or an inventory file. AAG generates or
+  reuses its private inventory. Never ask the user to write JSON. Keep approved
+  modules under the owning repository. For collisions confirm distinct aliases
+  and pass `--alias NAME=PATH` for each affected root. Preserve a compatible
+  supplied inventory and exclusions via `--inventory FILE` instead of roots.
+* For partial or ambiguous observations retain unknown coverage. Report
+  what is missing and how to review it. Only for advisory client roots use
+  `--source roots` and the exact permitted `--root ABS` values.
+  `--allow ABS` grants inspection only. Private inventory roots already
+  carry their inspection scope. Ask for additional access only for a specific
+  unmet need, never implicitly for external Git metadata.
+* Match every preview path, alias and module to the selection. Report
+  `selection.selected`, `recognized`, `pending`, `to_admit`, `window_bound`
+  and declared `coverage` separately from actual IDE coverage. Explain each
+  pending root's reason separately from global `issues`, such as
+  `roots_coverage_unknown`. Stop on conflicts or unexpected composition.
+  Changed selection or declined preview invalidates dependent approvals.
+  Recompute the preview before any admission question.
+
+## Optional guidance
+
+Translate the user's choice into a preview. Start with “Do you want to keep
+the five essential skills, add development guides, add specialists, or
+choose individual resources?” Ask only when the choice is unresolved.
+Keep the host profile, scope and window unchanged.
+
+| Choice | Arguments for onboard plan and apply |
+|---|---|
+| Essential, recommended | Omit module flags on first setup. Use `--module-profile essential` for an explicit reset. |
+| Development guides | `--module-profile development` |
+| Specialists | `--module-profile specialists` |
+| Full engineering | `--module-profile engineering` |
+| Only the reviewer | `--module-profile custom --module aag-agents/aag-reviewer` |
+
+Repeat `--module` for a custom combination. Explain scope, the effective
+source, permissions, changes and rollback. Show the plan digest. Never
+change operator restrictions to make a choice work. A local operator
+confirms each write. Use `modules list` to check effective guidance.
+
+For a native reviewer, preview `modules enable --scope project --host HOST
+aag-agents/aag-reviewer` separately in the selected project. Preserve
+personal edits. Confirm discovery and invocation in the host. Otherwise
+use `modules inspect aag-reviewer` and carry a small verified artifact to
+another session. A favorable report cannot establish independence on its own.

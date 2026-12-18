@@ -1,5 +1,57 @@
 # Referência da CLI
 
+## Onboarding no AAG 0.3.0
+
+`aag [--workspace ABS | --ecosystem ID] [--config ABS] [--runtime-dir ABS] onboard AÇÃO --host HOST [opções]`
+
+| Ação | Decisão e saída |
+|---|---|
+| `windows` | Lista apenas os nomes das janelas desta âncora física, configuração e ecossistema no runtime ativo. Não cria o índice. |
+| `inspect` | Observa instalação, destinos, estado e impedimentos. Sem gravação. |
+| `plan` | Devolve o contrato da prévia e `plan_digest`. |
+| `apply --plan-digest SHA --authorize [--admit]` | Recalcula a mesma prévia. A última opção registra a decisão separada de admissão quando `admission_required`. |
+| `verify [--probe]` | Compara arquivos e inventário. O probe inicia stdio com o executável verificado e coteja a lista do ecossistema quando selecionado. Confira [readiness](contracts.md#onboarding-v1) para os requisitos de edição. |
+| `rollback --run-id ID --authorize` | Reverte apenas alterações pertencentes à execução, com conferência do conteúdo. |
+
+Use `--host copilot-jetbrains|copilot-vscode|copilot-cli|codex|claude`,
+`--scope user|project` (padrão pessoal), `--profile` e `--window` (ambos
+`default`), `--format json|human` (JSON por padrão). `--home` aponta para
+a instalação AAG e `--user-home` para a base pessoal do cliente.
+`--executable`, `--skills-dir`, `--instructions-file` e `--mcp-file` recebem
+caminhos absolutos. Em ecossistema informe `--anchor ABS`. Sem ecossistema
+ou workspace explícito usa-se a âncora informada ou o diretório atual.
+
+Confira a sintaxe com `aag onboard inspect --help`. As opções globais
+precedem `onboard`. Passe `--home` **depois da ação**. Em JetBrains,
+`--mcp-file ABS` identifica o arquivo confirmado no editor oficial.
+Com `--host copilot-vscode`, identifique a superfície MCP em `inspect`,
+`plan`, `apply` e `verify`. Use `--mcp-surface copilot-global` para
+o destino pessoal padrão ou explícito e `--mcp-surface vscode-local`
+para edição assistida no VS Code. A opção é exclusiva desse host.
+Comandos anteriores sem a opção continuam aceitos, com confirmação MCP
+pendente. O caminho sozinho não seleciona uma superfície.
+Repita os mesmos argumentos de seleção e destino ao verificar e reinspecionar.
+Em `inspect`, `plan`, `apply` e `verify`, `--worktree-dir ABS` permite
+propor ou conferir apenas a opção `parallel.worktree_dir` do TOML. O plano
+recusa destino impedido ou sem estimativa de escrita. Uma configuração
+ambígua requer edição assistida. O diretório permanece intacto.
+
+`--source registry|inventory|code-workspace|jetbrains|roots` seleciona
+descoberta. Use `--inventory ABS` ou repita `--root ABS` e, se necessário,
+`--alias NOME=ABS`. No inventário privado, use cada raiz uma única vez e
+informe no máximo um alias por raiz selecionada. A ordem, a barra final e
+os componentes `.` não mudam a associação. No Windows, também são equivalentes
+os separadores `\` e `/` e as variações de caixa da unidade e do caminho
+aceitas pelo sistema. No Linux, a caixa é significativa.
+Com `--source roots` a cobertura é consultiva. Para o inventário privado
+completo, inclua a âncora uma vez e omita `--source roots`.
+`--allow ABS` amplia a leitura apenas nessa execução. Repita
+`--skill ID@DIGEST` para uma seleção externa aprovada de projeto.
+Veja o [procedimento completo](../how-to/initialize-aag.md).
+
+`mcp [--window ID] [--skill-scope user|project]` permite vincular uma janela
+existente ao processo. Omitir a nova opção de janela preserva o modo legado.
+
 ## Distribuição local
 
 | Comando | Efeito |
@@ -17,6 +69,17 @@ Sem recurso de release, `kind=development` e commit e tag são nulos.
 Uma identidade de release inconsistente gera erro. Para verificação externa,
 atualização por kit e preservação de dados consulte o [guia](../how-to/installation.md).
 
+Na [instalação gráfica Windows](../how-to/windows-installer.md),
+`distribution` informa `installation.manager=standalone` quando o pacote
+privado, a versão ativa e o digest do launcher correspondem. `executable`
+indica `bin\aag.exe` e `interpreter` mostra o Python da versão selecionada.
+O onboarding usa o executável estável para o MCP. Em `executable_mismatch`,
+confira o comando da IDE e repare a instalação antes de tentar novamente.
+Não declare `standalone` via `--manager`. Use o assistente para manutenção
+da instalação e a superfície de aplicativos do Windows para desinstalar.
+Os comandos `upgrade`, `rollback` e `uninstall` acima são do modo gerenciado
+com `entry/`. A reversão de uma execução de `onboard` continua separada.
+
 ## Workspace, demanda e worktree
 
 Opções globais precedem o comando. Use o mesmo `--config FILE`, runtime e
@@ -27,25 +90,37 @@ três grupos aceitam `--window NAME` (padrão `default`) e
 | Comando | Argumentos e efeito |
 |---|---|
 | `workspace setup` | `[--anchor PATH] [--descriptor FILE] [--dry-run]`. Âncora explícita em ecossistema. No modo individual pode usar `--workspace` ou a raiz atual. |
-| `workspace sync` | `[--source registry\|inventory\|code-workspace\|jetbrains] [--inventory FILE] [--dry-run] [--admit DIGEST]`. Sem fonte retoma a seleção persistida. |
+| `workspace sync` | `[--source registry\|inventory\|code-workspace\|jetbrains\|roots] [--inventory FILE] [--root PATH] [--dry-run] [--admit DIGEST\|--confirm DIGEST]`. Sem fonte retoma a seleção persistida. Repita `--root` para cada pasta em `roots`. |
 | `workspace status` | Projetos admitidos, geração, suspensões e contextos locais da janela. |
 | `work create` | `[--reference REF] [--request-id ID]`. Use ID estável para repetir sem duplicar. |
 | `work list` | `[--reference REF] [--limit N] [--after WORK]`. Filtro exato. Página padrão de 10, máximo de 50. |
 | `work join WORK` | `--role planning\|implementation\|review [--correlation ID] [--request-id ID]`. Gera uma participação. |
-| `work status WORK` | `[--session-ref SESSION]`. Mostra vínculos, ocupação, geração e próxima ação. |
+| `work readiness` | `--project-ref REF`. Verifica os pré-requisitos de criação em um projeto admitido sem criar demanda ou atualizar o Git. |
+| `work status WORK` | `[--session-ref SESSION] [--project-ref REF] [--context-only]`. Mostra vínculos, ocupação, geração e próxima ação. Com projeto, inclui prontidão focal. |
 | `work sessions WORK` | Localiza participantes e titulares no terminal do operador. |
 | `work pause WORK`, `work resume WORK`, `work close WORK` | Pausa, reabre ou encerra preservando histórico. Libere as reservas primeiro. |
-| `worktree create WORK` | `--project-ref REF --branch NAME`. Usa a referência local atualizada de origin/develop. |
+| `worktree create WORK` | `--project-ref REF --branch NAME`. Revalida a referência local de origin/develop. A atualização autorizada cabe ao operador. |
 | `worktree adopt WORK` | `--project-ref REF --path PATH [--allow-dirty]`. Exige worktree vinculada e caminho absoluto. |
 | `worktree revalidate WORK` | `--project-ref REF --worktree-ref WT`. Atualiza o HEAD observado na mesma branch. |
 | `work link WORK` | `--project-ref REF [--worktree-ref WT] [--plan-id P --revision N] [--task-id T --proposal-revision N] [--resources KEY] [--dependencies REF]`. Os dois últimos admitem repetição. |
 | `work integration WORK` | `[--compare WORK]` repetível. Consulta riscos e dependências sem alterar branches. |
 
+Use `workspace sync --dry-run` antes de alterar a seleção. Para admitir
+novos projetos, passe `--admit` com o `admission_digest` revisado. Sem
+novas admissões, `--confirm` aceita o `selection_digest` da prévia, inclusive
+para uma retirada ou a readmissão de um vínculo `previously_admitted`.
+Se também houver um projeto novo, `--admit` cobre o lote inteiro. Ambas as
+opções recusam uma composição diferente com `workspace_admission_changed`.
+A sincronização direta preserva a retirada até a confirmação do operador.
+
 Os comandos abaixo recebem `WORK --project-ref REF --worktree-ref WT`.
 
 - `work claim`, `renew`, `release`, `recover` e `transfer` exigem
-  `--session-ref SESSION --generation N`. Use o valor observado, inicialmente
-  zero. `transfer` exige também `--to-session NEW`. `claim` aceita `--task-id T`.
+  `--session-ref SESSION --generation N`. Para adquirir, use a geração observada
+  somente em [`next=claim`](../how-to/parallel-work.md#decidir-sobre-a-reserva).
+  Em `next=continue`, reutilize o contexto do status. Uma repetição idempotente
+  usa o pedido original completo, com a geração original.
+  `transfer` exige também `--to-session NEW`. `claim` aceita `--task-id T`.
   Para identificar uma tarefa do plano, inclua também
   `--plan-id P --revision N --expected-version V` com a versão dos fatos.
 - `work import` exige `--plan-id P --revision N` e aceita `--remap FILE`.
@@ -57,6 +132,10 @@ Passe `--work-context FILE` antes da operação de projeto no lugar de
 `--project`. Salve apenas o objeto `context` retornado. O contexto da janela
 permite leitura e planejamento. O da worktree seleciona o destino exato da
 demanda. `next`, `explain` e `pending` preservam as respostas anteriores.
+Para gravar o JSON exato de `--work-context`, use `work status WORK
+--window JANELA --project-ref REF --session-ref SESSION --context-only`.
+Exige uma única worktree validada com contexto disponível. Um leitor também
+pode obter o próprio contexto. A opção não concede reserva nem aprovação.
 Confira também `work status` antes de assumir uma tarefa. O
 [roteiro operacional](../how-to/parallel-work.md) mostra a sequência.
 
@@ -368,3 +447,31 @@ Ele não substitui os estados históricos de cada operação.
 | `completed` | Conclusão registrada e verificação atual válida. |
 | `stale` | Inputs ou contexto vinculados divergiram. |
 | `superseded` | Outra revisão da mesma tarefa passou a ser a proposta atual. |
+
+## Bibliotecas e delegação
+
+Veja [exemplos completos](../how-to/modules.md). Use a seleção global de
+workspace ou ecossistema antes do comando. A escrita de configuração é
+local, com `--scope user|project` obrigatório e confirmação por prévia.
+
+| Comando | Entrada e resultado |
+|---|---|
+| `modules list` | Origem, perfil, instalações, recursos habilitados, perfis nativos e falhas. |
+| `modules inspect ID` | Índice instalado ou corpo habilitado. Para prompts, repita `--param NOME=VALOR`. |
+| `modules doctor` | Auditoria explícita dos índices e corpos locais. |
+| `modules enable [SELETOR ...]` | Aceita módulo ou módulo/recurso. `--module-profile` define o conjunto base. `--replace MODULO/ID` substitui um recurso oficial do mesmo tipo. |
+| `modules enable --host HOST` | Projeta agentes no projeto. Repita para cada destino ou use `--portable` para retirar perfis. |
+| `modules disable SELETOR ...` | Retira recursos da seleção atual. |
+| `modules import`, `modules update` | `--source DIRETORIO_ABSOLUTO` inspeciona a origem local. |
+| `modules approve ID --digest HASH` | Vincula a aprovação local ao índice revisado. |
+| `modules revoke ID`, `modules remove ID` | Revoga ou desinstala o registro nesse escopo. |
+| `modules rollback --run-id ID` | Prévia da reversão do recibo, com checagem de propriedade. |
+| `delegation prepare PEDIDO`, `delegation verify CONTEXTO` | Cria ou revalida o artefato portátil. |
+| `delegation read CONTEXTO DETALHE` | Aceita `record/ID`, `skill/ID` ou `decision/INDICE` a partir de zero. |
+| `delegation consolidate CONTEXTO RELATO ...` | Compara até oito respostas. Preserva divergências. |
+| `delegation record CONTEXTO RELATO` | Registra no plano pelo participante principal. Reutiliza versão e identidade da tarefa. |
+
+Repita alterações de módulos com `--confirm PLAN_DIGEST`. O hash de aprovação,
+o digest da seleção e o da prévia têm finalidades distintas. `onboard`
+aceita `--module-profile` e `--module` repetido na prévia e aplicação.
+O parâmetro `--profile` continua identificando a configuração do host.

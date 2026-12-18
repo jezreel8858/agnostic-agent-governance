@@ -6,10 +6,13 @@ module does not implement the wire protocol or any independent policy decision.
 
 import asyncio
 import inspect
+import re
 from collections.abc import Callable
 from contextvars import ContextVar
+from copy import deepcopy
 from functools import partial, wraps
 from pathlib import Path
+from threading import Event
 from typing import Annotated, Any, Literal, Protocol
 from urllib.parse import urlsplit
 from urllib.request import url2pathname
@@ -17,15 +20,26 @@ from urllib.request import url2pathname
 from aag.application.service import (
     Ecosystem,
     GovernanceService,
+    cancellable_read,
     observation_sink,
     operator_settings,
     parallel_runtime,
+    resolve_paths,
 )
 from aag.contracts.capabilities import PlanStatusView, tool_names
-from aag.contracts.validation import validate
+from aag.contracts.validation import ContractError, validate
+from aag.contracts.validation import schema as contract_schema
 from aag.domain.errors import GovernanceError
 from aag.domain.tasks import MAX_PROPOSAL_REVISION
+from aag.interfaces.discovery_cache import DiscoveryCache
 from aag.interfaces.documents import register_queries
+from aag.interfaces.mcp_contracts import (
+    CONTRACTS,
+    check_plan_access,
+    check_work_access,
+    project_input,
+)
+from aag.interfaces.mcp_recovery import is_read, recovery
 from aag.interfaces.observations import Observation
 
 
@@ -55,17 +69,38 @@ class Service(Protocol):
     def reconcile_task(self, task_id: str, proposal_revision: int) -> dict[str, Any]: ...
 
 
-def instructions(tools: set[str]) -> str:
+def instructions(tools: set[str], *, bound=False, skill_scope: str | None = None) -> str:
     parts = ["Answer simple questions directly. Use only needed tools. No plan, output or model "
              "grants authority. Exact approval is local CLI only. Reconcile uncertain effects before retry."]
-    if "project_resolve" in tools:
+    if bound and skill_scope is not None:
+        from aag.application.service import skill_guidance
+
+        parts = [skill_guidance(skill_scope)]
+    if "project_resolve" in tools and not bound:
         parts.append("Supply a known project_ref or use project_resolve with a trusted root. "
                      "Otherwise select explicitly via ecosystem_projects.")
-    if "work_context" in tools:
-        parts.append("Parallel work requires the explicit window and work_context. Use status then claim. "
-                     "Never guess a session or fall back to the main checkout. Open the exact worktree "
+        if "work_context" in tools:
+            parts.append("With a window context use its own matching project_ref instead.")
+    if bound:
+        if not skill_scope:
+            parts.append('When context is missing use workspace_inventory(observe="auto"). '
+                         'Reuse valid contexts as work_context. For an unknown target observe="force" '
+                         'once. Clarify ambiguous projects or windows. Candidates need CLI admission. '
+                         'On inventory_conflict reread once, verify identity and never replay effects.')
+        if "pending" in tools:
+            parts.append("For pending use the selected project's context unchanged as work_context.")
+        if "project_resolve" in tools and not skill_scope:
+            parts.append("Use the same inventory project_ref alongside work_context.")
+    elif "work_context" in tools:
+        parts.append("Parallel work requires the explicit window and work_context. Open the exact worktree "
                      "in a separate window before native edits unless the host destination is proven.")
-    if "plan_status" in tools:
+    if "work_context" in tools and not skill_scope:
+        parts.append('For demands call work_context with request (schema_version "1", action list), then status with '
+                     'a returned work_id. Empty is valid. Never create to probe or use a shell to guess inputs. '
+                     'Stop on ambiguity or a second conflict. Never guess sessions or use the main checkout for edits. '
+                     'Follow targets[].next. Acquire only on next=claim. On next=continue verify scope and '
+                     'reuse the status context unchanged without another claim.')
+    if "plan_status" in tools and not (bound and skill_scope):
         parts.append("Resume known plans via plan_status view=resume. Use plan_list only for discovery. "
                      "Use guidance for blockers. Revalidate handoff after context loss.")
     if "task_prepare" in tools:
@@ -81,6 +116,54 @@ def instructions(tools: set[str]) -> str:
     return " ".join(parts)
 
 
+def _envelope(name: str, inputs: dict, parameters) -> None:
+    """Check raw JSON before FastMCP can discard unknown keys or parse a string as an object."""
+    if not isinstance(inputs, dict):
+        raise ContractError("arguments", "type", expected=("object",))
+    if "project_ref" in parameters and "project_ref" in inputs:
+        pattern = contract_schema("workspace_context")["properties"]["project_ref"]["pattern"]
+        if not isinstance(inputs["project_ref"], str) or not re.fullmatch(pattern, inputs["project_ref"]):
+            raise GovernanceError("invalid_project_ref", "Supply a qualified project reference")
+    if inputs.keys() - parameters.keys():
+        raise ContractError("arguments", "additionalProperties", expected=tuple(parameters))
+    for key, param in parameters.items():
+        if param.annotation is bool and key in inputs and not isinstance(inputs[key], bool):
+            raise ContractError("arguments", "type", key, ("boolean",))
+        if key not in CONTRACTS.get(name, {}) and key not in {"request", "work_context", "project_ref"}:
+            continue
+        if key not in inputs and param.default is inspect.Parameter.empty:
+            raise ContractError("arguments", "required", key, (key,))
+        if inputs.get(key) is None and param.default is None:
+            continue
+        if key == "document_refs":
+            refs = inputs[key]
+            if not isinstance(refs, list) or not all(isinstance(v, dict) for v in refs):
+                raise ContractError("arguments", "type", key, ("array of objects",))
+            maximum = contract_schema("plan_handoff")["properties"][key]["maxItems"]
+            if len(refs) > maximum:
+                raise ContractError("arguments", "maxItems", key, (str(maximum),), code="invalid_plan_selection")
+        elif key != "project_ref" and not isinstance(inputs[key], dict):
+            raise ContractError("arguments", "type", key, ("object",))
+
+
+def is_cancellable_read(tool: str, inputs: dict) -> bool:
+    """Handoff and citation checks can stop local Git without granting a retry."""
+    if is_read(tool, inputs) or tool == "consultation_verify":
+        return True
+    request = inputs.get("request")
+    return tool == "work_context" and isinstance(request, dict) and request.get("action") == "handoff"
+
+
+def _dispatch(handler, inputs: dict) -> dict:
+    """Reject malformed payloads before resolving checkouts or entering writer guards."""
+    for key, kind in CONTRACTS.get(handler.__name__, {}).items():
+        value = inputs.get(key)
+        if value is not None:
+            for item in value if key == "document_refs" else (value,):
+                validate(kind, item)
+    return handler(**inputs)
+
+
 def create_server(
     workspace: Path | None = None,
     runtime_dir: Path | None = None,
@@ -88,12 +171,15 @@ def create_server(
     *,
     service: Service | None = None,
     ecosystem: Ecosystem | None = None,
+    window: str | None = None,
+    skill_scope: Literal["user", "project"] | None = None,
 ) -> Any:
     """Build FastMCP using its installed official API, with an injectable service."""
     try:
         from mcp.server.fastmcp import FastMCP
+        from mcp.server.fastmcp.exceptions import ToolError
         from mcp.types import CallToolResult, TextContent
-        from pydantic import Field
+        from pydantic import Field, ValidationError
     except ImportError as exc:
         raise GovernanceError(
             "optional_dependency_missing",
@@ -101,23 +187,159 @@ def create_server(
         ) from exc
     if ecosystem is not None and (workspace is not None or service is not None):
         raise GovernanceError("ambiguous_workspace", "Choose one server mode")
+    if window is None and skill_scope is not None:
+        raise GovernanceError("window_required", "Select a window for the installed skill profile")
     if ecosystem is None and service is None:
         if workspace is None:
             raise GovernanceError("workspace_unavailable", "Select a workspace")
-        service = GovernanceService(workspace, runtime_dir=runtime_dir, config_file=config_file)
-    settings = (ecosystem.registry.settings if ecosystem is not None
-                else operator_settings(service.paths, service.workspace)
-                if isinstance(service, GovernanceService) else {})
+        if window is None:
+            service = GovernanceService(workspace, runtime_dir=runtime_dir, config_file=config_file)
+    if ecosystem is not None:
+        paths, settings = ecosystem.registry.paths, ecosystem.registry.settings
+    elif isinstance(service, GovernanceService):
+        if window is not None and workspace is not None and workspace.absolute() != service.workspace:
+            raise GovernanceError("window_mismatch", "Select one server anchor")
+        workspace, paths = service.workspace, service.paths
+        settings = operator_settings(paths, workspace)
+    elif window is not None:
+        # Never create or migrate a missing anchor database just to start a bound server.
+        if service is not None:
+            raise GovernanceError("ambiguous_workspace", "Bind a window to a configured workspace")
+        paths = resolve_paths(runtime_dir, config_file)
+        settings = operator_settings(paths, workspace)
+    else:
+        settings = {}
     enabled = set(tool_names(ecosystem is not None, settings))
+    bound = None
+    if window is not None:
+        if "workspace_inventory" not in enabled:
+            raise GovernanceError("invalid_mcp_capabilities", "Enable parallel before binding a window")
+        bound = (ecosystem.parallel(window) if ecosystem else
+                 parallel_runtime(window, **paths.launch_options(), workspace=workspace))
+        bound.windows.bind_scope()
+        if operator_settings(paths, workspace) != settings:
+            raise GovernanceError("ecosystem_changed", "Restart after configuration changes")
+    default_window = window if window is not None else "default"
     sink = None
     if settings.get("observability"):
-        paths = ecosystem.registry.paths if ecosystem else service.paths
         sink = observation_sink(runtime_dir, paths.config_file, workspace,
                                 ecosystem.ecosystem_id if ecosystem else None)
-    server = FastMCP("Agnostic Agent Governance", instructions=instructions(enabled))
+    guidance = instructions(enabled, bound=bound is not None, skill_scope=skill_scope)
+    signatures = {}
+    current = ContextVar("mcp_observation")
     selection = ContextVar("work_context", default=None)
+    discovery = DiscoveryCache()
+    draining = set()
+
+    def drained(worker):
+        draining.discard(worker)
+        if not worker.cancelled():
+            worker.exception()  # A concurrent failure has no waiting caller.
+
+    async def read(operation, *args, **kwargs):
+        # The SDK cancels the handler for both notifications/cancelled and stdio EOF.
+        # Keep the worker observable until its private process tree has been reaped.
+        stop = Event()
+        worker = asyncio.create_task(asyncio.to_thread(cancellable_read, stop, operation, *args, **kwargs))
+        try:
+            return await asyncio.shield(worker)
+        except asyncio.CancelledError:
+            stop.set()
+            draining.add(worker)
+            worker.add_done_callback(drained)
+            raise
+
+    def rejected(exc, name, arguments):
+        trace = current.get()
+        error = recovery(exc, trace.id, name, arguments, enabled, bound=bound is not None)
+        trace.finish(error=error)
+        message = error["message"]
+        if error["remediation"] != message:
+            message += ". " + error["remediation"]
+        return CallToolResult(
+            isError=True, structuredContent={"error": error},
+            content=[TextContent(type="text", text=error["code"] + ": " + message)],
+        )
+
+    class GovernanceMCP(FastMCP):
+        """Keep SDK registration, connection handling, argument binding and result conversion."""
+
+        _catalog = None
+
+        async def _prepare_catalog(self):
+            # The profile and registrations are fixed at creation. Publish only a
+            # complete projection, private to this server. The SDK may mutate results.
+            if self._catalog is None:
+                tools = await super().list_tools()
+                for tool in tools:
+                    tool.inputSchema = project_input(tool.name, tool.inputSchema, enabled, bound is not None)
+                self._catalog = tools
+
+        async def run_stdio_async(self):
+            # Build only the active contracts before accepting initialize.
+            # A first tools/list must not stall other requests on the event loop.
+            await self._prepare_catalog()
+            try:
+                await super().run_stdio_async()
+            finally:
+                # Let cancelled reads finish cleanup before the client's stdio
+                # shutdown deadline. Never cancel an independent read or writer.
+                if draining:
+                    await asyncio.wait(tuple(draining), timeout=1.25)
+
+        async def list_tools(self):
+            await self._prepare_catalog()
+            return deepcopy(self._catalog)
+
+        async def call_tool(self, name, arguments):
+            known = name in signatures
+            observing = (name == "workspace_inventory" and isinstance(arguments, dict)
+                         and arguments.get("observe", "off") != "off")
+            trace = Observation("mcp", name if known else "unknown", sink if known and not observing else None)
+            token = current.set(trace)
+            try:
+                if not known:
+                    raise GovernanceError("unknown_tool", "Select an enabled tool")
+                _envelope(name, arguments, signatures[name])
+                result = await super().call_tool(name, arguments)
+                if isinstance(result, tuple):
+                    # Only count success after the SDK serialized the structured output.
+                    trace.finish(result[1])
+                return result
+            except ToolError as exc:
+                # Do not forward the SDK exception. It includes raw arguments and local details.
+                cause = exc.__cause__
+                if isinstance(cause, ValidationError):
+                    issues = cause.errors(include_input=False, include_context=False, include_url=False)
+                    field = next((loc[0] for item in issues if (loc := item["loc"])
+                                  and loc[0] in signatures[name]), None)
+                    if field is None:
+                        return rejected(exc, name, arguments)
+                    response = rejected(ContractError("arguments", "type or range", field), name, arguments)
+                    if session() is None:
+                        # Preserve the direct SDK API for scalar argument errors outside a session.
+                        raise ToolError(response.content[0].text) from None
+                    return response
+                return rejected(exc, name, arguments)
+            except Exception as exc:
+                return rejected(exc, name, arguments if isinstance(arguments, dict) else {})
+            finally:
+                current.reset(token)
+
+    server = GovernanceMCP("Agnostic Agent Governance", instructions=guidance)
+
+    def session():
+        try:
+            return server.get_context().session
+        except ValueError:
+            # Direct FastMCP.call_tool calls have no client connection.
+            return None
 
     def parallel(window):
+        if bound is not None:
+            if window != default_window:
+                raise GovernanceError("window_mismatch", "Select the window bound to this server")
+            return bound
         if ecosystem is not None:
             return ecosystem.parallel(window)
         if operator_settings(service.paths, service.workspace) != settings:
@@ -133,6 +355,8 @@ def create_server(
             instance = parallel(context["window"]).route(context)
             result = operation(instance)
             return ecosystem.envelope(project_ref, result) if ecosystem else result
+        if bound is not None:
+            raise GovernanceError("work_context_required", "Select context from workspace_inventory()")
         if ecosystem is None:
             return operation(service)
         result = operation(ecosystem.service(project_ref))
@@ -144,23 +368,17 @@ def create_server(
 
         @wraps(handler)
         async def routed(**inputs):
-            trace = Observation("mcp", handler.__name__, sink)
             token = selection.set(inputs.pop("work_context", None))
             try:
                 if inspect.iscoroutinefunction(handler):
-                    result = await handler(**inputs)
-                else:
-                    result = await asyncio.to_thread(handler, **inputs)
+                    return await handler(**inputs)
+                if is_cancellable_read(handler.__name__, inputs):
+                    return await read(_dispatch, handler, inputs)
+                return await asyncio.to_thread(_dispatch, handler, inputs)
             except Exception as exc:
-                error = trace.error(exc)
-                return CallToolResult(
-                    isError=True, structuredContent={"error": error},
-                    content=[TextContent(type="text", text=error["code"] + ": " + error["message"])],
-                )
+                return rejected(exc, handler.__name__, {**inputs, "work_context": selection.get()})
             finally:
                 selection.reset(token)
-            trace.finish(result)
-            return result
 
         if project and "work_context" in enabled:
             signature = inspect.signature(handler)
@@ -170,7 +388,19 @@ def create_server(
                 inspect.Parameter("work_context", inspect.Parameter.KEYWORD_ONLY,
                                   annotation=dict[str, Any] | None, default=None),
             ])
-        server.add_tool(routed, description=handler.__doc__, structured_output=True)
+        description = handler.__doc__
+        if bound is not None:
+            if project:
+                description += " Required: work_context from inventory or status."
+            elif handler.__name__ in {"workspace_inventory", "workspace_roots", "work_context"}:
+                description += " Omit window to use the bound window. Other windows are rejected."
+        if handler.__name__ == "work_context":
+            if bound is not None:
+                description += ' First read: {"request":{"schema_version":"1","action":"list"}}.'
+            else:
+                description += " Include the explicit window in request."
+        signatures[handler.__name__] = inspect.signature(routed).parameters
+        server.add_tool(routed, description=description, structured_output=True)
 
     def project_tool(handler):
         if ecosystem is None:
@@ -183,42 +413,29 @@ def create_server(
 
     @ecosystem_tool
     def work_context(request: dict[str, Any]) -> dict[str, Any]:
-        """Use work_request v1 with window and action. Create/join need request_id.
-
-        Actions: list, status, create, join, claim, renew, release, handoff, integration.
-        Pass the returned context as work_context on each project tool. A claim needs
-        work_id, session_ref, project_ref, worktree_ref and the observed generation.
+        """List demands or check status. Start with list. Empty is valid. Use a returned work_id for status.
+        Include your session_ref for worktree contexts. Never create to probe.
+        Check one project_ref with readiness or include it in status before editing.
         """
+        if bound is not None and "window" not in request:
+            request = {**request, "window": default_window}
         validate("work_request", request)
-        if request["action"] not in {"list", "status", "create", "join", "claim", "renew",
-                                     "release", "handoff", "integration"}:
-            raise GovernanceError("operator_required", "Administrative actions require the local CLI")
-        if (request["action"] == "handoff" or "plan_id" in request) and "plan_status" not in enabled:
-            raise GovernanceError("collaboration_disabled", "Enable collaboration for plan access")
-        if ("document_refs" in request or request.get("previous", {}).get("handoff", {}).get("document_refs")
-                ) and "memory_query" not in enabled:
-            raise GovernanceError("documents_disabled", "Enable document queries")
+        check_work_access(request, enabled)
         return parallel(request["window"]).request(request)
 
-    @ecosystem_tool
-    def workspace_inventory(window: str = "default", refresh: bool = False) -> dict[str, Any]:
-        """Select a window and list admitted projects. Refresh uses the configured source only."""
-        windows = parallel(window).windows
-        if refresh:
-            return windows.refresh()
-        return windows.inventory(windows.selected())
-
-    @ecosystem_tool
-    async def workspace_roots(window: str = "default") -> dict[str, Any]:
-        """Refresh admitted folders via negotiated roots/list. Missing roots never remove projects."""
+    def negotiated_roots(client):
         from mcp.types import ClientCapabilities, RootsCapability
 
-        session = server.get_context().session
-        if not session.check_client_capability(ClientCapabilities(roots=RootsCapability())):
-            raise GovernanceError("roots_unavailable", "Use the operator inventory or a workspace file")
+        # listChanged is optional. FastMCP 1.x has no public connection-scoped
+        # notification hook for roots, so discovery also works entirely on demand.
+        if client is not None and client.check_client_capability(ClientCapabilities(roots=RootsCapability())):
+            return partial(list_roots, client)
+        return None
+
+    async def list_roots(client):
         try:
             async with asyncio.timeout(10):
-                roots = (await session.list_roots()).roots
+                roots = (await client.list_roots()).roots
         except Exception as exc:
             raise GovernanceError("roots_unavailable", "Check client support for roots") from exc
         if not roots or len(roots) > 128:
@@ -228,49 +445,137 @@ def create_server(
             uri = urlsplit(str(root.uri))
             if uri.scheme != "file" or uri.netloc or uri.query or uri.fragment:
                 raise GovernanceError("invalid_root", "Select direct local folders")
-            folders.append(Path(url2pathname(uri.path)))
-        windows = parallel(window).windows
-        return await asyncio.to_thread(windows.refresh, folders=folders)
+            try:
+                folders.append(Path(url2pathname(uri.path)))
+            except (OSError, ValueError) as exc:
+                raise GovernanceError("invalid_root", "Select direct local folders") from exc
+        return folders
+
+    @ecosystem_tool
+    async def workspace_inventory(
+        window: str = default_window, refresh: bool = False,
+        observe: Literal["off", "auto", "force"] = "off",
+        modules: bool = False, target: str | None = None,
+    ) -> dict[str, Any]:
+        """List admitted projects and contexts. linked=false means main checkout, independent of admission.
+        Observe auto/force adds read-only changes (force bypasses cache).
+        Only observations accept modules or a trusted absolute target path hint.
+        refresh can publish changes and requires observe=off.
+        """
+        if (refresh and observe != "off") or (observe == "off" and (modules or target is not None)):
+            raise GovernanceError("invalid_observation", "Observe separately from refresh")
+        windows = (await asyncio.to_thread(parallel, window)).windows
+        if refresh:
+            discovery.invalidate(session() or server, window)
+            return await asyncio.to_thread(windows.refresh)
+        if observe == "off":
+            inventory = await read(lambda: windows.inventory(windows.selected()))
+            if inventory["suspended"]:
+                discovery.invalidate(session() or server, window)
+            return inventory
+        client = session()
+        return await discovery.read(client or server, window, windows,
+                                    read=read, negotiated_roots=partial(negotiated_roots, client),
+                                    force=observe == "force", modules=modules, target=target)
+
+    @ecosystem_tool
+    async def workspace_roots(window: str = default_window) -> dict[str, Any]:
+        """Refresh admitted folders via negotiated roots/list. Missing roots never remove projects."""
+        windows = (await asyncio.to_thread(parallel, window)).windows
+        await asyncio.to_thread(windows.check_roots)
+        client = session()
+        roots = negotiated_roots(client)
+        if roots is None:
+            raise GovernanceError("roots_unavailable", "Use the operator inventory or a workspace file")
+        discovery.invalidate(client, window)
+        return await asyncio.to_thread(windows.refresh, folders=await roots())
 
     if "memory_query" in enabled:
         register_queries(project_tool, invoke, Field)
+
+    if "module_read" in enabled:
+        from secrets import token_hex
+        from weakref import WeakKeyDictionary
+
+        connections = WeakKeyDictionary()
+        direct = token_hex(16)
+
+        @project_tool
+        def module_read(project_ref: str, resource: str | None = None,
+                        selection_id: str | None = None,
+                        parameters: dict[str, str] | None = None,
+                        context: dict[str, Any] | None = None,
+                        offset: Annotated[int, Field(strict=True, ge=0, le=256)] = 0,
+                        detail: str | None = None) -> dict[str, Any]:
+            """List guidance. Pass resource id and returned selection as selection_id for one body.
+            For another page pass next_offset as offset with the same selection_id.
+            Alternatively revalidate a delegation context, optionally with detail skill/ID, decision/INDEX or record/ID.
+            """
+            current_session = session()
+            token = direct if current_session is None else connections.setdefault(current_session, token_hex(16))
+
+            def deliver(svc):
+                if context is not None and operator_settings(svc.paths, svc.workspace) != settings:
+                    raise GovernanceError("module_settings_changed", "Reconnect with current operator settings")
+                if offset and (context is not None or resource is not None):
+                    raise GovernanceError("module_page", "Use offsets only to list resources")
+                if svc.work_guard:
+                    svc.work_guard("delegation_read", {})
+                if context is not None:
+                    if resource is not None or parameters is not None or selection_id is not None:
+                        raise GovernanceError("invalid_selection", "Choose a resource or delegation context")
+                    validate("delegation_context", context)
+                    if "plan" in context["request"] and "plan_status" not in enabled:
+                        raise GovernanceError("collaboration_disabled", "Enable collaboration for plan details")
+                    if "plan" not in context["request"] and "prepare" not in enabled:
+                        raise GovernanceError("operations_disabled", "Enable operations for scoped observation")
+                    return svc.delegation().read(context, detail)
+                if detail is not None:
+                    raise GovernanceError("delegation_reference", "Supply the matching context")
+                if resource is not None and (not resource or not selection_id):
+                    raise GovernanceError("module_selection_required", "List modules before selecting a resource")
+                binding = dict(connection=token, project=svc.store.evidence_scope(),
+                               route=selection.get(), project_ref=project_ref)
+                library = svc.modules(ecosystem=ecosystem is not None, expected_settings=settings)
+                return library.read(resource, parameters, expected=selection_id, binding=binding, offset=offset)
+            return invoke(project_ref, deliver)
 
     @project_tool
     def plan_list(project_ref: str, query: str = "",
                   limit: Annotated[int, Field(strict=True, ge=1, le=50)] = 10,
                   after: str | None = None) -> dict[str, Any]:
-        """Find latest plan revisions by ID or objective. Continue with next_after."""
+        """Find latest project plans by ID or objective. Continue with next_after."""
         return invoke(project_ref, lambda svc: svc.plan_list(query, limit, after))
 
     @project_tool
     def pending(project_ref: str, limit: Annotated[int, Field(strict=True, ge=1, le=50)] = 10) -> dict[str, Any]:
-        """List pending work. Verify current evidence before acting."""
+        """List pending project items. Empty is valid. Revalidate validity=historical evidence before acting."""
         return invoke(project_ref, lambda svc: svc.pending(limit))
 
     @project_tool
     def prepare(project_ref: str, request: dict[str, Any]) -> dict[str, Any]:
-        """Prepare an explicit operation; a prepared run does not imply authorization."""
+        """Save an operation request for policy review. No approval granted."""
         return invoke(project_ref, lambda svc: svc.prepare(request))
 
     @project_tool
     def run_status(project_ref: str, run_id: str, view: Literal["full", "compact"] = "full") -> dict[str, Any]:
-        """Inspect a service-owned run and its observed lifecycle and evidence."""
+        """Read operation state and evidence by run_id."""
         return invoke(project_ref, lambda svc: svc.status(run_id) if view == "full"
                       else svc.status(run_id, view=view))
 
     @project_tool
     def execute(project_ref: str, run_id: str) -> dict[str, Any]:
-        """Execute an existing governed run; the shared service rechecks authorization."""
+        """Execute a prepared operation by run_id after rechecking authorization."""
         return invoke(project_ref, lambda svc: svc.execute(run_id))
 
     @project_tool
     def reconcile(project_ref: str, run_id: str) -> dict[str, Any]:
-        """Ask the shared service to reconcile using observed evidence, without re-execution."""
+        """Reconcile an uncertain operation by run_id using evidence without re-execution."""
         return invoke(project_ref, lambda svc: svc.reconcile(run_id))
 
     @project_tool
     def consultation_prepare(project_ref: str, request: dict[str, Any]) -> dict[str, Any]:
-        """Prepare a question and external source scope; this does not grant authorization."""
+        """Save an external knowledge query and source scope. Approval is separate."""
         return invoke(project_ref, lambda svc: svc.prepare_consultation(request))
 
     @project_tool
@@ -349,8 +654,7 @@ def create_server(
         Full supports task_id, record_id or export. Guidance explains eligibility.
         Handoff creates a reference. Pass it as handoff in the same view to recheck.
         """
-        if (document_refs or (handoff and handoff.get("document_refs"))) and "memory_query" not in enabled:
-            raise GovernanceError("documents_disabled", "Enable document queries to verify document references")
+        check_plan_access(handoff, document_refs, enabled)
         return invoke(project_ref, lambda svc: svc.plan_status(
             plan_id, plan_revision, task_id, record_id, export, view=view,
             handoff=handoff, document_refs=document_refs,
@@ -358,46 +662,109 @@ def create_server(
 
     @project_tool
     def plan_record(project_ref: str, record: dict[str, Any]) -> dict[str, Any]:
-        """Append a fact without approving effects. Use schema_version "1", plan_id,
-        plan_revision, task_id, new record_id, expected_version from plan_status, kind
-        and summary. Use kind progress with optional pending notes, or implementation
-        to bind current files. For review supply implementation_id, binding_digest,
-        verdict (PASS, CHANGES_REQUESTED or INCONCLUSIVE), origin (self_review,
-        other_session, native_subagent, external or unspecified) and text arrays
-        findings, limitations and declared_tests. Reports never prove independence.
+        """Append a fact using a new record_id and expected_version from plan_status.
+        Implementation binds current files. Review references that binding.
+        Reports never prove independence or grant approval.
         """
         return invoke(project_ref, lambda svc: svc.record_plan(record))
 
     if ecosystem is not None:
+        scope = {"windows": bound.windows} if bound is not None else {}
+
         @ecosystem_tool
         def project_resolve(workspace: str) -> dict[str, Any]:
             """Resolve one exact registered absolute workspace, with no implicit selection."""
-            return ecosystem.project_resolve(workspace)
+            return ecosystem.project_resolve(workspace, **scope)
 
         @ecosystem_tool
         def ecosystem_projects() -> dict[str, Any]:
             """Discover projects, availability and qualified references in this ecosystem."""
-            return ecosystem.projects()
+            return ecosystem.projects(**scope)
 
         @ecosystem_tool
         def ecosystem_plan_status(plan: dict[str, Any]) -> dict[str, Any]:
-            """Inspect a shared JSON plan without execution or approval. Supply schema_version
-            "1", ecosystem_id, plan_id, plan_revision, objective and projects (1-32 entries
-            with project_ref, plan_id, plan_revision and plan_digest; 128 tasks total).
-            Optional dependencies are pairs of task and depends_on, each identifying a
-            project_ref, plan_id and task_id. Observations are independent per workspace.
+            """Inspect a shared plan using qualified projects and their exact plan digests.
+            Independent observations per workspace, up to 128 tasks total. No execution or approval.
             """
-            return ecosystem.plan_status(plan)
+            return ecosystem.plan_status(plan, **scope)
 
     return server
 
 
 def serve(
     workspace: Path | None = None, runtime_dir: Path | None = None, config_file: Path | None = None,
-    *, ecosystem: Ecosystem | None = None,
+    *, ecosystem: Ecosystem | None = None, window: str | None = None,
+    skill_scope: Literal["user", "project"] | None = None,
 ) -> None:
     """Serve using the official FastMCP stdio implementation."""
-    create_server(workspace, runtime_dir, config_file, ecosystem=ecosystem).run(transport="stdio")
+    create_server(workspace, runtime_dir, config_file, ecosystem=ecosystem,
+                  window=window, skill_scope=skill_scope).run(transport="stdio")
+
+
+def probe_window(executable: str, args: list[str], *, timeout: float = 30) -> dict:
+    """Check an operator-selected installation using only the launch vector we generated."""
+    import os
+    import time
+
+    started = time.monotonic_ns()
+    try:
+        if (not Path(executable).is_absolute() or not all(isinstance(a, str) for a in args)
+                or "mcp" not in args or "--window" not in args):
+            raise ValueError
+        with open(os.devnull, "w") as errlog:
+            evidence = asyncio.run(_probe_window(executable, args, timeout, errlog))
+    except TimeoutError:
+        raise GovernanceError("mcp_probe_timeout", "Check local server startup time") from None
+    except ImportError:
+        raise GovernanceError("optional_dependency_missing", "Install the MCP extra to probe stdio") from None
+    except Exception:
+        raise GovernanceError("mcp_probe_failed", "Check server launch, capabilities and window") from None
+    return {**evidence, "duration_ns": time.monotonic_ns() - started}
+
+
+async def _probe_window(executable, args, timeout, errlog):
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
+    from aag.contracts.capabilities import GROUPS
+
+    params = StdioServerParameters(command=executable, args=args, cwd=str(Path(executable).parent))
+    async with (
+        asyncio.timeout(timeout),
+        stdio_client(params, errlog=errlog) as (read, write),
+        ClientSession(read, write) as client,
+    ):
+        init = await client.initialize()
+        discovered = (await client.list_tools()).tools
+        tools = [tool.name for tool in discovered]
+        if not init.capabilities.tools or len(tools) != len(set(tools)) or not set(GROUPS["parallel"]) <= set(tools):
+            raise ValueError
+        schema = next(tool.inputSchema for tool in discovered if tool.name == "workspace_inventory")
+        if (schema.get("required") or schema["properties"]["observe"]["default"] != "off"
+                or set(schema["properties"]["observe"]["enum"]) != {"off", "auto", "force"}):
+            raise ValueError
+        response = await client.call_tool("workspace_inventory", {})
+        inventory = response.structuredContent
+        window = args[args.index("--window") + 1]
+        if response.isError or inventory["window"] != window or inventory["schema_version"] != "1":
+            raise ValueError
+        for row in inventory["projects"]:
+            context = validate("workspace_context", row["context"])
+            if (context["window"] != window or context["inventory_generation"] != inventory["generation"]
+                    or context["project_ref"] != row["project_ref"]):
+                raise ValueError
+        calls = 3
+        if "--ecosystem" in args:
+            response = await client.call_tool("ecosystem_projects", {})
+            calls += 1
+            if response.isError or response.structuredContent["ecosystem_id"] != args[args.index("--ecosystem") + 1]:
+                raise ValueError
+            visible = response.structuredContent["projects"]
+            expected = [{**{k: row[k] for k in ("alias", "project_ref", "project_id")},
+                         "available": True, "initialized": True} for row in inventory["projects"]]
+            if visible != expected:
+                raise ValueError
+        return {"tools": sorted(tools), "inventory": inventory, "calls": calls}
 
 
 def probe_transport(report: dict, timeout: float = 30) -> None:
@@ -446,10 +813,19 @@ async def _probe(root, report, timeout, errlog, phases):
     config.write_text("[mcp]\ncapabilities=" + json.dumps(groups)
                       + "\n[ecosystems.demo.projects]\nexample='synthetic'\n", encoding="utf-8")
     selection = ["--ecosystem", "demo"] if report["ecosystem"] else ["--workspace", str(workspace)]
+    # Exercise the opt-in window on disposable state, never the operator's real inventory.
+    binding = []
+    if "workspace_inventory" in expected:
+        options = {"runtime_dir": root / "runtime", "config_file": config}
+        parallel = (Ecosystem("demo", **options).parallel("probe") if report["ecosystem"] else
+                    parallel_runtime("probe", **options, workspace=workspace))
+        parallel.windows.setup(workspace)
+        parallel.windows.sync()
+        binding = ["--window", "probe"]
     params = StdioServerParameters(
         command=sys.executable, cwd=str(root),
         args=["-I", "-B", "-m", "aag", "--config", str(config), "--runtime-dir",
-              str(root / "runtime"), *selection, "mcp"],
+              str(root / "runtime"), *selection, "mcp", *binding],
     )
     # The SDK owns the child and tears it down on cancellation and protocol errors.
     async with asyncio.timeout(timeout):
@@ -474,7 +850,15 @@ async def _probe(root, report, timeout, errlog, phases):
                             or ("project_ref" in required) != (project_tool and report["ecosystem"])):
                         raise ValueError("Unexpected tool schema")
                 route = {}
-                if report["ecosystem"]:
+                if binding:
+                    result = await client.call_tool("workspace_inventory", {"observe": "auto"})
+                    if result.isError or "observation" not in result.structuredContent:
+                        raise ValueError("Read-only observation unavailable")
+                    project, = result.structuredContent["projects"]
+                    route = {"work_context": project["context"]}
+                    if report["ecosystem"]:
+                        route["project_ref"] = project["project_ref"]
+                elif report["ecosystem"]:
                     resolved = await client.call_tool("project_resolve", {"workspace": str(workspace)})
                     route = {"project_ref": resolved.structuredContent["project_ref"]}
                 if "plan_list" in expected:
