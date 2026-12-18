@@ -1,0 +1,19 @@
+{
+  "schema_version": "1",
+  "id": "legacy-audit",
+  "kind": "prompt",
+  "description": "investigar legado",
+  "purpose": "Rastreie entradas, persistência e consumidores.",
+  "scope": "Somente os alvos autorizados do projeto selecionado.",
+  "required": [
+    "project",
+    "objective"
+  ],
+  "optional": [
+    "branch",
+    "revision",
+    "constraints",
+    "acceptance"
+  ],
+  "completion": "contratos observados e riscos de migração"
+}

@@ -556,9 +556,9 @@ class RunStore:
             ).fetchall()
         return [self._decode(row) for row in rows]
 
-    def pending(self, limit: int) -> list[dict]:
+    def pending(self, limit: int, *, confirmations=dict) -> list[dict]:
         with self._read_connection() as conn:
-            return pending_items(conn, limit)
+            return pending_items(conn, limit, confirmations=confirmations)
 
     @staticmethod
     def _latest_plan_revision(conn: sqlite3.Connection, plan_id: str) -> int:

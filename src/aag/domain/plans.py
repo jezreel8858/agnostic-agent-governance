@@ -77,17 +77,20 @@ def latest(records: list[dict], kind: str) -> dict | None:
     return next((item for item in reversed(records) if item["kind"] == kind), None)
 
 
-def implementation_binding(namespace: str, reference: dict, record: dict, manifest: dict) -> str:
+def implementation_binding(namespace: str, reference: dict, record: dict, manifest: dict, *,
+                           review_scope=None) -> str:
     return canonical_digest({
         **reference, "namespace": namespace, "task_id": record["task_id"], "record_id": record["record_id"],
         "manifest_digest": canonical_digest(manifest),
+        **({"review_scope": review_scope} if review_scope is not None else {}),
     })
 
 
 def check_local_binding(namespace: str, reference: dict, implementation: dict) -> None:
     """Legacy and copied observations stay readable but cannot establish local evidence."""
     observed = implementation["observation"]
-    expected = implementation_binding(namespace, reference, implementation, observed["manifest"])
+    expected = implementation_binding(namespace, reference, implementation, observed["manifest"],
+                                      review_scope=observed.get("review_scope"))
     if observed["binding_digest"] != expected:
         raise GovernanceError("review_binding_mismatch",
                               "Register a new implementation in this workspace and runtime")
@@ -104,7 +107,23 @@ def pending_work(note: dict | None, implementation: dict | None) -> list[str]:
     ) else []
 
 
-def pending_references(latest_by_kind: dict[str, dict]) -> list[str]:
+def review_provenance(review: dict, confirmations: dict, current: bool) -> dict:
+    """Only a local operator can corroborate an external receipt, never the reporting agent."""
+    origin = review["origin"]
+    # The binding already commits to the physical namespace, revision, task and observed manifest.
+    fact = {k: v for k, v in review.items() if k != "observation"}
+    digest = canonical_digest({"schema_version": "1", "review": fact})
+    receipt = confirmations.get(digest) if origin in {"other_session", "native_subagent", "external"} else None
+    return {
+        "schema_version": "1", "origin": origin, "review_digest": digest,
+        "provenance": "operator_confirmed" if receipt else "self_review" if origin == "self_review" else "declared",
+        "independence": "operator_confirmed" if receipt else "unverified",
+        "current": current, "verdict": review["verdict"], "receipt": receipt,
+        "implementation_id": review["implementation_id"], "binding_digest": review["binding_digest"],
+    }
+
+
+def pending_references(latest_by_kind: dict[str, dict], *, independent=False, confirmations=None) -> list[str]:
     """Independent historical pointers, without asserting the implementation is current."""
     implementation = latest_by_kind.get("implementation")
     note = latest_by_kind.get("progress")
@@ -112,20 +131,24 @@ def pending_references(latest_by_kind: dict[str, dict]) -> list[str]:
     records = []
     if note and pending_work(note, implementation):
         records.append(note)
-    if (review and implementation and review["verdict"] != "PASS"
-            and matches_implementation(review, implementation)):
-        records.append(review)
+    if review and implementation and matches_implementation(review, implementation):
+        if (review["verdict"] != "PASS" or independent and not
+                review_provenance(review, confirmations or {}, False)["receipt"]):
+            records.append(review)
+    elif independent and implementation:
+        records.append(implementation)
     return [r["record_id"] for r in sorted(records, key=lambda r: r["expected_version"])]
 
 
-def progress(task: dict, records: list[dict], *, current: bool, verified: dict) -> dict:
+def progress(task: dict, records: list[dict], *, current: bool, verified: dict, confirmations=None) -> dict:
     """A later implementation supersedes prior reviews, including for identical bytes."""
     implementation = latest(records, "implementation")
     review = latest(records, "review")
     note = latest(records, "progress")
     pending = pending_work(note, implementation)
     reviewed = bool(review and implementation and matches_implementation(review, implementation))
-    needs_review = task.get("review_required", False) or bool(review)
+    independent = "review_requirement" in task
+    needs_review = independent or task.get("review_required", False) or bool(review)
     if pending:
         state = "pending"
     elif not implementation:
@@ -136,10 +159,12 @@ def progress(task: dict, records: list[dict], *, current: bool, verified: dict) 
         state = "review_pending"
     elif reviewed and review["verdict"] != "PASS":
         state = "changes_requested" if review["verdict"] == "CHANGES_REQUESTED" else "inconclusive"
+    elif independent and not review_provenance(review, confirmations or {}, current)["receipt"]:
+        state = "review_pending"
     else:
         state = "reported"
     result = {
-        "task_id": task["task_id"], "state": state, "review_required": task.get("review_required", False),
+        "task_id": task["task_id"], "state": state, "review_required": independent or task.get("review_required", False),
         "mode": "governed" if "bounded_change" in task else "guided",
         "last_record_id": records[-1]["record_id"] if records else None,
         "implementation_current": current,

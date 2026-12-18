@@ -27,6 +27,8 @@ _ACTIONS = {
     "mcp_invalid_arguments": "Use an absolute command and a list of strings. Remove null arguments.",
     "window_missing": "Review setup of this window for the selected anchor before admission.",
     "project_suspended": "Restore original project and database bindings. Inspect workspace status.",
+    "module_recovery_required": "Inspect modules doctor for the original run_id and scope. "
+                                "Reconcile its files with the indicated rollback before retrying.",
     "inventory_incomplete": "Confirm each alias and path, then select all reviewed roots explicitly.",
     "skill_location_confirmation_required": "Enable the selected skills directory in the client.",
     "additional_instruction_source": "Check active instruction sources for conflicting guidance.",

@@ -1,0 +1,52 @@
+{
+  "schema_version": "1",
+  "id": "team-java",
+  "version": "1.0.0",
+  "origin": "example-private",
+  "revision": "1",
+  "compatibility": "aag-v1",
+  "resources": [
+    {
+      "id": "java-review",
+      "kind": "agent",
+      "version": "1.0.0",
+      "responsibility": "revisar código Java",
+      "skills": [
+        "code-review"
+      ],
+      "requires": [],
+      "capabilities": [],
+      "digest": "73244885e823758f9e16506b3fb7a25b6baadb0f4f7f20f9b6a5ed2e435b48c9"
+    },
+    {
+      "id": "hotfix",
+      "kind": "workflow",
+      "version": "1.0.0",
+      "responsibility": "preparar correção de produção",
+      "skills": [],
+      "requires": [],
+      "capabilities": [],
+      "digest": "7534ba77f7527a75a02344598258321b161af97d9505e6db6f32763415b84f14"
+    },
+    {
+      "id": "java-architecture",
+      "kind": "prompt",
+      "version": "1.0.0",
+      "responsibility": "revisar arquitetura Java",
+      "skills": [],
+      "requires": [],
+      "capabilities": [],
+      "digest": "a1bae4bed80f99943566ec73633b3016463f51006a85e0058e1a9697f44b77b6"
+    },
+    {
+      "id": "team-practices",
+      "kind": "skill",
+      "version": "1.0.0",
+      "responsibility": "convenções privadas",
+      "skills": [],
+      "requires": [],
+      "capabilities": [],
+      "digest": "537347ffbb96b766c4fa9dff5dd9f8358a0c097541dc37da551d5095fe705fef"
+    }
+  ]
+}

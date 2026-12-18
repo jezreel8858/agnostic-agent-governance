@@ -1,0 +1,120 @@
+{
+  "schema_version": "1",
+  "id": "aag-prompts",
+  "version": "1.0.0",
+  "origin": "aag",
+  "revision": "1",
+  "compatibility": "aag-v1",
+  "resources": [
+    {
+      "id": "architecture",
+      "kind": "prompt",
+      "version": "1.0.0",
+      "responsibility": "analisar arquitetura",
+      "skills": [],
+      "requires": [],
+      "capabilities": [],
+      "digest": "51af98d73f12ef9a9bf522482dd232e45bcfbad2365597ef00dbe048d137a819"
+    },
+    {
+      "id": "pr-review",
+      "kind": "prompt",
+      "version": "1.0.0",
+      "responsibility": "revisar PR",
+      "skills": [],
+      "requires": [],
+      "capabilities": [],
+      "digest": "cc9a511543d89b7a362033523747f31882929b4a7748936aba87f7d05f2de444"
+    },
+    {
+      "id": "ci",
+      "kind": "prompt",
+      "version": "1.0.0",
+      "responsibility": "diagnosticar CI",
+      "skills": [],
+      "requires": [],
+      "capabilities": [],
+      "digest": "00c8cfac40dfd9d39bc320e1a15c9d883c356d37906b1fd32d3ae985cd72d210"
+    },
+    {
+      "id": "legacy-audit",
+      "kind": "prompt",
+      "version": "1.0.0",
+      "responsibility": "investigar legado",
+      "skills": [],
+      "requires": [],
+      "capabilities": [],
+      "digest": "8b1273c1c2803ae4fe44ec2f14b9b2a4cd78b0decbf465b83317125724609f03"
+    },
+    {
+      "id": "coverage",
+      "kind": "prompt",
+      "version": "1.0.0",
+      "responsibility": "avaliar cobertura",
+      "skills": [],
+      "requires": [],
+      "capabilities": [],
+      "digest": "33e3ee4eab9c33d6fd1f9e4c153bf59e672841971b785e3f2cac26409302bb3a"
+    },
+    {
+      "id": "impact",
+      "kind": "prompt",
+      "version": "1.0.0",
+      "responsibility": "analisar impacto",
+      "skills": [],
+      "requires": [],
+      "capabilities": [],
+      "digest": "fa3d531c0de4f88021fac71acd8cdcbe74977d4b4734edb5595c89795a825d7c"
+    },
+    {
+      "id": "epic",
+      "kind": "prompt",
+      "version": "1.0.0",
+      "responsibility": "criar épicos e features",
+      "skills": [],
+      "requires": [],
+      "capabilities": [],
+      "digest": "4ce4d029218701c23728866064f5c00628df1c5f68ae2f48dd5ea47a38f7838d"
+    },
+    {
+      "id": "prepare-implementation",
+      "kind": "prompt",
+      "version": "1.0.0",
+      "responsibility": "preparar implementação",
+      "skills": [],
+      "requires": [],
+      "capabilities": [],
+      "digest": "e15b8350573ca2568529cd3472c293a50ea5f0fcf77b1f15fc9e40542495b6be"
+    },
+    {
+      "id": "regression",
+      "kind": "prompt",
+      "version": "1.0.0",
+      "responsibility": "investigar regressão",
+      "skills": [],
+      "requires": [],
+      "capabilities": [],
+      "digest": "ad4ba7674d4eba881aee67461fd6ddcfba6397e863f8f1bc1dd3775af66302c9"
+    },
+    {
+      "id": "checkpoint",
+      "kind": "prompt",
+      "version": "1.0.0",
+      "responsibility": "preparar checkpoint",
+      "skills": [],
+      "requires": [],
+      "capabilities": [],
+      "digest": "a92c1dece2955ecd0af7c287453a2404ce4eff8dd2308f53b63056720b51ad3b"
+    },
+    {
+      "id": "plan-review",
+      "kind": "prompt",
+      "version": "1.0.0",
+      "responsibility": "revisar plano",
+      "skills": [],
+      "requires": [],
+      "capabilities": [],
+      "digest": "d3ba07e0b0fd4bae73f3b8cd1fcf05ad2f5b49b022995f4bb0f49eee58cf01ec"
+    }
+  ]
+}

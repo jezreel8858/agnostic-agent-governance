@@ -447,3 +447,31 @@ Ele não substitui os estados históricos de cada operação.
 | `completed` | Conclusão registrada e verificação atual válida. |
 | `stale` | Inputs ou contexto vinculados divergiram. |
 | `superseded` | Outra revisão da mesma tarefa passou a ser a proposta atual. |
+
+## Bibliotecas e delegação
+
+Veja [exemplos completos](../how-to/modules.md). Use a seleção global de
+workspace ou ecossistema antes do comando. A escrita de configuração é
+local, com `--scope user|project` obrigatório e confirmação por prévia.
+
+| Comando | Entrada e resultado |
+|---|---|
+| `modules list` | Origem, perfil, instalações, recursos habilitados, perfis nativos e falhas. |
+| `modules inspect ID` | Índice instalado ou corpo habilitado. Para prompts, repita `--param NOME=VALOR`. |
+| `modules doctor` | Auditoria explícita dos índices e corpos locais. |
+| `modules enable [SELETOR ...]` | Aceita módulo ou módulo/recurso. `--module-profile` define o conjunto base. `--replace MODULO/ID` substitui um recurso oficial do mesmo tipo. |
+| `modules enable --host HOST` | Projeta agentes no projeto. Repita para cada destino ou use `--portable` para retirar perfis. |
+| `modules disable SELETOR ...` | Retira recursos da seleção atual. |
+| `modules import`, `modules update` | `--source DIRETORIO_ABSOLUTO` inspeciona a origem local. |
+| `modules approve ID --digest HASH` | Vincula a aprovação local ao índice revisado. |
+| `modules revoke ID`, `modules remove ID` | Revoga ou desinstala o registro nesse escopo. |
+| `modules rollback --run-id ID` | Prévia da reversão do recibo, com checagem de propriedade. |
+| `delegation prepare PEDIDO`, `delegation verify CONTEXTO` | Cria ou revalida o artefato portátil. |
+| `delegation read CONTEXTO DETALHE` | Aceita `record/ID`, `skill/ID` ou `decision/INDICE` a partir de zero. |
+| `delegation consolidate CONTEXTO RELATO ...` | Compara até oito respostas. Preserva divergências. |
+| `delegation record CONTEXTO RELATO` | Registra no plano pelo participante principal. Reutiliza versão e identidade da tarefa. |
+
+Repita alterações de módulos com `--confirm PLAN_DIGEST`. O hash de aprovação,
+o digest da seleção e o da prévia têm finalidades distintas. `onboard`
+aceita `--module-profile` e `--module` repetido na prévia e aplicação.
+O parâmetro `--profile` continua identificando a configuração do host.

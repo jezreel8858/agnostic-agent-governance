@@ -290,11 +290,17 @@ class Coordination:
             check_writer(lease, context["session_ref"], context.get("generation"), now, recovery=recovery)
             return lease
 
-    def require_unmanaged(self, workspace: Path, *, recovery=False):
+    def require_unmanaged(self, workspace: Path, *, recovery=False, physical=None):
         if direct_entry(self.database) is not None:
             with self.transaction() as conn:
-                managed = conn.execute("SELECT data,lease,physical FROM trees WHERE path=?",
-                                       (str(portable_path(workspace)),)).fetchone()
+                # A managed target includes its internal project directories, even if
+                # the Git marker was removed. Match whole path components via the index.
+                path = portable_path(workspace)
+                ancestors = tuple(map(str, (path, *path.parents)))
+                marks = ",".join("?" for _ in ancestors)
+                managed = conn.execute(
+                    f"SELECT data,lease,physical FROM trees WHERE path IN ({marks}) OR physical=?",
+                    (*ancestors, physical)).fetchone()
                 if managed and recovery and managed["physical"] is None:
                     pending = self._tree(managed)
                     if (pending.get("recovery") is True and pending["lease"] == _EMPTY

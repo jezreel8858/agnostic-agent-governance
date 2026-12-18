@@ -63,7 +63,9 @@ def _markdown(plan: dict) -> str:
              "Visão derivada do JSON do plano. Não autoriza efeitos.", *section(plan)]
     for task in plan["tasks"]:
         lines += ["", f"## {task['task_id']}", *section(task)]
-        if task.get("review_required"):
+        if "review_requirement" in task:
+            lines += ["", "Revisão independente com procedência corroborada obrigatória."]
+        elif task.get("review_required"):
             lines += ["", "Revisão solicitada antes de prosseguir."]
         if link := task.get("bounded_change"):
             lines += ["", f"bounded-change {literal(link['task_id'])} · {link['proposal_revision']} "
@@ -82,13 +84,18 @@ def _resume(plan: dict, status: dict, records: list[dict]) -> dict:
     """Reduce an already observed status. Keep exceptions, even outside the selected task."""
     selected = status["next_task_id"]
     summaries = status["tasks"]
+    task = dict(_task(plan, selected)) if selected else None
+    if task and task.pop("review_requirement", None):
+        # Original v1 consumers reject extra task fields. The canonical plan and
+        # its digest retain the independent review requirement.
+        task["review_required"] = True
     result = {
         "schema_version": "1", **{k: v for k, v in status.items() if k != "tasks"},
         "resume_state": resume_state(status), "task_count": len(summaries),
         "reported_count": sum(t["state"] == "reported" for t in summaries),
         "decisions": plan["decisions"], "open_decisions": plan.get("open_decisions", []),
         "limitations": plan.get("limitations", []), "authority": "guidance_only",
-        "task": _task(plan, selected) if selected else None,
+        "task": task,
         "evidence": next((t for t in summaries if t["task_id"] == selected), None),
         "attention": [], "pending": [], "review_refs": [],
         "omitted": ["other_tasks", "full_plan", "record_details"],
@@ -128,6 +135,9 @@ class Plans:
     task_reuse: Callable[[dict], dict]
     document_current: Callable[[dict], bool]
     namespace: str
+    validate_submission: Callable[[dict, dict], dict]
+    confirmations: Callable[[], dict] = dict
+    checkout: Callable[[], dict | None] = lambda: None
 
     def _governed(self, task: dict) -> dict:
         link = task["bounded_change"]
@@ -205,9 +215,27 @@ class Plans:
             raise GovernanceError("target_missing", "A file disappeared during observation")
         return manifest, {"observed_check_runs": []}
 
+    def delegation_scope(self, scope):
+        cache = {}
+        manifest, _ = self._observe({"scope": scope, "task_id": "delegation"}, cache=cache)
+        context = cache["context"]
+        return {"project_digest": context.project_digest, "policy_digest": context.policy_digest,
+                "scope_digest": canonical_digest(manifest)}
+
     def record(self, payload: dict) -> dict:
         check_size(payload, 16_384)
-        record = validate("plan_record", payload)
+        return self._append(validate("plan_record", payload))
+
+    def record_result(self, context: dict, result: dict) -> dict:
+        """Only the bound submission validator can derive provenance from the two artifacts."""
+        with self.operations.lock:
+            fact = self.validate_submission(context, result)
+            check_size(fact, 16_384)
+            provenance = fact.pop("delegation")
+            record = validate("plan_record", fact)
+            return self._append({**record, "delegation": provenance})
+
+    def _append(self, record: dict) -> dict:
         check_identity(record["plan_id"], record["plan_revision"])
         identity = record["plan_id"], record["plan_revision"]
         plan = self.store.get_plan(*identity)
@@ -227,6 +255,11 @@ class Plans:
             position = self.store.append_plan_record(record, observation)
         return {**receipt, "position": position, "binding_digest": observation["binding_digest"]}
 
+    def _review_scope(self):
+        context = self.operations.context()
+        return canonical_digest({"project": context.project_digest, "policy": context.policy_digest,
+                                 "checkout": self.checkout(), "database": self.store.evidence_scope()})
+
     def _evidence(self, task: dict, record: dict, reference: dict, facts: list[dict]) -> dict:
         if record["kind"] == "review":
             implementation = latest(facts, "implementation")
@@ -235,13 +268,17 @@ class Plans:
             check_local_binding(self.namespace, reference, implementation)
             observation = implementation["observation"]
             manifest, _ = self._observe(task)
-            if manifest != observation["manifest"]:
+            if (manifest != observation["manifest"] or "review_requirement" in task
+                    and observation.get("review_scope") != self._review_scope()):
                 raise GovernanceError("stale_implementation", "Reconfirm the current implementation")
             return {"binding_digest": observation["binding_digest"], "independence": "unverified"}
         manifest, verification = self._observe(task)
         if manifest is None:
             raise GovernanceError("task_not_verified", "Current bounded-change completion required")
-        binding = implementation_binding(self.namespace, reference, record, manifest)
+        if "review_requirement" in task:
+            verification["review_scope"] = self._review_scope()
+        binding = implementation_binding(self.namespace, reference, record, manifest,
+                                         review_scope=verification.get("review_scope"))
         return {"manifest": manifest, "binding_digest": binding, **verification}
 
     def _summary(self, task: dict, facts: list[dict], reference: dict, is_current: bool,
@@ -253,6 +290,11 @@ class Plans:
             try:
                 if implementation:
                     check_local_binding(self.namespace, reference, implementation)
+                    if "review_requirement" in task:
+                        if "review_scope" not in cache:
+                            cache["review_scope"] = self._review_scope()
+                        if implementation["observation"].get("review_scope") != cache["review_scope"]:
+                            raise GovernanceError("review_binding_mismatch", "Reconfirm branch, project and inputs")
                 # Every governed task still revalidates its own proposal, runs and inputs.
                 if "bounded_change" in task:
                     manifest, verified = self._observe(task, detail, risk=advisory)
@@ -275,7 +317,10 @@ class Plans:
             except OSError:
                 verified["unavailable"] = "target_unavailable"
         current = bool(implementation and manifest and manifest == implementation["observation"]["manifest"])
-        return progress(task, facts, current=current, verified=verified)
+        if "review_requirement" in task and "confirmations" not in cache:
+            cache["confirmations"] = self.confirmations()
+        return progress(task, facts, current=current, verified=verified,
+                        confirmations=cache.get("confirmations"))
 
     def list_plans(self, query: str, limit: int, after: str | None) -> dict:
         check_page(limit, query, after)
@@ -390,6 +435,11 @@ class Plans:
                 else:
                     review = summary["review"]
                     result["record_current"] = review["current"] and review["record_id"] == record_id
+                    from aag.domain.plans import review_provenance
+
+                    result["review_provenance"] = validate("review_provenance", review_provenance(
+                        record, cache["confirmations"] if "confirmations" in cache else self.confirmations(),
+                        result["record_current"]))
             else:
                 result["record_ids"] = [r["record_id"] for r in records]
             return result

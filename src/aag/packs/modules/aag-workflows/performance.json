@@ -1,0 +1,30 @@
+{
+  "schema_version": "1",
+  "id": "performance",
+  "kind": "workflow",
+  "objective": "investigar desempenho",
+  "inputs": [
+    "escopo",
+    "critérios de aceite"
+  ],
+  "steps": [
+    {
+      "role": "planning",
+      "instruction": "Fixe carga, ambiente e amostras.",
+      "evidence": "referência da base e critérios"
+    },
+    {
+      "role": "implementation",
+      "instruction": "Isole o gargalo com uma alteração controlada.",
+      "evidence": "artefato e verificações reproduzíveis"
+    },
+    {
+      "role": "review",
+      "instruction": "Compare custo total, dispersão e qualidade.",
+      "evidence": "parecer vinculado à revisão, origem e limitações"
+    }
+  ],
+  "stop": "Escopo incerto, pré-condição ausente ou efeito não reconciliado.",
+  "resume": "Revalide referências, autorização e evidências antes de continuar.",
+  "completion": "Confira o aceite, trate as pendências e respeite a exigência de revisão independente."
+}

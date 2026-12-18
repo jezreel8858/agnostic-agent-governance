@@ -1,0 +1,30 @@
+{
+  "schema_version": "1",
+  "id": "bugfix",
+  "kind": "workflow",
+  "objective": "corrigir um defeito",
+  "inputs": [
+    "escopo",
+    "critérios de aceite"
+  ],
+  "steps": [
+    {
+      "role": "planning",
+      "instruction": "Reduza a falha a um caso que reproduza o sintoma.",
+      "evidence": "referência da base e critérios"
+    },
+    {
+      "role": "implementation",
+      "instruction": "Corrija a causa e execute o mesmo caso.",
+      "evidence": "artefato e verificações reproduzíveis"
+    },
+    {
+      "role": "review",
+      "instruction": "Verifique regressões em entradas adjacentes.",
+      "evidence": "parecer vinculado à revisão, origem e limitações"
+    }
+  ],
+  "stop": "Escopo incerto, pré-condição ausente ou efeito não reconciliado.",
+  "resume": "Revalide referências, autorização e evidências antes de continuar.",
+  "completion": "Confira o aceite, trate as pendências e respeite a exigência de revisão independente."
+}

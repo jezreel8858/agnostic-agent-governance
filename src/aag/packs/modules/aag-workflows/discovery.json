@@ -1,0 +1,30 @@
+{
+  "schema_version": "1",
+  "id": "discovery",
+  "kind": "workflow",
+  "objective": "realizar descoberta técnica",
+  "inputs": [
+    "escopo",
+    "critérios de aceite"
+  ],
+  "steps": [
+    {
+      "role": "planning",
+      "instruction": "Explicite pergunta, alternativas e critérios.",
+      "evidence": "referência da base e critérios"
+    },
+    {
+      "role": "implementation",
+      "instruction": "Construa uma prova mínima descartável.",
+      "evidence": "artefato e verificações reproduzíveis"
+    },
+    {
+      "role": "review",
+      "instruction": "Registre limitações, custos e decisão pendente.",
+      "evidence": "parecer vinculado à revisão, origem e limitações"
+    }
+  ],
+  "stop": "Escopo incerto, pré-condição ausente ou efeito não reconciliado.",
+  "resume": "Revalide referências, autorização e evidências antes de continuar.",
+  "completion": "Confira o aceite, trate as pendências e respeite a exigência de revisão independente."
+}

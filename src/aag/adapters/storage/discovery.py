@@ -10,7 +10,7 @@ from operator import itemgetter
 from aag.domain.plans import pending_references
 
 
-def pending_items(conn: sqlite3.Connection, limit: int) -> list[dict]:
+def pending_items(conn: sqlite3.Connection, limit: int, *, confirmations=dict) -> list[dict]:
     # One reference per standalone run or unfinished task. A running or uncertain
     # child always surfaces directly, even when its proposal has since changed.
     rows = conn.execute("""
@@ -51,6 +51,9 @@ def pending_items(conn: sqlite3.Connection, limit: int) -> list[dict]:
         ORDER BY p.plan_id, p.plan_revision, p.task_id, p.position
     """)
     key = itemgetter("plan_id", "plan_revision", "task_id")
+    previous = None
+    receipts = None
+    strict = set()
     for (plan_id, revision, task_id), facts in groupby(rows, key):
         latest = {}
         observation = None
@@ -61,7 +64,15 @@ def pending_items(conn: sqlite3.Connection, limit: int) -> list[dict]:
                 observation = row["observation_json"]
         if observation and "review" in latest:
             latest["implementation"]["observation"] = json.loads(observation)
-        for record_id in pending_references(latest):
+        if observation and previous != (plan_id, revision):
+            previous = plan_id, revision
+            plan = conn.execute("SELECT plan_json FROM plans WHERE plan_id=? AND plan_revision=? "
+                                "AND instr(plan_json, 'review_requirement')", previous).fetchone()
+            strict = {t["task_id"] for t in json.loads(plan[0])["tasks"]
+                      if "review_requirement" in t} if plan else set()
+            if strict and receipts is None:
+                receipts = confirmations()
+        for record_id in pending_references(latest, independent=task_id in strict, confirmations=receipts):
             items.append({"kind": "plan_record", "status": "reported_pending", "plan_id": plan_id,
                           "plan_revision": revision, "task_id": task_id, "record_id": record_id})
             if len(items) == limit:

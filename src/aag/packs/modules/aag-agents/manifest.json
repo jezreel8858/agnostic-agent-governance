@@ -1,0 +1,118 @@
+{
+  "schema_version": "1",
+  "id": "aag-agents",
+  "version": "1.0.0",
+  "origin": "aag",
+  "revision": "1",
+  "compatibility": "aag-v1",
+  "resources": [
+    {
+      "id": "aag-architect",
+      "kind": "agent",
+      "version": "1.0.0",
+      "responsibility": "avaliar fronteiras de arquitetura",
+      "skills": [
+        "planning"
+      ],
+      "requires": [],
+      "capabilities": [],
+      "digest": "ce76e2ce886c967fb24744884989acc5a151f2349c041215582254175840c18e"
+    },
+    {
+      "id": "aag-planner",
+      "kind": "agent",
+      "version": "1.0.0",
+      "responsibility": "decompor trabalho",
+      "skills": [
+        "planning"
+      ],
+      "requires": [],
+      "capabilities": [],
+      "digest": "a54d3248e73502448b7881070f86ccc1e59087774ad43ce17fce92c1c532f655"
+    },
+    {
+      "id": "aag-implementer",
+      "kind": "agent",
+      "version": "1.0.0",
+      "responsibility": "preparar implementação delimitada",
+      "skills": [
+        "implementation"
+      ],
+      "requires": [],
+      "capabilities": [],
+      "digest": "4df4eea1ad85df30d6de182fcde9f7dd96e96a015d65ff25b1544bb34bf348a3"
+    },
+    {
+      "id": "aag-reviewer",
+      "kind": "agent",
+      "version": "1.0.0",
+      "responsibility": "revisar código",
+      "skills": [
+        "code-review"
+      ],
+      "requires": [],
+      "capabilities": [],
+      "digest": "d217d6dd7760a3afa993554c059f647950a30d3d7f25bf135616b348ac270703"
+    },
+    {
+      "id": "aag-tester",
+      "kind": "agent",
+      "version": "1.0.0",
+      "responsibility": "investigar cobertura",
+      "skills": [
+        "bounded-change"
+      ],
+      "requires": [],
+      "capabilities": [],
+      "digest": "04ff28a49a24f5988e9d0dd233fbd7b347ff0bceaef4c292b2ad5f64b329384b"
+    },
+    {
+      "id": "aag-security",
+      "kind": "agent",
+      "version": "1.0.0",
+      "responsibility": "avaliar segurança defensiva",
+      "skills": [
+        "code-review"
+      ],
+      "requires": [],
+      "capabilities": [],
+      "digest": "bae8395dce24508d0ce8c5e4df050572231485674c2ac5a794ed2b0b1f867a28"
+    },
+    {
+      "id": "aag-performance",
+      "kind": "agent",
+      "version": "1.0.0",
+      "responsibility": "medir desempenho",
+      "skills": [
+        "implementation"
+      ],
+      "requires": [],
+      "capabilities": [],
+      "digest": "fb96d48faabfd3d5da593adb5c094d5a2830dc114fd37234352faeef67093d4c"
+    },
+    {
+      "id": "aag-database",
+      "kind": "agent",
+      "version": "1.0.0",
+      "responsibility": "avaliar evolução de dados",
+      "skills": [
+        "planning"
+      ],
+      "requires": [],
+      "capabilities": [],
+      "digest": "6fb7f7b5c086d6156f8672867a2c00d7070056527aa13d26c9a0344b68c9e9df"
+    },
+    {
+      "id": "aag-docs",
+      "kind": "agent",
+      "version": "1.0.0",
+      "responsibility": "documentar uma interface",
+      "skills": [
+        "implementation"
+      ],
+      "requires": [],
+      "capabilities": [],
+      "digest": "224c8cd74bd2b9e06b0bf35826409216ccf2881ca790750700c617f38675d38b"
+    }
+  ]
+}

@@ -30,6 +30,60 @@
    original. Uma intenção incompleta deve ser inspecionada e retomada com o
    mesmo destino. Preserve modificações e bancos em caso de divergência.
 
+### Publicação parcial de agentes
+
+Uma interrupção pode deixar um arquivo publicado mesmo quando a seleção
+ainda indica Essencial. Se a reserva expirar, preserve o `run_id` e o erro
+da operação original. O AAG não desfaz arquivos com uma reserva vencida.
+
+1. No projeto e runtime originais, execute `aag modules doctor --scope project`.
+   Cada entrada de `pending` identifica um recibo e a ação de recuperação.
+   A consulta funciona após reiniciar o processo. Use `--scope user` para
+   uma seleção pessoal. Inspecione o checkout e preserve edições externas.
+2. Em worktree gerenciada, recupere a reserva expirada com `work recover`.
+   Obtenha o contexto atualizado de implementação com reserva geral.
+   Uma sessão revisora, uma reserva específica ou a antiga geração não
+   permitem reverter agentes.
+3. Para `modules rollback`, confira a prévia e confirme o digest devolvido.
+
+   ```text
+   aag --work-context CONTEXTO.json modules rollback --scope project --run-id ID
+   aag --work-context CONTEXTO.json modules rollback --scope project --run-id ID --confirm DIGEST
+   ```
+
+   Para `onboard rollback`, use o mesmo host, escopo, perfil, janela e
+   configuração do recibo com `--run-id ID --authorize`. Se a worktree foi
+   adotada depois da interrupção, passe `--work-context CONTEXTO.json`
+   antes de `onboard`. Use `--anchor` somente se o onboarding original
+   selecionou o ecossistema. Fora de uma worktree gerenciada, use o
+   `--workspace` original.
+4. Repita o diagnóstico. A retomada preserva arquivos de outras operações
+   e ignora etapas já desfeitas. Uma prévia conflitante permanece bloqueada
+   até a reconciliação. Consultas e publicações em destinos independentes
+   continuam disponíveis. Em caso de conflito, examine o arquivo e o
+   proprietário com o operador antes de outra tentativa.
+
+Se o onboarding alterar arquivos e falhar ao gravar o recibo final,
+a CLI retorna `incomplete` com saída 1. Guarde o `run_id` e confira
+`error` e `recovery`. O diagnóstico pode mostrar o último estado
+confirmado, `partial`. Recupere esse recibo antes de repetir a aplicação.
+
+Desfaça operações sobre a mesma seleção em ordem inversa. Se o onboarding
+aplicou A e a CLI aplicou B, tentar desfazer A primeiro retorna
+`rollback_conflict` sem alterar arquivos ou criar uma pendência. Desfaça
+B com `modules rollback` e depois A com `onboard rollback`.
+
+Uma versão anterior podia deixar A como `incomplete` nessa tentativa.
+Ainda é possível desfazer B se ele alterou apenas a seleção, o recibo
+comprova a sucessão direta e os agentes já restaurados por A conservam
+conteúdo, identidade física e proprietário. A continua em `pending` até
+sua reversão. Se faltar essa evidência, preserve os recibos e reconcilie
+os arquivos com o operador.
+
+A substituição é atômica por arquivo. Uma interrupção durante a própria
+reversão pode exigir retomar o mesmo recibo. O AAG não garante a
+recuperação de um diário privado perdido.
+
 ### Reserva anterior sem identidade completa
 
 Em `reconcile_or_release`, `reservation_scope_unknown` indica que o índice não comprova

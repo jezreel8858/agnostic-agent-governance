@@ -1,0 +1,19 @@
+{
+  "schema_version": "1",
+  "id": "pr-review",
+  "kind": "prompt",
+  "description": "revisar PR",
+  "purpose": "Compare a base e a revisão, incluindo testes e compatibilidade.",
+  "scope": "Somente os alvos autorizados do projeto selecionado.",
+  "required": [
+    "project",
+    "objective"
+  ],
+  "optional": [
+    "branch",
+    "revision",
+    "constraints",
+    "acceptance"
+  ],
+  "completion": "achados com gravidade, localização e lacunas"
+}

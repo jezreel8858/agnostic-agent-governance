@@ -21,6 +21,12 @@ para o nome projetado. O ID interno e a política de aprovação são preservado
 | [onboarding_result](../../src/aag/contracts/v1/onboarding_result.schema.json) | Execução, arquivos alterados, conflitos e geração quando aplicável. `unchanged` dispensa novo recibo. `incomplete` pede reconciliação. |
 | [onboarding_verification](../../src/aag/contracts/v1/onboarding_verification.schema.json) | Evidências distintas para bytes, configuração de descoberta, inventário, transporte e observação nativa. |
 
+Em uma operação incompleta de módulos pelo onboarding, `error` preserva
+a causa e `recovery` identifica o recibo, a ação, o escopo e os parâmetros
+de instalação conhecidos. `remediation` orienta a retomada. O recibo não
+substitui a autorização de escrita. A CLI aceita `--work-context` no
+`onboard rollback` de agentes de projeto para a recuperação após adoção.
+
 A decisão para aplicar arquivos é separada da admissão do conjunto exato.
 A CLI conserva o digest de admissão da prévia e o apresenta ao sincronizar.
 Nenhuma ferramenta MCP faz aprovação administrativa. O resultado local
@@ -861,3 +867,58 @@ O resultado local associa tentativa, pedido, autorização e evidência. O campo
 `verification.kind` identifica o que foi observado: conteúdo de arquivo,
 hash, comando nomeado ou relato do operador. A evidência deve ser interpretada
 nesse limite. Veja [fronteiras de confiança](../explanation/trust-boundaries.md).
+
+## Bibliotecas, delegação e procedência
+
+Os [schemas v1](../../src/aag/contracts/v1/) são fechados e resolvidos no pacote.
+
+| Contrato | Significado |
+|---|---|
+| `module_manifest`, `module_resource` | Índice de até 256 recursos com versão, origem, revisão, compatibilidade, SHA-256, capacidades e dependências. Raiz plana com índice de até 256 KiB e corpo de até 16 KiB. |
+| `delegation_request` | Papel, objetivo, aceite, restrições, limitações, até 32 arquivos e três skills. Plano e tarefa são opcionais em conjunto. Até 12 KiB. |
+| `delegation_context` | Até 24 KiB com digest canônico dos demais campos, projeto físico, política, escopo, referência Git quando disponível e handoff aplicável. |
+| `delegation_result` | Até 12 KiB de retorno consultivo com referências, origem declarada, escopo, testes e achados. `runtime_observation` fica reservado a verificações de identidade pelo runtime. |
+| `review_requirement` | Requisito opcional e versionado da tarefa. Faz parte do digest do plano. |
+| `review_provenance` | Origem, confirmação explícita, validade, veredito, identidade examinada e digest do registro. Disponível no detalhe da revisão. |
+
+A CLI local expõe em `modules doctor` os recibos pendentes da seleção ou
+dos arquivos nativos em `pending`. Para uma operação incompleta o código
+de saída é 1. Uma publicação com destinos sobrepostos indica
+`module_recovery_required`. A consulta usa os recibos privados do onboarding
+e não adiciona ferramentas MCP. O custo dessa inspeção e da verificação de
+sobreposição depende da quantidade de recibos locais.
+
+Na prévia de `modules rollback`, `effective` vincula ao `plan_digest` a
+origem (`project`, `user` ou `default`), a identidade da seleção, o perfil,
+o digest e os IDs efetivos a restaurar. A identidade padrão é nula.
+O runtime revalida aprovações, limites, capacidades, digests e dependências
+dos recursos reativados antes de desfazer arquivos.
+
+A entrada pública `plan_record` aceita fatos manuais v1. A propriedade
+`delegation` é exclusiva do histórico gerado pelo runtime. Para registrar
+um retorno, entregue o contexto e o resultado a `delegation record`.
+O runtime compara o recorte com o estado observado, confere as evidências
+da tarefa e calcula a procedência sob o lock do workspace. A versão vem
+do handoff. Uma retransmissão idêntica recupera a posição original.
+O relato do emissor, inclusive `host_observation`, não é autenticação.
+O CAS continua usando `expected_version` e `record_id`.
+
+Em `resume` e `resume_with_reuse`, a tarefa com independência obrigatória
+expõe `review_required: true` e preserva o formato fechado da tarefa v1.
+A exigência completa permanece no plano canônico, no digest e na consulta
+`full` da tarefa. As visões legadas preservam `unverified`.
+O novo requisito se reflete no estado `review_pending`, nos pré-requisitos
+locais e entre projetos e na retomada. `pending` indica referências históricas.
+Revalide o conteúdo com `plan_status` antes de agir. Transferir um plano
+preserva o requisito e descarta observações e decisões locais.
+
+`module_read()` lista até 32 entradas. Use `next_offset` em `offset` junto
+de `selection_id` igual ao valor retornado em `selection`. Para obter um
+corpo, envie esse ID da seleção e `resource`. Para um prompt inclua
+`parameters`. Outra forma de leitura recebe `context` e um `detail`
+opcional de delegação. Uma conexão ou rota diferente exige nova seleção.
+As dependências usam os mesmos IDs substituídos em todas as páginas e na
+leitura de corpo. A lista consulta índices e aprovações. O corpo e suas
+dependências são conferidos no acesso. O catálogo MCP permanece estável. A API de prompts nativa exigiria
+descoberta e atualização adicionais por cliente. A CLI e a consulta
+única bastam para visualização e cópia sem pressupor esse suporte.

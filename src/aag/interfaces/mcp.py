@@ -493,6 +493,53 @@ def create_server(
     if "memory_query" in enabled:
         register_queries(project_tool, invoke, Field)
 
+    if "module_read" in enabled:
+        from secrets import token_hex
+        from weakref import WeakKeyDictionary
+
+        connections = WeakKeyDictionary()
+        direct = token_hex(16)
+
+        @project_tool
+        def module_read(project_ref: str, resource: str | None = None,
+                        selection_id: str | None = None,
+                        parameters: dict[str, str] | None = None,
+                        context: dict[str, Any] | None = None,
+                        offset: Annotated[int, Field(strict=True, ge=0, le=256)] = 0,
+                        detail: str | None = None) -> dict[str, Any]:
+            """List guidance. Pass resource id and returned selection as selection_id for one body.
+            For another page pass next_offset as offset with the same selection_id.
+            Alternatively revalidate a delegation context, optionally with detail skill/ID, decision/INDEX or record/ID.
+            """
+            current_session = session()
+            token = direct if current_session is None else connections.setdefault(current_session, token_hex(16))
+
+            def deliver(svc):
+                if context is not None and operator_settings(svc.paths, svc.workspace) != settings:
+                    raise GovernanceError("module_settings_changed", "Reconnect with current operator settings")
+                if offset and (context is not None or resource is not None):
+                    raise GovernanceError("module_page", "Use offsets only to list resources")
+                if svc.work_guard:
+                    svc.work_guard("delegation_read", {})
+                if context is not None:
+                    if resource is not None or parameters is not None or selection_id is not None:
+                        raise GovernanceError("invalid_selection", "Choose a resource or delegation context")
+                    validate("delegation_context", context)
+                    if "plan" in context["request"] and "plan_status" not in enabled:
+                        raise GovernanceError("collaboration_disabled", "Enable collaboration for plan details")
+                    if "plan" not in context["request"] and "prepare" not in enabled:
+                        raise GovernanceError("operations_disabled", "Enable operations for scoped observation")
+                    return svc.delegation().read(context, detail)
+                if detail is not None:
+                    raise GovernanceError("delegation_reference", "Supply the matching context")
+                if resource is not None and (not resource or not selection_id):
+                    raise GovernanceError("module_selection_required", "List modules before selecting a resource")
+                binding = dict(connection=token, project=svc.store.evidence_scope(),
+                               route=selection.get(), project_ref=project_ref)
+                library = svc.modules(ecosystem=ecosystem is not None, expected_settings=settings)
+                return library.read(resource, parameters, expected=selection_id, binding=binding, offset=offset)
+            return invoke(project_ref, deliver)
+
     @project_tool
     def plan_list(project_ref: str, query: str = "",
                   limit: Annotated[int, Field(strict=True, ge=1, le=50)] = 10,

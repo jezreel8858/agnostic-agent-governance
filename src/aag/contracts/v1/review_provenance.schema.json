@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:review-provenance",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "origin": {
+      "enum": [
+        "self_review",
+        "other_session",
+        "native_subagent",
+        "external",
+        "unspecified"
+      ]
+    },
+    "review_digest": {
+      "$ref": "urn:aag:contracts:v1:plan#/$defs/digest"
+    },
+    "provenance": {
+      "enum": [
+        "operator_confirmed",
+        "declared",
+        "self_review"
+      ]
+    },
+    "independence": {
+      "enum": [
+        "operator_confirmed",
+        "unverified"
+      ]
+    },
+    "current": {
+      "type": "boolean"
+    },
+    "verdict": {
+      "enum": [
+        "PASS",
+        "CHANGES_REQUESTED",
+        "INCONCLUSIVE"
+      ]
+    },
+    "receipt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 80
+    },
+    "implementation_id": {
+      "$ref": "urn:aag:contracts:v1:plan#/$defs/id"
+    },
+    "binding_digest": {
+      "$ref": "urn:aag:contracts:v1:plan#/$defs/digest"
+    }
+  },
+  "required": [
+    "schema_version",
+    "origin",
+    "review_digest",
+    "provenance",
+    "independence",
+    "current",
+    "verdict",
+    "receipt",
+    "implementation_id",
+    "binding_digest"
+  ]
+}

@@ -30,6 +30,8 @@ def _tree(work, request):
 
 
 def _reading(service, method, inputs):
+    if method == "delegation_read":
+        return True
     if method == "prepare":
         operation = inputs["request"]
     elif method == "execute":
@@ -208,13 +210,14 @@ class Parallel:
 
     def route(self, context):
         """No cached service or implicit checkout fallback. Bind each request once."""
-        validate("work_context" if "work_id" in context else "workspace_context", context)
+        context = validate("work_context" if "work_id" in context else "workspace_context", context)
         snapshot = self.windows.selected()
         require(context["window"] == self.index.window
                 and context["inventory_generation"] == snapshot["generation"],
                 "inventory_conflict", "Request current work status")
         if "work_id" not in context:
             service = self.windows.local(snapshot, context["project_ref"])
+            service.delegation_route = dict(context)
 
             def planning_only(method, inputs):
                 require(method in {"record_plan", "register_plan"} or _reading(service, method, inputs),
@@ -232,12 +235,15 @@ class Parallel:
         require(context["revision"] == tree["revision"], "worktree_changed",
                 "Review the new commit and refresh work status")
         service = self._open(snapshot, tree)
+        service.delegation_route = {k: v for k, v in context.items() if k != "session_ref"}
 
         def guard(method, inputs):
             self.windows.check_config()
             self.git.validate_checkout(tree["checkout"])
             require(service.store.evidence_scope() == tree["database"],
                     "database_changed", "Restore the bound database")
+            if method == "module_profiles":
+                self.windows.check_binding(service.workspace, tree)
             reading = _reading(service, method, inputs)
             lease = self.index.verify(snapshot, tree, context, int(self.clock()),
                                       recovery=method in RECOVERY_METHODS, reading=reading)

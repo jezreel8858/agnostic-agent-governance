@@ -5,6 +5,11 @@ de versão não implica publicação automática em um registry.
 
 ## Em desenvolvimento após 0.2.0
 
+- AAG-32 adiciona [bibliotecas declarativas e delegação](docs/how-to/modules.md),
+  perfis reversíveis, leitura MCP optativa e revisão independente por tarefa.
+  Configurações existentes continuam no Essencial. O SQLite conserva o layout
+  e as visões v1 mantêm a indicação conservadora de independência.
+
 - A F11 acrescenta observação sob demanda a `workspace_inventory`, com
   cache curto por conexão, módulos opcionais e indicação de alvo. A
   observação preserva admissões e reservas. `workspace sync --confirm`

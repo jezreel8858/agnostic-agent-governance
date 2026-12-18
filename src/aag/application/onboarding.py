@@ -20,8 +20,9 @@ def _result(action, status, run_id, paths, conflicts, **details):
 
 
 class Onboarding:
-    def __init__(self, options, *, files, paths, windows, selection, inspect, project,
+    def __init__(self, options, *, files, paths, windows, selection, inspect, project, modules=None,
                  inventory, template, probe, raw, settings, readiness):
+        self.modules = modules
         self.options = options
         self.files = files
         self.paths = paths
@@ -52,9 +53,23 @@ class Onboarding:
             require(o.get("authorize"), "operator_authorization_required", "Obtain a separate operator decision")
         if self.action == "rollback":
             with self.files.lock():
-                restored, conflicts = self.files.rollback(o["run_id"])
+                require(self.files.read(self.paths.config_file) == self.raw,
+                        "onboarding_changed", "Refresh settings")
+                restored, conflicts = self.files.rollback(
+                    o["run_id"], validate_restore=self.modules.validate_restore if self.modules else None,
+                    native_only=bool(o.get("work_context")))
+            details = {}
+            if conflicts and self.files.has_module_changes():
+                error = self.files.rollback_error or "rollback_conflict"
+                if self.files.record["status"] == "applied":
+                    details = dict(error=error, remediation="Preserve external edits and check the original receipt.")
+                else:
+                    details = self.modules.recovery(error)
+                if error == "rollback_conflict":
+                    details["remediation"] = ("Undo the most recent operation on these paths first. "
+                                              "Preserve external edits and retry with the original run_id.")
             return _result("rollback", "incomplete" if conflicts else "rolled_back", o["run_id"],
-                           restored, conflicts)
+                           restored, conflicts, **details)
         selection_path = self.paths.state / "onboarding-selections" / (self.files.binding + ".json")
         stored = self.files.read(selection_path)
         prior = json.loads(stored)["skills"] if stored else []
@@ -80,7 +95,7 @@ class Onboarding:
                     "Review the entire composition and authorize admission separately")
             if not plan["changes"] and not plan["admission_required"] and not self.replace_inventory:
                 return _result("apply", "unchanged", None, [], [], generation=plan["generation"])
-            with self.files.lock():
+            with self.files.lock(), self.files.publication(plan["changes"]):
                 return self._apply(plan)
 
     def _preview(self):
@@ -200,6 +215,13 @@ class Onboarding:
                 require(path.is_relative_to(self.anchor), "invalid_project_destination",
                         "Keep project projections in the selected checkout")
             self.files.add(path, content, kind)
+        module_info = {}
+        if self.modules:
+            preview = self.modules.stage("enable", profile=o.get("module_profile") or "custom",
+                                         selectors=o.get("module") or [])
+            conflicts.extend(preview["conflicts"])
+            module_info["modules"] = {k: preview[k] for k in
+                                      ("source", "profile", "selection_digest", "enabled", "missing")}
         self.files.track_profile(unobserved_mcp=not any(kind == "mcp" for _, _, kind in host.targets),
                                  mcp_entry=host.mcp_check["entry"])
         changes = self.files.changes()
@@ -217,8 +239,9 @@ class Onboarding:
                                    and "parallel" in capabilities else "not_verified"),
         )
         for row in changes:
-            if row["kind"] in {"skill", "reference", "instructions", "mcp"}:
-                diagnostics.append(row["kind"] + ("_missing" if row["before"] is None else "_update"))
+            if row["kind"] in {"skill", "reference", "instructions", "mcp", "agent", "selection"}:
+                missing = row["before"] is None and row["kind"] != "selection"
+                diagnostics.append(row["kind"] + ("_missing" if missing else "_update"))
         return {
             "schema_version": "1", "action": "inspect" if self.action == "inspect" else "plan",
             "host": o["host"], "profile": o["profile"], "scope": o["scope"],
@@ -237,7 +260,7 @@ class Onboarding:
             "readiness": readiness,
             "remediation": remediation(conflicts + diagnostics + report["issues"]),
             "inputs_digest": self.files.fingerprint(self.snapshot, self.inspections),
-            "files_read": len(self.files.reads),
+            "files_read": len(self.files.reads), **module_info,
         }
 
     def _publish(self):
@@ -259,6 +282,9 @@ class Onboarding:
         return inventory["generation"]
 
     def _apply(self, plan):
+        if self.modules:
+            self.modules.check_pending()
+            self.modules.recheck()
         self.files.recheck()
         run_id = self.files.start(plan["plan_digest"])
         changed = []
@@ -275,8 +301,9 @@ class Onboarding:
             self.files.verify_targets()
             self.files.finish("applied")
         except (OSError, ValueError, RuntimeError) as exc:
-            return _result("apply", "incomplete", run_id, changed, [getattr(exc, "code", "write_failed")],
-                           generation=generation)
+            error = getattr(exc, "code", "write_failed")
+            details = self.modules.recovery(error) if self.modules else {}
+            return _result("apply", "incomplete", run_id, changed, [error], generation=generation, **details)
         return _result("apply", "applied", run_id, changed, [], generation=generation)
 
     def _verify(self, plan):
@@ -316,6 +343,7 @@ class Onboarding:
                 conflicts.append(getattr(exc, "code", "mcp_probe_failed"))
         complete = all((evidence["executable"], evidence["configuration"], evidence["inventory"],
                         evidence["instructions"], evidence["mcp_configured"], verified, env["mcp"],
+                        not changes.intersection({"selection", "agent"}),
                         not self.probe or evidence["transport"] == "verified", not conflicts))
         readiness = {**plan["readiness"], "mcp": evidence["transport"]}
         return validate("onboarding_verification", {

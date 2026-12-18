@@ -31,6 +31,8 @@ Se for seu primeiro contato, comece pela instalação e pelo
 
 ## Skills e conhecimento externo
 
+- [Escolher módulos, importar recursos e delegar uma revisão](modules.md)
+
 - [Importar, curar, atualizar e revogar skills](skill-imports.md).
 - [Avaliar skills externas nos hosts](skill-pilots.md).
 - [Usar o NotebookLM como apoio consultivo](notebooklm-consultation.md).

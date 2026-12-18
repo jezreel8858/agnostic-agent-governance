@@ -322,3 +322,14 @@ registros, bancos, demandas, worktrees e dados posteriores. Pode ser preciso
 restaurar a configuração do operador para voltar a consultar uma janela.
 O [rollback ou a desinstalação do executável](installation.md) é outra
 operação. Não há transação única entre arquivos, Git, SQLite e processos.
+
+## Escolher orientação opcional
+
+Mantenha o Essencial na primeira instalação ou diga “quero apenas os
+roteiros neste projeto”. A skill inclui `--module-profile development`
+na prévia e na aplicação. Para uma combinação diga “só o revisor e o
+prompt de implementação”. O agente usa `--module-profile custom` e
+repete `--module` com os seletores do [guia](modules.md). Confira a origem,
+o escopo e a seleção antes de decidir. O onboarding continua usando
+`--profile` para a configuração do host. A instalação dos perfis nativos
+tem prévia separada. Consultas e reconciliações rotineiras dispensam essa escolha.

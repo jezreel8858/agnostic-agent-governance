@@ -1,0 +1,19 @@
+{
+  "schema_version": "1",
+  "id": "coverage",
+  "kind": "prompt",
+  "description": "avaliar cobertura",
+  "purpose": "Relacione cenários de risco aos testes que os protegem.",
+  "scope": "Somente os alvos autorizados do projeto selecionado.",
+  "required": [
+    "project",
+    "objective"
+  ],
+  "optional": [
+    "branch",
+    "revision",
+    "constraints",
+    "acceptance"
+  ],
+  "completion": "lacunas e contraprovas priorizadas"
+}

@@ -31,7 +31,7 @@ from aag.contracts.capabilities import PLAN_STATUS_VIEWS
 from aag.contracts.distribution import VERSION, identity, provenance
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
-from aag.interfaces import documents, hosts, installation, onboarding, parallel
+from aag.interfaces import documents, hosts, installation, modules, onboarding, parallel
 from aag.interfaces.observations import Observation
 from aag.interfaces.presentation import human
 
@@ -66,6 +66,18 @@ def _parser() -> argparse.ArgumentParser:
     parallel.add_commands(parser, commands, _output)
     installation.add_commands(commands)
     onboarding.add_commands(commands, HOST_TARGETS)
+    modules.add_commands(commands, HOST_TARGETS)
+    delegation = commands.add_parser("delegation", help="Share bounded advisory artifacts")
+    actions = delegation.add_subparsers(dest="action", required=True)
+    for action in ("prepare", "verify", "read", "consolidate", "record"):
+        child = actions.add_parser(action)
+        child.add_argument("artifact", type=Path)
+        if action == "read":
+            child.add_argument("detail", metavar="skill/ID|decision/INDEX|record/ID")
+        if action == "consolidate":
+            child.add_argument("reports", nargs="+", type=Path)
+        if action == "record":
+            child.add_argument("report", type=Path)
     distribution = commands.add_parser("distribution", help="Show local build and installation evidence")
     distribution.add_argument("--manager", choices=("uv", "pipx", "pip"),
                               help="Operator declaration for guidance only")
@@ -256,13 +268,14 @@ def _load(path: Path) -> dict:
 
 
 def _dispatch(args: argparse.Namespace) -> dict | None:
-    if args.command == "onboard":
+    if args.command == "onboard" and (args.work_context is None or args.action != "rollback"):
         return onboarding.dispatch(args)
     if args.work_context is not None:
         from aag.contracts.validation import validate as validate_context
 
         if args.project or args.command not in {
-            "plan", "next", "explain", "pending", "task", "consultation", "evaluate", "risk",
+            "modules", "onboard", "delegation", "plan", "next", "explain", "pending", "task",
+            "consultation", "evaluate", "risk",
             "prepare", "approve", "execute", "reconcile", "resolve", "status",
         }:
             raise GovernanceError("ambiguous_workspace", "Use one work context for a project command")
@@ -270,7 +283,12 @@ def _dispatch(args: argparse.Namespace) -> dict | None:
         validate_context("work_context" if "work_id" in context else "workspace_context", context)
         eco = Ecosystem(args.ecosystem, args.runtime_dir, args.config) if args.ecosystem else None
         instance = parallel.runtime(args, context["window"], eco)
-        return _project_command(args, instance.route(context))
+        service = instance.route(context)
+        if args.command == "onboard":
+            return onboarding.dispatch(args, service=service)
+        if args.command == "modules" and args.workspace and workspace_root(args.workspace) != service.workspace:
+            raise GovernanceError("ambiguous_workspace", "Select the exact project of this work context")
+        return _project_command(args, service)
     if args.ecosystem is None and (args.project is not None or args.command in {"projects", "project", "ecosystem-plan"}):
         raise GovernanceError("ecosystem_required", "Select --ecosystem explicitly")
     if args.project is not None and args.command in {
@@ -363,6 +381,20 @@ def _dispatch(args: argparse.Namespace) -> dict | None:
 
 
 def _project_command(args: argparse.Namespace, service: GovernanceService) -> dict:
+    if args.command == "modules":
+        return modules.dispatch(args, service)
+    if args.command == "delegation":
+        delegate = service.delegation()
+        artifact = _load(args.artifact)
+        if args.action == "prepare":
+            return delegate.prepare(artifact)
+        if args.action == "verify":
+            return delegate.verify(artifact)
+        if args.action == "read":
+            return delegate.read(artifact, args.detail)
+        if args.action == "consolidate":
+            return delegate.consolidate(artifact, [_load(p) for p in args.reports])
+        return delegate.submit(artifact, _load(args.report))
     if args.command in {"next", "explain"}:
         return service.plan_status(args.plan_id, args.plan_revision, args.task_id, view="guidance")
     if args.command in documents.KINDS:
@@ -447,7 +479,7 @@ def main(argv: list[str] | None = None) -> int:
         result = _dispatch(args)
         trace.finish(result)
         if result is not None:
-            print(json.dumps(result, ensure_ascii=args.command == "skills", sort_keys=True, allow_nan=False)
+            print(json.dumps(result, ensure_ascii=args.command in {"skills", "modules"}, sort_keys=True, allow_nan=False)
                   if mode == "json" else human(result, mode == "table"))
             if args.project is not None:
                 result = result["result"]

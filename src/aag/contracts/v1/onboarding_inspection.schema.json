@@ -23,7 +23,7 @@
           ]
         },
         "after": {
-          "type": "string",
+          "type": ["string", "null"],
           "pattern": "^[a-f0-9]{64}$"
         }
       },
@@ -100,6 +100,17 @@
       "properties": {
         "schema_version": {
           "const": "1"
+        },
+        "modules": {
+          "type": "object", "additionalProperties": false,
+          "required": ["source", "profile", "selection_digest", "enabled", "missing"],
+          "properties": {
+            "source": {"enum": ["user", "project"]},
+            "profile": {"enum": ["essential", "development", "specialists", "engineering", "custom"]},
+            "selection_digest": {"$ref": "urn:aag:contracts:v1:plan#/$defs/digest"},
+            "enabled": {"type": "object", "maxProperties": 256, "additionalProperties": {"type": "string"}},
+            "missing": {"type": "array", "items": {"type": "string"}}
+          }
         },
         "action": {
           "enum": [

@@ -1,0 +1,19 @@
+{
+  "schema_version": "1",
+  "id": "java-architecture",
+  "kind": "prompt",
+  "description": "revisar arquitetura Java",
+  "purpose": "Examine a direção das dependências entre pacotes.",
+  "scope": "Somente os alvos autorizados do projeto selecionado.",
+  "required": [
+    "project",
+    "objective"
+  ],
+  "optional": [
+    "branch",
+    "revision",
+    "constraints",
+    "acceptance"
+  ],
+  "completion": "violações e impacto"
+}

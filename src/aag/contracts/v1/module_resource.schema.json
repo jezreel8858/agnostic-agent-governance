@@ -1,0 +1,271 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:module-resource",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": "1"
+        },
+        "id": {
+          "type": "string",
+          "maxLength": 48,
+          "pattern": "^[a-z][a-z0-9-]*$(?![\\s\\S])"
+        },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 512,
+            "pattern": "\\S"
+          },
+          "minItems": 1,
+          "maxItems": 12,
+          "uniqueItems": true
+        },
+        "completion": {
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "\\S"
+        },
+        "kind": {
+          "const": "agent"
+        },
+        "trigger": {
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "\\S"
+        },
+        "skip": {
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "\\S"
+        },
+        "outputs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 512,
+            "pattern": "\\S"
+          },
+          "minItems": 1,
+          "maxItems": 12,
+          "uniqueItems": true
+        },
+        "constraints": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 512,
+            "pattern": "\\S"
+          },
+          "minItems": 1,
+          "maxItems": 12,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "schema_version",
+        "id",
+        "inputs",
+        "completion",
+        "kind",
+        "trigger",
+        "skip",
+        "outputs",
+        "constraints"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": "1"
+        },
+        "id": {
+          "type": "string",
+          "maxLength": 48,
+          "pattern": "^[a-z][a-z0-9-]*$(?![\\s\\S])"
+        },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 512,
+            "pattern": "\\S"
+          },
+          "minItems": 1,
+          "maxItems": 12,
+          "uniqueItems": true
+        },
+        "completion": {
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "\\S"
+        },
+        "kind": {
+          "const": "workflow"
+        },
+        "objective": {
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "\\S"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "role": {
+                "type": "string",
+                "maxLength": 48,
+                "pattern": "^[a-z][a-z0-9-]*$(?![\\s\\S])"
+              },
+              "instruction": {
+                "type": "string",
+                "maxLength": 512,
+                "pattern": "\\S"
+              },
+              "evidence": {
+                "type": "string",
+                "maxLength": 512,
+                "pattern": "\\S"
+              }
+            },
+            "required": [
+              "role",
+              "instruction",
+              "evidence"
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 16,
+          "uniqueItems": true
+        },
+        "stop": {
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "\\S"
+        },
+        "resume": {
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "schema_version",
+        "id",
+        "inputs",
+        "completion",
+        "kind",
+        "objective",
+        "steps",
+        "stop",
+        "resume"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": "1"
+        },
+        "id": {
+          "type": "string",
+          "maxLength": 48,
+          "pattern": "^[a-z][a-z0-9-]*$(?![\\s\\S])"
+        },
+        "kind": {
+          "const": "prompt"
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "\\S"
+        },
+        "purpose": {
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "\\S"
+        },
+        "scope": {
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "\\S"
+        },
+        "required": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 48,
+            "pattern": "^[a-z][a-z0-9-]*$(?![\\s\\S])"
+          },
+          "minItems": 1,
+          "maxItems": 12,
+          "uniqueItems": true
+        },
+        "optional": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 48,
+            "pattern": "^[a-z][a-z0-9-]*$(?![\\s\\S])"
+          },
+          "minItems": 0,
+          "maxItems": 12,
+          "uniqueItems": true
+        },
+        "completion": {
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "schema_version",
+        "id",
+        "kind",
+        "description",
+        "purpose",
+        "scope",
+        "required",
+        "optional",
+        "completion"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": "1"
+        },
+        "id": {
+          "type": "string",
+          "maxLength": 48,
+          "pattern": "^[a-z][a-z0-9-]*$(?![\\s\\S])"
+        },
+        "kind": {
+          "const": "skill"
+        },
+        "guidance": {
+          "type": "string",
+          "maxLength": 8192,
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "schema_version",
+        "id",
+        "kind",
+        "guidance"
+      ]
+    }
+  ]
+}

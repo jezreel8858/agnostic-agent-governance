@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:delegation-request",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "request_id": {
+      "$ref": "urn:aag:contracts:v1:plan#/$defs/id"
+    },
+    "role": {
+      "enum": [
+        "planning",
+        "implementation",
+        "review"
+      ]
+    },
+    "objective": {
+      "type": "string",
+      "maxLength": 512,
+      "pattern": "\\S"
+    },
+    "scope": {
+      "$ref": "urn:aag:contracts:v1:plan#/$defs/scope",
+      "maxItems": 32
+    },
+    "constraints": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 512,
+        "pattern": "\\S"
+      },
+      "minItems": 0,
+      "maxItems": 16,
+      "uniqueItems": true
+    },
+    "acceptance": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 512,
+        "pattern": "\\S"
+      },
+      "minItems": 1,
+      "maxItems": 16,
+      "uniqueItems": true
+    },
+    "skills": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 48,
+        "pattern": "^[a-z][a-z0-9-]*$(?![\\s\\S])"
+      },
+      "minItems": 0,
+      "maxItems": 3,
+      "uniqueItems": true
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 512,
+        "pattern": "\\S"
+      },
+      "minItems": 0,
+      "maxItems": 16,
+      "uniqueItems": true
+    },
+    "plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "plan_id": {
+          "$ref": "urn:aag:contracts:v1:plan#/$defs/id"
+        },
+        "plan_revision": {
+          "$ref": "urn:aag:contracts:v1:plan#/$defs/revision"
+        },
+        "task_id": {
+          "$ref": "urn:aag:contracts:v1:plan#/$defs/id"
+        }
+      },
+      "required": [
+        "plan_id",
+        "plan_revision",
+        "task_id"
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "request_id",
+    "role",
+    "objective",
+    "scope",
+    "constraints",
+    "acceptance",
+    "skills",
+    "limitations"
+  ]
+}

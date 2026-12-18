@@ -421,3 +421,41 @@ A confirmação representa a declaração do operador e não comprova
 retrospectivamente a identidade. Um banco já vinculado não aceita nova
 adoção. Clientes antigos recusam a v4 ao reabrir o banco. Não há downgrade
 automático.
+
+## Seleção de orientação
+
+O perfil Essencial é implícito. A CLI grava seleções em `state/modules`
+sob uma chave derivada da configuração e, no projeto, também da raiz e
+identidade física. A seleção de projeto substitui a pessoal. No primeiro
+ajuste incremental recebe uma cópia da seleção efetiva. Uma aprovação
+herdada continua dependendo do registro pessoal original. As decisões
+locais não vêm do manifesto do consumidor.
+
+Exemplo de restrição no TOML do operador e leitura MCP explicitamente
+habilitada para um projeto individual.
+
+```toml
+[modules]
+allowed = ["aag-workflows", "aag-prompts"]
+
+[mcp]
+capabilities = ["parallel", "collaboration", "modules"]
+```
+
+Uma lista vazia bloqueia todas as bibliotecas. Sem a seção, a seleção
+ainda depende de ativação e de aprovação para recursos privados.
+Preserve os grupos já autorizados ao incluir `modules`. Em ecossistemas
+inclua `ecosystem`. Aplique restrições em todas as instalações administradas.
+O novo grupo oferece apenas `module_read`. Na administração portátil, a
+indicação `capability_scope=configured_only` limita o diagnóstico aos grupos
+configurados. O servidor confere os requisitos contra a modalidade da conexão
+em cada acesso. Um servidor individual exclui `ecosystem` mesmo com esse
+grupo no TOML. Vincular uma janela mantém essa distinção. Nenhuma seleção
+habilita ferramentas ou comprova permissões no editor.
+
+A leitura de recortes de plano
+exige também `collaboration` e a observação avulsa exige `operations`.
+Para decisões do operador sobre revisão, veja
+[review_confirmations](../how-to/modules.md#exigir-e-conferir-revisão-independente).
+Mantenha esse arquivo privado, fora de projetos e inacessível para escrita
+pelos agentes. Reinicie a conexão após alterar o TOML.
