@@ -274,7 +274,7 @@ def _dispatch(args: argparse.Namespace) -> dict | None:
         from aag.contracts.validation import validate as validate_context
 
         if args.project or args.command not in {
-            "delegation", "plan", "next", "explain", "pending", "task", "consultation", "evaluate", "risk",
+            "modules", "delegation", "plan", "next", "explain", "pending", "task", "consultation", "evaluate", "risk",
             "prepare", "approve", "execute", "reconcile", "resolve", "status",
         }:
             raise GovernanceError("ambiguous_workspace", "Use one work context for a project command")

@@ -875,10 +875,19 @@ Os [schemas v1](../../src/aag/contracts/v1/) são fechados e resolvidos no pacot
 | `review_requirement` | Requisito opcional e versionado da tarefa. Faz parte do digest do plano. |
 | `review_provenance` | Origem, confirmação explícita, validade, veredito, identidade examinada e digest do registro. Disponível no detalhe da revisão. |
 
-A extensão opcional `delegation` de `plan_record` mantém identidade e
-digest da resposta. O relato do emissor, inclusive `host_observation`,
-não é autenticação. O CAS continua usando `expected_version` e `record_id`.
-`plan_resume` e `plan_guidance` preservam o valor v1 `unverified`.
+A entrada pública `plan_record` aceita fatos manuais v1. A propriedade
+`delegation` é exclusiva do histórico gerado pelo runtime. Para registrar
+um retorno, entregue o contexto e o resultado a `delegation record`.
+O runtime compara o recorte com o estado observado, confere as evidências
+da tarefa e calcula a procedência sob o lock do workspace. A versão vem
+do handoff. Uma retransmissão idêntica recupera a posição original.
+O relato do emissor, inclusive `host_observation`, não é autenticação.
+O CAS continua usando `expected_version` e `record_id`.
+
+Em `resume` e `resume_with_reuse`, a tarefa com independência obrigatória
+expõe `review_required: true` e preserva o formato fechado da tarefa v1.
+A exigência completa permanece no plano canônico, no digest e na consulta
+`full` da tarefa. As visões legadas preservam `unverified`.
 O novo requisito se reflete no estado `review_pending`, nos pré-requisitos
 locais e entre projetos e na retomada. `pending` indica referências históricas.
 Revalide o conteúdo com `plan_status` antes de agir. Transferir um plano
@@ -889,6 +898,8 @@ de `selection_id` igual ao valor retornado em `selection`. Para obter um
 corpo, envie esse ID da seleção e `resource`. Para um prompt inclua
 `parameters`. Outra forma de leitura recebe `context` e um `detail`
 opcional de delegação. Uma conexão ou rota diferente exige nova seleção.
-O catálogo MCP permanece estável. A API de prompts nativa exigiria
+As dependências usam os mesmos IDs substituídos em todas as páginas e na
+leitura de corpo. A lista consulta índices e aprovações. O corpo e suas
+dependências são conferidos no acesso. O catálogo MCP permanece estável. A API de prompts nativa exigiria
 descoberta e atualização adicionais por cliente. A CLI e a consulta
 única bastam para visualização e cópia sem pressupor esse suporte.

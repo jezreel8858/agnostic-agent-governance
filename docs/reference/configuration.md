@@ -446,7 +446,14 @@ Uma lista vazia bloqueia todas as bibliotecas. Sem a seção, a seleção
 ainda depende de ativação e de aprovação para recursos privados.
 Preserve os grupos já autorizados ao incluir `modules`. Em ecossistemas
 inclua `ecosystem`. Aplique restrições em todas as instalações administradas.
-O novo grupo oferece apenas `module_read`. A leitura de recortes de plano
+O novo grupo oferece apenas `module_read`. Na administração portátil, a
+indicação `capability_scope=configured_only` limita o diagnóstico aos grupos
+configurados. O servidor confere os requisitos contra a modalidade da conexão
+em cada acesso. Um servidor individual exclui `ecosystem` mesmo com esse
+grupo no TOML. Vincular uma janela mantém essa distinção. Nenhuma seleção
+habilita ferramentas ou comprova permissões no editor.
+
+A leitura de recortes de plano
 exige também `collaboration` e a observação avulsa exige `operations`.
 Para decisões do operador sobre revisão, veja
 [review_confirmations](../how-to/modules.md#exigir-e-conferir-revisão-independente).

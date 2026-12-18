@@ -23,7 +23,7 @@
           ]
         },
         "after": {
-          "type": "string",
+          "type": ["string", "null"],
           "pattern": "^[a-f0-9]{64}$"
         }
       },

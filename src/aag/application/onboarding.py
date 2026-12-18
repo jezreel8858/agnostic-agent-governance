@@ -53,7 +53,8 @@ class Onboarding:
             require(o.get("authorize"), "operator_authorization_required", "Obtain a separate operator decision")
         if self.action == "rollback":
             with self.files.lock():
-                restored, conflicts = self.files.rollback(o["run_id"])
+                restored, conflicts = self.files.rollback(
+                    o["run_id"], validate_restore=self.modules.validate_restore if self.modules else None)
             return _result("rollback", "incomplete" if conflicts else "rolled_back", o["run_id"],
                            restored, conflicts)
         selection_path = self.paths.state / "onboarding-selections" / (self.files.binding + ".json")
@@ -81,7 +82,7 @@ class Onboarding:
                     "Review the entire composition and authorize admission separately")
             if not plan["changes"] and not plan["admission_required"] and not self.replace_inventory:
                 return _result("apply", "unchanged", None, [], [], generation=plan["generation"])
-            with self.files.lock():
+            with self.files.lock(), self.files.publication(plan["changes"]):
                 return self._apply(plan)
 
     def _preview(self):
@@ -225,8 +226,9 @@ class Onboarding:
                                    and "parallel" in capabilities else "not_verified"),
         )
         for row in changes:
-            if row["kind"] in {"skill", "reference", "instructions", "mcp"}:
-                diagnostics.append(row["kind"] + ("_missing" if row["before"] is None else "_update"))
+            if row["kind"] in {"skill", "reference", "instructions", "mcp", "agent", "selection"}:
+                missing = row["before"] is None and row["kind"] != "selection"
+                diagnostics.append(row["kind"] + ("_missing" if missing else "_update"))
         return {
             "schema_version": "1", "action": "inspect" if self.action == "inspect" else "plan",
             "host": o["host"], "profile": o["profile"], "scope": o["scope"],
@@ -326,6 +328,7 @@ class Onboarding:
                 conflicts.append(getattr(exc, "code", "mcp_probe_failed"))
         complete = all((evidence["executable"], evidence["configuration"], evidence["inventory"],
                         evidence["instructions"], evidence["mcp_configured"], verified, env["mcp"],
+                        not changes.intersection({"selection", "agent"}),
                         not self.probe or evidence["transport"] == "verified", not conflicts))
         readiness = {**plan["readiness"], "mcp": evidence["transport"]}
         return validate("onboarding_verification", {

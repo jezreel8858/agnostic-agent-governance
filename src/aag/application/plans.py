@@ -84,13 +84,18 @@ def _resume(plan: dict, status: dict, records: list[dict]) -> dict:
     """Reduce an already observed status. Keep exceptions, even outside the selected task."""
     selected = status["next_task_id"]
     summaries = status["tasks"]
+    task = dict(_task(plan, selected)) if selected else None
+    if task and task.pop("review_requirement", None):
+        # Original v1 consumers reject extra task fields. The canonical plan and
+        # its digest retain the independent review requirement.
+        task["review_required"] = True
     result = {
         "schema_version": "1", **{k: v for k, v in status.items() if k != "tasks"},
         "resume_state": resume_state(status), "task_count": len(summaries),
         "reported_count": sum(t["state"] == "reported" for t in summaries),
         "decisions": plan["decisions"], "open_decisions": plan.get("open_decisions", []),
         "limitations": plan.get("limitations", []), "authority": "guidance_only",
-        "task": _task(plan, selected) if selected else None,
+        "task": task,
         "evidence": next((t for t in summaries if t["task_id"] == selected), None),
         "attention": [], "pending": [], "review_refs": [],
         "omitted": ["other_tasks", "full_plan", "record_details"],
@@ -130,6 +135,7 @@ class Plans:
     task_reuse: Callable[[dict], dict]
     document_current: Callable[[dict], bool]
     namespace: str
+    validate_submission: Callable[[dict, dict], dict]
     confirmations: Callable[[], dict] = dict
     checkout: Callable[[], dict | None] = lambda: None
 
@@ -218,10 +224,18 @@ class Plans:
 
     def record(self, payload: dict) -> dict:
         check_size(payload, 16_384)
-        record = validate("plan_record", payload)
-        if (record.get("delegation", {}).get("state", "complete") != "complete"
-                and (record["kind"] != "progress" or not record.get("pending"))):
-            raise GovernanceError("delegation_incomplete", "Keep unfinished results pending")
+        return self._append(validate("plan_record", payload))
+
+    def record_result(self, context: dict, result: dict) -> dict:
+        """Only the bound submission validator can derive provenance from the two artifacts."""
+        with self.operations.lock:
+            fact = self.validate_submission(context, result)
+            check_size(fact, 16_384)
+            provenance = fact.pop("delegation")
+            record = validate("plan_record", fact)
+            return self._append({**record, "delegation": provenance})
+
+    def _append(self, record: dict) -> dict:
         check_identity(record["plan_id"], record["plan_revision"])
         identity = record["plan_id"], record["plan_revision"]
         plan = self.store.get_plan(*identity)

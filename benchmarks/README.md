@@ -1160,11 +1160,13 @@ continuam pendentes dessa campanha.
 ## AAG-32 — bibliotecas e delegação
 
 Campanha em Windows x64, Python 3.12.4, SDK MCP 1.30.0. Base
-`53992f98993cb1fe0aae7577f6fdee34ac55d53c`. Candidato em desenvolvimento,
-impressão digital do código Python iniciada por `404b3e6631b6` no ensaio
-stdio. As verificações posteriores de propriedade de perfis e importação
-não participaram dessa medição. Uma amostra por configuração, processos
-locais concorrentes. Não use as latências para afirmar ganho estatístico.
+`53992f98993cb1fe0aae7577f6fdee34ac55d53c`. A campanha de partida é a medição de
+desenvolvimento original. As medições de catálogo, stdio e módulos foram
+repetidas após as correções do PR #35, com impressão digital do código
+Python iniciada por `c1eeda028492` no stdio. Os ajustes finais de
+idempotência dos arquivos nativos e de revalidação do TOML na abertura
+da seleção ficaram fora desse ensaio. Uma amostra por configuração,
+processos locais concorrentes. Não use as latências para afirmar ganho estatístico.
 
 ```text
 python -B -m benchmarks.startup --projects 1 --samples 1 --warmup 0 --revision working-tree
@@ -1194,22 +1196,25 @@ Ele inclui colaboração e não ativa a nova leitura.
 |---|---:|---:|---:|
 | parallel | 4.938–5.765 | 4.938–5.765 | 5 |
 | operations | 11.102–12.552 | 11.102–12.552 | 9 |
-| full | 36.736–41.459 | 37.332–42.055 | 9 |
+| full | 36.736–41.459 | 36.820–41.543 | 9 |
 
-As propriedades adicionais de plano e registro custaram 596 bytes em
-cada uma das quatro combinações com colaboração. O contrato precisa
-explicitar o requisito e o vínculo do retorno. O consumidor progressivo
+O requisito no plano acrescentou 84 bytes em cada conexão com colaboração.
+O schema público de registro voltou ao formato da base. Na versão revisada
+`c973f47`, o acréscimo dos dois schemas somava 596 bytes. O consumidor progressivo
 da #30 não entrega essas definições quando não usadas. Em 12 pares
 reais por stdio, dois projetos, uma repetição, 120 chamadas e 612
 leituras por modo em ambas as revisões, o volume MCP agregado passou
-de 372.537 para 374.921 bytes. A exposição agregada do consumidor
-completo passou de 289.725 para 292.109 bytes e a do progressivo ficou
+de 372.537 para 372.873 bytes. A exposição agregada do consumidor
+completo passou de 289.725 para 290.061 bytes e a do progressivo ficou
 em 152.863 bytes. O consumidor experimental continua em benchmarks.
 
 ### Seleção e leitura
 
 `benchmarks.modules` usa FastMCP em processo, o consumidor progressivo
-e um projeto descartável por topologia. Os grupos são parallel e modules,
+e um projeto e runtime descartáveis por perfil e modalidade. Os dois
+servidores consultam a mesma seleção sem alterá-la. O caso `essential`
+parte de uma instalação limpa. Em `disabled`, uma biblioteca privada
+foi importada e aprovada, sem habilitação. Os grupos são parallel e modules,
 acrescidos de ecosystem na topologia correspondente. A sessão consulta
 duas vezes a lista de demandas, obtém o inventário, lê uma página de
 metadados e, se disponível, solicita duas vezes o mesmo especialista.
@@ -1224,13 +1229,18 @@ foi lido durante as duas consultas de demandas.
 | Perfil | Habilitados | Metadados da primeira página | Corpo por busca | Leituras JSON de módulos na sessão | Bytes acumulados |
 |---|---:|---:|---:|---:|---:|
 | Essencial | 0 | 364 | 0 | 0 | 10.402–11.890 |
+| Privado desabilitado | 0 | 364 | 0 | 0 | 10.402–11.890 |
 | Parcial | 3 | 1.269 | 537 | 7 | 19.027–21.509 |
 | Engenharia completa | 28 | 4.551 | 537 | 7 | 27.536–30.368 |
 | Privado | 4 | 1.080 | 527 | 5 | 18.504–20.968 |
 | Sintético | 195 | 4.459 | 523 | 5 | 27.298–30.154 |
 
-O Essencial fez quatro chamadas de ferramenta e os demais seis, além
-de uma listagem de catálogo. O catálogo sintético contém 15 agentes,
+Os dois casos com zero recursos fizeram quatro chamadas de ferramenta.
+Os demais fizeram seis. Todos listaram o catálogo uma vez. Nas medições
+individuais com e sem janela, a ordem direta, a inversa e as execuções
+isoladas de cada perfil concordaram em todos os campos exceto tempos.
+Antes do isolamento, executar Engenharia completa e depois Essencial
+deixava 28 recursos e duas leituras de 537 bytes no segundo caso. O catálogo sintético contém 15 agentes,
 30 roteiros, 100 prompts e 50 skills simultâneos. O primeiro desenho
 devolvia 25.227 bytes de metadados. A página de 32 itens e a escolha
 de um único corpo reduziram a entrega. O servidor ainda leu 141.262 bytes
@@ -1238,16 +1248,20 @@ de módulos na sessão sintética para validar os índices e dois corpos.
 Não há cache persistente. A contagem de arquivos da tabela cobre somente
 índices e corpos da biblioteca, sem os acessos ao registro ou ao pack.
 
-Medianas em ms nas quatro topologias. A preparação inclui as prévias e
-aplicações de seleção, importação e aprovação aplicáveis.
+Medianas em ms nas quatro topologias. A montagem do ambiente cria o projeto,
+a configuração e o runtime. O preparo mede a seleção do caso, incluindo
+as prévias, importação e aprovação aplicáveis. Cada par de servidores
+compartilha uma única montagem e um preparo. O relatório JSON discrimina
+leituras e bytes de metadados, primeira busca e repetição.
 
-| Perfil | Preparação | Criar servidor | Primeira lista com descoberta | Lista aquecida | Metadados | Corpo frio / repetido |
-|---|---:|---:|---:|---:|---:|---:|
-| Essencial | 0 | 60 | 105 | 30 | 493 | — |
-| Parcial | 880 | 53 | 87 | 28 | 431 | 477 / 461 |
-| Engenharia completa | 936 | 59 | 98 | 30 | 518 | 448 / 447 |
-| Privado | 3.036 | 57 | 88 | 29 | 410 | 439 / 479 |
-| Sintético | 26.751 | 64 | 105 | 35 | 829 | 754 / 937 |
+| Perfil | Ambiente | Preparo | Criar servidor | Primeira lista com descoberta | Lista aquecida | Metadados | Corpo frio / repetido |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Essencial | 1.639 | 0 | 63 | 106 | 33 | 423 | — |
+| Privado desabilitado | 1.571 | 1.790 | 58 | 98 | 30 | 466 | — |
+| Parcial | 1.548 | 780 | 60 | 107 | 31 | 568 | 614 / 524 |
+| Engenharia completa | 1.353 | 1.030 | 57 | 94 | 35 | 632 | 583 / 483 |
+| Privado | 1.446 | 3.026 | 63 | 99 | 31 | 571 | 597 / 608 |
+| Sintético | 1.612 | 28.819 | 62 | 100 | 32 | 785 | 964 / 952 |
 
 Orçamentos determinísticos para essas fixtures no CI incluem zero
 leituras de módulos em demandas, zero corpos na lista, um corpo por

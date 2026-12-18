@@ -59,10 +59,13 @@ def select(previous, action, profile, selectors, libraries):
     return sorted(chosen)
 
 
-def resolve(selection, libraries, replacements, allowed, capabilities):
+def resolve(selection, libraries, replacements, allowed, capabilities, *, roots=None):
     """Resolve in stable order, including the requirements of each selected body."""
     owners, missing = {}, set()
-    for token in selection:
+    # Focal traversal still sees the full approved alias map, including transitive dependencies.
+    require(replacements.keys() <= set(selection), "module_replacement",
+            "Select the exact replacement resource")
+    for token in selection if roots is None else roots:
         name, key = token.split("/")
         require(name in libraries, "module_unavailable", "Restore or disable the unavailable module")
         for dep in closure(libraries[name], [key]):
@@ -81,8 +84,6 @@ def resolve(selection, libraries, replacements, allowed, capabilities):
                     "Disable the conflicting ID before replacing it")
             owners[alias] = ref
             missing.update(set(item["capabilities"]) - capabilities)
-    require(replacements.keys() <= set(owners.values()), "module_replacement",
-            "Select the exact replacement resource")
     return dict(sorted(owners.items())), sorted(missing)
 
 

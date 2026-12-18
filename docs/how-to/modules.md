@@ -60,10 +60,28 @@ aag modules enable --scope project --portable aag-agents/aag-reviewer
 A primeira prévia mostra o arquivo de descoberta. Repita `--host` para
 a lista desejada. Os três destinos Copilot compartilham um arquivo.
 `--portable` retira as projeções gerenciadas e conserva a orientação.
-O perfil faz referência ao recurso e à seleção. Confira o digest antes
-de entregar a orientação. Um arquivo editado ou de outra origem causa
+O perfil indica o recurso e a seleção de sua publicação. Confira
+`projection_digest` quando presente, ou `selection_digest` para uma
+publicação da seleção corrente. No MCP use sempre o identificador da
+listagem atual da conexão. Um arquivo editado ou de outra origem causa
 conflito. Preserve a edição e reconcilie o conteúdo antes de aplicar.
 O `render` continua gerando seu revisor legado em um bundle separado.
+
+Numa worktree gerenciada, use `--work-context CONTEXTO.json` antes de
+`modules` com a reserva geral de implementação do destino. A prévia
+pode ser consultada sem reserva. Confirmação, retirada e reversão que
+alteram arquivos de agentes revalidam o escritor e a geração sob o lock
+do workspace. Uma reserva específica de tarefa só cobre a proposta
+vinculada. O onboarding direto também recusa essa publicação numa
+worktree gerenciada.
+
+Para o mesmo projeto físico e configuração, CLI e onboarding reconhecem
+os mesmos arquivos de agentes. Cada entrada mantém seu recibo. Em
+`onboard verify`, uma seleção solicitada e ainda pendente aparece como
+`selection_update`. Um agente ausente ou pendente de atualização aparece
+como `agent_missing` ou `agent_update`. A verificação permanece incompleta
+até aplicar as mudanças. Esses diagnósticos cobrem arquivos e seleção.
+A descoberta e a invocação na IDE exigem observação no cliente.
 
 Uma consulta de demandas dispensa especialista. Para revisão delimitada,
 escolha o perfil no [host](../reference/host-compatibility.md), confira
@@ -117,6 +135,14 @@ o registro local, preservando a origem e os recibos. Uma seleção pessoal
 herdada depende de sua aprovação original. Uma aprovação explícita no
 projeto tem seu próprio ciclo de revogação.
 
+A substituição explícita vale também para quem depende do recurso.
+Use somente o ID efetivo exibido no inventário. Uma mudança incremental
+conserva os recursos listados em `retained`, com os digests e os arquivos
+nativos anteriores. Isso permite retirar um agente quando outra biblioteca
+está indisponível. Consulte `failures` e use `modules doctor` para conferir
+os corpos. A retenção não atesta integridade. Ativação, nova projeção e
+restauração exigem validar novamente o conteúdo afetado.
+
 ## Preparar e retomar um recorte
 
 Registre uma implementação com `plan record` antes de pedir revisão de
@@ -163,7 +189,9 @@ implementação e HEAD aplicáveis. Informe achados com caminho, linha e
 gravidade. Cite em `evidence` o ID da implementação examinada. Registre
 testes e limites. A consolidação preserva respostas divergentes. O
 participante principal com autorização de escrita registra a resposta
-escolhida pelo mesmo CAS de `plan_record`. Uma entrega parcial ou
+escolhida com `delegation record`, pelo mesmo controle de versão dos
+demais fatos. `plan record` recusa metadados de delegação enviados pelo
+chamador. Uma entrega parcial ou
 cancelada deixa pendência. Um ID repetido com bytes divergentes falha.
 
 ## Exigir e conferir revisão independente

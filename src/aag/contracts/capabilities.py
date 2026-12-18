@@ -32,7 +32,8 @@ def groups(settings: dict) -> list[str]:
     return value["capabilities"]
 
 
-def tool_names(ecosystem: bool = False, settings: dict | None = None) -> list[str]:
+def effective_groups(ecosystem: bool, settings: dict | None = None) -> set[str]:
+    """Groups actually offered by this server mode, before any host-side restrictions."""
     enabled = set(groups(settings or {}))
     if ecosystem and "ecosystem" not in enabled:
         raise GovernanceError("invalid_mcp_capabilities", "Enable ecosystem for project routing")
@@ -40,6 +41,11 @@ def tool_names(ecosystem: bool = False, settings: dict | None = None) -> list[st
         enabled.discard("ecosystem")
     if not enabled:
         raise GovernanceError("invalid_mcp_capabilities", "Enable a group for individual workspaces")
+    return enabled
+
+
+def tool_names(ecosystem: bool = False, settings: dict | None = None) -> list[str]:
+    enabled = effective_groups(ecosystem, settings)
     tools = [name for group in GROUPS if group in enabled for name in GROUPS[group]]
     if {"ecosystem", "collaboration"} <= enabled:
         tools.append("ecosystem_plan_status")

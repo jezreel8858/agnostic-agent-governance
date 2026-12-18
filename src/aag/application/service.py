@@ -40,7 +40,7 @@ from aag.application.operations import OperationContext, Operations
 from aag.application.plans import Plans
 from aag.application.project import PROJECT_FILE, check_parameters, initialize, load_project
 from aag.application.tasks import BoundedChange
-from aag.contracts.capabilities import groups, tool_names
+from aag.contracts.capabilities import effective_groups, groups, tool_names
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
 from aag.domain.knowledge import KNOWLEDGE_CAPABILITY, KNOWLEDGE_CONTROLS, KNOWLEDGE_EFFECT
@@ -503,7 +503,31 @@ def parallel_runtime(window="default", runtime_dir=None, config_file=None, *,
     return Parallel(windows, worktrees, portability, prerequisites)
 
 
-def module_library(workspace, paths, scope=None, *, files=None, settings=None):
+def _agent_binding(workspace, paths):
+    return canonical_digest({"config": str(paths.config_file), "workspace": str(workspace),
+                             "identity": directory_id(workspace.stat())})
+
+
+def _agent_writer(workspace, paths, service=None):
+    """Take the workspace lock inside the common file lock, only for native changes."""
+    require(service is None or (service.workspace == workspace and service.paths == paths),
+            "project_binding_changed", "Use the writer bound to the selected checkout")
+    lock = service.workspace_lock if service else WorkspaceLock(
+        _database(workspace, paths).with_suffix(".sqlite3.lock"))
+    expected = _agent_binding(workspace, paths)
+
+    def authorize():
+        require(_agent_binding(workspace, paths) == expected, "project_binding_changed",
+                "Restore the selected checkout")
+        if service:
+            service.authorize_write("module_profiles", {})
+        else:
+            Coordination(paths.state).require_unmanaged(workspace)
+
+    return lock, authorize
+
+
+def module_library(workspace, paths, scope=None, *, files=None, settings=None, service=None, ecosystem=None):
     from aag.adapters.hosts.agents import agent_profile
     from aag.adapters.storage.modules import Library, installed
     from aag.adapters.storage.onboarding import OnboardingFiles
@@ -515,13 +539,13 @@ def module_library(workspace, paths, scope=None, *, files=None, settings=None):
     private_path(paths.state / "modules")
     config = str(paths.config_file)
     personal = canonical_digest({"config": config, "scope": "user"})
-    local = canonical_digest({"config": config, "workspace": str(workspace),
-                              "identity": directory_id(workspace.stat())})
+    local = _agent_binding(workspace, paths)
     targets = {k: paths.state / "modules" / (v + ".json")
                for k, v in (("project", local), ("user", personal))}
     onboarding = files is not None
     if files is None:
-        files = OnboardingFiles(paths.state, local if scope != "user" else personal, project=workspace)
+        files = OnboardingFiles(paths.state, local if scope != "user" else personal, project=workspace,
+                                agent_binding=local, agent_writer=_agent_writer(workspace, paths, service))
     if settings is None:
         settings = operator_settings(paths, workspace)
 
@@ -531,7 +555,9 @@ def module_library(workspace, paths, scope=None, *, files=None, settings=None):
 
     return Modules(workspace=workspace, files=files, scope=scope, paths=targets,
                    official=OFFICIAL, installed=installed, acquire=Library, project=agent_profile,
-                   capabilities=set(groups(settings)), allowed=settings.get("modules", {}).get("allowed"),
+                   capabilities=set(groups(settings)) if ecosystem is None else effective_groups(ecosystem, settings),
+                   capability_scope="configured_only" if ecosystem is None else "server",
+                   allowed=settings.get("modules", {}).get("allowed"),
                    refresh=refresh)
 
 
@@ -554,6 +580,8 @@ def onboard(options, *, probe=None):
     files = OnboardingFiles(paths.state, binding, mcp_restore=restore_mcp,
                             mcp_undo=partial(prepare_mcp_undo, toml=options["host"] == "codex"),
                             project=anchor if options["scope"] == "project" else None,
+                            agent_binding=_agent_binding(anchor, paths),
+                            agent_writer=_agent_writer(anchor, paths),
                             private_dirs=(paths.cache, paths.logs, paths.temporary))
     runtime = paths.launch_options()["runtime_dir"]
 
@@ -571,8 +599,9 @@ def onboard(options, *, probe=None):
         return skill_library(None, paths=paths).selection(selectors, snapshot=snapshot)
 
     modules = None
-    if options.get("module_profile") or options.get("module"):
-        modules = module_library(anchor, paths, options["scope"], files=files, settings=settings)
+    if options.get("module_profile") or options.get("module") or options["action"] == "rollback":
+        modules = module_library(anchor, paths, options["scope"], files=files, settings=settings,
+                                 ecosystem=bool(options.get("ecosystem")))
     return Onboarding(options, modules=modules, files=files, paths=paths, windows=windows, selection=selection,
                       inspect=partial(environment.inspect_environment, options, paths, raw),
                       readiness=partial(parallel_readiness, paths, settings),
@@ -591,18 +620,7 @@ def _writer(method):
             Coordination(self.paths.state).require_unmanaged(self.workspace)
             return method(self, *args, **kwargs)
         with self.workspace_lock:
-            if self.work_guard is None:
-                pending = Coordination(self.paths.state).require_unmanaged(
-                    self.workspace, recovery=method.__name__ in RECOVERY_METHODS)
-                if pending:
-                    from aag.adapters import worktrees
-
-                    worktrees.validate_checkout(pending["candidate"])
-                    require(self.store.evidence_scope() == pending["database"]
-                            and _registered_project(self.workspace) == pending["project_id"],
-                            "project_binding_changed", "Restore the original project and database")
-            else:
-                self.work_guard(method.__name__, parameters.bind(self, *args, **kwargs).arguments)
+            self.authorize_write(method.__name__, parameters.bind(self, *args, **kwargs).arguments)
             return method(self, *args, **kwargs)
     return checked
 
@@ -659,8 +677,23 @@ class GovernanceService:
             task_risk=self.task_risk, task_reuse=views.verification_reuse,
             document_current=self.documents.reference_current,
             namespace=canonical_digest(namespace), confirmations=self.review_confirmations,
-            checkout=self.checkout_reference,
+            checkout=self.checkout_reference, validate_submission=self._validate_submission,
         )
+
+    def authorize_write(self, method, inputs):
+        """Recheck routing and lease under the target workspace lock."""
+        if self.work_guard is None:
+            pending = Coordination(self.paths.state).require_unmanaged(
+                self.workspace, recovery=method in RECOVERY_METHODS)
+            if pending:
+                from aag.adapters import worktrees
+
+                worktrees.validate_checkout(pending["candidate"])
+                require(self.store.evidence_scope() == pending["database"]
+                        and _registered_project(self.workspace) == pending["project_id"],
+                        "project_binding_changed", "Restore the original project and database")
+        else:
+            self.work_guard(method, inputs)
 
     @property
     def host(self) -> HostCapabilities:
@@ -791,6 +824,11 @@ class GovernanceService:
             raise
         return {k: current[k] for k in ("workspace_id", "branch", "head")}
 
+    def _validate_submission(self, context, result):
+        record = self.delegation().validate_submission(context, result)
+        self.authorize_write("record_plan", {"record": record})
+        return record
+
     def delegation(self):
         from aag.application.delegation import Delegation
         from aag.packs import load_manifest, read_pack_file
@@ -806,11 +844,18 @@ class GovernanceService:
             return read_pack_file(paths[key])
 
         return Delegation(identity=self.store.evidence_scope, route=route, observe=self._plans.delegation_scope,
-                          checkout=self.checkout_reference, skill=skill, status=self.plan_status, record=self.record_plan,
+                          checkout=self.checkout_reference, skill=skill, status=self.plan_status,
+                          submit=self._plans.record_result,
                           lock=self.workspace_lock)
 
-    def modules(self, scope=None):
-        return module_library(self.workspace, self.paths, scope)
+    def modules(self, scope=None, *, ecosystem=None, expected_settings=None):
+        # Compare and compose from the same snapshot. A later TOML edit cannot
+        # add groups to a connection whose tool catalog was already published.
+        settings = operator_settings(self.paths, self.workspace)
+        require(expected_settings is None or settings == expected_settings, "module_settings_changed",
+                "Reconnect with current operator settings")
+        return module_library(self.workspace, self.paths, scope, service=self, ecosystem=ecosystem,
+                              settings=settings)
 
     def plan_list(self, query: str = "", limit: int = 10, after: str | None = None) -> dict:
         return self._plans.list_plans(query, limit, after)

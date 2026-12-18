@@ -210,7 +210,7 @@ class Parallel:
 
     def route(self, context):
         """No cached service or implicit checkout fallback. Bind each request once."""
-        validate("work_context" if "work_id" in context else "workspace_context", context)
+        context = validate("work_context" if "work_id" in context else "workspace_context", context)
         snapshot = self.windows.selected()
         require(context["window"] == self.index.window
                 and context["inventory_generation"] == snapshot["generation"],
@@ -242,6 +242,8 @@ class Parallel:
             self.git.validate_checkout(tree["checkout"])
             require(service.store.evidence_scope() == tree["database"],
                     "database_changed", "Restore the bound database")
+            if method == "module_profiles":
+                self.windows.check_binding(service.workspace, tree)
             reading = _reading(service, method, inputs)
             lease = self.index.verify(snapshot, tree, context, int(self.clock()),
                                       recovery=method in RECOVERY_METHODS, reading=reading)

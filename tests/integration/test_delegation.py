@@ -320,3 +320,331 @@ def test_delegated_implementation_and_missing_review_cannot_grant_authority(serv
     assert service.plan_status("answer")["tasks"][0]["state"] == "review_pending"
     with pytest.raises(GovernanceError):
         delegate.submit(context, dict(result, independent=True))
+
+
+def test_reserved_agent_publication_is_writer_only(tmp_path, capsys):
+    from test_parallel_scenario import create
+
+    from aag.interfaces.cli import main
+
+    runtime, config, claimed = reserved(tmp_path)
+    context = claimed["context"]
+    writer = runtime.route(context)
+    session = runtime.request(participant(context, "audit", "review"))["session_ref"]
+    view = runtime.request(request("status", work_id=context["work_id"], session_ref=session))
+    reader = runtime.route(view["targets"][0]["context"])
+    target = writer.workspace / ".codex/agents/aag-reviewer.toml"
+    options = dict(selectors=[REVIEWER], host=["codex"])
+
+    def rejected(svc, action, code="writer_required", **args):
+        preview = svc.modules("project").change(action, **args)
+        with pytest.raises(GovernanceError) as denied:
+            svc.modules("project").change(action, confirm=preview["plan_digest"], **args)
+        assert denied.value.code == code
+
+    rejected(reader, "enable", **options)
+    assert not target.exists() and writer.modules().read()["source"] == "default"
+    flags = ["modules", "enable", "--scope", "project", "--host", "codex", REVIEWER]
+    direct = ["--config", str(config), "--workspace", str(writer.workspace), *flags]
+    assert main(direct) == 0
+    digest = json.loads(capsys.readouterr().out)["plan_digest"]
+    assert main([*direct, "--confirm", digest]) == 2
+    assert json.loads(capsys.readouterr().err)["error"]["code"] == "work_context_required"
+    assert not target.exists()
+    file = tmp_path / "writer.json"
+    file.write_bytes(json.dumps(context).encode())
+    routed = ["--config", str(config), "--ecosystem", "demo", "--work-context", str(file), *flags]
+    assert main(routed) == 0
+    digest = json.loads(capsys.readouterr().out)["plan_digest"]
+    assert main([*routed, "--confirm", digest]) == 0
+    run = json.loads(capsys.readouterr().out)["run_id"]
+    contents = target.read_bytes()
+    rejected(reader, "disable", selectors=[REVIEWER])
+    rejected(reader, "enable", profile="specialists")
+    rejected(reader, "rollback", run_id=run)
+    assert target.read_bytes() == contents and reader.modules().read("aag-reviewer")
+    assert not (target.parent / "aag-architect.toml").exists()
+    removed = apply(writer, "disable", selectors=[REVIEWER])
+    rejected(reader, "rollback", run_id=removed["run_id"])
+    assert not target.exists()
+    apply(writer, "rollback", run_id=removed["run_id"])
+    assert target.read_bytes() == contents
+    other, = create(runtime, "OTHER", context["project_ref"])
+    foreign = GovernanceService(Path(other["path"]), config_file=config)
+    with pytest.raises(GovernanceError) as wrong:
+        foreign.modules("project").change("rollback", run_id=run)
+    assert wrong.value.code == "onboarding_run_mismatch"
+    assert not (foreign.workspace / target.relative_to(writer.workspace)).exists()
+    apply(reader, "enable", scope="user", selectors=[FLOW])
+    assert target.read_bytes() == contents
+
+
+@pytest.mark.parametrize("transition", ["expired", "released", "reassigned"])
+def test_agent_preview_does_not_freeze_writer(tmp_path, transition):
+    runtime, _, claimed = reserved(tmp_path)
+    context = claimed["context"]
+    svc = runtime.route(context)
+    options = dict(selectors=[REVIEWER], host=["codex"])
+    preview = svc.modules("project").change("enable", **options)
+    if transition == "expired":
+        runtime.clock = lambda: 4_000_000_000
+    else:
+        runtime.request(request("release", **binding(context), generation=1, session_ref=context["session_ref"]))
+        if transition == "reassigned":
+            new = runtime.request(participant(context, "new"))["session_ref"]
+            runtime.request(request("claim", **binding(context), session_ref=new, generation=2))
+    with pytest.raises(GovernanceError) as stale:
+        svc.modules("project").change("enable", confirm=preview["plan_digest"], **options)
+    assert stale.value.code == ("reservation_expired" if transition == "expired" else "reservation_stale")
+    assert not Path(preview["hosts"][0]["path"]).exists()
+    assert svc.modules().read()["source"] == "default"
+
+
+def test_agent_write_cannot_escape_task_scope(tmp_path):
+    from test_parallel_scenario import scoped_claims
+
+    runtime, _, _, claims, _ = scoped_claims(tmp_path)
+    owner = runtime.route(runtime.request(claims[0])["context"])
+    apply(owner, "enable", selectors=[FLOW])
+    with pytest.raises(GovernanceError) as error:
+        apply(owner, "enable", selectors=[REVIEWER], host=["codex"])
+    assert error.value.code == "reservation_task_mismatch"
+    assert [row["reference"] for row in owner.modules().read()["enabled"]] == [FLOW]
+
+
+def stale_review(local):
+    from aag.domain.delegation import plan_fact
+
+    local.register_plan(plan())
+    implementation = local.record_plan(fact())
+    context = local.delegation().prepare(assignment())
+    result = report(context)
+    local.record_plan(review(implementation, verdict="CHANGES_REQUESTED", findings=["Fix answer.txt"]))
+    with pytest.raises(GovernanceError) as stale:
+        local.delegation().submit(context, result)
+    assert stale.value.code == "delegation_stale"
+    return dict(plan_fact(context, result), expected_version=2)
+
+
+def test_public_record_cannot_repackage_delegation(service, tmp_path, capsys):
+    from aag.interfaces.cli import main
+
+    (service.workspace / "answer.txt").write_bytes(b"42")
+    record = stale_review(service)
+    file = tmp_path / "record.json"
+    file.write_bytes(json.dumps(record).encode())
+    args = ["--workspace", str(service.workspace), "--runtime-dir", str(tmp_path / "state")]
+    assert main([*args, "plan", "record", "--file", str(file)]) == 2
+    assert json.loads(capsys.readouterr().err)["error"]["code"] == "invalid_contract"
+    for patch in ({}, {"context_digest": "0" * 64, "result_digest": "1" * 64}, {"evidence": ["missing"]}):
+        with pytest.raises(GovernanceError) as denied:
+            service.record_plan(dict(record, delegation={**record["delegation"], **patch}))
+        assert denied.value.code == "invalid_contract"
+    assert service.plan_status("answer")["tasks"][0]["state"] == "changes_requested"
+    manual = {k: v for k, v in record.items() if k != "delegation"}
+    assert service.record_plan(manual)["position"] == 3
+    assert "delegation" not in service.plan_status("answer", record_id="verdict")["record"]
+
+
+def test_public_record_rejects_delegation_stdio(tmp_path):
+    pytest.importorskip("mcp")
+    runtime, refs, config = setup(tmp_path)
+    route = runtime.windows.inventory(runtime.windows.selected())["projects"][0]["context"]
+    local = runtime.route(route)
+    record = stale_review(local)
+
+    async def send():
+        inputs = dict(project_ref=refs["A"], work_context=route)
+        async with server(config) as call:
+            await call("plan_record", "invalid_contract", record=record, **inputs)
+            current = (await call("plan_status", plan_id="answer", **inputs))["result"]
+            assert current["version"] == 2 and current["tasks"][0]["state"] == "changes_requested"
+
+    asyncio.run(send())
+
+
+def test_delegation_rejects_foreign_evidence_and_replaced_implementation(service):
+    (service.workspace / "answer.txt").write_bytes(b"42")
+    data = required()
+    data["tasks"].append(dict(data["tasks"][0], task_id="second"))
+    service.register_plan(data)
+    service.record_plan(fact())
+    service.record_plan(fact(1, task_id="second"))
+    delegate = service.delegation()
+    context = delegate.prepare(assignment())
+    with pytest.raises(GovernanceError) as foreign:
+        delegate.submit(context, report(context, evidence=["fact-0", "fact-1"]))
+    assert foreign.value.code == "delegation_reference"
+    service.record_plan(fact(2))
+    with pytest.raises(GovernanceError) as stale:
+        delegate.submit(context, report(context))
+    assert stale.value.code == "delegation_stale"
+    current = delegate.prepare(assignment())
+    assert delegate.submit(current, report(current)) == delegate.submit(current, report(current))
+    assert service.plan_status("answer")["version"] == 4
+    assert service.plan_status("answer", record_id="verdict")["tasks"][0]["state"] == "review_pending"
+
+
+@pytest.mark.parametrize("strict,explicit", [(False, True), (False, None), (True, True), (True, None), (True, False)])
+def test_resume_validates_against_frozen_v1(service, strict, explicit):
+    from jsonschema import Draft202012Validator
+    from referencing import Registry, Resource
+
+    frozen = Path(__file__).parents[1] / "fixtures/resume-53992f9.json"
+    schemas = json.loads(frozen.read_bytes())["schemas"]
+    registry = Registry().with_resources((s["$id"], Resource.from_contents(s)) for s in schemas.values())
+    data = required() if strict else plan()
+    task = data["tasks"][0]
+    if explicit is None:
+        del task["review_required"]
+    else:
+        task["review_required"] = explicit
+    (service.workspace / "answer.txt").write_bytes(b"42")
+    baseline = service.register_plan(data)
+    for step in range(3):
+        for view in ("resume", "resume_with_reuse"):
+            result = service.plan_status("answer", view=view)
+            Draft202012Validator(schemas["plan_" + view], registry=registry).validate(result)
+            resume = result.get("resume", result)
+            assert resume["plan_digest"] == baseline["plan_digest"]
+            if strict:
+                assert resume["task"]["review_required"] is True
+                assert "review_requirement" not in resume["task"]
+                if step:
+                    assert resume["evidence"]["state"] == "review_pending"
+                if step == 2:
+                    assert resume["evidence"]["review"]["independence"] == "unverified"
+            elif step == 0:
+                assert resume["task"] == task
+        if step == 0:
+            impl = service.record_plan(fact())
+        if step == 1:
+            service.record_plan(review(impl))
+    assert service.plan_status("answer", export="json") == data
+
+
+def test_verify_demands_effective_module_selection(session):
+    run, publish, _, workspace, tools = session
+    initial = run("plan")
+    publish(initial)
+    local = GovernanceService(workspace, config_file=tools / "config/config.toml")
+    success = 0 if initial["environment"]["mcp"] else 1
+    for name in ("specialists", "engineering", "essential"):
+        flags = ["--module-profile", name]
+        before = run("verify", *flags, status=1)
+        assert before["status"] == "incomplete" and "selection_update" in before["diagnostics"]
+        assert local.modules().read()["profile"] != name
+        publish(run("plan", *flags), *flags)
+        after = run("verify", *flags, status=success)
+        assert not after["changes"] and local.modules().read()["profile"] == name
+        assert after["evidence"]["load_observed"] == "not_verified"
+        assert run("verify", status=success)["status"] == after["status"]
+
+
+def test_module_owner_shared_across_project_entries(session, capsys):
+    from aag.interfaces.cli import main
+
+    run, publish, home, workspace, tools = session
+    opts = dict(flags=["--home", tools, "--user-home", home, "--host", "copilot-jetbrains",
+                       "--mcp-file", home / "mcp.json", "--scope", "project"])
+    initial = run("plan", **opts)
+    publish(initial, **opts)
+    config = tools / "config/config.toml"
+    local = GovernanceService(workspace, config_file=config)
+    args = ["--config", str(config), "--workspace", str(workspace),
+            "modules", "enable", "--scope", "project", "--host", "copilot-jetbrains", REVIEWER]
+    assert main(args) == 0
+    digest = json.loads(capsys.readouterr().out)["plan_digest"]
+    assert main([*args, "--confirm", digest]) == 0
+    installed = json.loads(capsys.readouterr().out)
+    path = Path(installed["hosts"][0]["path"])
+    raw = path.read_bytes()
+    same = ["--module-profile", "custom", "--module", REVIEWER]
+    assert not run("plan", *same, **opts)["changes"]
+    flags = ["--module-profile", "essential"]
+    plan = run("plan", *flags, **opts)
+    assert any(c["kind"] == "agent" and c["after"] is None for c in plan["changes"])
+    removed = publish(plan, *flags, **opts)
+    assert not path.exists()
+    assert run("rollback", "--authorize", "--run-id", removed["run_id"], **opts)["status"] == "rolled_back"
+    assert path.read_bytes() == raw
+    extra = ["--module-profile", "specialists"]
+    publish(run("plan", *extra, **opts), *extra, **opts)
+    assert apply(local, "enable", profile="specialists")["status"] == "unchanged"
+    withdrew = apply(local, "enable", profile="essential")
+    assert not path.exists()
+    apply(local, "rollback", run_id=withdrew["run_id"])
+    current = path.read_bytes()
+    path.rename(path.with_suffix(".saved"))
+    negative = run("verify", *extra, status=1, **opts)
+    assert "agent_missing" in negative["diagnostics"]
+    path.write_bytes(b"personal")
+    assert run("plan", *flags, status=2, **opts) == "module_file_conflict"
+    replacement = path.with_suffix(".other")
+    replacement.write_bytes(current)
+    replacement.replace(path)
+    assert run("plan", *flags, status=2, **opts) == "module_file_conflict"
+
+
+def test_onboarding_native_batch_denied_before_first_effect(session, monkeypatch):
+    from aag.adapters.storage.coordination import Coordination
+
+    run, publish, home, workspace, tools = session
+    flags = ["--home", tools, "--user-home", home, "--host", "codex", "--scope", "project"]
+    publish(run("plan", flags=flags), flags=flags)
+    local = GovernanceService(workspace, config_file=tools / "config/config.toml")
+    result = apply(local, "enable", selectors=[REVIEWER], host=["codex"])
+    path = Path(result["hosts"][0]["path"])
+    original = path.read_bytes()
+    opts = dict(flags=[*flags, "--module-profile", "essential"])
+    plan = run("plan", **opts)
+    assert not plan["conflicts"] and any(row["kind"] == "agent" for row in plan["changes"])
+
+    def managed(index, target):
+        assert workspace == target
+        raise GovernanceError("work_context_required", "Managed after preview")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Coordination, "require_unmanaged", managed)
+        assert publish(plan, status=2, **opts) == "work_context_required"
+    assert path.read_bytes() == original
+    assert local.modules().read("aag-reviewer")["reference"] == REVIEWER
+    operation = publish(plan, **opts)
+    assert not path.exists()
+    monkeypatch.setattr(Coordination, "require_unmanaged", managed)
+    assert run("rollback", "--authorize", "--run-id", operation["run_id"],
+               flags=flags, status=2) == "work_context_required"
+    assert not path.exists() and local.modules().read()["profile"] == "essential"
+
+
+def test_rollback_recovery_observes_current_writer(tmp_path, monkeypatch):
+    from aag.adapters.storage.onboarding import OnboardingFiles
+
+    runtime, _, claimed = reserved(tmp_path)
+    ctx = claimed["context"]
+    owner = runtime.route(ctx)
+    session = runtime.request(participant(ctx, "observer", "review"))["session_ref"]
+    view = runtime.request(request("status", work_id=ctx["work_id"], session_ref=session))
+    reader = runtime.route(view["targets"][0]["context"])
+    opts = dict(selectors=[REVIEWER], host=["codex"])
+    preview = owner.modules("project").change("enable", **opts)
+    path = Path(preview["hosts"][0]["path"])
+    original = OnboardingFiles.write
+
+    def interrupt(files, change):
+        original(files, change)
+        if change["kind"] == "agent":
+            raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setattr(OnboardingFiles, "write", interrupt)
+        manager = owner.modules("project")
+        with pytest.raises(KeyboardInterrupt):
+            manager.change("enable", confirm=preview["plan_digest"], **opts)
+        run_id = manager.files.record["run_id"]
+    assert path.exists()
+    with pytest.raises(GovernanceError) as denied:
+        apply(reader, "rollback", run_id=run_id)
+    assert denied.value.code == "writer_required" and path.exists()
+    apply(owner, "rollback", run_id=run_id)
+    assert not path.exists() and owner.modules().read()["source"] == "default"

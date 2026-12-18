@@ -263,3 +263,244 @@ def test_preview_cannot_commit_over_a_new_edit_or_changed_operator_limit(service
     with pytest.raises(GovernanceError):
         local.modules("project").change("enable", selectors=[FLOW], confirm=plan["plan_digest"])
     assert not local.modules().read()["enabled"]
+
+
+def private_manifest(tmp_path, **requirements):
+    root = shutil.copytree(EXAMPLE, tmp_path / "private")
+    path = root / "manifest.json"
+    manifest = json.loads(path.read_bytes())
+    for row in manifest["resources"]:
+        row.update(requirements.get(row["id"], {}))
+    path.write_bytes(json.dumps(manifest).encode())
+    return root
+
+
+@pytest.mark.parametrize("fault", ["body", "missing", "revoked", "capability"])
+def test_disable_unrelated_agent_preserves_pins_and_native_files(service, tmp_path, fault, monkeypatch):
+    from aag.adapters.storage.modules import Library
+
+    root = private_manifest(tmp_path, **{"java-review": {"capabilities": ["tasks"]}})
+    config = tmp_path / "operator.toml"
+    config.write_bytes(b'[mcp]\ncapabilities=["tasks", "modules"]')
+    svc = GovernanceService(service.workspace, tmp_path / "state", config)
+    imported = apply(svc, "import", scope="user", source=root)
+    apply(svc, "approve", scope="user", module="team-java", digest=imported["inspection"]["digest"])
+    apply(svc, "enable", scope="user", selectors=["team-java/java-review"])
+    installed = apply(svc, "enable", selectors=[REVIEWER], host=["codex"])
+    paths = {r["id"]: Path(r["path"]) for r in installed["hosts"]}
+    private = paths["java-review"]
+    original = private.read_bytes()
+    selection = svc.modules("project").paths["project"]
+    pins = json.loads(selection.read_bytes())["pins"]
+    if fault == "body":
+        (root / "java-review.json").write_bytes(b"{}")
+    if fault == "missing":
+        root.rename(root.with_name("moved"))
+    if fault == "revoked":
+        apply(svc, "revoke", scope="user", module="team-java")
+    if fault == "capability":
+        config.write_bytes(b'[mcp]\ncapabilities=["modules"]')
+    reads = []
+    body = Library.body
+
+    def observed(lib, key):
+        reads.append(key)
+        return body(lib, key)
+
+    monkeypatch.setattr(Library, "body", observed)
+    apply(svc, "disable", selectors=[REVIEWER])
+    assert not paths["aag-reviewer"].exists() and private.read_bytes() == original
+    assert json.loads(selection.read_bytes())["pins"] == {"team-java": pins["team-java"]}
+    svc.modules().read()
+    assert not reads
+    assert "team-java" in svc.modules().read(doctor=True)["failures"]
+    with pytest.raises(GovernanceError):
+        svc.modules().read("java-review")
+    with pytest.raises(GovernanceError):
+        args = dict(selectors=["team-java/java-review"], host=["claude"])
+        preview = svc.modules("project").change("enable", **args)
+        svc.modules("project").change("enable", confirm=preview["plan_digest"], **args)
+    assert not (svc.workspace / ".claude").exists()
+    apply(svc, "revoke", module="team-java")
+    assert not private.exists()
+    apply(svc, "remove", module="team-java")
+    assert not svc.modules().read()["enabled"]
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_replaced_transitive_dependencies_use_only_approved_id(service, tmp_path, reverse):
+    root = private_manifest(tmp_path, hotfix={"requires": ["team-practices"]},
+                            **{"team-practices": {"requires": ["java-review"]},
+                               "java-architecture": {"requires": ["java-review"]}})
+    install(service, root)
+    add = dict(selectors=["team-java/hotfix", "team-java/java-architecture"])
+    replace = dict(selectors=["team-java/java-review"], replace=REVIEWER)
+    steps = (replace, add) if reverse else (add, replace)
+    for options in steps:
+        stage = apply(service, "enable", **options)
+    expected = {"hotfix", "team-practices", "java-architecture", "aag-reviewer"}
+    assert set(stage["enabled"]) == expected
+    for binding in (None, {"connection": "one"}):
+        catalog = service.modules().read(binding=binding)
+        assert {r["id"] for r in catalog["enabled"]} == expected
+        assert service.modules().read("aag-reviewer", binding=binding)["body"]["id"] == "java-review"
+        with pytest.raises(GovernanceError):
+            service.modules().read("java-review", binding=binding)
+    assert service.modules().read("hotfix")["body"]["steps"]
+    with pytest.raises(GovernanceError):
+        apply(service, "enable", selectors=[REVIEWER])
+    withdrawn = apply(service, "disable", selectors=["team-java/java-review"])
+    assert "aag-reviewer" not in withdrawn["enabled"] and "java-review" in withdrawn["enabled"]
+    apply(service, "rollback", run_id=withdrawn["run_id"])
+    assert {r["id"] for r in service.modules().read()["enabled"]} == expected
+
+
+@pytest.mark.parametrize("ecosystem", [False, True])
+@pytest.mark.parametrize("bound", [False, True])
+def test_module_read_respects_connection_groups(tmp_path, ecosystem, bound):
+    import asyncio
+
+    pytest.importorskip("mcp")
+    from test_mcp_windows import call
+
+    from aag.application.service import Ecosystem
+    from aag.interfaces.mcp import create_server
+    from scripts.discovery_check import prepare
+
+    groups = ["modules", "ecosystem"] + (["parallel"] if bound else [])
+    root = tmp_path / "project"
+    paths, options, _ = prepare(root, 1, capabilities=[*groups, "parallel"] if not bound else groups,
+                                ecosystem=ecosystem)
+    config = root / "operator.toml"
+    if not bound:
+        from test_mcp_catalog import configure
+
+        configure(config, groups)
+        if ecosystem:
+            options["ecosystem"] = Ecosystem("demo", root / "runtime", config)
+    svc = GovernanceService(paths[0], root / "runtime", config)
+    source = private_manifest(tmp_path, **{"java-review": {"capabilities": ["ecosystem"]}})
+    install(svc, source)
+    selected = apply(svc, "enable", selectors=["team-java/java-review", FLOW])
+    server = create_server(**dict(options, window=options["window"] if bound else None))
+
+    async def scenario():
+        args = {}
+        if bound:
+            row = (await call(server, "workspace_inventory"))["projects"][0]
+            args["work_context"] = row["context"]
+        if ecosystem:
+            eco = Ecosystem("demo", root / "runtime", config)
+            args["project_ref"] = row["project_ref"] if bound else eco.projects()["projects"][0]["project_ref"]
+        names = {t.name for t in await server.list_tools()}
+        assert names == set(tool_names(ecosystem, {"mcp": {"capabilities": groups}}))
+        catalog = await call(server, "module_read", **args)
+        listing = catalog.get("result", catalog)
+        assert ("java-review" in [r["id"] for r in listing["enabled"]]) == ecosystem
+        request = dict(args, selection_id=listing["selection"])
+        await call(server, "module_read", resource="feature", **request)
+        if ecosystem:
+            assert (await call(server, "module_read", resource="java-review", **request))["result"]["body"]
+        else:
+            assert listing["failures"]["team-java"] == "module_capability_missing"
+            await call(server, "module_read", "module_disabled", resource="java-review", **request)
+        assert {t.name for t in await server.list_tools()} == names
+
+    asyncio.run(scenario())
+    assert selected["capability_scope"] == "configured_only"
+
+
+def test_disable_within_library_and_rollback_do_not_republish_bad_content(service, tmp_path):
+    root = private_manifest(tmp_path)
+    install(service, root)
+    apply(service, "enable", selectors=["team-java/java-review", "team-java/hotfix"], host=["codex"])
+    target = service.workspace / ".codex/agents/java-review.toml"
+    saved = target.read_bytes()
+    (root / "java-review.json").write_bytes(b"{}")
+    apply(service, "disable", selectors=["team-java/hotfix"])
+    assert target.read_bytes() == saved
+    removed = apply(service, "revoke", module="team-java")
+    assert not target.exists()
+    with pytest.raises(GovernanceError) as changed:
+        apply(service, "rollback", run_id=removed["run_id"])
+    assert changed.value.code == "module_changed"
+    assert not target.exists() and not service.modules().read()["enabled"]
+
+
+def test_paginated_mcp_keeps_one_alias_for_shared_dependencies(service, tmp_path):
+    import asyncio
+
+    pytest.importorskip("mcp")
+    from test_mcp_windows import call
+
+    from aag.interfaces.mcp import create_server
+
+    root = private_manifest(tmp_path, hotfix={"requires": ["java-review"]})
+    path = root / "manifest.json"
+    manifest = json.loads(path.read_bytes())
+    template = next(r for r in manifest["resources"] if r["id"] == "hotfix")
+    body = json.loads((root / "hotfix.json").read_bytes())
+    for index in range(32):
+        key = f"extra-{index}"
+        content = json.dumps(dict(body, id=key)).encode()
+        (root / f"{key}.json").write_bytes(content)
+        manifest["resources"].append(dict(template, id=key, digest=sha256(content).hexdigest()))
+    path.write_bytes(json.dumps(manifest).encode())
+    config = tmp_path / "operator.toml"
+    config.write_bytes(b'[mcp]\ncapabilities=["modules"]')
+    svc = GovernanceService(service.workspace, tmp_path / "state", config)
+    install(svc, root)
+    apply(svc, "enable", selectors=["team-java"])
+    approved = apply(svc, "enable", selectors=["team-java/java-review"], replace=REVIEWER)
+
+    async def pages():
+        server = create_server(service=svc)
+        first = await call(server, "module_read")
+        second = await call(server, "module_read", offset=first["next_offset"], selection_id=first["selection"])
+        entries = first["enabled"] + second["enabled"]
+        assert len(entries) == first["total"] == len(approved["enabled"]) == 36
+        assert {v["id"]: v["reference"] for v in entries} == approved["enabled"]
+        assert second["next_offset"] is None
+        await call(server, "module_read", "module_disabled", resource="java-review", selection_id=first["selection"])
+        assert (await call(server, "module_read", resource="hotfix", selection_id=first["selection"]))["body"]
+
+    asyncio.run(pages())
+
+
+def test_unchanged_agent_keeps_its_publication_digest(service):
+    installed = apply(service, "enable", selectors=[REVIEWER], host=["codex"])
+    path = Path(installed["hosts"][0]["path"])
+    original = path.read_bytes()
+    changed = apply(service, "enable", selectors=[FLOW])
+    assert all(row["kind"] == "selection" for row in changed["changes"])
+    assert path.read_bytes() == original
+    current = service.modules().read("aag-reviewer")
+    assert current["projection_digest"] == installed["selection_digest"]
+    assert current["selection_digest"] == changed["selection_digest"]
+    assert apply(service, "enable", profile="custom", selectors=[REVIEWER, FLOW])["status"] == "unchanged"
+    assert path.read_bytes() == original
+
+
+def test_connection_cannot_gain_a_group_while_opening_selection(service, tmp_path, monkeypatch):
+    import asyncio
+
+    pytest.importorskip("mcp")
+    from test_mcp_windows import call
+
+    from aag.interfaces.mcp import create_server
+
+    config = tmp_path / "operator.toml"
+    config.write_bytes(b'[mcp]\ncapabilities=["modules", "tasks"]')
+    svc = GovernanceService(service.workspace, tmp_path / "state", config)
+    install(svc, private_manifest(tmp_path, **{"java-review": {"capabilities": ["tasks"]}}))
+    apply(svc, "enable", selectors=["team-java/java-review"])
+    config.write_bytes(b'[mcp]\ncapabilities=["modules"]')
+    server = create_server(service=svc)
+    original = svc.modules
+
+    def changed(*args, **kwargs):
+        config.write_bytes(b'[mcp]\ncapabilities=["modules", "tasks"]')
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(svc, "modules", changed)
+    asyncio.run(call(server, "module_read", "module_settings_changed"))

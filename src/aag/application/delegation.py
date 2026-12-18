@@ -19,7 +19,7 @@ class Delegation:
     checkout: Callable
     skill: Callable
     status: Callable
-    record: Callable
+    submit: Callable
     lock: object
 
     def prepare(self, request):
@@ -116,8 +116,8 @@ class Delegation:
             check_size(result, 12288)
         return consolidate(context, [validate("delegation_result", r) for r in reports])
 
-    def submit(self, context, result):
-        """The primary participant appends through the ordinary guarded plan writer."""
+    def validate_submission(self, context, result):
+        """Build the internal fact under the writer's lock, including replay checks."""
         context = self._identity(context)
         check_size(result, 12288)
         fact = plan_fact(context, validate("delegation_result", result))
@@ -132,4 +132,4 @@ class Delegation:
             else:
                 require({k: v for k, v in prior["record"].items() if k != "observation"} == fact,
                         "idempotency_conflict", "Keep both reports for consolidation under distinct IDs")
-            return self.record(fact)
+            return fact

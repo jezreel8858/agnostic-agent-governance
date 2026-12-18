@@ -515,7 +515,7 @@ def create_server(
             token = direct if current_session is None else connections.setdefault(current_session, token_hex(16))
 
             def deliver(svc):
-                if operator_settings(svc.paths, svc.workspace) != settings:
+                if context is not None and operator_settings(svc.paths, svc.workspace) != settings:
                     raise GovernanceError("module_settings_changed", "Reconnect with current operator settings")
                 if offset and (context is not None or resource is not None):
                     raise GovernanceError("module_page", "Use offsets only to list resources")
@@ -536,7 +536,8 @@ def create_server(
                     raise GovernanceError("module_selection_required", "List modules before selecting a resource")
                 binding = dict(connection=token, project=svc.store.evidence_scope(),
                                route=selection.get(), project_ref=project_ref)
-                return svc.modules().read(resource, parameters, expected=selection_id, binding=binding, offset=offset)
+                library = svc.modules(ecosystem=ecosystem is not None, expected_settings=settings)
+                return library.read(resource, parameters, expected=selection_id, binding=binding, offset=offset)
             return invoke(project_ref, deliver)
 
     @project_tool

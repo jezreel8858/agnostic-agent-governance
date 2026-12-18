@@ -6,6 +6,7 @@ import os
 import re
 import stat
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
 
@@ -94,7 +95,11 @@ def _json(data):
 
 
 class OnboardingFiles:
-    def __init__(self, state, binding, *, project=None, private_dirs=(), mcp_undo=None, mcp_restore=None):
+    def __init__(self, state, binding, *, project=None, private_dirs=(), mcp_undo=None, mcp_restore=None,
+                 agent_binding=None, agent_writer=None):
+        self.agent_binding = agent_binding
+        self.agent_writer = agent_writer
+        self._agent_check = None
         self.root = checked(state / "onboarding")
         self.project = project
         self.private_dirs = (self.root / "runs", self.root / "owners",
@@ -146,21 +151,48 @@ class OnboardingFiles:
     def _owner(self, path):
         return self.root / "owners" / digest(str(portable_path(path)).encode())
 
-    def owned(self, path):
+    def _binding(self, kind):
+        return self.agent_binding if kind == "agent" else self.binding
+
+    @contextmanager
+    def publication(self, changes):
+        """Authorize the entire batch before its first effect. Also cover receipt recovery."""
+        if not any(c["kind"] == "agent" and not c.get("restored") for c in changes):
+            yield
+            return
+        require(self.project and self.agent_writer and self.agent_binding, "work_context_required",
+                "Select a project before publishing native agents")
+        lock, check = self.agent_writer
+        with lock:
+            check()
+            previous, self._agent_check = self._agent_check, check
+            try:
+                yield
+            finally:
+                self._agent_check = previous
+
+    def _authorize(self, kind):
+        if kind == "agent":
+            require(self._agent_check, "work_context_required", "Revalidate the selected checkout")
+            self._agent_check()
+
+    def owned(self, path, *, kind=None):
         record = read_file(self._owner(path))
         if not record:
             return False
         owner = json.loads(record)
-        return bool(self.read(path) is not None and owner["after"] == digest(self.read(path))
+        return bool((owner["kind"] != "agent" or kind == "agent")
+                    and (kind is None or owner["kind"] == kind)
+                    and self.read(path) is not None and owner["after"] == digest(self.read(path))
                     and owner["physical"] == directory_id(checked(path).lstat())
-                    and (owner["kind"] not in {"agent", "mcp"} or owner["binding"] == self.binding))
+                    and (owner["kind"] not in {"agent", "mcp"} or owner["binding"] == self._binding(owner["kind"])))
 
     def track_profile(self, *, retain=False, unobserved_mcp=False, mcp_entry=None):
         self.mcp_entry = mcp_entry
         # Protect shared personal files when another installation depends on them.
         profile = self.root.parent / "onboarding-profiles" / (self.binding + ".json")
         keys = {self._owner(path).name for path, (data, kind) in self.targets.items()
-                if kind not in {"descriptor", "inventory", "project", "selection"} and data is not None}
+                if kind not in {"descriptor", "inventory", "project", "selection", "agent"} and data is not None}
         raw = self.read(profile)
         prior = json.loads(raw) if raw else {}
         previous = set(prior.get("files", []))
@@ -180,7 +212,7 @@ class OnboardingFiles:
                     require(re.fullmatch("[0-9a-f]{64}", key), "invalid_profile", "Check private profile")
                     record = self.read(self.root / "owners" / key)
                     kind = json.loads(record).get("kind") if record else None
-                    if kind not in {"skill", "reference", "instructions", "configuration"}:
+                    if kind not in {"skill", "reference", "instructions", "configuration", "agent"}:
                         keys.add(key)
         # No migration-only writes for existing installations.
         data = {"files": sorted(keys)}
@@ -215,6 +247,8 @@ class OnboardingFiles:
         self.last_digest = None
         self.record = {"run_id": run_id, "plan_digest": plan_digest, "binding": self.binding,
                        "files": [], "intent": self.changes(), "status": "partial"}
+        if any(row["kind"] == "agent" for row in self.record["intent"]):
+            self.record["agent_binding"] = self.agent_binding
         self._save()
         return run_id
 
@@ -253,6 +287,9 @@ class OnboardingFiles:
             _write(self.receipt.parent / item["backup"], original, None)
 
         def prepare(physical):
+            self._authorize(change["kind"])
+            if change["kind"] == "agent" and original is not None:
+                require(self.owned(path, kind="agent"), "module_file_conflict", "Keep local edits")
             require(physical or change["after"] is None, "onboarding_identity_missing", "Use local storage")
             item["physical"] = physical
             self.record["files"].append(item)
@@ -261,15 +298,15 @@ class OnboardingFiles:
         if change["after"] is None:
             prepare(None)
             require(((private and change["kind"] in {"skill", "reference"}) or
-                     (not private and change["kind"] == "agent" and self._owner(path).name not in self._shared()))
-                    and self.owned(path)
-                    and json.loads(owner)["binding"] == self.binding
+                     (not private and change["kind"] == "agent"))
+                    and self.owned(path, kind=change["kind"])
+                    and json.loads(owner)["binding"] == self._binding(change["kind"])
                     and digest(read_file(path)) == change["before"], "onboarding_changed", "Keep edits")
             (private_path(path) if private else checked(path)).unlink()
         else:
             _write(path, self.targets[path][0], change["before"], staged=prepare, private=private)
         _write(self._owner(path), _json({"run": self.record["run_id"], "after": change["after"],
-                                         "kind": change["kind"], "binding": self.binding,
+                                         "kind": change["kind"], "binding": self._binding(change["kind"]),
                                          "physical": item["physical"]}),
                digest(owner))
         item["written"] = True
@@ -279,7 +316,7 @@ class OnboardingFiles:
         self.record["status"] = status
         self._save()
 
-    def rollback(self, run_id, *, reconcile=False, preview=None):
+    def rollback(self, run_id, *, reconcile=False, preview=None, validate_restore=None):
         self.receipt = self._receipt(run_id)
         raw = read_file(self.receipt)
         require(raw, "onboarding_run_missing", "Select the original runtime and run")
@@ -287,6 +324,26 @@ class OnboardingFiles:
         self.record = json.loads(raw)
         require(self.record["binding"] == self.binding and self.record["run_id"] == run_id,
                 "onboarding_run_mismatch", "Select the original profile, configuration and workspace")
+        if "agent_binding" in self.record:
+            require(self.record["agent_binding"] == self.agent_binding, "onboarding_run_mismatch",
+                    "Restore the original physical project")
+        with self.publication(self.record["files"] if preview is None else ()):
+            if validate_restore and preview is None:
+                selections, agents = {}, set()
+                for index, item in enumerate(self.record["files"]):
+                    if item.get("restored"):
+                        continue
+                    if item["kind"] == "agent" and item["before"] is not None:
+                        agents.add(Path(item["path"]))
+                    if item["kind"] == "selection" and item["before"] is not None:
+                        data = read_file(self.receipt.parent / str(index))
+                        require(digest(data) == item["before"], "backup_changed", "Check private backup")
+                        selections[Path(item["path"])] = data
+                if selections or agents:
+                    validate_restore(selections, agents)
+            return self._restore(run_id, reconcile, preview)
+
+    def _restore(self, run_id, reconcile, preview):
         conflicts, restored = [], []
         shared = self._shared()
         items = reversed(list(enumerate(self.record["files"])))
@@ -301,7 +358,7 @@ class OnboardingFiles:
                 owner = self._owner(path)
                 prior = read_file(owner)
                 expected = {"run": run_id, "after": item["after"],
-                            "kind": item["kind"], "binding": self.binding}
+                            "kind": item["kind"], "binding": self._binding(item["kind"])}
                 ownership = json.loads(prior) if prior else {}
                 content = read_file(path)
                 current = digest(content)
@@ -312,7 +369,7 @@ class OnboardingFiles:
                 ours = expected.items() <= ownership.items()
                 previous = item["previous"]
                 restores_shared = (previous and previous["after"] == item["before"]
-                                   and (previous["binding"] != self.binding or
+                                   and (previous["binding"] != self._binding(item["kind"]) or
                                         reconcile and item["kind"] in {"skill", "reference"}
                                         and previous["kind"] == item["kind"]))
                 # Undoing a repair can leave an originally absent file absent
@@ -326,7 +383,7 @@ class OnboardingFiles:
                 if resumed:
                     if item.get("restoring") and "restored_physical" in item:
                         require(physical == item["restored_physical"], "onboarding_changed", "Keep edits")
-                elif ((owner.name in shared and not restores_shared)
+                elif ((item["kind"] != "agent" and owner.name in shared and not restores_shared)
                       or (not scoped and current != item["after"]) or ours and physical != ownership["physical"]
                       or not ours and (item["written"] or physical != item["physical"])):
                     conflicts.append(str(path))
@@ -348,6 +405,7 @@ class OnboardingFiles:
                     item["restored_digest"] = digest(backup)
 
                     def restoring(identity, item=item):
+                        self._authorize(item["kind"])
                         item.update(restoring=True, restored_physical=identity)
                         self._save()
 

@@ -49,12 +49,13 @@ def select(svc, case, home):
         assert result["status"] in {"applied", "unchanged"}
         return result
 
-    if case in ("private", "large"):
+    if case in ("disabled", "private", "large"):
         root = synthetic(home / "large") if case == "large" else EXAMPLE
         inspected = publish("import", source=root)["inspection"]
         name = inspected["manifest"]["id"]
         publish("approve", module=name, digest=inspected["digest"])
-        publish("enable", profile="custom", selectors=[name])
+        if case != "disabled":
+            publish("enable", profile="custom", selectors=[name])
     elif case == "partial":
         publish("enable", profile="custom", selectors=["aag-agents/aag-reviewer",
                                                        "aag-workflows/feature", "aag-prompts/prepare-implementation"])
@@ -123,7 +124,8 @@ async def measure(options, groups, case, bound):
         timed = perf_counter_ns()
         listed = (await client.call(tool, route)).structuredContent
         data = listed["result"] if ecosystem else listed
-        events.update(metadata_bytes=size(data), enabled=data["total"],
+        events.update(metadata_bytes=size(data), enabled=data["total"], source=data["source"],
+                      metadata_reads=len(reads), metadata_bytes_read=sum(n for _, _, n in reads),
                       list_modules_ns=perf_counter_ns() - timed)
         assert all(kind == "module_manifest" for kind, _, _ in reads)
         key = {"large": "agent-0", "private": "java-review"}.get(case, "aag-reviewer")
@@ -138,6 +140,8 @@ async def measure(options, groups, case, bound):
                 report = reply.structuredContent
                 body = (report["result"] if ecosystem else report)["body"]
                 assert body["id"] == key
+                events[step + "_reads"] = len(reads) - previous
+                events[step + "_bytes_read"] = sum(n for _, _, n in reads[previous:])
                 bodies = [name for kind, name, _ in reads[previous:] if kind == "module_resource"]
                 assert bodies == [key + ".json"]
                 delivered.append(size(body))
@@ -149,21 +153,28 @@ async def measure(options, groups, case, bound):
         return events
 
 
-async def matrix(ecosystems=(False, True), profiles=("essential", "partial", "engineering", "private", "large")):
+PROFILES = ("essential", "disabled", "partial", "engineering", "private", "large")
+
+
+async def matrix(ecosystems=(False, True), profiles=PROFILES):
     results = []
-    with TemporaryDirectory(prefix="aag-modules-") as tmp:
-        for eco in ecosystems:
-            groups = ["parallel", "modules"] + (["ecosystem"] if eco else [])
-            root = Path(tmp).resolve() / str(eco)
-            paths, options, _ = prepare(root, 1, capabilities=groups, ecosystem=eco)
-            svc = GovernanceService(paths[0], root / "runtime", root / "operator.toml")
-            for case in profiles:
+    for eco in ecosystems:
+        groups = ["parallel", "modules"] + (["ecosystem"] if eco else [])
+        for case in profiles:
+            # A fresh runtime includes its own operator, receipts, approvals and workspace.
+            # Both servers read the same immutable starting selection for this case.
+            with TemporaryDirectory(prefix="aag-modules-") as tmp:
+                root = Path(tmp).resolve() / "case"
+                start = perf_counter_ns()
+                paths, options, _ = prepare(root, 1, capabilities=groups, ecosystem=eco)
+                svc = GovernanceService(paths[0], root / "runtime", root / "operator.toml")
+                fixture = perf_counter_ns() - start
                 start = perf_counter_ns()
                 select(svc, case, root)
                 setup = perf_counter_ns() - start
                 for bound in (False, True):
                     row = await measure(options, groups, case, bound)
-                    results.append(dict(row, setup_ns=setup))
+                    results.append(dict(row, fixture_ns=fixture, setup_ns=setup))
     return {"mode": "in_process_fastmcp", "cases": results, "provider_telemetry": None}
 
 
