@@ -95,7 +95,7 @@ def instructions(tools: set[str], *, bound=False, skill_scope: str | None = None
         parts.append("Parallel work requires the explicit window and work_context. Open the exact worktree "
                      "in a separate window before native edits unless the host destination is proven.")
     if "work_context" in tools and not skill_scope:
-        parts.append('Call work_context with request (schema_version "1", action list), then status with '
+        parts.append('For demands call work_context with request (schema_version "1", action list), then status with '
                      'a returned work_id. Empty is valid. Never create to probe or use a shell to guess inputs. '
                      'Stop on ambiguity or a second conflict. Never guess sessions or use the main checkout for edits. '
                      'Follow targets[].next. Acquire only on next=claim. On next=continue verify scope and '
@@ -391,7 +391,7 @@ def create_server(
         description = handler.__doc__
         if bound is not None:
             if project:
-                description += " Required: work_context returned by inventory or status."
+                description += " Required: work_context from inventory or status."
             elif handler.__name__ in {"workspace_inventory", "workspace_roots", "work_context"}:
                 description += " Omit window to use the bound window. Other windows are rejected."
         if handler.__name__ == "work_context":
@@ -413,7 +413,7 @@ def create_server(
 
     @ecosystem_tool
     def work_context(request: dict[str, Any]) -> dict[str, Any]:
-        """Start with list. Empty means no demands. For status use a returned work_id.
+        """List demands or check status. Start with list. Empty is valid. Use a returned work_id for status.
         Include your session_ref for worktree contexts. Never create to probe.
         Check one project_ref with readiness or include it in status before editing.
         """
@@ -457,10 +457,10 @@ def create_server(
         observe: Literal["off", "auto", "force"] = "off",
         modules: bool = False, target: str | None = None,
     ) -> dict[str, Any]:
-        """List admitted contexts. linked=false means main checkout, independent of admission.
+        """List admitted projects and contexts. linked=false means main checkout, independent of admission.
         Observe auto/force adds read-only changes (force bypasses cache).
-        Only when observing, request modules or supply a trusted absolute target path as a hint.
-        Legacy refresh can publish changes and requires observe=off.
+        Only observations accept modules or a trusted absolute target path hint.
+        refresh can publish changes and requires observe=off.
         """
         if (refresh and observe != "off") or (observe == "off" and (modules or target is not None)):
             raise GovernanceError("invalid_observation", "Observe separately from refresh")
@@ -497,38 +497,38 @@ def create_server(
     def plan_list(project_ref: str, query: str = "",
                   limit: Annotated[int, Field(strict=True, ge=1, le=50)] = 10,
                   after: str | None = None) -> dict[str, Any]:
-        """Find latest plan revisions by ID or objective. Continue with next_after."""
+        """Find latest project plans by ID or objective. Continue with next_after."""
         return invoke(project_ref, lambda svc: svc.plan_list(query, limit, after))
 
     @project_tool
     def pending(project_ref: str, limit: Annotated[int, Field(strict=True, ge=1, le=50)] = 10) -> dict[str, Any]:
-        """List pending work. Empty is valid. Revalidate validity=historical evidence before acting."""
+        """List pending project items. Empty is valid. Revalidate validity=historical evidence before acting."""
         return invoke(project_ref, lambda svc: svc.pending(limit))
 
     @project_tool
     def prepare(project_ref: str, request: dict[str, Any]) -> dict[str, Any]:
-        """Prepare an explicit operation; a prepared run does not imply authorization."""
+        """Save an operation request for policy review. No approval granted."""
         return invoke(project_ref, lambda svc: svc.prepare(request))
 
     @project_tool
     def run_status(project_ref: str, run_id: str, view: Literal["full", "compact"] = "full") -> dict[str, Any]:
-        """Inspect a service-owned run and its observed lifecycle and evidence."""
+        """Read operation state and evidence by run_id."""
         return invoke(project_ref, lambda svc: svc.status(run_id) if view == "full"
                       else svc.status(run_id, view=view))
 
     @project_tool
     def execute(project_ref: str, run_id: str) -> dict[str, Any]:
-        """Execute an existing governed run; the shared service rechecks authorization."""
+        """Execute a prepared operation by run_id after rechecking authorization."""
         return invoke(project_ref, lambda svc: svc.execute(run_id))
 
     @project_tool
     def reconcile(project_ref: str, run_id: str) -> dict[str, Any]:
-        """Ask the shared service to reconcile using observed evidence, without re-execution."""
+        """Reconcile an uncertain operation by run_id using evidence without re-execution."""
         return invoke(project_ref, lambda svc: svc.reconcile(run_id))
 
     @project_tool
     def consultation_prepare(project_ref: str, request: dict[str, Any]) -> dict[str, Any]:
-        """Prepare a question and external source scope; this does not grant authorization."""
+        """Save an external knowledge query and source scope. Approval is separate."""
         return invoke(project_ref, lambda svc: svc.prepare_consultation(request))
 
     @project_tool
