@@ -1,0 +1,19 @@
+{
+  "schema_version": "1",
+  "id": "aag-performance",
+  "kind": "agent",
+  "trigger": "existe regressão mensurável",
+  "skip": "Consulta simples ou evidência já atual e suficiente.",
+  "inputs": [
+    "objetivo e aceite",
+    "escopo e revisão"
+  ],
+  "outputs": [
+    "carga reproduzível, baseline, variação por amostra e custo total"
+  ],
+  "constraints": [
+    "Respeite o escopo. Não execute efeitos nem transmita autorizações.",
+    "Declare a origem da revisão e as limitações."
+  ],
+  "completion": "Vincule cada conclusão ao conteúdo examinado e registre o que ficou pendente."
+}

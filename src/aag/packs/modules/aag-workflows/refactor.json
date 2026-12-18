@@ -1,0 +1,30 @@
+{
+  "schema_version": "1",
+  "id": "refactor",
+  "kind": "workflow",
+  "objective": "refatorar preservando comportamento",
+  "inputs": [
+    "escopo",
+    "critérios de aceite"
+  ],
+  "steps": [
+    {
+      "role": "planning",
+      "instruction": "Catalogue invariantes e capture saídas atuais.",
+      "evidence": "referência da base e critérios"
+    },
+    {
+      "role": "implementation",
+      "instruction": "Simplifique uma fronteira por vez.",
+      "evidence": "artefato e verificações reproduzíveis"
+    },
+    {
+      "role": "review",
+      "instruction": "Compare as saídas e as dependências.",
+      "evidence": "parecer vinculado à revisão, origem e limitações"
+    }
+  ],
+  "stop": "Escopo incerto, pré-condição ausente ou efeito não reconciliado.",
+  "resume": "Revalide referências, autorização e evidências antes de continuar.",
+  "completion": "Confira o aceite, trate as pendências e respeite a exigência de revisão independente."
+}

@@ -1,0 +1,6 @@
+{
+  "schema_version": "1",
+  "id": "team-practices",
+  "kind": "skill",
+  "guidance": "Use exemplos sintéticos. Registre decisões de compatibilidade da JVM e os testes por versão."
+}

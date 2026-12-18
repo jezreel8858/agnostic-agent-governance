@@ -1,0 +1,30 @@
+{
+  "schema_version": "1",
+  "id": "review",
+  "kind": "workflow",
+  "objective": "revisar código",
+  "inputs": [
+    "escopo",
+    "critérios de aceite"
+  ],
+  "steps": [
+    {
+      "role": "planning",
+      "instruction": "Identifique base, candidato e requisitos.",
+      "evidence": "referência da base e critérios"
+    },
+    {
+      "role": "implementation",
+      "instruction": "Reproduza cenários de risco sem alterar o alvo.",
+      "evidence": "artefato e verificações reproduzíveis"
+    },
+    {
+      "role": "review",
+      "instruction": "Classifique achados por gravidade e localização.",
+      "evidence": "parecer vinculado à revisão, origem e limitações"
+    }
+  ],
+  "stop": "Escopo incerto, pré-condição ausente ou efeito não reconciliado.",
+  "resume": "Revalide referências, autorização e evidências antes de continuar.",
+  "completion": "Confira o aceite, trate as pendências e respeite a exigência de revisão independente."
+}

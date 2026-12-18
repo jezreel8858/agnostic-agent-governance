@@ -1,0 +1,19 @@
+{
+  "schema_version": "1",
+  "id": "aag-architect",
+  "kind": "agent",
+  "trigger": "há acoplamento ou dependência nova",
+  "skip": "Consulta simples ou evidência já atual e suficiente.",
+  "inputs": [
+    "objetivo e aceite",
+    "escopo e revisão"
+  ],
+  "outputs": [
+    "diagrama das dependências e alternativa reversível"
+  ],
+  "constraints": [
+    "Respeite o escopo. Não execute efeitos nem transmita autorizações.",
+    "Declare a origem da revisão e as limitações."
+  ],
+  "completion": "Vincule cada conclusão ao conteúdo examinado e registre o que ficou pendente."
+}

@@ -121,6 +121,14 @@ provedor traduz o pedido delimitado e normaliza a resposta. Os dois são
 substituíveis de forma independente conforme o
 [ADR 0008](../architecture/decisions/0008-governed-knowledge-runtime.md).
 
+## Bibliotecas opcionais
+
+A composição do [ADR 0018](../architecture/decisions/0018-modular-capabilities.md)
+carrega orientação declarativa por recurso. A delegação reaproveita as
+observações de plano, contexto de trabalho e registros otimistas. O host
+decide quando e como invocar o participante. Só o operador local pode
+corroborar uma origem com o recibo de revisão do artefato exato.
+
 ## Orientação externa
 
 A CLI compõe `SkillImports` somente nas operações de biblioteca ou na seleção

@@ -1,0 +1,19 @@
+{
+  "schema_version": "1",
+  "id": "ci",
+  "kind": "prompt",
+  "description": "diagnosticar CI",
+  "purpose": "Localize a primeira falha causal e separe ruído de regressão.",
+  "scope": "Somente os alvos autorizados do projeto selecionado.",
+  "required": [
+    "project",
+    "objective"
+  ],
+  "optional": [
+    "branch",
+    "revision",
+    "constraints",
+    "acceptance"
+  ],
+  "completion": "passo de reprodução e teste discriminante"
+}

@@ -29,7 +29,7 @@ def is_read(tool: str, inputs: dict) -> bool:
     if tool == "workspace_inventory":
         return not inputs.get("refresh")
     return tool in {
-        "pending", "plan_list", "plan_status", "run_status", "task_status", "consultation_status",
+        "module_read", "pending", "plan_list", "plan_status", "run_status", "task_status", "consultation_status",
         "memory_query", "specification_query", "ecosystem_projects", "project_resolve", "ecosystem_plan_status",
     }
 

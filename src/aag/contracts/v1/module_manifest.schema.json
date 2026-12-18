@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:module-manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "id": {
+      "type": "string",
+      "maxLength": 48,
+      "pattern": "^[a-z][a-z0-9-]*$(?![\\s\\S])"
+    },
+    "version": {
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$(?![\\s\\S])"
+    },
+    "origin": {
+      "type": "string",
+      "maxLength": 192,
+      "pattern": "\\S"
+    },
+    "revision": {
+      "type": "string",
+      "maxLength": 96,
+      "pattern": "\\S"
+    },
+    "compatibility": {
+      "const": "aag-v1"
+    },
+    "resources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 48,
+            "pattern": "^[a-z][a-z0-9-]*$(?![\\s\\S])"
+          },
+          "kind": {
+            "enum": [
+              "agent",
+              "workflow",
+              "prompt",
+              "skill"
+            ]
+          },
+          "version": {
+            "type": "string",
+            "maxLength": 32,
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$(?![\\s\\S])"
+          },
+          "responsibility": {
+            "type": "string",
+            "maxLength": 156,
+            "pattern": "\\S"
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 48,
+              "pattern": "^[a-z][a-z0-9-]*$(?![\\s\\S])"
+            },
+            "minItems": 0,
+            "maxItems": 8,
+            "uniqueItems": true
+          },
+          "requires": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 48,
+              "pattern": "^[a-z][a-z0-9-]*$(?![\\s\\S])"
+            },
+            "minItems": 0,
+            "maxItems": 16,
+            "uniqueItems": true
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 48,
+              "pattern": "^[a-z][a-z0-9-]*$(?![\\s\\S])"
+            },
+            "minItems": 0,
+            "maxItems": 12,
+            "uniqueItems": true
+          },
+          "digest": {
+            "$ref": "urn:aag:contracts:v1:plan#/$defs/digest"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "version",
+          "responsibility",
+          "skills",
+          "requires",
+          "capabilities",
+          "digest"
+        ]
+      },
+      "minItems": 1,
+      "maxItems": 256,
+      "uniqueItems": true
+    }
+  },
+  "required": [
+    "schema_version",
+    "id",
+    "version",
+    "origin",
+    "revision",
+    "compatibility",
+    "resources"
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "schema_version": "1",
+  "id": "checkpoint",
+  "kind": "prompt",
+  "description": "preparar checkpoint",
+  "purpose": "Resuma o que foi verificado e o que precisa ser revalidado.",
+  "scope": "Somente os alvos autorizados do projeto selecionado.",
+  "required": [
+    "project",
+    "objective"
+  ],
+  "optional": [
+    "branch",
+    "revision",
+    "constraints",
+    "acceptance"
+  ],
+  "completion": "referências, pendências e próximo passo seguro"
+}

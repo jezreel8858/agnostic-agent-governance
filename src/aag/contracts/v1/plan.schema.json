@@ -45,6 +45,11 @@
       "items": {"type": "string", "minLength": 1, "maxLength": 512}
     },
     "digest": {"type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[0-9a-f]{64}$"},
+    "reviewRequirement": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "independence"],
+      "properties": {"schema_version": {"const": "1"}, "independence": {"const": "required"}}
+    },
     "task": {
       "type": "object", "additionalProperties": false,
       "required": ["task_id", "objective", "scope", "acceptance_criteria", "validation"],
@@ -55,6 +60,7 @@
         "depends_on": {"type": "array", "maxItems": 63, "uniqueItems": true, "items": {"$ref": "#/$defs/id"}},
         "acceptance_criteria": {"$ref": "#/$defs/criteria"},
         "validation": {"$ref": "#/$defs/criteria"},
+        "review_requirement": {"$ref": "#/$defs/reviewRequirement"},
         "review_required": {"type": "boolean"},
         "bounded_change": {
           "type": "object", "additionalProperties": false,

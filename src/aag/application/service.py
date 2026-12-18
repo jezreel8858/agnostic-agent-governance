@@ -207,7 +207,7 @@ def manage_installation(**options) -> dict:
 
 def operator_settings(paths: RuntimePaths, workspace: Path | None = None) -> dict:
     settings = read_settings(paths.config_file) if paths.config_selected else {}
-    if workspace is not None and {"mcp", "observability", "parallel"} & settings.keys():
+    if workspace is not None and {"mcp", "observability", "parallel", "modules", "review_confirmations"} & settings.keys():
         _require_operator_file(paths, workspace)
     return settings
 
@@ -503,6 +503,38 @@ def parallel_runtime(window="default", runtime_dir=None, config_file=None, *,
     return Parallel(windows, worktrees, portability, prerequisites)
 
 
+def module_library(workspace, paths, scope=None, *, files=None, settings=None):
+    from aag.adapters.hosts.agents import agent_profile
+    from aag.adapters.storage.modules import Library, installed
+    from aag.adapters.storage.onboarding import OnboardingFiles
+    from aag.adapters.storage.paths import private_path
+    from aag.application.modules import Modules
+    from aag.packs.modules import OFFICIAL
+
+    _check_runtime(workspace, paths)
+    private_path(paths.state / "modules")
+    config = str(paths.config_file)
+    personal = canonical_digest({"config": config, "scope": "user"})
+    local = canonical_digest({"config": config, "workspace": str(workspace),
+                              "identity": directory_id(workspace.stat())})
+    targets = {k: paths.state / "modules" / (v + ".json")
+               for k, v in (("project", local), ("user", personal))}
+    onboarding = files is not None
+    if files is None:
+        files = OnboardingFiles(paths.state, local if scope != "user" else personal, project=workspace)
+    if settings is None:
+        settings = operator_settings(paths, workspace)
+
+    def refresh():
+        require(onboarding or operator_settings(paths, workspace) == settings, "module_settings_changed",
+                "Reopen after operator settings change")
+
+    return Modules(workspace=workspace, files=files, scope=scope, paths=targets,
+                   official=OFFICIAL, installed=installed, acquire=Library, project=agent_profile,
+                   capabilities=set(groups(settings)), allowed=settings.get("modules", {}).get("allowed"),
+                   refresh=refresh)
+
+
 def onboard(options, *, probe=None):
     """Compose the local operator flow. No administrative entry is exposed by MCP."""
     from aag.adapters import onboarding as environment
@@ -538,7 +570,10 @@ def onboard(options, *, probe=None):
             return nullcontext()
         return skill_library(None, paths=paths).selection(selectors, snapshot=snapshot)
 
-    return Onboarding(options, files=files, paths=paths, windows=windows, selection=selection,
+    modules = None
+    if options.get("module_profile") or options.get("module"):
+        modules = module_library(anchor, paths, options["scope"], files=files, settings=settings)
+    return Onboarding(options, modules=modules, files=files, paths=paths, windows=windows, selection=selection,
                       inspect=partial(environment.inspect_environment, options, paths, raw),
                       readiness=partial(parallel_readiness, paths, settings),
                       project=project_host, inventory=environment.inventory_file, template=project_template,
@@ -591,6 +626,7 @@ class GovernanceService:
         self.store = RunStore(_database(self.workspace, self.paths), workspace=self.workspace)
         self.workspace_lock = WorkspaceLock(self.store.database.with_suffix(".sqlite3.lock"))
         self.work_guard = None
+        self.delegation_route = None
 
         observe = partial(observe_manifest, self.workspace)
         self._consultations = Consultations(
@@ -622,7 +658,8 @@ class GovernanceService:
             store=self.store, operations=self._operations, task_status=self._tasks.status,
             task_risk=self.task_risk, task_reuse=views.verification_reuse,
             document_current=self.documents.reference_current,
-            namespace=canonical_digest(namespace),
+            namespace=canonical_digest(namespace), confirmations=self.review_confirmations,
+            checkout=self.checkout_reference,
         )
 
     @property
@@ -659,9 +696,16 @@ class GovernanceService:
             return views.run_summary(self.store.get(run_id))
         return self._operations.status(run_id)
 
+    def review_confirmations(self):
+        settings = operator_settings(self.paths, self.workspace)
+        if settings.get("review_confirmations"):
+            from aag.adapters.storage.paths import private_path
+            private_path(self.paths.config_file)
+        return settings.get("review_confirmations", {})
+
     def pending(self, limit: int = 10) -> dict:
         check_page(limit)
-        items = self.store.pending(limit + 1)
+        items = self.store.pending(limit + 1, confirmations=self.review_confirmations)
         return validate("pending", {
             "schema_version": "1", "validity": "historical",
             "items": items[:limit], "has_more": len(items) > limit,
@@ -735,6 +779,38 @@ class GovernanceService:
     @_writer
     def record_plan(self, record: dict) -> dict:
         return self._plans.record(record)
+
+    def checkout_reference(self):
+        from aag.adapters.worktrees import inspect_checkout
+
+        try:
+            current = inspect_checkout(self.workspace, include_dirty=False)
+        except GovernanceError as exc:
+            if exc.code == "not_git_checkout":
+                return None
+            raise
+        return {k: current[k] for k in ("workspace_id", "branch", "head")}
+
+    def delegation(self):
+        from aag.application.delegation import Delegation
+        from aag.packs import load_manifest, read_pack_file
+
+        def route():
+            if self.work_guard:
+                self.work_guard("delegation_read", {})
+            return self.delegation_route
+
+        def skill(key):
+            paths = {s["id"]: s["path"] for s in load_manifest()["skills"]}
+            require(key in paths, "delegation_reference", "Use a canonical skill ID")
+            return read_pack_file(paths[key])
+
+        return Delegation(identity=self.store.evidence_scope, route=route, observe=self._plans.delegation_scope,
+                          checkout=self.checkout_reference, skill=skill, status=self.plan_status, record=self.record_plan,
+                          lock=self.workspace_lock)
+
+    def modules(self, scope=None):
+        return module_library(self.workspace, self.paths, scope)
 
     def plan_list(self, query: str = "", limit: int = 10, after: str | None = None) -> dict:
         return self._plans.list_plans(query, limit, after)

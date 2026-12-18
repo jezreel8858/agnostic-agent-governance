@@ -1,0 +1,19 @@
+{
+  "schema_version": "1",
+  "id": "impact",
+  "kind": "prompt",
+  "description": "analisar impacto",
+  "purpose": "Siga referências entre projetos autorizados.",
+  "scope": "Somente os alvos autorizados do projeto selecionado.",
+  "required": [
+    "project",
+    "objective"
+  ],
+  "optional": [
+    "branch",
+    "revision",
+    "constraints",
+    "acceptance"
+  ],
+  "completion": "consumidores, incompatibilidades e verificações por projeto"
+}

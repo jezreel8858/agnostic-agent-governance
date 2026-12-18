@@ -251,3 +251,12 @@ Para obter evidência atual, revise o estado presente e prepare uma nova
 proposta com aprovação explícita. A cobertura se limita aos inputs declarados. O ambiente
 inteiro e dependências implícitas não foram atestados. Nenhum resultado
 substitui a revalidação imediatamente anterior aos efeitos.
+
+## Enviar um recorte a outra sessão
+
+Use o [pedido de delegação](modules.md#preparar-e-retomar-um-recorte) e
+entregue o contexto mínimo. Mantenha credenciais, logs e reservas na sessão
+de origem. A nova sessão revalida o recorte no projeto correspondente.
+Uma geração vencida, mudança de HEAD, manifestação de novo conteúdo ou
+nova revisão de plano exige atualizar a referência. Se a tarefa exige
+independência, confira o detalhe do parecer mesmo quando o veredito for PASS.

@@ -119,7 +119,7 @@ class OnboardingFiles:
     def _private(self, path, kind):
         if kind in {"project", "descriptor"}:
             return False
-        if self.project and kind in {"skill", "reference", "instructions"}:
+        if self.project and kind in {"agent", "skill", "reference", "instructions"}:
             require(path.is_relative_to(self.project), "invalid_project_destination", "Check project scope")
             return False
         private_path(path)
@@ -153,7 +153,7 @@ class OnboardingFiles:
         owner = json.loads(record)
         return bool(self.read(path) is not None and owner["after"] == digest(self.read(path))
                     and owner["physical"] == directory_id(checked(path).lstat())
-                    and (owner["kind"] != "mcp" or owner["binding"] == self.binding))
+                    and (owner["kind"] not in {"agent", "mcp"} or owner["binding"] == self.binding))
 
     def track_profile(self, *, retain=False, unobserved_mcp=False, mcp_entry=None):
         self.mcp_entry = mcp_entry
@@ -260,10 +260,12 @@ class OnboardingFiles:
 
         if change["after"] is None:
             prepare(None)
-            require(private and change["kind"] in {"skill", "reference"} and self.owned(path)
+            require(((private and change["kind"] in {"skill", "reference"}) or
+                     (not private and change["kind"] == "agent" and self._owner(path).name not in self._shared()))
+                    and self.owned(path)
                     and json.loads(owner)["binding"] == self.binding
                     and digest(read_file(path)) == change["before"], "onboarding_changed", "Keep edits")
-            private_path(path).unlink()
+            (private_path(path) if private else checked(path)).unlink()
         else:
             _write(path, self.targets[path][0], change["before"], staged=prepare, private=private)
         _write(self._owner(path), _json({"run": self.record["run_id"], "after": change["after"],

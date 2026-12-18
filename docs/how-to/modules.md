@@ -1,0 +1,215 @@
+# Escolher módulos e delegar uma revisão
+
+Use uma instalação confiável com a [configuração do operador](../reference/configuration.md).
+Os exemplos funcionam no CMD e no Git Bash dentro do projeto selecionado.
+Também é possível indicar `--workspace DIRETORIO` antes do comando.
+Em ecossistema, informe `--ecosystem NOME --project REFERENCIA`.
+A CLI funciona sem instalar o extra MCP.
+
+## Começar com o necessário
+
+Peça a `initialize-aag` “mantenha o Essencial”, “quero só os roteiros neste
+projeto”, “quero um revisor para esta pasta” ou “use também os prompts da
+equipe”. O agente traduz a escolha, explica o que mudaria e apresenta a
+prévia. A operação de configuração cabe ao operador.
+
+| Perfil | Seletor | Recursos além das cinco skills |
+|---|---|---|
+| Essencial | `essential` | Nenhum. É o padrão sem configuração. |
+| Desenvolvimento | `development` | Oito roteiros. |
+| Especialistas | `specialists` | Nove agentes. |
+| Engenharia completa | `engineering` | Agentes, roteiros e onze prompts. |
+| Personalizado | `custom` | A lista explícita de módulos e recursos. |
+
+```text
+aag modules list
+aag modules inspect aag-workflows
+aag modules enable --scope project --module-profile development
+aag modules enable --scope project --module-profile development --confirm DIGEST
+aag modules inspect feature
+```
+
+Substitua `DIGEST` pelo `plan_digest` da prévia imediatamente anterior.
+Aplique esse mesmo procedimento a cada alteração abaixo. Guarde o
+`run_id` de cada aplicação. Uma prévia não concede autorização.
+Um perfil substitui a seleção. Sem perfil, habilitar acrescenta recursos.
+Confira os campos `source`, `affected`, `modules`, `missing`, `conflicts`
+e `changes`. Um erro interrompe o percurso e pede nova prévia.
+
+```text
+aag modules enable --scope user --module-profile specialists
+aag modules enable --scope project --module-profile custom aag-agents/aag-reviewer
+aag modules enable --scope project aag-workflows/feature aag-prompts/prepare-implementation
+aag modules inspect prepare-implementation --param project=demo --param "objective=Corrigir a soma"
+aag modules disable --scope project aag-agents
+```
+
+Copie o campo `text` da resposta JSON. Os parâmetros são dados JSON
+literais. Não inclua segredos. Um roteiro de release termina antes da
+publicação. Os workflows executáveis continuam sendo os do pack canônico,
+com o percurso explícito de `bounded-change`.
+
+## Usar um especialista
+
+```text
+aag modules enable --scope project --host codex aag-agents/aag-reviewer
+aag modules doctor
+aag modules enable --scope project --portable aag-agents/aag-reviewer
+```
+
+A primeira prévia mostra o arquivo de descoberta. Repita `--host` para
+a lista desejada. Os três destinos Copilot compartilham um arquivo.
+`--portable` retira as projeções gerenciadas e conserva a orientação.
+O perfil faz referência ao recurso e à seleção. Confira o digest antes
+de entregar a orientação. Um arquivo editado ou de outra origem causa
+conflito. Preserve a edição e reconcilie o conteúdo antes de aplicar.
+O `render` continua gerando seu revisor legado em um bundle separado.
+
+Uma consulta de demandas dispensa especialista. Para revisão delimitada,
+escolha o perfil no [host](../reference/host-compatibility.md), confira
+o que ele descobriu e forneça somente os alvos e o recorte pertinentes.
+Se a delegação estiver desabilitada ou ausente, leia `aag modules inspect
+aag-reviewer` na sessão principal ou encaminhe o mesmo artefato a outra
+sessão. Autorrevisão continua sendo autorrevisão.
+
+## Importar uma biblioteca privada
+
+Copie a [biblioteca de exemplo](../../examples/modules/team-java/manifest.json)
+com seus quatro arquivos JSON para um diretório local sob controle do
+operador. Mantenha uma pasta por revisão. A aquisição começa na cópia
+autorizada. Use um caminho absoluto da máquina no lugar de `D:/bibliotecas/v1`.
+
+```text
+aag modules import --scope project --source D:/bibliotecas/v1
+aag modules import --scope project --source D:/bibliotecas/v1 --confirm DIGEST_DA_PREVIA
+aag modules approve --scope project team-java --digest DIGEST_DO_INDICE
+aag modules approve --scope project team-java --digest DIGEST_DO_INDICE --confirm NOVA_PREVIA
+aag modules enable --scope project team-java/java-architecture
+aag modules inspect java-architecture --param project=demo --param "objective=Revisar dependências"
+aag modules enable --scope project team-java/java-review --replace aag-agents/aag-reviewer
+aag modules enable --scope project team-java/hotfix team-java/team-practices
+```
+
+Inspecione `inspection.manifest`, `inspection.bodies` e `inspection.digest`.
+Confira manualmente procedência e revisão. O exemplo tem um revisor
+Java, roteiro de correção em produção, prompt de arquitetura e orientação
+corporativa. A skill da equipe é consultiva e acessível por ID. Não
+substitui uma das cinco skills do pack.
+
+A raiz contém apenas `manifest.json` e `ID.json` para cada recurso.
+O digest de cada arquivo é o SHA-256 dos bytes exatos, inclusive quebras
+de linha. O índice referencia dependências locais por ID e skills
+canônicas por nome. Uma mudança exige recalcular os hashes e revisar
+o novo índice. Instruções maliciosas podem parecer texto legítimo.
+Interrompa a consulta se tentarem expandir o escopo, solicitar segredos
+ou alterar a política.
+
+```text
+aag modules update --scope project --source D:/bibliotecas/v2
+aag modules disable --scope project team-java
+aag modules revoke --scope project team-java
+aag modules remove --scope project team-java
+```
+
+A atualização desativa a versão anterior nesse escopo e aguarda nova
+aprovação e seleção. A revogação cancela a aprovação. A remoção retira
+o registro local, preservando a origem e os recibos. Uma seleção pessoal
+herdada depende de sua aprovação original. Uma aprovação explícita no
+projeto tem seu próprio ciclo de revogação.
+
+## Preparar e retomar um recorte
+
+Registre uma implementação com `plan record` antes de pedir revisão de
+uma tarefa registrada. Use o escopo exato. Para uma investigação avulsa,
+omita `plan`. Salve um pedido JSON fora do checkout e sem credenciais.
+
+```json
+{
+  "schema_version": "1",
+  "request_id": "r1",
+  "role": "review",
+  "objective": "Verificar o contrato da função",
+  "scope": ["answer.txt"],
+  "constraints": ["Somente leitura"],
+  "acceptance": ["Dobrar qualquer inteiro"],
+  "skills": ["code-review"],
+  "limitations": [],
+  "plan": {"plan_id": "answer", "plan_revision": 1, "task_id": "fix"}
+}
+```
+
+```text
+aag delegation prepare pedido.json > contexto.json
+aag delegation verify contexto.json
+aag delegation read contexto.json skill/code-review
+aag delegation read contexto.json decision/0
+aag delegation read contexto.json record/fact-0
+aag delegation consolidate contexto.json resposta.json outra.json
+aag delegation record contexto.json resposta.json
+```
+
+Use arquivos novos em pasta privada. Em worktree, prefixe as chamadas
+com `--work-context CONTEXTO_LOCAL` obtido pelo participante na janela.
+Cada participante usa sua própria sessão. O emissor entrega apenas o
+artefato, as referências e, se necessário, os recortes com digest.
+No ecossistema, extraia o campo `result` do envelope no projeto correto.
+O destinatário sem MCP usa a CLI ou recebe o recorte portátil conferido.
+Sem o mesmo estado local, a validação de atualidade cabe ao emissor.
+Na ausência de evidência, devolva `partial` com a limitação.
+
+O resultado segue o [contrato](../../src/aag/contracts/v1/delegation_result.schema.json).
+Copie a identidade da solicitação, contexto, escopo, digest, tarefa,
+implementação e HEAD aplicáveis. Informe achados com caminho, linha e
+gravidade. Cite em `evidence` o ID da implementação examinada. Registre
+testes e limites. A consolidação preserva respostas divergentes. O
+participante principal com autorização de escrita registra a resposta
+escolhida pelo mesmo CAS de `plan_record`. Uma entrega parcial ou
+cancelada deixa pendência. Um ID repetido com bytes divergentes falha.
+
+## Exigir e conferir revisão independente
+
+Inclua na tarefa do plano `"review_requirement": {"schema_version":"1",
+"independence":"required"}`. A exigência acompanha a revisão imutável e
+sobrevive à transferência. O campo legado `review_required` conserva
+a semântica anterior. Consulte o detalhe do registro de revisão. Confira
+`review_provenance.current`, `verdict`, `origin`, `independence` e
+`review_digest`. Um PASS apenas declarado continua pendente.
+
+Somente o operador pode confirmar após verificar um recibo externo
+confiável, emitido fora do controle do implementador, que identifique a
+invocação ou sessão distinta, o trabalho de revisão efetivamente realizado,
+o escopo, a implementação exata e o parecer. Confira o vínculo com os
+arquivos, testes, achados e limitações. Guarde o recibo fora do projeto.
+Sem essa prova, mantenha a exigência pendente. Com ela, registre
+manualmente no TOML privado a chave de 64 caracteres do parecer atual
+e o identificador local do recibo. Exemplo sintético abaixo.
+
+```toml
+[review_confirmations]
+"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" = "recibo-42"
+```
+
+Reconecte e confira o detalhe. Remova a entrada para revogar a decisão.
+A indicação `operator_confirmed` descreve a decisão humana. AAG não
+autentica pessoas ou modelos. Autorrevisão e origem não especificada
+não podem ser corroboradas dessa forma. As visões v1 continuam indicando
+`unverified` para verificação automática. O estado derivado leva a decisão
+local em conta. Um novo registro de implementação exige outro parecer.
+
+## Diagnosticar e reverter
+
+- Em `module_changed`, restaure os bytes revisados ou inspecione a nova
+  versão. Em `module_selection_changed`, obtenha nova lista na conexão atual.
+- Em `delegation_stale` ou `inventory_conflict`, confira a janela, projeto,
+  geração, branch, HEAD e versão do plano. Prepare novo recorte. Verifique
+  os efeitos incertos antes de repetir qualquer ação.
+- Para retirar as bibliotecas ativas, use `aag modules enable --scope project
+  --module-profile essential` e confirme a prévia. As aprovações privadas
+  continuam disponíveis até revogação ou remoção.
+- Para desfazer uma alteração use `aag modules rollback --scope project
+  --run-id ID`, confira os destinos e repita com `--confirm DIGEST`.
+  Reverta em ordem inversa. Use `onboard rollback` para alterações feitas
+  por onboarding. Não substitua arquivos modificados para forçar reversão.
+
+Veja o [ADR 0018](../architecture/decisions/0018-modular-capabilities.md)
+e o [protocolo de pilotos](collaboration-pilots.md).

@@ -861,3 +861,34 @@ O resultado local associa tentativa, pedido, autorização e evidência. O campo
 `verification.kind` identifica o que foi observado: conteúdo de arquivo,
 hash, comando nomeado ou relato do operador. A evidência deve ser interpretada
 nesse limite. Veja [fronteiras de confiança](../explanation/trust-boundaries.md).
+
+## Bibliotecas, delegação e procedência
+
+Os [schemas v1](../../src/aag/contracts/v1/) são fechados e resolvidos no pacote.
+
+| Contrato | Significado |
+|---|---|
+| `module_manifest`, `module_resource` | Índice de até 256 recursos com versão, origem, revisão, compatibilidade, SHA-256, capacidades e dependências. Raiz plana com índice de até 256 KiB e corpo de até 16 KiB. |
+| `delegation_request` | Papel, objetivo, aceite, restrições, limitações, até 32 arquivos e três skills. Plano e tarefa são opcionais em conjunto. Até 12 KiB. |
+| `delegation_context` | Até 24 KiB com digest canônico dos demais campos, projeto físico, política, escopo, referência Git quando disponível e handoff aplicável. |
+| `delegation_result` | Até 12 KiB de retorno consultivo com referências, origem declarada, escopo, testes e achados. `runtime_observation` fica reservado a verificações de identidade pelo runtime. |
+| `review_requirement` | Requisito opcional e versionado da tarefa. Faz parte do digest do plano. |
+| `review_provenance` | Origem, confirmação explícita, validade, veredito, identidade examinada e digest do registro. Disponível no detalhe da revisão. |
+
+A extensão opcional `delegation` de `plan_record` mantém identidade e
+digest da resposta. O relato do emissor, inclusive `host_observation`,
+não é autenticação. O CAS continua usando `expected_version` e `record_id`.
+`plan_resume` e `plan_guidance` preservam o valor v1 `unverified`.
+O novo requisito se reflete no estado `review_pending`, nos pré-requisitos
+locais e entre projetos e na retomada. `pending` indica referências históricas.
+Revalide o conteúdo com `plan_status` antes de agir. Transferir um plano
+preserva o requisito e descarta observações e decisões locais.
+
+`module_read()` lista até 32 entradas. Use `next_offset` em `offset` junto
+de `selection_id` igual ao valor retornado em `selection`. Para obter um
+corpo, envie esse ID da seleção e `resource`. Para um prompt inclua
+`parameters`. Outra forma de leitura recebe `context` e um `detail`
+opcional de delegação. Uma conexão ou rota diferente exige nova seleção.
+O catálogo MCP permanece estável. A API de prompts nativa exigiria
+descoberta e atualização adicionais por cliente. A CLI e a consulta
+única bastam para visualização e cópia sem pressupor esse suporte.

@@ -1,0 +1,19 @@
+{
+  "schema_version": "1",
+  "id": "plan-review",
+  "kind": "prompt",
+  "description": "revisar plano",
+  "purpose": "Confronte decisões com requisitos e viabilidade.",
+  "scope": "Somente os alvos autorizados do projeto selecionado.",
+  "required": [
+    "project",
+    "objective"
+  ],
+  "optional": [
+    "branch",
+    "revision",
+    "constraints",
+    "acceptance"
+  ],
+  "completion": "riscos, critérios ausentes e bloqueios"
+}

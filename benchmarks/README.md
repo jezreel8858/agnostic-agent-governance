@@ -1156,3 +1156,124 @@ Para avaliar comportamento, use os campos `setup`, `prompt`, `expected` e
 Preencha o [instrumento de coleta](pilot-result.json) somente com observações
 reais. Custos, uso de modelos, qualidade, retrabalho e homologação nas IDEs
 continuam pendentes dessa campanha.
+
+## AAG-32 — bibliotecas e delegação
+
+Campanha em Windows x64, Python 3.12.4, SDK MCP 1.30.0. Base
+`53992f98993cb1fe0aae7577f6fdee34ac55d53c`. Candidato em desenvolvimento,
+impressão digital do código Python iniciada por `404b3e6631b6` no ensaio
+stdio. As verificações posteriores de propriedade de perfis e importação
+não participaram dessa medição. Uma amostra por configuração, processos
+locais concorrentes. Não use as latências para afirmar ganho estatístico.
+
+```text
+python -B -m benchmarks.startup --projects 1 --samples 1 --warmup 0 --revision working-tree
+python -B -m benchmarks.context_matrix --smoke
+python -B -m benchmarks.progressive --samples 1 --revision working-tree
+python -B -m benchmarks.modules
+python -B -m benchmarks.delegation
+```
+
+Para comparar revisões, selecione a árvore com `PYTHONPATH` conforme os
+exemplos de partida. Não edite o código durante a amostragem. A matriz
+do CI guarda os JSON de módulos e delegação junto dos demais relatórios.
+
+### Base e candidato
+
+Partida com um projeto e os grupos parallel e operations. Em ordem
+sequencial, o tempo até inventário passou de 7.768 para 6.468 ms e até
+pending de 8.185 para 6.954 ms. Em ordem concorrente, de 7.921 para
+6.971 ms e de 8.871 para 7.313 ms, respectivamente.
+
+O smoke da #26 cruza individual e ecossistema, vinculado e não vinculado.
+A lista de capacidades em cada perfil foi a mesma nas duas revisões.
+O perfil chamado full nessa comparação é o conjunto anterior à #32.
+Ele inclui colaboração e não ativa a nova leitura.
+
+| Perfil | Bytes de schemas na base | Bytes no candidato | Chamadas por sessão |
+|---|---:|---:|---:|
+| parallel | 4.938–5.765 | 4.938–5.765 | 5 |
+| operations | 11.102–12.552 | 11.102–12.552 | 9 |
+| full | 36.736–41.459 | 37.332–42.055 | 9 |
+
+As propriedades adicionais de plano e registro custaram 596 bytes em
+cada uma das quatro combinações com colaboração. O contrato precisa
+explicitar o requisito e o vínculo do retorno. O consumidor progressivo
+da #30 não entrega essas definições quando não usadas. Em 12 pares
+reais por stdio, dois projetos, uma repetição, 120 chamadas e 612
+leituras por modo em ambas as revisões, o volume MCP agregado passou
+de 372.537 para 374.921 bytes. A exposição agregada do consumidor
+completo passou de 289.725 para 292.109 bytes e a do progressivo ficou
+em 152.863 bytes. O consumidor experimental continua em benchmarks.
+
+### Seleção e leitura
+
+`benchmarks.modules` usa FastMCP em processo, o consumidor progressivo
+e um projeto descartável por topologia. Os grupos são parallel e modules,
+acrescidos de ecosystem na topologia correspondente. A sessão consulta
+duas vezes a lista de demandas, obtém o inventário, lê uma página de
+metadados e, se disponível, solicita duas vezes o mesmo especialista.
+O primeiro acesso não usa um contrato oculto. Os volumes incluem descoberta,
+argumentos, conteúdo textual e estruturado do SDK, sem framing de stdio.
+
+Com o mesmo destino, o perfil não alterou a primeira consulta. Foram
+6.577–7.539 bytes de catálogo, 208–402 de índice do consumidor e
+7.661–8.794 acumulados até a primeira lista. Nenhum arquivo dos módulos
+foi lido durante as duas consultas de demandas.
+
+| Perfil | Habilitados | Metadados da primeira página | Corpo por busca | Leituras JSON de módulos na sessão | Bytes acumulados |
+|---|---:|---:|---:|---:|---:|
+| Essencial | 0 | 364 | 0 | 0 | 10.402–11.890 |
+| Parcial | 3 | 1.269 | 537 | 7 | 19.027–21.509 |
+| Engenharia completa | 28 | 4.551 | 537 | 7 | 27.536–30.368 |
+| Privado | 4 | 1.080 | 527 | 5 | 18.504–20.968 |
+| Sintético | 195 | 4.459 | 523 | 5 | 27.298–30.154 |
+
+O Essencial fez quatro chamadas de ferramenta e os demais seis, além
+de uma listagem de catálogo. O catálogo sintético contém 15 agentes,
+30 roteiros, 100 prompts e 50 skills simultâneos. O primeiro desenho
+devolvia 25.227 bytes de metadados. A página de 32 itens e a escolha
+de um único corpo reduziram a entrega. O servidor ainda leu 141.262 bytes
+de módulos na sessão sintética para validar os índices e dois corpos.
+Não há cache persistente. A contagem de arquivos da tabela cobre somente
+índices e corpos da biblioteca, sem os acessos ao registro ou ao pack.
+
+Medianas em ms nas quatro topologias. A preparação inclui as prévias e
+aplicações de seleção, importação e aprovação aplicáveis.
+
+| Perfil | Preparação | Criar servidor | Primeira lista com descoberta | Lista aquecida | Metadados | Corpo frio / repetido |
+|---|---:|---:|---:|---:|---:|---:|
+| Essencial | 0 | 60 | 105 | 30 | 493 | — |
+| Parcial | 880 | 53 | 87 | 28 | 431 | 477 / 461 |
+| Engenharia completa | 936 | 59 | 98 | 30 | 518 | 448 / 447 |
+| Privado | 3.036 | 57 | 88 | 29 | 410 | 439 / 479 |
+| Sintético | 26.751 | 64 | 105 | 35 | 829 | 754 / 937 |
+
+Orçamentos determinísticos para essas fixtures no CI incluem zero
+leituras de módulos em demandas, zero corpos na lista, um corpo por
+busca sem dependências, primeira página abaixo de 8 KiB e corpo abaixo
+de 2 KiB. Os limites dão margem aos valores observados. Não há limite
+de tempo de parede no teste de regressão.
+
+### Comparação mecânica de delegação
+
+A tabela informa bytes de entrada da sessão principal / soma dos
+participantes. A fixture duplica as entradas ao delegar, mede o envelope
+e acrescenta o relato de volta ao principal. A resposta final fica
+separada em `output_bytes`. O gabarito alimenta uma resposta fixa
+para testar a serialização e o avaliador. Os tempos do relatório medem
+apenas trabalho local. A qualidade de um modelo continua desconhecida.
+
+| Tarefa | Individual | Subagente simulado | Outra sessão simulada |
+|---|---:|---:|---:|
+| Consulta simples | 295 / 295 | 456 / 822 | 454 / 818 |
+| Investigação de falha | 440 / 440 | 608 / 1.119 | 606 / 1.115 |
+| Revisão com defeitos conhecidos | 467 / 467 | 644 / 1.182 | 642 / 1.178 |
+| Impacto entre projetos | 537 / 537 | 723 / 1.331 | 721 / 1.327 |
+
+Prefira a consulta direta para listar demandas. Na falha, isole a
+primeira causa antes de enviar mais contexto. Para revisão e impacto,
+teste se evidência independente ou investigação paralela compensam o
+custo extra. A comparação de qualidade, tempo humano, erros, recuperação,
+tokens e créditos depende dos [pilotos reais](../docs/how-to/collaboration-pilots.md).
+Nenhum dos cinco hosts foi homologado nesta campanha.

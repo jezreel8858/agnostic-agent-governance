@@ -321,3 +321,11 @@ Para exercitar a tarefa `bounded-change`, siga o
 [roteiro Codex/Copilot JetBrains](bounded-change-host-pilot.md). Use a sessão
 principal em modo de agente com MCP habilitado. O perfil `aag-reviewer`
 fornecido pelo bundle é somente de revisão e não deve ser usado como executor.
+
+## Projetar um único especialista
+
+O bundle legado ainda gera `aag-reviewer`. Confira se o destino já existe
+antes de usar [modules enable](modules.md#usar-um-especialista). A instalação
+gerenciada recusa substituir arquivos alheios. A projeção nativa contém
+referência e digest. A orientação completa é consultada sob demanda.
+Use `--portable` para retirar os ponteiros instalados.

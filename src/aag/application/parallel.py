@@ -30,6 +30,8 @@ def _tree(work, request):
 
 
 def _reading(service, method, inputs):
+    if method == "delegation_read":
+        return True
     if method == "prepare":
         operation = inputs["request"]
     elif method == "execute":
@@ -215,6 +217,7 @@ class Parallel:
                 "inventory_conflict", "Request current work status")
         if "work_id" not in context:
             service = self.windows.local(snapshot, context["project_ref"])
+            service.delegation_route = dict(context)
 
             def planning_only(method, inputs):
                 require(method in {"record_plan", "register_plan"} or _reading(service, method, inputs),
@@ -232,6 +235,7 @@ class Parallel:
         require(context["revision"] == tree["revision"], "worktree_changed",
                 "Review the new commit and refresh work status")
         service = self._open(snapshot, tree)
+        service.delegation_route = {k: v for k, v in context.items() if k != "session_ref"}
 
         def guard(method, inputs):
             self.windows.check_config()

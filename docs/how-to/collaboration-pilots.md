@@ -140,3 +140,29 @@ fonte indicar o que mediu, em qual unidade e para qual intervalo. Use
 `null` para medidas ausentes. Compare pares equivalentes por caso e IDE,
 divulgue a quantidade de repetições, falhas e lacunas e separe tempo humano,
 startup, transporte e execução quando o instrumento permitir.
+
+## Comparar três modos de delegação
+
+Para cada destino da [matriz](../reference/host-compatibility.md), mantenha
+constantes modelo, versão, configuração, permissões e revisão do caso.
+Alterne a ordem de `principal`, `native_subagent` e `other_session` em
+pelo menos três repetições. Separe janela, projeto e sessão de cada
+participante. Registre indisponibilidade ou diferenças de configuração.
+Não use dados corporativos, contas ou créditos sem autorização.
+
+```text
+python -B -m benchmarks.delegation --template review --arm native_subagent --repeat 1
+python -B -m benchmarks.delegation --evaluate A.json B.json C.json
+```
+
+Repita para `list`, `failure`, `review` e `impact`. Entregue apenas
+`participant` em ambiente descartável, sem o módulo do avaliador.
+Preencha `observation` com identificadores e medições agregadas. Para
+delegação explícita ou automática guarde um recibo local da invocação.
+Confira quais ferramentas, skills e permissões estavam efetivamente
+disponíveis. Registre chamadas, releituras, retrabalho, intervenção,
+recuperação e efeitos indevidos. Inclua preparação, transporte e
+consolidação no intervalo total. Meça separadamente bytes entregues ao
+principal e ao conjunto de participantes. Deixe valores indisponíveis
+nulos. Tokens e créditos exigem recibo do provedor. Publique os resultados
+reais separadamente das fixtures, com limitações de comparabilidade.

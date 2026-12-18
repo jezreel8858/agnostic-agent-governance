@@ -92,6 +92,19 @@ Operações, tarefas e planos podem anotar `RunStore` sob `TYPE_CHECKING`. A com
 
 [O teste de arquitetura](../../tests/unit/test_architecture.py) resolve imports estáticos locais, relativos e de pacotes, confere a matriz também nas anotações e procura ciclos de execução. A biblioteca padrão é permitida fora do domínio. A análise de imports não demonstra ausência de I/O dinâmico nem isolamento de processos.
 
+## Módulos e delegação
+
+O [ADR 0018](decisions/0018-modular-capabilities.md) delimita as responsabilidades.
+
+| Local | Responsabilidade |
+|---|---|
+| `src/aag/packs/modules.py` e `src/aag/packs/modules/` | Índices oficiais fixados e corpos JSON. |
+| `src/aag/domain/modules.py` e `src/aag/domain/delegation.py` | Fechamento de dependências, substituição e correspondência de resultados. |
+| `src/aag/application/modules.py` e `src/aag/application/delegation.py` | Prévia, publicação, consultas e retomada. |
+| `src/aag/adapters/storage/modules.py` e `src/aag/adapters/hosts/agents.py` | Aquisição local e materialização de perfis. |
+| `src/aag/interfaces/modules.py`, `cli.py` e `mcp.py` | Tradução dos comandos e leitura opcional. |
+| `benchmarks/modules.py` e `benchmarks/delegation.py` | Catálogos, custos de contexto e ensaios separados de qualidade. |
+
 ## Fontes canônicas
 
 O [onboarding](decisions/0015-onboarding.md) entra por `interfaces/onboarding.py`.

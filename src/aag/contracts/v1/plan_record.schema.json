@@ -15,6 +15,19 @@
     "summary": {"$ref": "urn:aag:contracts:v1:plan#/$defs/text"},
     "declared_tests": {"$ref": "urn:aag:contracts:v1:plan#/$defs/notes"},
     "limitations": {"$ref": "urn:aag:contracts:v1:plan#/$defs/notes"},
+    "delegation": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "request_id", "context_digest", "result_digest", "source", "state", "evidence"],
+      "properties": {
+        "schema_version": {"const": "1"},
+        "request_id": {"$ref": "urn:aag:contracts:v1:plan#/$defs/id"},
+        "context_digest": {"$ref": "urn:aag:contracts:v1:plan#/$defs/digest"},
+        "result_digest": {"$ref": "urn:aag:contracts:v1:plan#/$defs/digest"},
+        "source": {"enum": ["agent_report", "host_observation", "unknown"]},
+        "state": {"enum": ["complete", "partial", "cancelled"]},
+        "evidence": {"type": "array", "maxItems": 8, "uniqueItems": true, "items": {"$ref": "urn:aag:contracts:v1:plan#/$defs/id"}}
+      }
+    },
     "git_revision": {"type": "string", "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$", "not": {"pattern": "\\s"}}
   },
   "oneOf": [

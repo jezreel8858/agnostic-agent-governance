@@ -72,3 +72,29 @@ Respect another choice without asking again. Advice grants no authority.
   `roots_coverage_unknown`. Stop on conflicts or unexpected composition.
   Changed selection or declined preview invalidates dependent approvals.
   Recompute the preview before any admission question.
+
+## Optional guidance
+
+Translate the user's choice into a preview. Start with “Do you want to keep
+the five essential skills, add development guides, add specialists, or
+choose individual resources?” Ask only when the choice is unresolved.
+Keep the host profile, scope and window unchanged.
+
+| Choice | Arguments for onboard plan and apply |
+|---|---|
+| Essential, recommended | Omit module flags on first setup. Use `--module-profile essential` for an explicit reset. |
+| Development guides | `--module-profile development` |
+| Specialists | `--module-profile specialists` |
+| Full engineering | `--module-profile engineering` |
+| Only the reviewer | `--module-profile custom --module aag-agents/aag-reviewer` |
+
+Repeat `--module` for a custom combination. Explain scope, the effective
+source, permissions, changes and rollback. Show the plan digest. Never
+change operator restrictions to make a choice work. A local operator
+confirms each write. Use `modules list` to check effective guidance.
+
+For a native reviewer, preview `modules enable --scope project --host HOST
+aag-agents/aag-reviewer` separately in the selected project. Preserve
+personal edits. Confirm discovery and invocation in the host. Otherwise
+use `modules inspect aag-reviewer` and carry a small verified artifact to
+another session. A favorable report cannot establish independence on its own.

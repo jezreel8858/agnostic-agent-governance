@@ -15,6 +15,10 @@ def add_commands(commands, hosts):
         child.add_argument("--host", required=True, choices=hosts)
         child.add_argument("--scope", choices=("user", "project"), default="user")
         child.add_argument("--profile", default="default")
+        if action not in {"windows", "rollback"}:
+            child.add_argument("--module-profile", choices=("essential", "development", "specialists",
+                                                           "engineering", "custom"))
+            child.add_argument("--module", action="append", metavar="MODULE[/RESOURCE]")
         child.add_argument("--window", default="default")
         for name in ("home", "user-home", "anchor", "inventory", "executable",
                      "skills-dir", "instructions-file", "mcp-file"):

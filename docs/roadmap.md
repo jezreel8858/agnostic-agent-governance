@@ -45,6 +45,15 @@ e a vantagem para o consumidor depende do perfil. Continuam pendentes os
 [pilotos separados do Copilot](reference/host-compatibility.md#pilotos-de-descoberta-no-copilot)
 no IntelliJ IDEA e no VS Code, inclusive medições de contexto e consumo reais.
 
+## Bibliotecas e delegação
+
+A [issue #32](https://github.com/jezreel8858/agnostic-agent-governance/issues/32)
+acrescenta [módulos opcionais](how-to/modules.md), seleção por escopo e
+continuidade por artefato. O custo local e os pilotos de modelos têm
+[protocolos separados](../benchmarks/README.md). Permanecem pendentes as
+sessões reais dos cinco hosts, a cobertura corporativa e a comparação de
+qualidade com telemetria dos provedores.
+
 ## Situação da versão 0.2.0
 
 A versão candidata reúne a fundação e as entregas abaixo, já integradas em

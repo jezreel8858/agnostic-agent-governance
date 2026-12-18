@@ -1,0 +1,19 @@
+{
+  "schema_version": "1",
+  "id": "regression",
+  "kind": "prompt",
+  "description": "investigar regressão",
+  "purpose": "Compare a última revisão funcional com a primeira falha.",
+  "scope": "Somente os alvos autorizados do projeto selecionado.",
+  "required": [
+    "project",
+    "objective"
+  ],
+  "optional": [
+    "branch",
+    "revision",
+    "constraints",
+    "acceptance"
+  ],
+  "completion": "hipótese, caso mínimo e hipótese alternativa"
+}

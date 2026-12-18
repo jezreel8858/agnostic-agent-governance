@@ -23,3 +23,4 @@ Mudanças futuras devem atualizar o status ou indicar o registro que as substitu
 | [0015](0015-onboarding.md) | Bootstrap autônomo, configuração determinística e contexto de host. |
 | [0016](0016-windows-installer.md) | Instalador Windows por usuário com Python privado, manutenção local e assinatura. |
 | [0017](0017-workspace-observation.md) | Observação sob demanda e reconciliação de projetos e módulos por janela. |
+| [0018](0018-modular-capabilities.md) | Bibliotecas declarativas, delegação e procedência do parecer. |

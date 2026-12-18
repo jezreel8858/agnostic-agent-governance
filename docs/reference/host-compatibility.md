@@ -542,3 +542,26 @@ Codex e Copilot no IntelliJ, incluindo revisão exata do AAG, preparação,
 recusa sem aprovação, fontes divergentes, conferência de citações e
 recuperação. Use modo Agent com o MCP habilitado; `aag-reviewer` continua
 sendo perfil de revisão. Os dois pilotos permanecem pendentes nesta entrega.
+
+## Perfis de agentes selecionados
+
+A opção `modules enable --scope project --host HOST` instala um ponteiro
+por agente selecionado. As referências abaixo orientam o formato.
+Não foi medida uma versão instalada de nenhum dos cinco clientes nesta
+campanha. O carregamento automático depende da versão, das políticas
+e das configurações da sessão.
+
+| Destino | Superfície do projeto | Como conferir no cliente |
+|---|---|---|
+| [Codex](https://developers.openai.com/codex/subagents/) | `.codex/agents/ID.toml` com instruções e descrição | Solicite o perfil em tarefa delimitada. Confira as permissões herdadas. |
+| [Claude Code](https://code.claude.com/docs/en/sub-agents) | `.claude/agents/ID.md` com ferramentas de leitura e modo de plano | Confira descoberta e invocação. A lista restrita pode excluir MCP. |
+| [Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/use-copilot-cli/invoke-custom-agents) | `.github/agents/ID.agent.md` | Confira conflitos com agentes pessoais e a invocação explícita. |
+| [Copilot no VS Code](https://code.visualstudio.com/docs/agents/reference/custom-agent-file-reference) | Mesmo arquivo Copilot | Confira seletor, versão, restrições de ferramentas e execução em nova conversa. |
+| [Copilot no IntelliJ](https://docs.github.com/en/copilot/how-tos/copilot-in-your-ide/use-copilot-agents/use-custom-agents?tool=jetbrains) | Mesmo arquivo Copilot | Registre versão do plugin e suporte observado. A superfície JetBrains está em prévia na documentação consultada. |
+
+A cobertura local verifica projeção, conflitos, instalação e remoção por
+arquivos para cada destino. O teste stdio usa o SDK fora da IDE. Para
+todos os destinos, descoberta, invocação, distinção entre automática e
+explícita, ferramentas, permissões, skills e MCP efetivos permanecem
+desconhecidos até o [piloto](../how-to/collaboration-pilots.md).
+Quando o cliente não acessar o MCP, use o recorte verificado pela CLI.

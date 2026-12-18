@@ -232,6 +232,13 @@ inclui preimagens, aprovação local da proposta exata e retomada por evidência
 - [Transportar planos e examinar riscos de integração](docs/how-to/parallel-plans.md)
 - [Reproduzir o cenário offline](examples/parallel/README.md)
 
+## Escolher recursos opcionais
+
+Sem configuração, o perfil Essencial mantém as cinco skills. Peça a
+`initialize-aag` apenas os roteiros, um revisor ou uma combinação de recursos.
+Consulte o [guia de módulos e delegação](docs/how-to/modules.md) para ver
+prévias, importar uma biblioteca privada e voltar ao Essencial.
+
 ## Trabalhar entre sessões
 
 Para descobrir o próximo passo, use `aag next ID`. Para explicar um bloqueio,

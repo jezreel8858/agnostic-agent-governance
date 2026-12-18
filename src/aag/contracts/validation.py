@@ -17,6 +17,8 @@ from aag.domain.errors import GovernanceError
 from aag.domain.serialization import json_copy
 
 CONTRACT_KINDS = frozenset({
+    "delegation_request", "delegation_context", "delegation_result",
+    "module_manifest", "module_resource", "review_requirement", "review_provenance",
     "onboarding_windows", "onboarding_inspection", "onboarding_plan", "onboarding_result", "onboarding_verification",
     "verification_reuse",
     "plan_guidance", "plan_handoff", "handoff_check",

@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:delegation-context",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "authority": {
+      "const": "guidance_only"
+    },
+    "request": {
+      "$ref": "urn:aag:contracts:v1:delegation-request"
+    },
+    "project_binding": {
+      "$ref": "urn:aag:contracts:v1:plan#/$defs/digest"
+    },
+    "project_digest": {
+      "$ref": "urn:aag:contracts:v1:plan#/$defs/digest"
+    },
+    "policy_digest": {
+      "$ref": "urn:aag:contracts:v1:plan#/$defs/digest"
+    },
+    "scope_digest": {
+      "$ref": "urn:aag:contracts:v1:plan#/$defs/digest"
+    },
+    "git": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 256
+        },
+        "head": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 64
+        },
+        "workspace_id": {
+          "$ref": "urn:aag:contracts:v1:plan#/$defs/digest"
+        }
+      },
+      "required": [
+        "branch",
+        "head",
+        "workspace_id"
+      ]
+    },
+    "route": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {"const": "1"},
+        "window": {
+          "$ref": "urn:aag:contracts:v1:work-context#/properties/window"
+        },
+        "inventory_generation": {
+          "$ref": "urn:aag:contracts:v1:work-context#/properties/inventory_generation"
+        },
+        "project_ref": {
+          "$ref": "urn:aag:contracts:v1:work-context#/properties/project_ref"
+        },
+        "work_id": {
+          "$ref": "urn:aag:contracts:v1:work-context#/properties/work_id"
+        },
+        "worktree_ref": {
+          "$ref": "urn:aag:contracts:v1:work-context#/properties/worktree_ref"
+        },
+        "revision": {
+          "$ref": "urn:aag:contracts:v1:work-context#/properties/revision"
+        },
+        "generation": {
+          "$ref": "urn:aag:contracts:v1:work-context#/properties/generation"
+        }
+      },
+      "required": [
+        "window",
+        "inventory_generation",
+        "project_ref"
+      ]
+    },
+    "handoff": {
+      "oneOf": [
+        {
+          "$ref": "urn:aag:contracts:v1:plan-handoff"
+        },
+        {
+          "$ref": "urn:aag:contracts:v1:work-handoff"
+        }
+      ]
+    },
+    "implementation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "record_id": {
+          "$ref": "urn:aag:contracts:v1:plan#/$defs/id"
+        },
+        "binding_digest": {
+          "$ref": "urn:aag:contracts:v1:plan#/$defs/digest"
+        }
+      },
+      "required": [
+        "record_id",
+        "binding_digest"
+      ]
+    },
+    "skill_digests": {
+      "type": "object",
+      "maxProperties": 3,
+      "propertyNames": {
+        "type": "string",
+        "maxLength": 48,
+        "pattern": "^[a-z][a-z0-9-]*$(?![\\s\\S])"
+      },
+      "additionalProperties": {
+        "$ref": "urn:aag:contracts:v1:plan#/$defs/digest"
+      }
+    },
+    "context_digest": {
+      "$ref": "urn:aag:contracts:v1:plan#/$defs/digest"
+    }
+  },
+  "required": [
+    "schema_version",
+    "authority",
+    "request",
+    "project_binding",
+    "project_digest",
+    "policy_digest",
+    "scope_digest",
+    "skill_digests",
+    "context_digest"
+  ]
+}

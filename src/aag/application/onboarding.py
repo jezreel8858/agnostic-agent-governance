@@ -20,8 +20,9 @@ def _result(action, status, run_id, paths, conflicts, **details):
 
 
 class Onboarding:
-    def __init__(self, options, *, files, paths, windows, selection, inspect, project,
+    def __init__(self, options, *, files, paths, windows, selection, inspect, project, modules=None,
                  inventory, template, probe, raw, settings, readiness):
+        self.modules = modules
         self.options = options
         self.files = files
         self.paths = paths
@@ -200,6 +201,13 @@ class Onboarding:
                 require(path.is_relative_to(self.anchor), "invalid_project_destination",
                         "Keep project projections in the selected checkout")
             self.files.add(path, content, kind)
+        module_info = {}
+        if self.modules:
+            preview = self.modules.stage("enable", profile=o.get("module_profile") or "custom",
+                                         selectors=o.get("module") or [])
+            conflicts.extend(preview["conflicts"])
+            module_info["modules"] = {k: preview[k] for k in
+                                      ("source", "profile", "selection_digest", "enabled", "missing")}
         self.files.track_profile(unobserved_mcp=not any(kind == "mcp" for _, _, kind in host.targets),
                                  mcp_entry=host.mcp_check["entry"])
         changes = self.files.changes()
@@ -237,7 +245,7 @@ class Onboarding:
             "readiness": readiness,
             "remediation": remediation(conflicts + diagnostics + report["issues"]),
             "inputs_digest": self.files.fingerprint(self.snapshot, self.inspections),
-            "files_read": len(self.files.reads),
+            "files_read": len(self.files.reads), **module_info,
         }
 
     def _publish(self):
@@ -259,6 +267,8 @@ class Onboarding:
         return inventory["generation"]
 
     def _apply(self, plan):
+        if self.modules:
+            self.modules.recheck()
         self.files.recheck()
         run_id = self.files.start(plan["plan_digest"])
         changed = []

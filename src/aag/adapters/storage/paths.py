@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import stat
 import tempfile
 import tomllib
@@ -172,8 +173,18 @@ def parse_settings(raw: bytes) -> dict:
         raise GovernanceError("invalid_local_config", "Save the operator file as UTF-8") from exc
     except (tomllib.TOMLDecodeError, RecursionError) as exc:
         raise GovernanceError("invalid_local_config", "Invalid TOML. Check syntax and quoting") from exc
-    if set(values) - {"runtime_dir", "knowledge", "ecosystems", "mcp", "observability", "parallel"}:
+    if set(values) - {"runtime_dir", "knowledge", "ecosystems", "mcp", "observability", "parallel", "modules", "review_confirmations"}:
         raise GovernanceError("invalid_local_config", "Unknown local configuration field")
+    modules = values.get("modules", {})
+    if (not isinstance(modules, dict) or modules.keys() - {"allowed"}
+            or not isinstance(modules.get("allowed", []), list)
+            or not all(isinstance(s, str) for s in modules.get("allowed", []))):
+        raise GovernanceError("invalid_local_config", "Check modules.allowed")
+    confirmations = values.get("review_confirmations", {})
+    if (not isinstance(confirmations, dict) or not all(
+            re.fullmatch("[0-9a-f]{64}", key) and isinstance(value, str)
+            and re.fullmatch("[A-Za-z0-9_-]{1,80}", value) for key, value in confirmations.items())):
+        raise GovernanceError("invalid_local_config", "Use review digests and local receipt IDs")
     parallel = values.get("parallel", {})
     if (not isinstance(parallel, dict)
             or parallel.keys() - {"allowed", "worktree_dir", "jetbrains", "lease_seconds"}
