@@ -1,5 +1,13 @@
 # Agnostic Agent Governance (AAG)
 
+## Homologar uma instalação
+
+O [AAG Lab](docs/how-to/lab.md) exercita o wheel instalado com projetos Git
+descartáveis. Instale o extra `lab` e rode `aag lab run --suite offline --format human`.
+A saída prioriza exceções e a próxima ação. O [relatório de evidências](docs/reference/lab-evidence.md)
+separa resultados do produto, de sessões de SDK e de pilotos nativos no IntelliJ IDEA e VS Code.
+O uso de modelos exige autorização explícita de gasto.
+
 ## Comece pela IDE
 
 **Na versão 0.3.0**, o agente pode preparar o

@@ -28,6 +28,9 @@ _ALLOWED = {
     "aag.application.service": _CORE + ("aag.application", "aag.adapters", "aag.packs"),
 }
 _ALLOWED["aag.interfaces.mcp"] = _ALLOWED["aag.interfaces"] + ("mcp", "pydantic")
+_ALLOWED["aag.adapters.lab.transport"] = _ALLOWED["aag.adapters"] + ("mcp",)
+for provider, sdk in (("copilot", "copilot"), ("codex", "openai_codex"), ("claude", "claude_agent_sdk")):
+    _ALLOWED[f"aag.adapters.lab.{provider}"] = _ALLOWED["aag.adapters"] + (sdk,)
 _ALLOWED["aag.adapters.knowledge.notebooklm"] = _ALLOWED["aag.adapters"] + ("mcp", "httpx")
 _ALLOWED["aag.adapters.storage.paths"] = _ALLOWED["aag.adapters"] + ("platformdirs",)
 _ALLOWED["aag.adapters.discovery.descriptor"] = _ALLOWED["aag.adapters"] + ("yaml",)
@@ -113,6 +116,11 @@ def test_production_import_boundaries_and_runtime_cycles():
     ("adapters.hosts.events", "from ...interfaces.cli import main"),
     ("adapters.execution.local", "import aag.application.operations"),
     ("interfaces.cli", "def doctor():\n    from ..adapters.execution import local"),
+    ("interfaces.lab", "import copilot"),
+    ("application.lab", "from openai_codex import Codex"),
+    ("adapters.lab.transport", "import claude_agent_sdk"),
+    ("adapters.lab.claude", "import copilot"),
+    ("domain.lab", "import openai_codex"),
     ("interfaces.mcp", "from ..application.tasks import BoundedChange"),
     ("application.consultations", "from ..adapters.knowledge.notebooklm import NotebookLMClient"),
     ("application.consultations", "from ..adapters.evidence.sync import resolve_sources"),

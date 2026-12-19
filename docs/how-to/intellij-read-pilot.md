@@ -1,5 +1,10 @@
 # Leitura assistida no IntelliJ com Copilot
 
+O [Lab instalado](lab.md) reutiliza as regras desta rodada e oferece
+`aag lab run --suite ide --host intellij` seguido de `aag lab pilot`.
+A [evidência offline](../reference/lab-evidence.md) não substitui a observação
+da abertura ou do foco pelo cliente.
+
 Roteiro do [piloto #39](https://github.com/jezreel8858/agnostic-agent-governance/issues/39).
 Use um candidato identificado, projetos sintéticos e uma janela vinculada.
 Registre localmente versões, perfil, exclusões, modelo e esforço efetivos.

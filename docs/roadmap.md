@@ -1,5 +1,15 @@
 # Estado e evolução
 
+## AAG Lab e validação independente
+
+O [épico #43](https://github.com/jezreel8858/agnostic-agent-governance/issues/43)
+introduz [campanhas descartáveis](how-to/lab.md) e uma [matriz de evidências](reference/lab-evidence.md).
+A prioridade de validação é confirmar a instalação, as contraprovas e os controles
+de consumo antes de ampliar a matriz de modelos. As rodadas reais, os pilotos
+nativos e a redução de 90% das intervenções permanecem a medir. A projeção
+`aag lab insights` atende à futura consulta local da #18. As issues de
+homologação anteriores preservam seu próprio estado.
+
 ## Versão 0.3.0 — Preparação e uso na IDE
 
 A versão 0.3.0 reúne a inicialização guiada, os contratos e diagnósticos

@@ -1,5 +1,14 @@
 # Instalar e escolher os caminhos locais
 
+## Instalar o Lab opcional
+
+O wheel candidato inclui o [laboratório](lab.md), os cenários, a skill e os contratos.
+Use o extra `lab` para MCP ou escolha `lab-copilot`, `lab-codex` ou `lab-claude`
+em uma venv dedicada. Confira a instalação com `aag lab doctor` e
+`aag lab run --suite offline` fora do checkout. O núcleo continua sem SDK de IA.
+O procedimento comprovado usa o wheel, com Git no PATH. A qualificação do
+instalador corporativo segue separada.
+
 ## Instalar pelo assistente no Windows x64
 
 Na versão 0.3.0, o

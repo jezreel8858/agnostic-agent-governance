@@ -9,7 +9,10 @@ import re
 import tempfile
 from pathlib import Path
 
-CORPUS = json.loads(Path(__file__).with_name("mcp-agent-corpus.json").read_bytes())
+from aag.domain.lab_evidence import matches
+from aag.packs.lab import benchmark
+
+CORPUS = benchmark()
 FLAGS = ("answer_correct", "human", "cli", "wrong_scope", "effects")
 BINDINGS = ("corpus_sha256", "catalog_sha256")
 
@@ -62,25 +65,6 @@ def number(value, *, integer=False):
             or value < 0 or not math.isfinite(value)):
         raise ValueError("Invalid measurement")
     return value
-
-
-def matches(calls, sequence):
-    """Accept the nominal trace or one bounded, evidenced correction for this intent."""
-    nominal = [dict(tool=tool, outcome="correct") for tool in sequence]
-    if calls == nominal:
-        return True
-    for index, tool in enumerate(sequence):
-        before, remaining = nominal[:index], nominal[index:]
-        correction = dict(tool=tool, outcome="avoidable_error")
-        if calls == [*before, correction, *remaining]:
-            return True
-        conflict = dict(tool=tool, outcome="inventory_conflict")
-        reread = dict(tool="workspace_inventory", outcome="correct", scope_confirmed=True)
-        # The confirmed reread itself completes an inventory request.
-        retry = remaining[1:] if tool == "workspace_inventory" else remaining
-        if calls == [*before, conflict, reread, *retry]:
-            return True
-    return False
 
 
 def _valid_call(call):

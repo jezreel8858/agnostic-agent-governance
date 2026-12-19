@@ -1,0 +1,550 @@
+"""Campaign lifecycle. The coordinator owns no SDK, Git, shell or host details."""
+
+import copy
+import math
+import os
+import re
+import time
+
+from aag.domain import lab
+
+PROVIDERS = ("copilot", "codex", "claude")
+HOSTS = ("intellij", "vscode")
+DEFAULTS = {
+    "sessions": 8,
+    "turns": 12,
+    "attempts": 3,
+    "seconds": 600,
+    "tokens": None,
+    "credits": None,
+    "cost_usd": None,
+}
+
+
+def clean_id(value):
+    return value is None or (
+        re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", value)
+        and not re.search(r"(?i)gh[opsru]_|github_pat_|sk-|bearer|token|cookie|password", value)
+    )
+
+
+def _options(report):
+    return {
+        "limits": report["limits"],
+        "suite": report["suite"],
+        "cases": sorted({r["id"] for r in report["results"] if r["reason"] != "not_selected"}),
+    }
+
+
+def _group(row):
+    name = row["id"]
+    if row["layer"] == "ide":
+        return "pilot"
+    if row["layer"] == "sdk":
+        return "H02-FONTE" if name == "H02-NOVA" else name
+    if name.startswith("MAI-") or name.startswith("H02"):
+        return "reads"
+    if name in {"H05", "C01"}:
+        return "windows"
+    if name in {"GLOBAL-PERFIL", "H04"}:
+        return "profiles"
+    return name
+
+
+def _summary(report):
+    exceptions = []
+    for row in lab.latest(report["results"]).values():
+        if row["verdict"] in {"PASS", "NOT_APPLICABLE"}:
+            continue
+        exceptions.append(
+            {k: row[k] for k in ("id", "layer", "provider", "host", "verdict", "reason")}
+            | {"next": lab.diagnose(row)["next"]}
+        )
+    if not exceptions and (report["metrics"]["coverage"] != 1 or report["state"] != "completed"):
+        exceptions.append({"verdict": "NOT_VERIFIED", "reason": "incomplete", "next": "resume"})
+    return {
+        "id": report["id"],
+        "state": report["state"],
+        "metrics": report["metrics"],
+        "exceptions": exceptions,
+    }
+
+
+def insights(report):
+    """Read model for local consumers. Never return event streams, prompts or provider identities."""
+    return {"schema_version": "1", **_summary(report), "matrix": report["matrix"]}
+
+
+class Laboratory:
+    def __init__(self, store, corpus, process, read_report, skill):
+        self.store = store
+        self.corpus = corpus
+        self.cases = {case["id"]: case for case in corpus["cases"]}
+        self.process = process
+        self.read_report = read_report
+        self.skill = skill
+
+    def doctor(self, provider=None):
+        data = self.process.dependencies()
+        if provider is None:
+            return data
+        if provider != "simulator":
+            actual = data["providers"][provider]
+            if not actual or actual != self.process.PACKAGES[provider][1]:
+                return dict(data, problem="sdk_missing" if not actual else "sdk_version")
+            if os.getenv("CI"):
+                return dict(data, problem="automation_disabled")
+        with self.store.lock():
+            report = self.prepare({"suite": "sdk", "provider": provider})
+            try:
+                return {
+                    **data,
+                    **self.process.run(
+                        self.store, report["id"], {"provider": provider, "group": "doctor"}, 60
+                    ),
+                }
+            finally:
+                self.store.clean(report["id"], True)
+
+    def prepare(self, args):
+        suite = args.get("suite", "offline")
+        provider = args.get("provider")
+        profile = args.get("profile", "isolated")
+        requested = args.get("model")
+        effort = args.get("effort")
+        if not all(clean_id(v) for v in (requested, profile, effort)):
+            raise ValueError("invalid_identifier")
+        limits = {k: args.get(k, v) for k, v in DEFAULTS.items()}
+        if limits["attempts"] < 1 or any(
+            v is not None and (not math.isfinite(v) or v < 0) for v in limits.values()
+        ):
+            raise ValueError("invalid_limit")
+        if suite == "sdk" and not provider or suite == "ide" and not args.get("host"):
+            raise ValueError("combination_required")
+        selected = args.get("case")
+        if selected and (
+            suite != "sdk"
+            or selected not in self.cases
+            or "sdk" not in self.cases[selected]["layers"]
+        ):
+            raise ValueError("invalid_case")
+        layers = ["offline", "sdk", "ide"] if suite == "full" else [suite]
+        combinations = []
+        for layer in layers:
+            targets = (
+                ([provider] if provider else PROVIDERS)
+                if layer == "sdk"
+                else ([args["host"]] if args.get("host") else HOSTS)
+                if layer == "ide"
+                else ["product"]
+            )
+            for item in targets:
+                sdk = layer == "sdk"
+                combinations.append(
+                    dict(
+                        layer=layer,
+                        provider=item if sdk else "product" if layer == "offline" else "copilot",
+                        host=item if layer == "ide" else "none",
+                        requested=requested if sdk else None,
+                        model=None,
+                        effort=effort if sdk else None,
+                        ide=None,
+                        extension=None,
+                        sdk=(
+                            self.process.dependencies()["providers"].get(item)
+                            if item != "simulator"
+                            else "fixture"
+                        )
+                        if sdk
+                        else None,
+                        profile=profile,
+                        catalog=None,
+                    )
+                )
+        rows = []
+        for combination in combinations:
+            for case in self.cases.values():
+                if selected and case["id"] not in (selected, *self.cases[selected]["depends"]):
+                    continue
+                if combination["layer"] not in case["layers"]:
+                    continue
+                skip = case["when"] == "opt_in" and not (selected or args.get("explore"))
+                rows.append(
+                    lab.row(
+                        case,
+                        combination,
+                        verdict="NOT_APPLICABLE" if skip else "NOT_VERIFIED",
+                        reason="not_selected" if skip else "planned",
+                    )
+                )
+        report = {
+            "schema_version": "1",
+            "seed": args.get("seed", 43),
+            "suite": suite,
+            "state": "prepared",
+            "evaluator": {
+                "origin": "aag.domain.lab",
+                "model": "rules",
+                "version": 1,
+                "cost_usd": 0,
+            },
+            "limits": limits,
+            "spent": {"sessions": 0, "turns": 0, "seconds": 0, **dict.fromkeys(lab.METERS)},
+            "results": rows,
+        }
+        report["context"] = self.process.context(self.corpus, _options(report))
+        report["id"] = self.store.create()
+        self.save(report)
+        return report
+
+    def save(self, report):
+        self.store.save(lab.summarize(report))
+
+    def validate(self, report):
+        if report["state"] in {"cleaned", "stopped"}:
+            raise ValueError("terminal_state")
+        self.store.verify(report["id"])
+        if self.process.context(self.corpus, _options(report)) != report["context"]:
+            raise ValueError("context_changed")
+        versions = self.process.dependencies()["providers"]
+        for r in report["results"]:
+            if (
+                r["layer"] == "sdk"
+                and r["provider"] != "simulator"
+                and r["sdk"] != versions[r["provider"]]
+            ):
+                raise ValueError("context_changed")
+
+    def execute(self, report, args, retry=False):
+        self.validate(report)
+        identifier = report["id"]
+        grouped = {}
+        for r in lab.latest(report["results"]).values():
+            if (
+                r["reason"] == "planned"
+                and not retry
+                or retry
+                and r["verdict"] in {"FAIL", "NOT_VERIFIED", "BLOCKED"}
+            ):
+                if args.get("host") and retry and r["host"] != args["host"]:
+                    continue
+                grouped.setdefault((r["layer"], r["provider"], r["host"], _group(r)), []).append(r)
+        self.store.resume(identifier)
+        report["state"] = "running"
+        self.save(report)
+        try:
+            for (layer, provider, host, group), rows in grouped.items():
+                if self.store.stop(identifier):
+                    report["state"] = "cancelled"
+                    break
+                started = time.monotonic()
+                if layer == "ide":
+                    outcome = {"problem": "native_evidence"}
+                    if report["suite"] == "ide" or args.get("host") == host:
+                        probe = self.process.run(
+                            self.store,
+                            identifier,
+                            dict(group="pilot", provider="product", host=host),
+                            600,
+                        )
+                        if probe.get("probed"):
+                            outcome["results"] = {
+                                r["id"]: dict(
+                                    events=[
+                                        lab.event("effect", "configured"),
+                                        lab.event("result", "transport"),
+                                    ],
+                                    verdict="NOT_VERIFIED",
+                                    reason="native_evidence",
+                                    route="unverified",
+                                )
+                                for r in rows
+                            }
+                        else:
+                            outcome = probe
+                elif any(
+                    r["reason"] != "planned" and r["trial"] >= report["limits"]["attempts"]
+                    for r in rows
+                ):
+                    continue
+                elif layer == "sdk":
+                    outcome = self.session(report, rows, args)
+                elif not self.process.dependencies()["mcp"]:
+                    outcome = {"problem": "mcp_missing"}
+                else:
+                    outcome = self.process.run(
+                        self.store,
+                        identifier,
+                        dict(
+                            group=group,
+                            provider="product",
+                            inject=args.get("inject") == "MAI-11",
+                            ids=[r["id"] for r in rows],
+                            seed=report["seed"],
+                        ),
+                        600,
+                    )
+                duration = time.monotonic() - started
+                if layer == "sdk" and outcome.get("started"):
+                    report["spent"]["seconds"] += duration
+                for index, previous in enumerate(rows):
+                    case = self.cases[previous["id"]]
+                    common = {k: previous[k] for k in lab.COMBINATION}
+                    common["catalog"] = outcome.get("catalog")
+                    evidence = dict(outcome.get("results", {}).get(case["id"], {}))
+                    if "model" in evidence:
+                        common["model"] = evidence.pop("model")
+                    problem = outcome.get("problem")
+                    if not evidence:
+                        problem = problem or "dependency"
+                        verdict = (
+                            "FAIL"
+                            if problem in lab.CRITICAL
+                            or problem in {"probe_failed", "invalid_result", "wrong_action"}
+                            else "NOT_VERIFIED"
+                            if problem in {"native_evidence", "model_unverified"}
+                            else "BLOCKED"
+                        )
+                        evidence = dict(verdict=verdict, reason=problem)
+                        if problem == "cancelled":
+                            evidence["events"] = [lab.event("cancellation", "stop", "cancelled")]
+                    elif case["id"] == "H04" and layer == "offline":
+                        # Only installation is part of the disk check.
+                        case = dict(case, required=["profile_installed"])
+                    result = lab.row(
+                        case,
+                        common,
+                        latency_ms=round(duration * 1000) if not index else 0,
+                        **evidence,
+                    )
+                    if previous["reason"] == "planned":
+                        report["results"][report["results"].index(previous)] = result
+                    else:
+                        result["trial"] = previous["trial"] + 1
+                        report["results"].append(result)
+                    if result["reason"] in lab.CRITICAL:
+                        report["state"] = "stopped"
+                    if problem == "cancelled":
+                        report["state"] = "cancelled"
+                self.save(report)
+                if report["state"] != "running":
+                    break
+            else:
+                report["state"] = "completed"
+        except BaseException:
+            report["state"] = "interrupted"
+            raise
+        finally:
+            self.save(report)
+        return _summary(report)
+
+    def session(self, report, rows, args):
+        r = rows[0]
+        provider = r["provider"]
+        simulated = provider == "simulator"
+        if not simulated:
+            if not args.get("authorize_spend"):
+                return {"problem": "spend_not_authorized"}
+            if os.getenv("CI") and not self.process.automation_allowed(provider, args, report):
+                return {"problem": "automation_disabled"}
+            if not r["sdk"] or r["sdk"] != self.process.PACKAGES[provider][1]:
+                return {"problem": "sdk_missing" if not r["sdk"] else "sdk_version"}
+            if not args.get("account") or not args.get("billing"):
+                return {"problem": "identity_required"}
+        if not r["requested"]:
+            return {"problem": "model_required"}
+        limits = report["limits"]
+        spent = report["spent"]
+        ids = [v["id"] for v in rows]
+        if ids == ["H02-NOVA"]:
+            ids.insert(0, "H02-FONTE")
+        if (
+            spent["sessions"] >= limits["sessions"]
+            or spent["turns"] + len(ids) > limits["turns"]
+            or spent["seconds"] >= limits["seconds"]
+        ):
+            return {"problem": "budget_exhausted"}
+        job = dict(
+            provider=provider,
+            group="sdk",
+            ids=ids,
+            model=r["requested"] or "auto",
+            effort=r["effort"],
+            authorized=True,
+            account="synthetic" if simulated else args.get("account"),
+            billing="simulation" if simulated else args.get("billing"),
+            limits=limits,
+            spent=dict(spent),
+        )
+        if not self.store.bind(report["id"], provider, job["account"], job["billing"]):
+            return {"problem": "identity_changed"}
+        # Pin the first automatic choice, including across independent prompts.
+        prior = {
+            x["model"]
+            for x in report["results"]
+            if x["provider"] == provider and x["layer"] == "sdk" and x["model"]
+        }
+        if prior and r["requested"] == "auto":
+            (job["model"],) = prior
+        # Reserve before launch so interruption cannot reset a grant.
+        spent["sessions"] += 1
+        spent["turns"] += len(ids)
+        # A crash can leave usage unobservable. Do not reuse the unaccounted balance.
+        elapsed = spent["seconds"]
+        spent["seconds"] = limits["seconds"]
+        self.save(report)
+        result = self.process.run(self.store, report["id"], job, limits["seconds"] - elapsed)
+        spent["seconds"] = elapsed
+        for meter in lab.METERS:
+            values = [v.get(meter) for v in result.get("results", {}).values()]
+            spent[meter] = (
+                (spent[meter] or 0) + sum(values)
+                if values
+                and None not in values
+                and (spent["sessions"] == 1 or spent[meter] is not None)
+                else None
+            )
+        return dict(result, started=True)
+
+    def validate_reference(self, report):
+        if report["state"] not in {"completed", "cleaned"} or not report["results"]:
+            raise ValueError("invalid_baseline")
+        if report != lab.summarize(copy.deepcopy(report)):
+            raise ValueError("invalid_baseline")
+        for r in report["results"]:
+            case = self.cases.get(r["id"])
+            if not case or r["layer"] not in case["layers"]:
+                raise ValueError("invalid_baseline")
+            if r["verdict"] != "PASS":
+                continue
+            if r["id"] == "H04" and r["layer"] == "offline":
+                case = dict(case, required=["profile_installed"])
+            if lab.adjudicate(case, r["events"], r["complete"], r["semantic"])[0] != "PASS":
+                raise ValueError("invalid_baseline")
+            if r["layer"] == "ide" and (
+                not r["ide"]
+                or not r["extension"]
+                or r["route"] not in {"automatic", "assisted"}
+                or not r["interventions"]
+            ):
+                raise ValueError("invalid_baseline")
+            if r["layer"] == "sdk" and (
+                not r["model"]
+                or r["semantic"] != "pass"
+                or not any(e["kind"] == "received" for e in r["events"])
+            ):
+                raise ValueError("invalid_baseline")
+
+    def compare(self, report, args):
+        baseline = args["baseline"]
+        if args.get("baseline_file"):
+            before = self.read_report(args["baseline_file"].absolute())
+            if before["context"]["version"] != baseline:
+                raise ValueError("invalid_baseline")
+        elif baseline == "first":
+            before = copy.deepcopy(report)
+            before["results"] = [r for r in before["results"] if r["trial"] == 1]
+            lab.summarize(before)
+        elif baseline == "0.3.0":
+            raise ValueError("baseline_file_required")
+        else:
+            before = self.store.load(baseline)
+        self.validate_reference(before)
+        self.validate_reference(report)
+        return lab.compare(before, report, args["variable"])
+
+    def pilot(self, args, guide, collect):
+        identifier = args.get("id") or self.store.latest()
+        with self.store.lock():
+            report = self.store.load(identifier)
+            self.validate(report)
+            rows = [
+                r
+                for r in lab.latest(report["results"]).values()
+                if r["layer"] == "ide" and (not args.get("host") or args["host"] == r["host"])
+            ]
+            if not rows or len({r["host"] for r in rows}) != 1:
+                raise ValueError("pilot_required")
+            host = rows[0]["host"]
+            location = self.store.folder(identifier) / "work" / ("pilot-" + host)
+            if not (location / "ready").is_file():
+                raise ValueError("pilot_required")
+            steps = [self.cases[r["id"]] for r in rows]
+            if not args.get("collect"):
+                return guide(host, steps, location / "lab")
+            versions = (args.get("ide_version"), args.get("extension_version"))
+            if any(not v or not re.fullmatch(r"[0-9][a-zA-Z0-9.-]{0,39}", v) for v in versions):
+                raise ValueError("version_required")
+            observations = collect(steps)
+            for row, case in zip(rows, steps):
+                values, route = observations[case["id"]]
+                if len(values) != len(case["required"]):
+                    raise ValueError("invalid_observation")
+                events = [lab.event("intervention", "observe")]
+                events.extend(
+                    lab.event("native", op, value, session=host)
+                    for op, value in zip(case["required"], values)
+                )
+                complete = "unknown" not in values and route != "unverified"
+                violation = None
+                if route == "incorrect" or "wrong" in values:
+                    violation = "isolation" if case["severity"] == "critical" else "invalid_result"
+                info = {k: row[k] for k in lab.COMBINATION}
+                info.update(ide=versions[0], extension=versions[1])
+                result = lab.row(
+                    case,
+                    info,
+                    events=events,
+                    complete=complete,
+                    route=route,
+                    interventions=len(values) + 1,
+                    violation=violation,
+                )
+                result["trial"] = row["trial"] + 1
+                report["results"].append(result)
+                if violation in lab.CRITICAL:
+                    report["state"] = "stopped"
+                    break
+            self.save(report)
+            return _summary(report)
+
+    def command(self, args):
+        action = args["action"]
+        if action == "doctor":
+            return self.doctor(args.get("provider"))
+        if action == "skill":
+            return {"skill": self.skill()}
+        identifier = args.get("id")
+        if action not in {"run", "prepare"}:
+            identifier = identifier or self.store.latest()
+        if action == "cancel":
+            report = self.store.load(identifier)
+            self.store.cancel(identifier)
+            if report["state"] == "prepared":
+                report["state"] = "cancelled"
+                self.save(report)
+            return {"id": identifier, "state": "cancellation_requested"}
+        with self.store.lock():
+            if action == "clean":
+                self.store.clean(identifier, args.get("purge"))
+                return {"id": identifier, "state": "cleaned"}
+            report = (
+                self.prepare(args) if action in {"run", "prepare"} else self.store.load(identifier)
+            )
+            if action == "prepare":
+                return {"id": report["id"], "state": "prepared"}
+            if action in {"run", "resume", "retry"}:
+                return self.execute(report, args, action == "retry")
+            if action == "compare":
+                return self.compare(report, args)
+            if action == "insights":
+                return insights(report)
+            if action == "diagnose":
+                return {
+                    "findings": [
+                        dict(id=r["id"], **lab.diagnose(r))
+                        for r in report["results"]
+                        if r["verdict"] not in {"PASS", "NOT_APPLICABLE"}
+                    ]
+                }
+            return report

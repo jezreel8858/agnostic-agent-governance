@@ -1,0 +1,44 @@
+name: Authorized Copilot Lab
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Exact model ID from the automation account catalog
+        type: string
+        required: true
+      authorize:
+        description: Authorize one session and at most one AI credit
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  copilot:
+    if: inputs.authorize && github.ref == 'refs/heads/develop' && github.repository == 'jezreel8858/agnostic-agent-governance'
+    runs-on: ubuntu-latest
+    environment: aag-lab
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13'
+      - run: python -m pip install ".[lab-copilot]"
+      - name: One bounded campaign with a dedicated automation identity
+        working-directory: ${{ runner.temp }}
+        env:
+          AAG_LAB_AUTOMATION: ${{ vars.AAG_LAB_AUTOMATION }}
+          AAG_LAB_COPILOT_TOKEN: ${{ secrets.AAG_LAB_COPILOT_TOKEN }}
+          LAB_MODEL: ${{ inputs.model }}
+        run: |
+          test -n "$AAG_LAB_COPILOT_TOKEN" && test -n "$AAG_LAB_AUTOMATION" || exit 2
+          aag lab run --suite sdk --provider copilot --case H02-AUTO --model "$LAB_MODEL" \
+            --account "$AAG_LAB_AUTOMATION" --billing copilot --authorize-spend \
+            --max-sessions 1 --max-turns 1 --max-credits 1 --max-seconds 180
+      - if: always()
+        working-directory: ${{ runner.temp }}
+        run: aag lab clean --purge

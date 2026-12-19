@@ -1,5 +1,9 @@
 # Compatibilidade dos hosts
 
+O [AAG Lab](../how-to/lab.md) mantém pilotos separados para IntelliJ IDEA
+e VS Code com Copilot. A [matriz de evidências](lab-evidence.md) distingue
+preparação no disco, transporte e uso pelo cliente.
+
 ## Onboarding no AAG 0.3.0
 
 As [projeções pessoais e os formatos de cada cliente](../how-to/host-bundles.md)
@@ -288,7 +292,7 @@ um servidor stdio com o caminho absoluto desse Python, argumentos
 `;` no Windows. Exemplo de valor para o editor em Windows com CMD ou Git Bash
 é `D:/lab/aag;D:/lab/aag/src`. O servidor cria dois repositórios temporários,
 fixa o inventário da janela `pilot` e acrescenta `collaboration` ao perfil
-do [corpus v2](../../benchmarks/mcp-agent-corpus.json). Fechar a conexão
+do [corpus v2](../../src/aag/packs/lab/mcp-agent-corpus.json). Fechar a conexão
 descarta o estado. A consulta de planos é uma extensão separada da ficha v2.
 
 | Piloto e estado | Preparação e evidência própria |

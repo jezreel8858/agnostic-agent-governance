@@ -1,0 +1,192 @@
+"""Campaign state across invocations. The installed wheel journey runs separately on Actions."""
+
+import json
+import os
+import subprocess
+import sys
+
+import pytest
+
+from aag.adapters.lab import process
+from aag.application.service import laboratory
+from aag.domain.lab import event
+from aag.interfaces.cli import main
+
+
+def test_pause_resume_retry_and_critical_stop(tmp_path, monkeypatch):
+    operator = laboratory(tmp_path.resolve())
+    store = operator.store
+    report = operator.prepare({"suite": "offline"})
+    identifier = report["id"]
+    jobs = []
+
+    def run(store, identifier, job, seconds):
+        jobs.append(job["ids"])
+        if len(jobs) == 2:
+            raise KeyboardInterrupt
+
+        def signals(name):
+            required = operator.cases[name]["required"] if name != "H04" else ["profile_installed"]
+            return [
+                event("effect", op, "inventory_conflict" if name == "MAI-12" and i == 0 else "ok")
+                for i, op in enumerate(required)
+            ]
+
+        return dict(
+            results={name: dict(events=signals(name), complete=True) for name in job["ids"]}
+        )
+
+    monkeypatch.setattr(process, "run", run)
+    with pytest.raises(KeyboardInterrupt):
+        operator.execute(report, {})
+    current = store.load(identifier)
+    assert current["state"] == "interrupted" and current["results"][0]["verdict"] == "PASS"
+    operator.command({"action": "resume", "id": identifier})
+    assert jobs[0] == ["LIFECYCLE"] and jobs.count(jobs[0]) == 1
+    current = store.load(identifier)
+    current["results"][0].update(verdict="FAIL", reason="wrong_action")
+    operator.save(current)
+    count = len(jobs)
+    operator.command({"action": "retry", "id": identifier})
+    assert jobs[count:] == [["LIFECYCLE"]]
+    assert store.load(identifier)["results"][-1]["trial"] == 2
+    other = operator.prepare({})
+    monkeypatch.setattr(process, "run", lambda *_: {"problem": "isolation"})
+    stopped = operator.execute(other, {})
+    assert stopped["state"] == "stopped" and stopped["metrics"]["failed"] == 1
+    with pytest.raises(ValueError):
+        operator.execute(other, {}, True)
+
+
+def test_cancel_pending_and_refuse_drift(tmp_path, monkeypatch):
+    lab = laboratory(tmp_path.resolve())
+    identifier = lab.command({"action": "prepare"})["id"]
+    lab.command({"action": "cancel", "id": identifier})
+    assert lab.store.load(identifier)["state"] == "cancelled"
+    monkeypatch.setattr(process, "context", lambda *_: {})
+    with pytest.raises(ValueError, match="context_changed"):
+        lab.command({"action": "resume", "id": identifier})
+    lab.command({"action": "clean", "id": identifier, "purge": True})
+    assert not lab.store.folder(identifier).exists()
+
+
+def test_catalog_coverage_independent_of_missing_sdks(tmp_path, monkeypatch):
+    operator = laboratory(tmp_path.resolve())
+
+    def run(store, identifier, job, seconds):
+        assert job["provider"] == "product"
+        return {"problem": "probe_failed"}
+
+    monkeypatch.setattr(process, "run", run)
+    result = operator.command({"action": "run", "suite": "full"})
+    assert result["exceptions"] and result["metrics"]["pending"] > 0
+    report = operator.command({"action": "result"})
+    assert {x["layer"] for x in report["matrix"]} == {"offline", "sdk", "ide"}
+    assert all(
+        r["reason"] == "spend_not_authorized"
+        for r in report["results"]
+        if r["layer"] == "sdk" and r["verdict"] != "NOT_APPLICABLE"
+    )
+    assert all(r["verdict"] == "NOT_VERIFIED" for r in report["results"] if r["layer"] == "ide")
+
+
+@pytest.mark.parametrize("host", ["intellij", "vscode"])
+def test_pilot_separates_probe_from_client(tmp_path, monkeypatch, host):
+    operator = laboratory(tmp_path.resolve())
+
+    def probed(store, identifier, job, seconds):
+        assert job["host"] == host
+        path = store.folder(identifier) / "work" / ("pilot-" + host)
+        path.mkdir()
+        (path / "ready").touch()
+        store.seal(identifier)
+        return {"probed": True}
+
+    monkeypatch.setattr(process, "run", probed)
+    summary = operator.command({"action": "run", "suite": "ide", "host": host})
+    assert not summary["metrics"]["verified"]
+    assert all(r["reason"] == "native_evidence" for r in summary["exceptions"])
+
+    def observe(steps):
+        return {
+            c["id"]: (["unknown" if c["id"] == "H04" else "ok"] * len(c["required"]), "assisted")
+            for c in steps
+        }
+
+    result = operator.pilot(
+        dict(id=summary["id"], host=host, collect=True, ide_version="1.2", extension_version="2.4"),
+        None,
+        observe,
+    )
+    assert [r["id"] for r in result["exceptions"]] == ["H04"]
+    assert result["metrics"]["interventions"] > 0
+
+
+def test_cli_optional_and_secrets(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("AAG_LAB_HOME", str(tmp_path.resolve()))
+    monkeypatch.setenv("GITHUB_TOKEN", "private-canary")
+    assert main(["lab", "doctor"]) == 0
+    assert "private-canary" not in capsys.readouterr().out
+    assert main(["lab", "run", "--suite", "sdk", "--provider", "copilot"]) == 3
+    output = json.loads(capsys.readouterr().out)
+    assert output["exceptions"] and not output["metrics"]["verified"]
+    assert main(["lab", "result", "--id", "../private-canary"]) == 2
+    assert "private-canary" not in capsys.readouterr().err
+    assert main(["lab", "clean", "--purge"]) == 0
+    monkeypatch.setenv("AAG_LAB", "off")
+    assert (
+        "lab"
+        not in subprocess.check_output(
+            [sys.executable, "-I", "-B", "-m", "aag", "--help"], text=True
+        ).split("positional arguments:")[0]
+    )
+
+
+@pytest.mark.skipif(os.environ.get("AAG_LAB_WHEEL") != "1", reason="explicit installed journey")
+def test_installed_journey(tmp_path):
+    root = tmp_path.resolve()
+
+    def call(*args, code=0):
+        result = subprocess.run(
+            [sys.executable, "-I", "-B", "-m", "aag", "--runtime-dir", str(root), "lab", *args],
+            cwd=root,
+            capture_output=True,
+            timeout=1200,
+        )
+        assert result.returncode == code, (result.stdout[:1200], result.stderr[:100])
+        return json.loads(result.stdout)
+
+    first = call("run", "--suite", "offline", "--seed", "43", "--inject", "MAI-11", code=1)
+    assert [e["id"] for e in first["exceptions"]] == ["MAI-11"]
+    second = call("retry", "--failed")
+    assert not second["exceptions"] and second["metrics"]["coverage"] == 1
+    history = call("result")
+    assert [r["id"] for r in history["results"] if r["trial"] > 1] == ["MAI-11"]
+    difference = call("compare", "--baseline", "first", "--variable", "repeat")
+    assert [r["change"] for r in difference["results"] if r["id"] == "MAI-11"] == ["fixed_failure"]
+    # Reuse the same normalized contract for a historical, identified reference.
+    baseline = root / "baseline.json"
+    baseline.write_text(json.dumps(history), encoding="utf-8")
+    assert call("compare", "--baseline", "0.3.0", "--baseline-file", str(baseline))["compatible"]
+    baseline.unlink()
+    call("clean", "--purge")
+    assert not (root / "state/lab" / history["id"]).exists()
+
+    simulated = call(
+        "run",
+        "--suite",
+        "sdk",
+        "--provider",
+        "simulator",
+        "--model",
+        "auto",
+        "--case",
+        "H02-NOVA",
+        "--max-sessions",
+        "1",
+        "--max-turns",
+        "2",
+    )
+    assert simulated["metrics"]["verified"] == 2 and not simulated["exceptions"]
+    assert not list((root / "state/lab" / simulated["id"] / "work").iterdir())
+    call("clean", "--purge")

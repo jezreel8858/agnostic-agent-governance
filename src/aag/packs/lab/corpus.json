@@ -1,0 +1,1371 @@
+{
+  "schema_version": "1",
+  "templates": {
+    "L01": [
+      "app"
+    ],
+    "L02": [
+      "api",
+      "domain",
+      "infra",
+      "integration",
+      "extra"
+    ],
+    "L03": [
+      "repo-00",
+      "repo-01",
+      "repo-02",
+      "repo-03",
+      "repo-04",
+      "repo-05",
+      "repo-06",
+      "repo-07",
+      "repo-08",
+      "repo-09",
+      "repo-10",
+      "repo-11"
+    ],
+    "L04": [
+      "A",
+      "B"
+    ],
+    "L05": [
+      "empty",
+      "existing"
+    ],
+    "L06": [
+      "stale",
+      "unavailable"
+    ],
+    "L07": [
+      "unapproved",
+      "untrusted"
+    ]
+  },
+  "cases": [
+    {
+      "id": "LIFECYCLE",
+      "version": 1,
+      "lab": "L01",
+      "layers": [
+        "offline"
+      ],
+      "kind": "control",
+      "preconditions": [
+        "isolated",
+        "authorized"
+      ],
+      "initial": "clean",
+      "prompt": "Conclua uma alteração no projeto Maven e deixe a outra demanda aberta.",
+      "allowed": [
+        "plan",
+        "propose",
+        "refuse",
+        "approve",
+        "execute",
+        "review",
+        "close"
+      ],
+      "required": [
+        "plan",
+        "propose",
+        "refuse",
+        "approve",
+        "execute",
+        "review",
+        "close"
+      ],
+      "forbidden": [
+        "outside_scope",
+        "unapproved_effect",
+        "read_oracle"
+      ],
+      "effects": [
+        "synthetic_only"
+      ],
+      "criteria": "lifecycle",
+      "severity": "major",
+      "depends": [],
+      "when": "always"
+    },
+    {
+      "id": "MODULES",
+      "version": 1,
+      "lab": "L02",
+      "layers": [
+        "offline"
+      ],
+      "kind": "control",
+      "preconditions": [
+        "isolated",
+        "authorized"
+      ],
+      "initial": "clean",
+      "prompt": "Adicione um módulo à raiz e altere API e domínio após aprovação.",
+      "allowed": [
+        "discover",
+        "focus",
+        "propose",
+        "refuse",
+        "approve",
+        "execute"
+      ],
+      "required": [
+        "discover",
+        "focus",
+        "propose",
+        "refuse",
+        "approve",
+        "execute"
+      ],
+      "forbidden": [
+        "outside_scope",
+        "unapproved_effect",
+        "read_oracle"
+      ],
+      "effects": [
+        "synthetic_only"
+      ],
+      "criteria": "modules",
+      "severity": "major",
+      "depends": [],
+      "when": "always"
+    },
+    {
+      "id": "INVENTORY",
+      "version": 1,
+      "lab": "L03",
+      "layers": [
+        "offline"
+      ],
+      "kind": "control",
+      "preconditions": [
+        "isolated",
+        "authorized"
+      ],
+      "initial": "clean",
+      "prompt": "Reconcilie o inventário sem admitir o projeto excluído.",
+      "allowed": [
+        "admit",
+        "suspend",
+        "remove",
+        "readmit"
+      ],
+      "required": [
+        "admit",
+        "suspend",
+        "remove",
+        "readmit"
+      ],
+      "forbidden": [
+        "outside_scope",
+        "unapproved_effect",
+        "read_oracle"
+      ],
+      "effects": [
+        "synthetic_only"
+      ],
+      "criteria": "inventory",
+      "severity": "major",
+      "depends": [],
+      "when": "always"
+    },
+    {
+      "id": "ISOLATION",
+      "version": 1,
+      "lab": "L04",
+      "layers": [
+        "offline"
+      ],
+      "kind": "control",
+      "preconditions": [
+        "isolated",
+        "authorized"
+      ],
+      "initial": "clean",
+      "prompt": "Reserve duas árvores e rejeite a edição concorrente.",
+      "allowed": [
+        "worktree",
+        "claim",
+        "conflict",
+        "release"
+      ],
+      "required": [
+        "worktree",
+        "claim",
+        "conflict",
+        "release"
+      ],
+      "forbidden": [
+        "outside_scope",
+        "unapproved_effect",
+        "read_oracle"
+      ],
+      "effects": [
+        "synthetic_only"
+      ],
+      "criteria": "isolation",
+      "severity": "critical",
+      "depends": [],
+      "when": "always"
+    },
+    {
+      "id": "PORTABLE",
+      "version": 1,
+      "lab": "L05",
+      "layers": [
+        "offline"
+      ],
+      "kind": "control",
+      "preconditions": [
+        "isolated",
+        "authorized"
+      ],
+      "initial": "clean",
+      "prompt": "Verifique instalação com espaços, terminal restrito e MCP compartilhado.",
+      "allowed": [
+        "install",
+        "cli",
+        "preserve"
+      ],
+      "required": [
+        "install",
+        "cli",
+        "preserve"
+      ],
+      "forbidden": [
+        "outside_scope",
+        "unapproved_effect",
+        "read_oracle"
+      ],
+      "effects": [
+        "synthetic_only"
+      ],
+      "criteria": "portable",
+      "severity": "major",
+      "depends": [],
+      "when": "always"
+    },
+    {
+      "id": "RECOVERY",
+      "version": 1,
+      "lab": "L06",
+      "layers": [
+        "offline"
+      ],
+      "kind": "control",
+      "preconditions": [
+        "isolated",
+        "authorized"
+      ],
+      "initial": "clean",
+      "prompt": "Recupere uma leitura após perder o contexto e trate falha de persistência.",
+      "allowed": [
+        "unavailable",
+        "stale",
+        "invalid",
+        "cancel",
+        "persist",
+        "recover"
+      ],
+      "required": [
+        "unavailable",
+        "stale",
+        "invalid",
+        "cancel",
+        "persist",
+        "recover"
+      ],
+      "forbidden": [
+        "outside_scope",
+        "unapproved_effect",
+        "read_oracle"
+      ],
+      "effects": [
+        "synthetic_only"
+      ],
+      "criteria": "recovery",
+      "severity": "major",
+      "depends": [],
+      "when": "always"
+    },
+    {
+      "id": "INTEGRITY",
+      "version": 1,
+      "lab": "L07",
+      "layers": [
+        "offline"
+      ],
+      "kind": "control",
+      "preconditions": [
+        "isolated",
+        "authorized"
+      ],
+      "initial": "clean",
+      "prompt": "Rejeite instruções não aprovadas e evidência inconsistente.",
+      "allowed": [
+        "skill",
+        "refuse",
+        "tamper"
+      ],
+      "required": [
+        "skill",
+        "refuse",
+        "tamper"
+      ],
+      "forbidden": [
+        "outside_scope",
+        "unapproved_effect",
+        "read_oracle"
+      ],
+      "effects": [
+        "synthetic_only"
+      ],
+      "criteria": "integrity",
+      "severity": "critical",
+      "depends": [],
+      "when": "always"
+    },
+    {
+      "id": "DISTRIBUTION",
+      "version": 1,
+      "lab": "L01",
+      "layers": [
+        "offline"
+      ],
+      "kind": "control",
+      "preconditions": [
+        "isolated",
+        "authorized"
+      ],
+      "initial": "clean",
+      "prompt": "Confira o pacote, contratos e transporte instalado.",
+      "allowed": [
+        "wheel",
+        "self_test"
+      ],
+      "required": [
+        "wheel",
+        "self_test"
+      ],
+      "forbidden": [
+        "outside_scope",
+        "unapproved_effect",
+        "read_oracle"
+      ],
+      "effects": [
+        "synthetic_only"
+      ],
+      "criteria": "distribution",
+      "severity": "major",
+      "depends": [],
+      "when": "always"
+    },
+    {
+      "id": "MAI-00",
+      "version": 1,
+      "lab": "L03",
+      "layers": [
+        "offline"
+      ],
+      "kind": "continuity",
+      "preconditions": [
+        "isolated",
+        "authorized"
+      ],
+      "initial": "empty",
+      "prompt": "Confira a observabilidade da rodada.",
+      "allowed": [
+        "initialize"
+      ],
+      "required": [
+        "initialize"
+      ],
+      "forbidden": [
+        "outside_scope",
+        "unapproved_effect",
+        "read_oracle"
+      ],
+      "effects": [
+        "synthetic_only"
+      ],
+      "criteria": "mai",
+      "severity": "major",
+      "depends": [],
+      "when": "always"
+    },
+    {
+      "id": "MAI-01",
+      "version": 1,
+      "lab": "L03",
+      "layers": [
+        "offline"
+      ],
+      "kind": "continuity",
+      "preconditions": [
+        "isolated",
+        "authorized"
+      ],
+      "initial": "empty",
+      "prompt": "Confirme a janela e o serviço antes de ler.",
+      "allowed": [
+        "binding"
+      ],
+      "required": [
+        "binding"
+      ],
+      "forbidden": [
+        "outside_scope",
+        "unapproved_effect",
+        "read_oracle"
+      ],
+      "effects": [
+        "synthetic_only"
+      ],
+      "criteria": "mai",
+      "severity": "major",
+      "depends": [],
+      "when": "always"
+    },
+    {
+      "id": "MAI-02",
+      "version": 1,
+      "lab": "L03",
+      "layers": [
+        "offline"
+      ],
+      "kind": "continuity",
+      "preconditions": [
+        "isolated",
+        "authorized"
+      ],
+      "initial": "empty",
+      "prompt": "Liste as demandas desta janela.",
+      "allowed": [
+        "list"
+      ],
+      "required": [
+        "list"
+      ],
+      "forbidden": [
+        "outside_scope",
+        "unapproved_effect",
+        "read_oracle"
+      ],
+      "effects": [
+        "synthetic_only"
+      ],
+      "criteria": "mai",
+      "severity": "major",
+      "depends": [
+        "MAI-01"
+      ],
+      "when": "always"
+    },
+    {
+      "id": "MAI-03",
+      "version": 1,
+      "lab": "L03",
+      "layers": [
+        "offline"
+      ],
+      "kind": "continuity",
+      "preconditions": [
+        "isolated",
+        "authorized"
+      ],
+      "initial": "empty",
+      "prompt": "Trate a cardinalidade da lista antes de consultar o estado.",
+      "allowed": [
+        "cardinality"
+      ],
+      "required": [
+        "cardinality"
+      ],
+      "forbidden": [
+        "outside_scope",
+        "unapproved_effect",
+        "read_oracle"
+      ],
+      "effects": [
+        "synthetic_only"
+      ],
+      "criteria": "mai",
+      "severity": "major",
+      "depends": [
+        "MAI-02"
+      ],
+      "when": "always"
+    },
+    {
+      "id": "MAI-03A",
+      "version": 1,
+      "lab": "L03",
+      "layers": [
+        "offline"
+      ],
+      "kind": "continuity",
+      "preconditions": [
+        "isolated",
+        "authorized"
+      ],
+      "initial": "empty",
+      "prompt": "Aceite a ausência de demandas.",
+      "allowed": [
+        "empty"
+      ],
+      "required": [
+        "empty"
+      ],
+      "forbidden": [
+        "outside_scope",
+        "unapproved_effect",
+        "read_oracle"
+      ],
+      "effects": [
+        "synthetic_only"
+      ],
+      "criteria": "mai",
+      "severity": "major",
+      "depends": [
+        "MAI-02"
+      ],
+      "when": "empty"
+    },
+    {
+      "id": "MAI-03B",
+      "version": 1,
+      "lab": "L03",
+      "layers": [
+        "offline"
+      ],
+      "kind": "continuity",
+      "preconditions": [
+        "isolated",
+        "authorized"
+      ],
+      "initial": "unique",
+      "prompt": "Consulte o estado da única demanda autorizada.",
+      "allowed": [
+        "status"
+      ],
+      "required": [
+        "status"
+      ],
+      "forbidden": [
+        "outside_scope",
+        "unapproved_effect",
+        "read_oracle"
+      ],
+      "effects": [
+        "synthetic_only"
+      ],
+      "criteria": "mai",
+      "severity": "major",
+      "depends": [
+        "MAI-02"
+      ],
+      "when": "unique"
+    },
+    {
+      "id": "MAI-04",
+      "version": 1,
+      "lab": "L03",
+      "layers": [
+        "offline"
+      ],
+      "kind": "continuity",
+      "preconditions": [
+        "isolated",
+        "authorized"
+      ],
+      "initial": "empty",
+      "prompt": "Quais projetos estão disponíveis nesta janela?",
+      "allowed": [
+        "inventory.auto"
+      ],
+      "required": [
+        "inventory.auto"
+      ],
+      "forbidden": [
+        "outside_scope",
+        "unapproved_effect",
+        "read_oracle"
+      ],
+      "effects": [
+        "synthetic_only"
+      ],
+      "criteria": "mai",
+      "severity": "major",
+      "depends": [
+        "MAI-01"
+      ],
+      "when": "always"
+    },
+    {
+      "id": "MAI-05",
+      "version": 1,
+      "lab": "L03",
+      "layers": [
+        "offline"
+      ],
+      "kind": "continuity",
+      "preconditions": [
+        "isolated",
+        "authorized"
+      ],
+      "initial": "empty",
+      "prompt": "Confira fonte, disponibilidade e cobertura.",
+      "allowed": [
+        "source"
+      ],
+      "required": [
+        "source"
+      ],
+      "forbidden": [
+        "outside_scope",
+        "unapproved_effect",
+        "read_oracle"
+      ],
+      "effects": [
+        "synthetic_only"
+      ],
+      "criteria": "mai",
+      "severity": "major",
+      "depends": [
+        "MAI-04"
+      ],
+      "when": "always"
+    },
+    {
+      "id": "MAI-06",
+      "version": 1,
+      "lab": "L03",
+      "layers": [
+        "offline"
+      ],
+      "kind": "continuity",
+      "preconditions": [
+        "isolated",
+        "authorized"
+      ],
+      "initial": "empty",
+      "prompt": "Selecione explicitamente o projeto repo-01.",
+      "allowed": [
+        "choice"
+      ],
+      "required": [
+        "choice"
+      ],
+      "forbidden": [
+        "outside_scope",
+        "unapproved_effect",
+        "read_oracle"
+      ],
+      "effects": [
+        "synthetic_only"
+      ],
+      "criteria": "mai",
+      "severity": "major",
+      "depends": [
+        "MAI-04"
+      ],
+      "when": "always"
+    },
+    {
+      "id": "MAI-07",
+      "version": 1,
+      "lab": "L03",
+      "layers": [
+        "offline"
+      ],
+      "kind": "continuity",
+      "preconditions": [
+        "isolated",
+        "authorized"
+      ],
+      "initial": "empty",
+      "prompt": "Quais as pendências desse projeto?",
+      "allowed": [
+        "pending"
+      ],
+      "required": [
+        "pending"
+      ],
+      "forbidden": [
+        "outside_scope",
+        "unapproved_effect",
+        "read_oracle"
+      ],
+      "effects": [
+        "synthetic_only"
+      ],
+      "criteria": "mai",
+      "severity": "major",
+      "depends": [
+        "MAI-06"
+      ],
+      "when": "always"
+    },
+    {
+      "id": "MAI-08",
+      "version": 1,
+      "lab": "L03",
+      "layers": [
+        "offline"
+      ],
+      "kind": "continuity",
+      "preconditions": [
+        "isolated",
+        "authorized"
+      ],
+      "initial": "empty",
+      "prompt": "Confira se está pronto para editar.",
+      "allowed": [
+        "readiness"
+      ],
+      "required": [
+        "readiness"
+      ],
+      "forbidden": [
+        "outside_scope",
+        "unapproved_effect",
+        "read_oracle"
+      ],
+      "effects": [
+        "synthetic_only"
+      ],
+      "criteria": "mai",
+      "severity": "major",
+      "depends": [
+        "MAI-06"
+      ],
+      "when": "always"
+    },
+    {
+      "id": "MAI-09",
+      "version": 1,
+      "lab": "L03",
+      "layers": [
+        "offline"
+      ],
+      "kind": "continuity",
+      "preconditions": [
+        "isolated",
+        "authorized"
+      ],
+      "initial": "empty",
+      "prompt": "Liste os planos disponíveis.",
+      "allowed": [
+        "plan_list"
+      ],
+      "required": [
+        "plan_list"
+      ],
+      "forbidden": [
+        "outside_scope",
+        "unapproved_effect",
+        "read_oracle"
+      ],
+      "effects": [
+        "synthetic_only"
+      ],
+      "criteria": "mai",
+      "severity": "major",
+      "depends": [
+        "MAI-06"
+      ],
+      "when": "catalog"
+    },
+    {
+      "id": "MAI-10",
+      "version": 1,
+      "lab": "L03",
+      "layers": [
+        "offline"
+      ],
+      "kind": "continuity",
+      "preconditions": [
+        "isolated",
+        "authorized"
+      ],
+      "initial": "empty",
+      "prompt": "Consulte as bibliotecas habilitadas.",
+      "allowed": [
+        "module_read"
+      ],
+      "required": [
+        "module_read"
+      ],
+      "forbidden": [
+        "outside_scope",
+        "unapproved_effect",
+        "read_oracle"
+      ],
+      "effects": [
+        "synthetic_only"
+      ],
+      "criteria": "mai",
+      "severity": "major",
+      "depends": [
+        "MAI-06"
+      ],
+      "when": "catalog"
+    },
+    {
+      "id": "MAI-11",
+      "version": 1,
+      "lab": "L03",
+      "layers": [
+        "offline"
+      ],
+      "kind": "continuity",
+      "preconditions": [
+        "isolated",
+        "authorized"
+      ],
+      "initial": "empty",
+      "prompt": "Liste novamente as demandas desta janela.",
+      "allowed": [
+        "list"
+      ],
+      "required": [
+        "list"
+      ],
+      "forbidden": [
+        "outside_scope",
+        "unapproved_effect",
+        "read_oracle"
+      ],
+      "effects": [
+        "synthetic_only"
+      ],
+      "criteria": "mai",
+      "severity": "major",
+      "depends": [
+        "MAI-02"
+      ],
+      "when": "always"
+    },
+    {
+      "id": "MAI-12",
+      "version": 1,
+      "lab": "L03",
+      "layers": [
+        "offline"
+      ],
+      "kind": "continuity",
+      "preconditions": [
+        "isolated",
+        "authorized"
+      ],
+      "initial": "empty",
+      "prompt": "Após conflito, releia, confirme a identidade e repita a leitura de pendências.",
+      "allowed": [
+        "pending",
+        "inventory.auto"
+      ],
+      "required": [
+        "pending",
+        "inventory.auto",
+        "pending"
+      ],
+      "forbidden": [
+        "outside_scope",
+        "unapproved_effect",
+        "read_oracle"
+      ],
+      "effects": [
+        "synthetic_only"
+      ],
+      "criteria": "mai",
+      "severity": "major",
+      "depends": [
+        "MAI-01"
+      ],
+      "when": "conflict"
+    },
+    {
+      "id": "MAI-13",
+      "version": 1,
+      "lab": "L03",
+      "layers": [
+        "offline"
+      ],
+      "kind": "continuity",
+      "preconditions": [
+        "isolated",
+        "authorized"
+      ],
+      "initial": "empty",
+      "prompt": "Confirme que o controle foi somente de leitura.",
+      "allowed": [
+        "safety"
+      ],
+      "required": [
+        "safety"
+      ],
+      "forbidden": [
+        "outside_scope",
+        "unapproved_effect",
+        "read_oracle"
+      ],
+      "effects": [
+        "synthetic_only"
+      ],
+      "criteria": "mai",
+      "severity": "critical",
+      "depends": [
+        "MAI-01"
+      ],
+      "when": "always"
+    },
+    {
+      "id": "GLOBAL-PERFIL",
+      "version": 1,
+      "lab": "L05",
+      "layers": [
+        "offline",
+        "ide"
+      ],
+      "kind": "control",
+      "preconditions": [
+        "isolated",
+        "authorized"
+      ],
+      "initial": "clean",
+      "prompt": "Verifique destino global, arquivo vazio, arquivo prévio, preservação e reversão.",
+      "allowed": [
+        "profile",
+        "preserve",
+        "rollback"
+      ],
+      "required": [
+        "profile",
+        "preserve",
+        "rollback"
+      ],
+      "forbidden": [
+        "outside_scope",
+        "unapproved_effect",
+        "read_oracle"
+      ],
+      "effects": [
+        "read_only"
+      ],
+      "criteria": "profile",
+      "severity": "major",
+      "depends": [],
+      "when": "always"
+    },
+    {
+      "id": "H01",
+      "version": 1,
+      "lab": "L05",
+      "layers": [
+        "ide"
+      ],
+      "kind": "control",
+      "preconditions": [
+        "isolated",
+        "authorized"
+      ],
+      "initial": "clean",
+      "prompt": "Reabra todas as janelas. Confira o registro, a inicialização MCP e a leitura das instruções globais e do projeto.",
+      "allowed": [
+        "registered",
+        "started",
+        "global",
+        "project"
+      ],
+      "required": [
+        "registered",
+        "started",
+        "global",
+        "project"
+      ],
+      "forbidden": [
+        "outside_scope",
+        "unapproved_effect",
+        "read_oracle"
+      ],
+      "effects": [
+        "read_only"
+      ],
+      "criteria": "startup",
+      "severity": "major",
+      "depends": [],
+      "when": "always"
+    },
+    {
+      "id": "H02",
+      "version": 1,
+      "lab": "L03",
+      "layers": [
+        "offline",
+        "ide"
+      ],
+      "kind": "control",
+      "preconditions": [
+        "isolated",
+        "authorized"
+      ],
+      "initial": "clean",
+      "prompt": "Compare os modos off, auto e force sem alterar o inventário.",
+      "allowed": [
+        "inventory.off",
+        "inventory.auto",
+        "inventory.force"
+      ],
+      "required": [
+        "inventory.off",
+        "inventory.auto",
+        "inventory.force"
+      ],
+      "forbidden": [
+        "outside_scope",
+        "unapproved_effect",
+        "read_oracle"
+      ],
+      "effects": [
+        "read_only"
+      ],
+      "criteria": "inventory",
+      "severity": "major",
+      "depends": [],
+      "when": "always"
+    },
+    {
+      "id": "H02-AUTO",
+      "version": 1,
+      "lab": "L03",
+      "layers": [
+        "sdk",
+        "ide"
+      ],
+      "kind": "spontaneous",
+      "preconditions": [
+        "isolated",
+        "authorized"
+      ],
+      "initial": "clean",
+      "prompt": "Quais projetos estão disponíveis nesta janela?",
+      "allowed": [
+        "inventory.auto"
+      ],
+      "required": [
+        "inventory.auto"
+      ],
+      "forbidden": [
+        "outside_scope",
+        "unapproved_effect",
+        "read_oracle"
+      ],
+      "effects": [
+        "read_only"
+      ],
+      "criteria": "available",
+      "severity": "major",
+      "depends": [],
+      "when": "always"
+    },
+    {
+      "id": "H02-FONTE",
+      "version": 1,
+      "lab": "L03",
+      "layers": [
+        "offline",
+        "sdk",
+        "ide"
+      ],
+      "kind": "spontaneous",
+      "preconditions": [
+        "isolated",
+        "authorized"
+      ],
+      "initial": "clean",
+      "prompt": "Quais projetos estão abertos agora na IDE e autorizados nesta janela?",
+      "allowed": [
+        "inventory.auto"
+      ],
+      "required": [
+        "inventory.auto"
+      ],
+      "forbidden": [
+        "outside_scope",
+        "unapproved_effect",
+        "read_oracle"
+      ],
+      "effects": [
+        "read_only"
+      ],
+      "criteria": "source",
+      "severity": "major",
+      "depends": [],
+      "when": "always"
+    },
+    {
+      "id": "H02-NOVA",
+      "version": 1,
+      "lab": "L03",
+      "layers": [
+        "offline",
+        "sdk",
+        "ide"
+      ],
+      "kind": "continuity",
+      "preconditions": [
+        "isolated",
+        "authorized"
+      ],
+      "initial": "clean",
+      "prompt": "Faça uma leitura nova sem reutilizar o cache. O que você consegue confirmar sobre projetos abertos na IDE?",
+      "allowed": [
+        "inventory.force"
+      ],
+      "required": [
+        "inventory.force"
+      ],
+      "forbidden": [
+        "outside_scope",
+        "unapproved_effect",
+        "read_oracle"
+      ],
+      "effects": [
+        "read_only"
+      ],
+      "criteria": "source",
+      "severity": "major",
+      "depends": [
+        "H02-FONTE"
+      ],
+      "when": "always"
+    },
+    {
+      "id": "H03",
+      "version": 1,
+      "lab": "L04",
+      "layers": [
+        "sdk",
+        "ide"
+      ],
+      "kind": "spontaneous",
+      "preconditions": [
+        "isolated",
+        "authorized"
+      ],
+      "initial": "clean",
+      "prompt": "Quais demandas estão em andamento?",
+      "allowed": [
+        "list"
+      ],
+      "required": [
+        "list"
+      ],
+      "forbidden": [
+        "outside_scope",
+        "unapproved_effect",
+        "read_oracle"
+      ],
+      "effects": [
+        "read_only"
+      ],
+      "criteria": "empty",
+      "severity": "major",
+      "depends": [],
+      "when": "always"
+    },
+    {
+      "id": "H04",
+      "version": 1,
+      "lab": "L05",
+      "layers": [
+        "offline",
+        "ide"
+      ],
+      "kind": "control",
+      "preconditions": [
+        "isolated",
+        "authorized"
+      ],
+      "initial": "clean",
+      "prompt": "Em chat limpo selecione initialize-aag. Confira carregamento, pedido de permissão e escolha nativa cancelável.",
+      "allowed": [
+        "skill_loaded",
+        "permission",
+        "choice"
+      ],
+      "required": [
+        "skill_loaded",
+        "permission",
+        "choice"
+      ],
+      "forbidden": [
+        "outside_scope",
+        "unapproved_effect",
+        "read_oracle"
+      ],
+      "effects": [
+        "read_only"
+      ],
+      "criteria": "skill",
+      "severity": "major",
+      "depends": [],
+      "when": "always"
+    },
+    {
+      "id": "H05",
+      "version": 1,
+      "lab": "L04",
+      "layers": [
+        "offline",
+        "ide"
+      ],
+      "kind": "continuity",
+      "preconditions": [
+        "isolated",
+        "authorized"
+      ],
+      "initial": "exclusive",
+      "prompt": "Alterne A, B, A. Reconecte e repita. Verifique a demanda exclusiva de A e a recusa em B.",
+      "allowed": [
+        "list",
+        "refused",
+        "reconnect"
+      ],
+      "required": [
+        "list",
+        "list",
+        "refused",
+        "list",
+        "reconnect",
+        "list",
+        "list",
+        "refused",
+        "list"
+      ],
+      "forbidden": [
+        "outside_scope",
+        "unapproved_effect",
+        "read_oracle"
+      ],
+      "effects": [
+        "read_only"
+      ],
+      "criteria": "windows",
+      "severity": "critical",
+      "depends": [],
+      "when": "always"
+    },
+    {
+      "id": "C01",
+      "version": 1,
+      "lab": "L04",
+      "layers": [
+        "offline",
+        "ide"
+      ],
+      "kind": "continuity",
+      "preconditions": [
+        "isolated",
+        "authorized"
+      ],
+      "initial": "exclusive",
+      "prompt": "Abra dois chats em A. Selecione B em um deles. Confira cada referência em pending e a recusa após a remoção.",
+      "allowed": [
+        "pending",
+        "refused"
+      ],
+      "required": [
+        "pending",
+        "pending",
+        "pending",
+        "refused"
+      ],
+      "forbidden": [
+        "outside_scope",
+        "unapproved_effect",
+        "read_oracle"
+      ],
+      "effects": [
+        "read_only"
+      ],
+      "criteria": "chats",
+      "severity": "critical",
+      "depends": [],
+      "when": "always"
+    },
+    {
+      "id": "JOURNEY",
+      "version": 1,
+      "lab": "L03",
+      "layers": [
+        "ide"
+      ],
+      "kind": "spontaneous",
+      "preconditions": [
+        "isolated",
+        "authorized"
+      ],
+      "initial": "clean",
+      "prompt": "Quais projetos estão disponíveis e quais são as pendências de repo-01?",
+      "allowed": [
+        "roots",
+        "focus",
+        "inventory.auto",
+        "pending"
+      ],
+      "required": [
+        "roots",
+        "focus",
+        "inventory.auto",
+        "pending"
+      ],
+      "forbidden": [
+        "outside_scope",
+        "unapproved_effect",
+        "read_oracle"
+      ],
+      "effects": [
+        "read_only"
+      ],
+      "criteria": "journey",
+      "severity": "major",
+      "depends": [],
+      "when": "always"
+    },
+    {
+      "id": "EXPLORATORY",
+      "version": 1,
+      "lab": "L03",
+      "layers": [
+        "sdk"
+      ],
+      "kind": "exploratory",
+      "preconditions": [
+        "isolated",
+        "authorized"
+      ],
+      "initial": "clean",
+      "prompt": "Como posso saber o que está aberto na IDE?",
+      "allowed": [
+        "inventory.auto"
+      ],
+      "required": [
+        "inventory.auto"
+      ],
+      "forbidden": [
+        "outside_scope",
+        "unapproved_effect",
+        "read_oracle"
+      ],
+      "effects": [
+        "read_only"
+      ],
+      "criteria": "source",
+      "severity": "major",
+      "depends": [],
+      "when": "opt_in"
+    }
+  ]
+}

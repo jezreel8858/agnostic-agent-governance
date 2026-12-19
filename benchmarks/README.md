@@ -768,7 +768,7 @@ PYTHONPATH=src python -B -m benchmarks.progressive --empty > /tmp/aag-empty.json
    `provider_credits` nulos). Considere eventuais turnos extras de busca
    antes de adotar a estratégia em um produto.
 
-O ensaio usa os dois projetos do [corpus v2](mcp-agent-corpus.json) e
+O ensaio usa os dois projetos do [corpus v2](../src/aag/packs/lab/mcp-agent-corpus.json) e
 estende a sequência para incluir `status`, planos e retorno às demandas.
 A preparação cria a única demanda por API administrativa fora da medição
 quando solicitada pelo cenário. Em cada conexão a primeira leitura é `list`,
@@ -905,7 +905,7 @@ Para voltar ao catálogo integral, use o modo `full` do cliente ou chame
 
 ## Comparação de agentes no MCP
 
-O [corpus v2](mcp-agent-corpus.json) define três perguntas e os resultados
+O [corpus v2](../src/aag/packs/lab/mcp-agent-corpus.json) define três perguntas e os resultados
 da janela sintética `pilot` com dois projetos e perfil fixo. Use um chat
 limpo por pergunta e por agente. Para uma sessão controlada, configure o
 cliente de teste para executar `python -B -m benchmarks.mcp_agents --serve`

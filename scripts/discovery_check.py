@@ -8,7 +8,6 @@ import asyncio
 import json
 import os
 import sqlite3
-import subprocess
 import sys
 import tempfile
 import time
@@ -21,8 +20,12 @@ from unittest.mock import patch
 
 from mcp.types import CallToolResult, ListRootsResult, Root
 
-from aag.application.service import Ecosystem, GovernanceService, parallel_runtime
+from aag.application.service import GovernanceService
 from aag.application.windows import Windows
+from aag.interfaces.lab_fixtures import admit as admit
+from aag.interfaces.lab_fixtures import configure_window as configure_window
+from aag.interfaces.lab_fixtures import prepare
+from aag.interfaces.lab_fixtures import repositories as repositories
 from aag.interfaces.mcp import create_server
 
 
@@ -135,58 +138,6 @@ class Counters:
 def snapshot(root):
     # Check the disposable fixture outside the measured interval, including SQLite and Git state.
     return {p: (p.stat().st_mtime_ns, p.stat().st_size) for p in root.rglob("*")}
-
-
-def configure_window(root, paths, capabilities, ecosystem):
-    config = root / "operator.toml"
-    projects = ""
-    if ecosystem:
-        projects = "[ecosystems.demo.projects]\n" + "".join(
-            f"{p.name}={json.dumps(p.name)}\n" for p in paths
-        )
-    config.write_text('runtime_dir="runtime"\n'
-                      f"[parallel]\nallowed={json.dumps([root.as_posix()], ensure_ascii=False)}\n"
-                      f"[mcp]\ncapabilities={json.dumps(capabilities)}\n{projects}", encoding="utf-8")
-    # CLI/API overrides precede environment variables. Keep the disposable
-    # fixture independent of any AAG_RUNTIME_DIR configured by the operator.
-    runtime_dir = root / "runtime"
-    if ecosystem:
-        registry = Ecosystem("demo", config_file=config, runtime_dir=runtime_dir)
-        return dict(window="pilot", ecosystem=registry)
-    return dict(window="pilot", workspace=paths[0], config_file=config, runtime_dir=runtime_dir)
-
-
-def repositories(root, start, size):
-    paths = [root / f"repo-{i:02d}" for i in range(start, size)]
-    env = {key: value for key, value in os.environ.items() if not key.upper().startswith("GIT_")}
-    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
-    for path in paths:
-        subprocess.run(["git", "init", "-q", "--template=", path], env=env, cwd=root,
-                       check=True, timeout=30)
-    return paths
-
-
-def admit(windows, paths):
-    # Prepare in bounded batches so the discovery deadline applies independently
-    # of runner speed. Both measured observations below cover the entire window.
-    for offset in range(0, len(paths), 16):
-        batch = paths[offset:offset + 16]
-        preview = windows.sync(source="roots", folders=batch, dry_run=True)
-        admitted = windows.sync(source="roots", folders=batch, admit=preview["admission_digest"])
-        assert all(p["status"] == "ready" for p in admitted["projects"]), "Fixture admission failed"
-    return admitted["generation"]
-
-
-def prepare(root, size, *, capabilities=("parallel",), ecosystem=False):
-    """Set up disposable repositories outside all timed or observed requests."""
-    root.mkdir()
-    paths = repositories(root, 0, size)
-    options = configure_window(root, paths, capabilities, ecosystem)
-    windows = parallel_runtime(**options).windows
-    windows.setup(paths[0])
-    generation = admit(windows, paths)
-    assert len(windows.selected()["projects"]) == size
-    return paths, options, generation
 
 
 async def exercise(root, size, counters):
