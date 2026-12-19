@@ -83,14 +83,9 @@ def instructions(tools: set[str], *, bound=False, skill_scope: str | None = None
             parts.append("With a window context use its own matching project_ref instead.")
     if bound:
         if not skill_scope:
-            parts.append('When context is missing use workspace_inventory(observe="auto"). '
-                         'Reuse valid contexts as work_context. For an unknown target observe="force" '
-                         'once. Clarify ambiguous projects or windows. Candidates need CLI admission. '
-                         'On inventory_conflict reread once, verify identity and never replay effects.')
-        if "pending" in tools:
-            parts.append("For pending use the selected project's context unchanged as work_context.")
-        if "project_resolve" in tools and not skill_scope:
-            parts.append("Use the same inventory project_ref alongside work_context.")
+            from aag.application.service import window_guidance
+
+            parts.append(window_guidance())
     elif "work_context" in tools:
         parts.append("Parallel work requires the explicit window and work_context. Open the exact worktree "
                      "in a separate window before native edits unless the host destination is proven.")
@@ -392,11 +387,13 @@ def create_server(
         if bound is not None:
             if project:
                 description += " Required: work_context from inventory or status."
+                if handler.__name__ == "pending":
+                    description += " Use inventory context directly for main checkout. No demand list needed."
             elif handler.__name__ in {"workspace_inventory", "workspace_roots", "work_context"}:
                 description += " Omit window to use the bound window. Other windows are rejected."
         if handler.__name__ == "work_context":
             if bound is not None:
-                description += ' First read: {"request":{"schema_version":"1","action":"list"}}.'
+                description += ' Window demands only: {"request":{"schema_version":"1","action":"list"}}.'
             else:
                 description += " Include the explicit window in request."
         signatures[handler.__name__] = inspect.signature(routed).parameters
@@ -413,7 +410,8 @@ def create_server(
 
     @ecosystem_tool
     def work_context(request: dict[str, Any]) -> dict[str, Any]:
-        """List demands or check status. Start with list. Empty is valid. Use a returned work_id for status.
+        """List window demands or check status. Skip list for pending or inventory. Empty is valid.
+        For the open project verify the window binding first. Use a returned work_id for status.
         Include your session_ref for worktree contexts. Never create to probe.
         Check one project_ref with readiness or include it in status before editing.
         """
@@ -458,9 +456,10 @@ def create_server(
         modules: bool = False, target: str | None = None,
     ) -> dict[str, Any]:
         """List admitted projects and contexts. linked=false means main checkout, independent of admission.
-        Observe auto/force adds read-only changes (force bypasses cache).
-        Only observations accept modules or a trusted absolute target path hint.
-        refresh can publish changes and requires observe=off.
+        {} or off gives authorized selection only. Observe auto for initial window discovery,
+        force once for fresh data or unknown target. Only observations accept modules or a trusted
+        absolute target. Check source and available. complete covers that source alone.
+        cached=false means no reuse. inventory never proves IDE opening. Omit mutable refresh.
         """
         if (refresh and observe != "off") or (observe == "off" and (modules or target is not None)):
             raise GovernanceError("invalid_observation", "Observe separately from refresh")

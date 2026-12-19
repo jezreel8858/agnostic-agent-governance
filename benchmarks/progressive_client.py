@@ -151,6 +151,70 @@ class Discovery:
         return result
 
 
+@dataclass(frozen=True)
+class ProjectChoice:
+    """Request-local identity displayed by the reference client, never a permission."""
+
+    window: str
+    workspace: str
+    alias: str
+    ref: str
+    project_id: str
+
+    def current(self, inventory):
+        """Resolve only against a live inventory after an interruption or changed selection."""
+        if self not in choices(inventory):
+            raise ValueError("selection_lost")
+        return next(row for row in inventory["projects"] if row["project_ref"] == self.ref)
+
+
+def choices(inventory):
+    options = []
+    for row in inventory["projects"]:
+        context = row["context"]
+        if (context["window"] != inventory["window"]
+                or context["inventory_generation"] != inventory["generation"]
+                or context["project_ref"] != row["project_ref"]):
+            raise ValueError("invalid_inventory")
+        options.append(ProjectChoice(inventory["window"], inventory.get("workspace_id", ""),
+                                     row["alias"], row["project_ref"], row["project_id"]))
+    if (len({p.alias.casefold() for p in options}) != len(options)
+            or len({p.ref for p in options}) != len(options)):
+        raise ValueError("ambiguous_inventory")
+    return tuple(options)
+
+
+def choose_project(inventory, *, alias=None, open_project=False, ask=None):
+    """The host supplies trusted target evidence or maps a native/text answer to its shown number."""
+    shown = choices(inventory)
+    if not shown:
+        raise ValueError("no_eligible_project")
+    target = inventory.get("observation", {}).get("target")
+    if target is not None:
+        if target["status"] != "resolved" or alias is not None and alias != target["alias"]:
+            raise ValueError("binding_conflict")
+        selected = target["alias"]
+        basis = "host_focus"
+    elif alias is not None:
+        selected = alias
+        basis = "explicit"
+    elif len(shown) == 1 and not open_project:
+        return shown[0], "sole"
+    else:
+        if ask is None:
+            raise ValueError("unresolved_binding")
+        number = ask(tuple(p.alias for p in shown))
+        if number is None or type(number) is int and number == 0:
+            raise ValueError("cancelled")
+        if type(number) is not int or not 1 <= number <= len(shown):
+            raise ValueError("invalid_answer")
+        return shown[number - 1], "assisted"
+    for option in shown:
+        if option.alias == selected:
+            return option, basis
+    raise ValueError("selection_lost")
+
+
 def project_inputs(contract, row):
     """Route only the selected inventory context, including on an unbound server."""
     context = row["context"]
@@ -203,7 +267,7 @@ async def demands(client, window):
     if result.isError:
         raise RuntimeError(result.structuredContent["error"]["code"])
     page = result.structuredContent
-    if not page["items"]:
+    if len(page["items"]) != 1 or page.get("has_more"):
         return page, None
     item, = page["items"]  # This corpus has at most one demand. Never guess between targets.
     status = client.select("work_context")

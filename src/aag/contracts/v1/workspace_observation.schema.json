@@ -19,6 +19,7 @@
       "const": "1"
     },
     "source": {
+      "description": "Observed source. inventory is the configured file, never proof of IDE opening.",
       "enum": [
         "inventory",
         "registry",
@@ -28,6 +29,7 @@
       ]
     },
     "coverage": {
+      "description": "Extent within this source only, even when complete.",
       "enum": [
         "complete",
         "partial",
@@ -35,9 +37,11 @@
       ]
     },
     "available": {
+      "description": "Whether this source was available for observation.",
       "type": "boolean"
     },
     "cached": {
+      "description": "Whether source evidence was reused. False does not establish native IDE visibility.",
       "type": "boolean"
     },
     "changed": {

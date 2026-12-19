@@ -12,7 +12,7 @@ from aag.adapters.storage.paths import portable_path
 from aag.contracts.capabilities import tool_names
 from aag.domain.errors import GovernanceError
 from aag.domain.serialization import canonical_digest
-from aag.packs import load_manifest, read_pack_file
+from aag.packs import load_manifest, read_pack_file, window_guidance
 
 from .capabilities import compatibility_report
 from .inspection import check_inventory, file_state, inspect_bundle, redirected
@@ -87,7 +87,8 @@ def _render(
         path = f"{skills_root}/{skill['id']}/SKILL.md"
         refs.append(f"- `{skill['id']}`: `{path}`")
     projected_instructions = (
-        canonical_header + instructions.rstrip() + "\n\n## Projected skills\n\n"
+        canonical_header + "## Decisions and bound windows\n\n" + window_guidance() + "\n\n"
+        + instructions.rstrip() + "\n\n## Projected skills\n\n"
         + "\n".join(refs) + "\n"
     )
     guidance = "AGENTS.md" if target in {"codex", "claude"} else ".github/copilot-instructions.md"
@@ -153,8 +154,10 @@ def _render(
     if "work_context" in tools:
         guidance += (
             "Use `work_context` for coordinated work in an explicitly selected window. "
-            'On a bound server use `workspace_inventory(observe="auto")` for missing or changed '
-            "context. Treat `workspace_roots` as partial evidence. Respect explicit inventories. "
+            'Start bound window discovery with `workspace_inventory(observe="auto")` when needed. '
+            'Use `observe="force"` once for a fresh read or unknown target. '
+            "Inventory cannot prove IDE focus. Treat `workspace_roots` as partial evidence. "
+            "Respect explicit inventories. "
             "Only the operator admits roots and prepares worktrees. "
             "If native edit routing is unverified, open the selected worktree in a separate "
             "window and confirm the branch and HEAD before editing. "
