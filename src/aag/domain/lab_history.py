@@ -44,6 +44,68 @@ def ordered(rows):
     return True
 
 
+def dependencies(cases, rows, replays):
+    """Resolve canonical dependencies inside one observed execution, independent of display."""
+    index = {}
+    positions = set()
+    latest_round = {}
+    for r in rows + replays:
+        case = cases.get(r["id"])
+        if not case:
+            return False
+        batch, pos = r.get("round"), r.get("position")
+        if batch is None and pos is None and r["verdict"] not in lab.VERIFIED:
+            continue
+        key = lab.key(r)
+        if not batch or not pos or (batch, pos) in positions or (batch, key) in index:
+            return False
+        positions.add((batch, pos))
+        index[batch, key] = r
+    support = set()
+    for r in replays:
+        if (
+            r["layer"] != "offline"
+            or r["trial"] != 1
+            or r["verdict"] != "PASS"
+            or not coherent(cases[r["id"]], r)
+            or any(e["seq"] != i for i, e in enumerate(r["events"], 1))
+        ):
+            return False
+        support.add((r["round"], lab.key(r)))
+    used = set()
+    for r in rows:
+        if "round" not in r:
+            continue
+        batch, key = r["round"], lab.key(r)
+        if batch <= latest_round.get(key, 0):
+            return False
+        latest_round[key] = batch
+        if r["verdict"] not in lab.VERIFIED:
+            continue
+        pending = [r]
+        while pending:
+            current = pending.pop()
+            for name in cases[current["id"]]["depends"]:
+                ref = (batch, (*key[:3], name))
+                prior = index.get(ref)
+                if (
+                    not prior
+                    or prior["verdict"] != "PASS"
+                    or prior["position"] >= current["position"]
+                ):
+                    return False
+                if any(
+                    prior[k] != r[k] for k in lab.COMBINATION if k != "model" or r[k] is not None
+                ):
+                    return False
+                if ref in support:
+                    if r["trial"] == 1:
+                        return False
+                    used.add(ref)
+                pending.append(prior)
+    return support == used
+
+
 def _signal(e, kind, op, outcome="ok", scope="none", session="local"):
     return e == dict(lab.event(kind, op, outcome, scope, session), seq=e["seq"])
 
@@ -81,6 +143,13 @@ def _trace(row):
         if not _signal(events[0], "intent", "read", session="s1"):
             return False
         events = [e for e in events[1:] if not _signal(e, "sdk", "usage", session="s1")]
+        if (row["verdict"], row["reason"]) == ("FAIL", "omitted"):
+            return (
+                row["semantic"] == "review"
+                and len(events) == 1
+                and _signal(events[0], "sdk", "turn_complete", session="s1")
+                and events[0] == row["events"][-1]
+            )
     results = []
     offset = 0
     while offset < len(events):
@@ -125,6 +194,10 @@ def _trace(row):
 
 def _native(case, row):
     events = row["events"]
+    if case["id"] == "C01":
+        if not lab.c01_proof(events):
+            return False
+        events = events[4:]
     if (
         not row["ide"]
         or not row["extension"]

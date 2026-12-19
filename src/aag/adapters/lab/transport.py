@@ -14,7 +14,7 @@ READS = {"workspace_inventory", "work_context", "plan_list", "module_read", "pen
 
 
 @asynccontextmanager
-async def connect(root, anchor="repo-00", window="pilot"):
+async def connect(root, anchor="repo-00", window="pilot", config="operator.toml"):
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
@@ -32,7 +32,7 @@ async def connect(root, anchor="repo-00", window="pilot"):
             "--workspace",
             str(root / anchor),
             "--config",
-            str(root / "operator.toml"),
+            str(root / config),
             "mcp",
             "--window",
             window,

@@ -119,7 +119,7 @@ def test_pilot_separates_probe_from_client(tmp_path, monkeypatch, host):
         None,
         observe,
     )
-    assert [r["id"] for r in result["exceptions"]] == ["H04"]
+    assert {r["id"] for r in result["exceptions"]} == {"C01", "H04"}
     assert result["metrics"]["interventions"] > 0
 
 
@@ -163,13 +163,23 @@ def test_installed_journey(tmp_path):
     assert not second["exceptions"] and second["metrics"]["coverage"] == 1
     history = call("result")
     assert [r["id"] for r in history["results"] if r["trial"] > 1] == ["MAI-11"]
+    assert [r["id"] for r in history["prerequisites"]] == ["MAI-01", "MAI-02"]
+    assert history["metrics"]["passed"] == 31
     difference = call("compare", "--baseline", "first", "--variable", "repeat")
     assert [r["change"] for r in difference["results"] if r["id"] == "MAI-11"] == ["fixed_failure"]
     # Reuse the same normalized contract for a historical, identified reference.
     baseline = root / "baseline.json"
     baseline.write_text(json.dumps(history), encoding="utf-8")
     assert call("compare", "--baseline", "0.3.0", "--baseline-file", str(baseline))["compatible"]
-    for damage in ("result_only", "blind_failure", "cached_force"):
+    for damage in (
+        "result_only",
+        "blind_failure",
+        "cached_force",
+        "missing_replay",
+        "other_round",
+        "later_list",
+        "first_readiness",
+    ):
         altered = copy.deepcopy(history)
         last = {r["id"]: r for r in altered["results"]}
         repeat = last["MAI-11"]
@@ -177,8 +187,19 @@ def test_installed_journey(tmp_path):
             repeat["events"] = [dict(repeat["events"][-1], seq=1)]
         elif damage == "blind_failure":
             repeat.update(events=[], complete=False, verdict="FAIL", reason="wrong_action")
-        else:
+        elif damage == "cached_force":
             last["H02-NOVA"]["events"][-1]["cached"] = True
+        elif damage == "missing_replay":
+            altered["prerequisites"].clear()
+        elif damage == "other_round":
+            repeat["round"] += 1
+        elif damage == "later_list":
+            altered["prerequisites"][-1]["position"] = repeat["position"] + 1
+        else:
+            first_list = last["MAI-02"]
+            first_list.update(
+                events=last["MAI-08"]["events"], verdict="FAIL", reason="wrong_action"
+            )
         baseline.write_text(json.dumps(summarize(altered)), encoding="utf-8")
         rejected = subprocess.run(
             [
@@ -224,4 +245,8 @@ def test_installed_journey(tmp_path):
     assert simulated["metrics"]["verified"] == 2 and not simulated["exceptions"]
     assert call("compare", "--baseline", "first", "--variable", "repeat")["compatible"]
     assert not list((root / "state/lab" / simulated["id"] / "work").iterdir())
+    call("clean", "--purge")
+    full = call("run", "--suite", "sdk", "--provider", "simulator", "--model", "auto")
+    assert full["metrics"]["passed"] == full["metrics"]["applicable"] == 7
+    assert call("compare", "--baseline", "first", "--variable", "repeat")["compatible"]
     call("clean", "--purge")

@@ -190,6 +190,14 @@ publicação em cópia privada do banco inicial e exige os mesmos bytes e a mesm
 identidade física do banco original em uso. Os demais recursos continuam
 imutáveis. Um inventário externo equivalente permanece sob controle do operador.
 
+Na coleta, o Lab verifica a transição e repete `pending` com a referência
+inicial guardada em A. Confira no relatório o efeito `selection`, a tentativa,
+o recebimento e o resultado `inventory_conflict`. As respostas do operador
+aparecem separadamente em eventos `native`. Com onze projetos, sem prova da
+recusa ou com observação incerta, C01 permanece em `NOT_VERIFIED`. Repita a
+coleta após completar a etapa pendente. Um banco divergente interrompe a
+operação com `resource_changed`.
+
 Execute `aag lab pilot --collect` com `--host`, `--ide-version` e `--extension-version`
 lidos no cliente. Informe s, n ou ? para cada sinal observado. Diferencie rota
 automática comprovada, assistida, incorreta e incerta. A evidência é do operador,
@@ -198,6 +206,8 @@ Teste as janelas A → B → A e dois chats com referências diferentes. Uma
 confirmação de seleção pelo operador é assistida. Ausência de visibilidade
 permanece pendente. Para repetir só uma IDE, inicie nova campanha `ide` para ela.
 A CLI não inicia a IDE, opera o seletor nativo ou altera perfis pessoais.
+Com `--format json`, as perguntas vão para stderr. Redirecione apenas stdout
+para obter o JSON. O código 3 indica coleta pendente quando não há falhas.
 
 ## Histórico, comparação e extensão
 
@@ -226,6 +236,18 @@ comparação antes da classificação. Diferenças adicionais impedem conclusão
 Compare intervenções somente com cobertura integral e contagem inicial positiva.
 A meta de 90% ainda precisa de uma referência equivalente.
 
+Cada execução registra a rodada (`round`) e a posição observada (`position`).
+A ordem visual de casos distintos em `results` pode mudar. MAI-11 precisa de
+uma primeira `list` válida em MAI-02, na mesma rodada e no mesmo escopo.
+No reteste seletivo, `prerequisites` guarda MAI-01 e MAI-02 reexecutados,
+sem inflar tentativas nem cobertura. Referências antigas sem evidência da
+ordem necessária não permitem comparação.
+
+Em uma sessão SDK sem chamada, o worker registra `turn_complete` após receber
+uma resposta com identidade confirmada e captura completa. Assim uma omissão
+comprovada pode ser comparada antes e depois do reteste. Intenção ou consumo
+isolados não comprovam que o agente terminou de responder.
+
 Para ampliar o corpus, edite [os cenários](../../src/aag/packs/lab/corpus.json) ou
 [o corpus MCP](../../src/aag/packs/lab/mcp-agent-corpus.json), mantenha os IDs
 estáveis, incremente a versão e inclua contraprovas. Dependências vêm antes do caso.
@@ -236,6 +258,9 @@ ficam separados dos critérios. O avaliador compara a resposta com fatos transit
 da leitura, como origem, disponibilidade, escopo, aliases, quantidade e paginação.
 Listar todos os aliases não comprova abertura na IDE. Uma contradição objetiva
 reprova. Linguagem ambígua exige revisão humana em `NOT_VERIFIED`.
+Uma ressalva sobre mudanças no inventário não qualifica a afirmação seguinte
+de que todos os projetos estão abertos. A regra distingue a falta de prova de
+abertura de uma declaração de que os projetos estão fechados.
 
 ## Privacidade, retenção e reversão
 

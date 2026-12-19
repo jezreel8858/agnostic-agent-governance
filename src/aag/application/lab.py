@@ -7,7 +7,7 @@ import re
 import time
 
 from aag.domain import lab
-from aag.domain.lab_history import coherent, ordered
+from aag.domain.lab_history import coherent, dependencies, ordered
 
 PROVIDERS = ("copilot", "codex", "claude")
 HOSTS = ("intellij", "vscode")
@@ -35,6 +35,10 @@ def _options(report):
         "suite": report["suite"],
         "cases": sorted({r["id"] for r in report["results"] if r["reason"] != "not_selected"}),
     }
+
+
+def _next_round(report):
+    return 1 + max((r.get("round", 0) for r in report["results"]), default=0)
 
 
 def _group(row):
@@ -288,6 +292,9 @@ class Laboratory:
                 duration = time.monotonic() - started
                 if layer == "sdk" and outcome.get("started"):
                     report["spent"]["seconds"] += duration
+                batch = _next_round(report)
+                if layer == "offline" and retry:
+                    self.record_prerequisites(report, rows, outcome, batch)
                 for index, previous in enumerate(rows):
                     case = self.cases[previous["id"]]
                     common = {k: previous[k] for k in lab.COMBINATION}
@@ -317,6 +324,7 @@ class Laboratory:
                     result = lab.row(
                         case,
                         common,
+                        batch=batch,
                         latency_ms=round(duration * 1000) if not index else 0,
                         **evidence,
                     )
@@ -340,6 +348,23 @@ class Laboratory:
         finally:
             self.save(report)
         return _summary(report)
+
+    def record_prerequisites(self, report, rows, outcome, batch):
+        # A selective replay observes fresh setup without retrying unrelated cases.
+        requested = {r["id"] for r in rows}
+        needed = set()
+        pending = list(requested)
+        while pending:
+            for dep in self.cases[pending.pop()]["depends"]:
+                if dep not in needed:
+                    needed.add(dep)
+                    pending.append(dep)
+        common = {k: rows[0][k] for k in lab.COMBINATION}
+        common["catalog"] = outcome.get("catalog")
+        for name, evidence in outcome.get("results", {}).items():
+            if name in needed - requested:
+                item = lab.row(self.cases[name], common, batch=batch, **evidence)
+                report.setdefault("prerequisites", []).append(item)
 
     def session(self, report, rows, args):
         r = rows[0]
@@ -421,6 +446,8 @@ class Laboratory:
             raise ValueError("invalid_baseline")
         if report != lab.summarize(copy.deepcopy(report)):
             raise ValueError("invalid_baseline")
+        if not dependencies(self.cases, rows, report.get("prerequisites", [])):
+            raise ValueError("invalid_baseline")
         scope = {}
         for row in rows:
             case = self.cases.get(row["id"])
@@ -447,6 +474,7 @@ class Laboratory:
         elif baseline == "first":
             before = copy.deepcopy(report)
             before["results"] = [r for r in before["results"] if r["trial"] == 1]
+            before.pop("prerequisites", None)
             lab.summarize(before)
         elif baseline == "0.3.0":
             raise ValueError("baseline_file_required")
@@ -479,7 +507,20 @@ class Laboratory:
             if any(not v or not re.fullmatch(r"[0-9][a-zA-Z0-9.-]{0,39}", v) for v in versions):
                 raise ValueError("version_required")
             observations = collect(steps)
-            for row, case in zip(rows, steps):
+            technical = []
+            if self.store.transitioned(identifier, host):
+                technical.append(lab.event("effect", "selection"))
+                probe = self.process.worker(
+                    location / "lab",
+                    dict(group="c01", provider="product"),
+                    60,
+                    lambda: self.store.stop(identifier),
+                )
+                self.store.verify(identifier)
+                technical.extend(probe.get("events", []))
+            batch = _next_round(report)
+            verified = set()
+            for position, (row, case) in enumerate(zip(rows, steps), 1):
                 values, route = observations[case["id"]]
                 if len(values) != len(case["required"]):
                     raise ValueError("invalid_observation")
@@ -488,15 +529,27 @@ class Laboratory:
                     lab.event("native", op, value, session=host)
                     for op, value in zip(case["required"], values)
                 )
-                complete = "unknown" not in values and route != "unverified"
+                complete = (
+                    "unknown" not in values
+                    and route != "unverified"
+                    and verified.issuperset(case["depends"])
+                )
                 violation = None
                 if route == "incorrect" or "wrong" in values:
                     violation = "isolation" if case["severity"] == "critical" else "invalid_result"
+                if case["id"] == "C01":
+                    events = technical + events
+                    if len(technical) != 4:
+                        complete = False
+                    elif technical[-1]["outcome"] != "inventory_conflict":
+                        violation = "isolation"
                 info = {k: row[k] for k in lab.COMBINATION}
                 info.update(ide=versions[0], extension=versions[1])
                 result = lab.row(
                     case,
                     info,
+                    batch=batch,
+                    position=position,
                     events=events,
                     complete=complete,
                     route=route,
@@ -504,6 +557,8 @@ class Laboratory:
                     violation=violation,
                 )
                 result["trial"] = row["trial"] + 1
+                if result["verdict"] == "PASS":
+                    verified.add(result["id"])
                 report["results"].append(result)
                 if violation in lab.CRITICAL:
                     report["state"] = "stopped"

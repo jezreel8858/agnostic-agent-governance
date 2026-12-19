@@ -475,6 +475,10 @@ def prepare_pilot(root, host):
         if label == "A":
             runtime = parallel_runtime("pilot", config_file=config, workspace=paths[0])
             demand(runtime, "create", reference="exclusive", request_id="exclusive")
+            windows = runtime.windows
+            projects = windows.inventory(windows.selected())["projects"]
+            (stale,) = [p["context"] for p in projects if p["alias"] == "repo-01"]
+            (folder / "c01.context").write_text(json.dumps(stale), encoding="utf-8")
             (folder / "c01.json").write_text(
                 json.dumps(
                     {

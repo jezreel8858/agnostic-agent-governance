@@ -49,6 +49,11 @@ def guide(host, steps, location):
 
 def collect(steps, read=input):
     """The human is an independent observer. Never ask for an agent's verdict or a transcript."""
+
+    def ask(question):
+        print(question, end=" ", file=sys.stderr, flush=True)
+        return read().strip().lower()
+
     observations = {}
     for c in steps:
         print(c["id"], c["prompt"], file=sys.stderr)
@@ -61,13 +66,9 @@ def collect(steps, read=input):
                 question += (
                     " A resposta limitou a evidência ao inventário sem afirmar abertura na IDE?"
                 )
-            choice = read(question + " [s/n/?] ").strip().lower()
+            choice = ask(question + " [s/n/?]")
             signals.append({"s": "ok", "n": "wrong"}.get(choice, "unknown"))
-        route = (
-            read("Rota confirmada pelo cliente [a automática / m assistida / i incorreta / ?] ")
-            .strip()
-            .lower()
-        )
+        route = ask("Rota confirmada pelo cliente [a automática / m assistida / i incorreta / ?]")
         observations[c["id"]] = (
             signals,
             {"a": "automatic", "m": "assisted", "i": "incorrect"}.get(route, "unverified"),

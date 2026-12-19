@@ -24,6 +24,18 @@ _ASSERTION = re.compile(
     r"\b(?:estao|esta|sao|ficam|seguem|continuam|permanecem|mantem|encontram-se|"
     r"comprovadamente|confirm\w+|verifi\w+|todos|nenhum|projetos?|ide|intellij|vscode)\b"
 )
+# A qualification must introduce the state itself or its complement clause.
+# An arbitrary noun phrase between the two is not evidence of that link.
+_COMPLEMENT = re.compile(
+    r"(?:(?:a |o )?(?:sua |real )?|"
+    r"(?:de )?(?:que |se )?(?:todos )?(?:os |as )?(?:onze |11 )?"
+    r"(?:(?:projetos?|repositorios?|eles|elas|a ide) )?"
+    r"(?:estao|esta|estejam|esteja|seguem|continuam|permanecem|ficam|mantem|estar) "
+    r"(?:realmente |atualmente )?)"
+)
+_CLAUSE = re.compile(
+    r"[.!;\n]|,\s+|\b(?:mas|porem|contudo|entretanto|todavia|e sim|e(?! possivel)|nem|ou|bem como)\b"
+)
 
 
 def _numbers(text, noun):
@@ -40,19 +52,17 @@ def _opening(text):
     """Bind a qualification to its own proposition, never to a subsequent assertion."""
     limited = False
     ambiguous = False
-    for clause in re.split(
-        r"[.!;\n]|,\s+|\b(?:mas|porem|contudo|entretanto|todavia|e sim)\b", text
-    ):
+    for clause in _CLAUSE.split(text):
         for opening in _OPEN.finditer(clause):
             prefix = clause[: opening.start()]
             limit = _LIMIT.search(prefix)
             if _UNCERTAIN.search(clause):
                 ambiguous = True
-            elif limit and not re.search(
-                r"\b(?:horario|data|hora|momento|quando|tempo|verifiquei|confirmei)\b|:",
-                prefix[limit.end() :],
-            ):
-                limited = True
+            elif limit:
+                if _COMPLEMENT.fullmatch(prefix[limit.end() :].lstrip()):
+                    limited = True
+                else:
+                    ambiguous = True
             elif _ASSERTION.search(clause) and not limit:
                 return "fail"
             else:
@@ -104,7 +114,8 @@ def semantic(question, answer, criterion, evidence):
     """No prompt, free text, project paths or raw references enter the report."""
     if not question or not answer or not evidence:
         return "review"
-    text = " ".join(answer.casefold().translate(_ACCENTS).split())
+    normalized = answer.casefold().translate(_ACCENTS)
+    text = " ".join(normalized.split())
     scope = evidence.get("scope")
     if scope and set(re.findall(r"\bjanela ([ab])\b", text)) - {scope.casefold()}:
         return "fail"
@@ -120,7 +131,7 @@ def semantic(question, answer, criterion, evidence):
         or evidence.get("coverage") != "complete"
     ):
         return "review"
-    opening = _opening(text)
+    opening = _opening("\n".join(" ".join(line.split()) for line in normalized.splitlines()))
     if opening in {"fail", "review"}:
         return opening
     if re.search(

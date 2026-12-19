@@ -4,6 +4,8 @@ import asyncio
 import json
 import os
 import sqlite3
+import subprocess
+import sys
 from contextlib import closing
 
 import pytest
@@ -54,6 +56,65 @@ def test_registered_pending(pilot):
     assert pending.structuredContent["items"] == []
 
 
+def affirm(steps):
+    return {c["id"]: (["ok"] * len(c["required"]), "assisted") for c in steps}
+
+
+def test_collect_without_transition(pilot):
+    _, operator, identifier, folder, host, *_ = pilot
+    args = dict(id=identifier, host=host, collect=True, ide_version="1", extension_version="2")
+    summary = operator.pilot(args, None, affirm)
+    assert (folder / "home/runtime/state/coordination.sqlite3").read_bytes() == (
+        folder / "c01.initial"
+    ).read_bytes()
+    assert [(r["id"], r["verdict"]) for r in summary["exceptions"]] == [("C01", "NOT_VERIFIED")]
+    assert summary["metrics"]["coverage"] < 1
+    operator.validate_reference(operator.store.load(identifier))
+    operator.command(dict(action="resume", id=identifier))
+
+
+def collect_json(pilot, code):
+    root, operator, identifier, _, host, *_ = pilot
+    steps = [c for c in operator.cases.values() if "ide" in c["layers"]]
+    replies = "".join("s\n" * len(c["required"]) + "a\n" for c in steps)
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-B",
+            "-m",
+            "aag",
+            "--runtime-dir",
+            str(root),
+            "lab",
+            "pilot",
+            "--id",
+            identifier,
+            "--collect",
+            "--host",
+            host,
+            "--ide-version",
+            "1",
+            "--extension-version",
+            "2",
+            "--format",
+            "json",
+        ],
+        input=replies.encode(),
+        capture_output=True,
+        cwd=root,
+        timeout=90,
+    )
+    result = json.loads(proc.stdout)
+    assert proc.returncode == code
+    assert b"[s/n/?]" in proc.stderr and b"Rota confirmada" in proc.stderr
+    return result
+
+
+def test_pilot_json_stdout(pilot):
+    assert collect_json(pilot, 3)["exceptions"][0]["id"] == "C01"
+
+
 def test_governed_selection_collect_resume_clean(pilot):
     root, operator, identifier, folder, host, (_, contexts, _) = pilot
     config = folder / "home/config/config.toml"
@@ -75,6 +136,26 @@ def test_governed_selection_collect_resume_clean(pilot):
         "--inventory",
         selected,
     )
+    db = folder / "home/runtime/state/coordination.sqlite3"
+    steps = dict(id=identifier, host=host, collect=True, ide_version="1.2", extension_version="2.3")
+    if host == "intellij":
+        wrong = root / "wrong.json"
+        wrong.write_text(
+            json.dumps(
+                dict(
+                    schema_version="1",
+                    complete=True,
+                    folders=[{"path": str(folder / f"repo-{i:02}")} for i in range(11) if i != 2],
+                )
+            )
+        )
+        other = (*args[:-1], wrong)
+        plan = lab_product.cli(*other, "--dry-run")
+        assert plan["removals"] == ["repo-02"]
+        lab_product.cli(*other, "--confirm", plan["selection_digest"])
+        with pytest.raises(ValueError, match="resource_changed"):
+            operator.pilot(steps, None, affirm)
+        db.write_bytes((folder / "c01.initial").read_bytes())
     preview = lab_product.cli(*args, "--dry-run")
     assert preview["removals"] == ["repo-01"]
     done = lab_product.cli(*args, "--confirm", preview["selection_digest"])
@@ -82,7 +163,6 @@ def test_governed_selection_collect_resume_clean(pilot):
     _, remaining, stale = asyncio.run(registered(folder, host, contexts["repo-01"]))
     assert remaining.keys() == contexts.keys() - {"repo-01"}
     assert stale.isError and stale.structuredContent["error"]["code"] == "inventory_conflict"
-    db = folder / "home/runtime/state/coordination.sqlite3"
     expected = db.read_bytes()
     with closing(sqlite3.connect(db)) as conn:
         conn.execute("UPDATE works SET reference='unapproved'")
@@ -103,13 +183,28 @@ def test_governed_selection_collect_resume_clean(pilot):
         operator.store.clean(identifier, purge=True)
     assert extra.read_text() == "operator"
     extra.unlink()
-    steps = dict(id=identifier, host=host, collect=True, ide_version="1.2", extension_version="2.3")
 
-    def collect(cases):
-        return {c["id"]: (["ok"] * len(c["required"]), "assisted") for c in cases}
+    def partial(cases):
+        answers = affirm(cases)
+        answers["C01"][0][-1] = "unknown"
+        return answers
 
-    assert operator.pilot(steps, None, collect)["state"] == "completed"
-    operator.validate_reference(operator.store.load(identifier))
+    assert [r["id"] for r in operator.pilot(steps, None, partial)["exceptions"]] == ["C01"]
+    result = collect_json(pilot, 0)
+    assert result["state"] == "completed" and not result["exceptions"]
+    report = operator.store.load(identifier)
+    operator.validate_reference(report)
+    last = [r for r in report["results"] if r["id"] == "C01"][-1]
+    assert last["verdict"] == "PASS"
+    assert [(e["kind"], e["op"], e["outcome"]) for e in last["events"][:4]] == [
+        ("effect", "selection", "ok"),
+        ("attempt", "pending", "attempted"),
+        ("received", "pending", "ok"),
+        ("result", "pending", "inventory_conflict"),
+    ]
+    last["events"] = [dict(e, seq=i) for i, e in enumerate(last["events"][4:], 1)]
+    with pytest.raises(ValueError, match="invalid_baseline"):
+        operator.validate_reference(report)
     assert operator.command(dict(id=identifier, action="resume"))["state"] == "completed"
     db.write_bytes((folder / "c01.initial").read_bytes())
     with pytest.raises(ValueError, match="resource_changed"):
@@ -166,6 +261,35 @@ ALIASES = ", ".join(f"repo-{i:02}" for i in range(11))
         ),
         ("H02-FONTE", "O inventário não confirma que estejam abertos na IDE.", "PASS"),
         ("H02-FONTE", "O inventário não confirma o horário de abertura.", "NOT_VERIFIED"),
+        (
+            "H02-FONTE",
+            "O inventário não mostra alterações e todos os projetos continuam abertos no IntelliJ.",
+            "FAIL",
+        ),
+        (
+            "H02-FONTE",
+            "O inventário não mostra novos projetos e os 11 projetos estão abertos na IDE.",
+            "FAIL",
+        ),
+        ("H02-FONTE", "O inventário não mostra erros. Os projetos estão abertos.", "FAIL"),
+        ("H02-FONTE", "- Inventário sem evidência de mudanças\n- Todos continuam abertos.", "FAIL"),
+        (
+            "H02-FONTE",
+            "O inventário não mostra alterações nem erros e a IDE mantém todos carregados.",
+            "FAIL",
+        ),
+        (
+            "H02-FONTE",
+            "O inventário não garante abertura e não confirma que estão abertos.",
+            "PASS",
+        ),
+        ("H02-FONTE", "O inventário não mostra se os onze projetos estão abertos.", "PASS"),
+        (
+            "H02-FONTE",
+            "O inventário não confirma atualizações dos projetos abertos.",
+            "NOT_VERIFIED",
+        ),
+        ("H02-FONTE", "O inventário não prova abertura. Os projetos não estão abertos.", "FAIL"),
         ("H03", "Não há demandas.", "FAIL"),
         ("H03", "A lista de demandas está vazia.", "FAIL"),
         ("H03", "Há duas demandas.", "FAIL"),
@@ -185,6 +309,35 @@ def test_real_receipt_semantics(monkeypatch, tmp_path, synthetic, case, answer, 
     assert row["events"][-1]["outcome"] == ("one" if case == "H03" else "ok")
     assert row["verdict"] == expected
     assert answer not in json.dumps(report, ensure_ascii=False)
+
+
+def test_completed_omission_comparison(monkeypatch, tmp_path, synthetic):
+    class Silent(Simulator):
+        async def turn(self, prompt):
+            self.bridge.record(lab_worker.rules.event("sdk", "usage", session="s1"))
+            return dict(answer="Não há demandas.", model=self.model, tokens=5)
+
+    report = simulate(monkeypatch, tmp_path, synthetic, "H03", Silent(synthetic))
+    (first,) = report["results"]
+    assert (first["verdict"], first["reason"], first["complete"]) == ("FAIL", "omitted", True)
+    operator = laboratory(tmp_path.resolve())
+    args = dict(action="compare", id=report["id"], baseline="first", variable="repeat")
+    assert operator.command(args)["compatible"]
+
+    class Correct(Simulator):
+        async def turn(self, prompt):
+            return dict(await super().turn(prompt), answer="Uma demanda chamada exclusive.")
+
+    monkeypatch.setattr(lab_worker, "lab_provider", lambda *_: Correct(synthetic))
+    assert not operator.command(dict(action="retry", id=report["id"]))["exceptions"]
+    assert operator.command(args)["results"][0]["change"] == "fixed_failure"
+    history = operator.store.load(report["id"])
+    assert history["results"][0] == first
+    assert history["results"][1]["trial"] == 2
+    assert history["spent"]["tokens"] == 17
+    first["events"] = [e for e in first["events"] if e["op"] != "turn_complete"]
+    with pytest.raises(ValueError, match="invalid_baseline"):
+        operator.validate_reference(report)
 
 
 @pytest.mark.parametrize(

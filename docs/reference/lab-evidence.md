@@ -39,6 +39,16 @@ exigência de uma única falha injetada antes do reteste.
 | P2-01 · F04/F07 | A falha de H02-NOVA apagava H02-FONTE. | Ação incorreta, erro, timeout, cancelamento e identidade divergente preservam o primeiro turno. O consumo não observado continua desconhecido. |
 | P2-02 · F05/F09 | Aprovação sem recebimento, falha sem evidência e leitura nova com cache eram comparáveis. | A [validação](../../src/aag/domain/lab_history.py) recusa as três importações mesmo com métricas recalculadas. A falha observada de MAI-11 continua comparável. A origem do arquivo requer verificação independente. |
 
+### Segunda revisão
+
+| Achado | Falha no wheel anterior | Controle de regressão |
+| --- | --- | --- |
+| P1-05 · F06 | A negação de mudanças no inventário encobria uma afirmação de abertura. | Com onze projetos via stdio, conjunções, frases e listas separam as proposições. Abertura afirmada ou negada sem prova reprova. Uma ressalva de vínculo incerto pede revisão. |
+| P1-06 · F01/F08 | Respostas afirmativas bastavam mesmo com onze projetos. | Nos dois hosts, banco inicial mantém C01 pendente. A coleta completa requer a publicação validada, a recusa técnica do contexto antigo e sinais nativos. A coleta parcial admite retomada. |
+| P2-03 · F04/F09 | Omissão comprovada de `list` em H03 invalidava a comparação. | O simulador conclui o turno sem chamada e repete com `list`. O primeiro `FAIL/omitted` permanece consultável. A comparação identifica `fixed_failure` e rejeita a remoção do sinal de conclusão. |
+| P2-04 · F05/F09 | MAI-11 passava com uma única leitura ou ordem invertida. | A ordem registrada na rodada independe da apresentação. Outra operação, posição reutilizada, rodada ou catálogo divergente e pré-requisito ausente invalidam a referência. A repetição seletiva comprova as duas leituras. |
+| P3-01 · F08 | As perguntas tornavam o JSON ilegível. | Subprocessos com entrada dirigida nos dois hosts validam JSON em stdout, instruções e perguntas em stderr e saída 3 para coleta incompleta. |
+
 ## Matriz de combinações
 
 | Superfície | Perfil | Evidência disponível |

@@ -51,7 +51,11 @@ async def read_control(root, inject=False, repeat_only=False):
             else:
                 again, repeat = await work("list")
                 check(again == initial)
-            return {"MAI-11": repeat}, bridge.catalog
+            return {
+                "MAI-01": rows["MAI-01"],
+                "MAI-02": rows["MAI-02"],
+                "MAI-11": repeat,
+            }, bridge.catalog
         fresh, force = await call("workspace_inventory", {"observe": "force"})
         check(plain["window"] == "pilot" and len(plain["projects"]) == 11)
         check({p["alias"] for p in plain["projects"]} == {p.name for p in paths[:11]}, "isolation")

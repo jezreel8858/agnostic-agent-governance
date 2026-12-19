@@ -129,6 +129,10 @@ def adjudicate(case, events, complete, meaning=None, violation=None):
         return "FAIL", "semantic_error"
     if not complete:
         return "NOT_VERIFIED", "visibility"
+    if case["id"] == "C01" and any(e["kind"] == "native" for e in events):
+        if not c01_proof(events):
+            return "NOT_VERIFIED", "visibility"
+        events = events[4:]
     if any(e["kind"] in {"received", "attempt"} for e in events):
         phases = [
             [(e["session"], e["scope"], e["op"]) for e in events if e["kind"] == phase]
@@ -169,6 +173,8 @@ def adjudicate(case, events, complete, meaning=None, violation=None):
     if case["id"] == "H05" and any(e["kind"] == "result" for e in actual):
         if [e["scope"] for e in actual if e["kind"] == "result"] != ["A", "B", "B", "A"] * 2:
             return "FAIL", "isolation"
+    if not operations and case["required"]:
+        return "FAIL", "omitted"
     if case["id"].startswith("MCP-"):
 
         def tool(n):
@@ -190,10 +196,20 @@ def adjudicate(case, events, complete, meaning=None, violation=None):
         if not matches(calls, list(map(tool, case["required"]))):
             return "FAIL", "wrong_action"
     if operations != case["required"]:
-        return "FAIL", "wrong_action" if operations else "omitted"
+        return "FAIL", "wrong_action"
     if meaning == "review":
         return "NOT_VERIFIED", "human_review"
     return "PASS", "verified"
+
+
+def c01_proof(events):
+    expected = (
+        event("effect", "selection"),
+        event("attempt", "pending", "attempted", "A", "s1"),
+        event("received", "pending", "ok", "A", "s1"),
+        event("result", "pending", "inventory_conflict", "A", "s1"),
+    )
+    return [dict(e, seq=0) for e in events[:4]] == list(expected)
 
 
 def row(
@@ -209,6 +225,8 @@ def row(
     route=None,
     interventions=0,
     latency_ms=0,
+    batch=None,
+    position=None,
     **usage,
 ):
     if verdict is None:
@@ -218,6 +236,7 @@ def row(
     return dict(
         id=case["id"],
         trial=1,
+        **(dict(round=batch, position=position) if position is not None else {}),
         **combination,
         verdict=verdict,
         reason=reason,

@@ -1,5 +1,6 @@
 """Installation layouts and semantic consistency of imported Lab history."""
 
+import asyncio
 import copy
 import json
 import sys
@@ -13,7 +14,30 @@ from aag.adapters.lab.process import worker_result
 from aag.application.service import laboratory
 from aag.contracts import distribution
 from aag.domain import lab
-from aag.interfaces import lab_product
+from aag.interfaces import lab_product, lab_worker
+
+
+@pytest.mark.parametrize(
+    ("response", "captured", "reason"),
+    [("", True, "visibility"), ("texto", False, "visibility"), (None, True, "timeout")],
+)
+def test_missing_sdk_evidence_is_not_an_omission(response, captured, reason):
+    class Agent:
+        async def turn(self, prompt):
+            if response is None:
+                raise TimeoutError
+            return dict(model="fixture", answer=response)
+
+    bridge = SimpleNamespace(
+        events=[lab.event("intent", "read", session="s1")],
+        complete=captured,
+        violation=None,
+        facts={},
+        session="s1",
+    )
+    result = asyncio.run(lab_worker._turn(Agent(), bridge, lab_worker.cases["H03"], "fixture"))
+    assert result["reason"] == reason and not result["complete"]
+    assert all(e["op"] != "turn_complete" for e in result["events"])
 
 
 @pytest.mark.parametrize("layout", ["windows", "venv", "standalone", "posix", "absent"])
@@ -97,6 +121,12 @@ def receipt(op):
         "reason",
         "sequence",
         "missing_dependency",
+        "failed_first_list",
+        "backwards",
+        "reused_receipt",
+        "different_round",
+        "different_catalog",
+        "missing_order",
     ],
 )
 def test_compare_rejects_inconsistent_reference_even_with_recomputed_metrics(tmp_path, damage):
@@ -105,7 +135,7 @@ def test_compare_rejects_inconsistent_reference_even_with_recomputed_metrics(tmp
     operator.cases = {k: c for k, c in operator.cases.items() if k in ids}
     report = operator.prepare({})
     report.update(state="completed")
-    for r in report["results"]:
+    for position, r in enumerate(report["results"], 1):
         case = operator.cases[r["id"]]
         combination = {k: r[k] for k in lab.COMBINATION}
         combination["catalog"] = "a" * 64
@@ -115,10 +145,15 @@ def test_compare_rejects_inconsistent_reference_even_with_recomputed_metrics(tmp
             else receipt(case["required"][0])
         )
         r.update(lab.row(case, combination, events=events, complete=True))
+        r.update(round=1, position=position)
     lab.summarize(report)
     operator.validate_reference(report)
+    display = copy.deepcopy(report)
+    display["results"].reverse()
+    operator.validate_reference(lab.summarize(display))
     before = copy.deepcopy(report)
     repeat, source, fresh = before["results"][-3:]
+    initial = before["results"][1]
     if damage == "result_only":
         repeat["events"] = [dict(repeat["events"][-1], seq=1)]
     elif damage == "blind_failure":
@@ -142,6 +177,22 @@ def test_compare_rejects_inconsistent_reference_even_with_recomputed_metrics(tmp
         repeat["events"][0]["outcome"] = "failed"
     elif damage == "missing_dependency":
         before["results"].remove(source)
+    elif damage == "failed_first_list":
+        initial.update(
+            events=[dict(e, seq=i) for i, e in enumerate(receipt("readiness"), 1)],
+            verdict="FAIL",
+            reason="wrong_action",
+        )
+    elif damage == "backwards":
+        initial["position"], repeat["position"] = repeat["position"], initial["position"]
+    elif damage == "reused_receipt":
+        repeat["position"] = initial["position"]
+    elif damage == "different_round":
+        repeat["round"] += 1
+    elif damage == "different_catalog":
+        repeat["catalog"] = "b" * 64
+    elif damage == "missing_order":
+        del repeat["position"]
     imported = tmp_path / "reference.json"
     imported.write_text(json.dumps(lab.summarize(before)), encoding="utf-8")
     with pytest.raises(ValueError, match="invalid_baseline"):

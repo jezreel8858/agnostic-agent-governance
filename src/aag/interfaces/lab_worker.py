@@ -64,12 +64,19 @@ async def _turn(agent, bridge, case, model):
             result["model"] = model
         return result
     meaning = rules.semantic(case["prompt"], response.get("answer"), case["criteria"], bridge.facts)
-    verdict, reason = rules.adjudicate(case, bridge.events, bridge.complete, meaning)
+    complete = bridge.complete
+    if not any(e["kind"] == "attempt" for e in bridge.events):
+        # A normal answer without a call needs a positive end-of-turn witness.
+        answer = response.get("answer")
+        complete = complete and isinstance(answer, str) and bool(answer.strip())
+        if complete:
+            bridge.events.append(rules.event("sdk", "turn_complete", session=bridge.session))
+    verdict, reason = rules.adjudicate(case, bridge.events, complete, meaning)
     return dict(
         events=bridge.events,
         meaning=meaning,
         model=model,
-        complete=bridge.complete,
+        complete=complete,
         verdict=verdict,
         reason=reason,
         **usage,
@@ -112,7 +119,7 @@ async def sdk(root, job, progress=None):
                     limits[key] -= job["spent"][key] or 0
             await agent.open(bridge, model, job["effort"], limits)
             results = {}
-            for identifier in ids:
+            for position, identifier in enumerate(ids, 1):
                 case = cases[identifier]
                 bridge.allowed = case["allowed"]
                 bridge.facts = {}
@@ -128,7 +135,7 @@ async def sdk(root, job, progress=None):
                     )
                     bridge.progress()
                 item = await _turn(agent, bridge, case, model)
-                results[identifier] = item
+                results[identifier] = dict(item, position=position)
                 if progress:
                     progress({"results": results, "catalog": bridge.catalog})
                 if item["verdict"] != "PASS":
@@ -168,6 +175,12 @@ async def execute(job, progress=None):
             guard.cancel()
     if job["group"] == "pilot":
         return product.prepare_pilot(root, job["host"])
+    if job["group"] == "c01":
+        folder = root / "A"
+        stale = json.loads((folder / "c01.context").read_bytes())
+        async with lab_transport(folder, "repo-00", "pilot", "home/config/config.toml") as bridge:
+            await bridge.call("pending", {"work_context": stale})
+            return {"events": bridge.events}
     if job["group"] == "sdk_fixture":
         fixture = root.parent / "server"
         fixture.mkdir()
@@ -176,7 +189,12 @@ async def execute(job, progress=None):
         return {"ready": True}
     results, catalog = await product_run(root, job)
     return dict(
-        results={key: dict(events=value, complete=True) for key, value in results.items()},
+        # The read probe records cases as it observes them. Preserve that order
+        # before serialization, independently of the campaign's display order.
+        results={
+            key: dict(events=value, complete=True, position=i)
+            for i, (key, value) in enumerate(results.items(), 1)
+        },
         catalog=catalog,
     )
 

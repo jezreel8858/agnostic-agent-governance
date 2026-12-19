@@ -247,6 +247,12 @@
         }
       }
     },
+    "prerequisites": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/result"
+      }
+    },
     "results": {
       "type": "array",
       "items": {
@@ -698,6 +704,14 @@
           "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
         },
         "trial": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "round": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "position": {
           "type": "integer",
           "minimum": 1
         },

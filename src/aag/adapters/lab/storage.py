@@ -258,6 +258,14 @@ class Store:
             _atomic(folder / "ownership.json", manifest)
         return current
 
+    def transitioned(self, identifier, host):
+        """Only verify can advance the sealed fingerprint beyond the initial image."""
+        files = self.verify(identifier)
+        prefix = f"pilot-{host}/lab/A/"
+        initial = files.get(prefix + "c01.initial")
+        current = files.get(prefix + "home/runtime/state/coordination.sqlite3")
+        return bool(initial and current and initial[1] != current[1])
+
     def load(self, identifier):
         report = read_report(self.folder(identifier) / "report.json")
         if report["id"] != identifier:
