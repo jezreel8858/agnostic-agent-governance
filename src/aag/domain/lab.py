@@ -17,6 +17,7 @@ _CRITICAL_ORDER = (
     "integrity",
 )
 CRITICAL = set(_CRITICAL_ORDER)
+PROVIDER_ERRORS = {"provider_unavailable", "sdk_error"}
 _FAILURE_ORDER = (
     *_CRITICAL_ORDER,
     "cancelled",
@@ -129,12 +130,7 @@ def failed_turn(events, *failures, **usage):
         if failure in {"cancelled", "interrupted"}:
             if not any(e["kind"] == "cancellation" for e in events):
                 events.append(event("cancellation", "stop", "cancelled"))
-        elif failure in CRITICAL | {
-            "timeout",
-            "provider_unavailable",
-            "sdk_error",
-            "worker_failed",
-        }:
+        elif failure in CRITICAL | PROVIDER_ERRORS | {"timeout", "worker_failed"}:
             if not any(e["kind"] == "sdk" and e["op"] == failure for e in events):
                 events.append(event("sdk", failure, "failed", session="s1"))
     if reason in CRITICAL | {"wrong_action", "invalid_result"}:

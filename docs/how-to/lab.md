@@ -274,11 +274,24 @@ Uma tentativa incorreta bloqueada antes do envio aparece como `attempt` com
 `outcome=wrong`. Para comparar `FAIL/wrong_action`, o Lab exige uma ação
 incompatível com o caso em uma ferramenta exposta. Leituras anteriores precisam
 de tentativa, recebimento e resultado válidos na mesma sessão e no mesmo escopo.
-Os sinais `sdk/usage` podem aparecer antes ou depois das operações e permanecem
-no JSON. Use `compare --baseline first --variable repeat` após o reteste.
-Uma falha corrigida em condições equivalentes com modelo confirmado aparece como
-`fixed_failure`. Se o modelo efetivo da tentativa for desconhecido, a diferença
-`unverified_model` impede essa conclusão.
+Se o agente tentar outra leitura no mesmo turno, a Bridge mantém a recusa e
+registra cada bloqueio local como `attempt/other/forbidden`. Em H02-NOVA, até
+uma tentativa de corrigir `inventory.auto` com `inventory.force` fica bloqueada.
+Um recebimento pelo MCP após a recusa torna a referência inválida.
+
+Os sinais `sdk/usage/ok` podem ocorrer antes ou depois da recusa. Eles e as
+medições permanecem no relatório. O turno pode terminar com
+`sdk/provider_unavailable/failed` ou `sdk/sdk_error/failed`. Nesse caso o
+worker não recebeu uma resposta que confirme o modelo efetivo. Qualquer evento
+depois desse erro ou fora da sequência prevista causa `invalid_baseline`.
+
+Após `retry --failed`, use `compare --baseline first --variable repeat`.
+Em condições equivalentes, a correção com modelo confirmado aparece como
+`fixed_failure`. Se o modelo da tentativa original ficou desconhecido, procure
+`compatible=false`, a diferença `unverified_model` e a classificação
+`insufficient_evidence`, mesmo que todos os casos passem no reteste. A CLI
+devolve o código 3 com o JSON da comparação incompatível. Uma referência
+inválida devolve o código 2 com `invalid_baseline`.
 
 Para ampliar o corpus, edite [os cenários](../../src/aag/packs/lab/corpus.json) ou
 [o corpus MCP](../../src/aag/packs/lab/mcp-agent-corpus.json), mantenha os IDs

@@ -132,27 +132,8 @@ def test_c01_worker_never_signals_inside_sealed_profile(tmp_path, monkeypatch, f
     child.wait.assert_called_once()
 
 
-@pytest.mark.parametrize(
-    "damage",
-    [
-        "missing",
-        "invented",
-        "unexposed",
-        "permitted",
-        "receipt",
-        "session",
-        "scope",
-        "order",
-        "extra",
-        "usage",
-        "usage_scope",
-        "other_session",
-        "identity",
-        "unapproved_read",
-        "cached",
-    ],
-)
-def test_wrong_attempt_requires_a_coherent_trace(tmp_path, damage):
+@pytest.fixture
+def denial_reference(tmp_path):
     operator = laboratory(tmp_path.resolve())
     report = operator.prepare(
         dict(suite="sdk", provider="simulator", model="fixture", case="H02-NOVA")
@@ -192,6 +173,31 @@ def test_wrong_attempt_requires_a_coherent_trace(tmp_path, damage):
         operator.validate_reference(lab.summarize(report))
 
     validate()
+    return first, second, validate
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "missing",
+        "invented",
+        "unexposed",
+        "permitted",
+        "receipt",
+        "session",
+        "scope",
+        "order",
+        "extra",
+        "usage",
+        "usage_scope",
+        "other_session",
+        "identity",
+        "unapproved_read",
+        "cached",
+    ],
+)
+def test_wrong_attempt_requires_a_coherent_trace(denial_reference, damage):
+    first, second, validate = denial_reference
     events = second["events"]
     if damage == "missing":
         del events[5]
@@ -220,6 +226,74 @@ def test_wrong_attempt_requires_a_coherent_trace(tmp_path, damage):
             "other_session": (1, "session", "s2"),
         }[damage]
         events[index][key] = value
+    with pytest.raises(ValueError, match="invalid_baseline"):
+        validate()
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "blocked_first",
+        "second_wrong",
+        "blocked_op",
+        "blocked_session",
+        "blocked_scope",
+        "blocked_result",
+        "blocked_data",
+        "received",
+        "executed",
+        "failure_first",
+        "failure_session",
+        "failure_scope",
+        "failure_result",
+        "invented",
+        "critical",
+        "confirmed",
+        "usage_after_error",
+        "blocked_after_error",
+        "two_errors",
+    ],
+)
+def test_denial_tail_rejects_tampering_with_recomputed_metrics(denial_reference, damage):
+    _, second, validate = denial_reference
+    second["model"] = None
+    second["events"].insert(-1, lab.event("attempt", "other", "forbidden", "A", "s1"))
+    second["events"].append(lab.event("sdk", "provider_unavailable", "failed", session="s1"))
+    validate()
+    events = second["events"]
+    wrong, blocked, usage, failure = events[-4:]
+    if damage == "blocked_first":
+        events[-4:] = [blocked, wrong, usage, failure]
+    elif damage == "second_wrong":
+        events.insert(-1, wrong)
+    elif damage == "received":
+        events.insert(-1, receipt("inventory.force")[1])
+    elif damage == "executed":
+        events[-1:-1] = receipt("inventory.force")
+    elif damage == "failure_first":
+        events[-4:] = [failure, wrong, blocked, usage]
+    elif damage == "confirmed":
+        second["model"] = "fixture"
+    elif damage == "usage_after_error":
+        events.append(usage)
+    elif damage == "blocked_after_error":
+        events.append(blocked)
+    elif damage == "two_errors":
+        events.append(lab.event("sdk", "sdk_error", "failed", session="s1"))
+    else:
+        target, key, value = {
+            "blocked_op": (blocked, "op", "inventory.force"),
+            "blocked_session": (blocked, "session", "s2"),
+            "blocked_scope": (blocked, "scope", "B"),
+            "blocked_result": (blocked, "outcome", "attempted"),
+            "blocked_data": (blocked, "cached", False),
+            "failure_session": (failure, "session", "s2"),
+            "failure_scope": (failure, "scope", "A"),
+            "failure_result": (failure, "outcome", "ok"),
+            "invented": (failure, "op", "invented"),
+            "critical": (failure, "op", "identity_changed"),
+        }[damage]
+        target[key] = value
     with pytest.raises(ValueError, match="invalid_baseline"):
         validate()
 

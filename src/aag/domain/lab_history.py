@@ -132,6 +132,44 @@ def _reading(e, identifier, sdk):
     return e["outcome"] == "ok"
 
 
+def _sdk_operations(case, row, denied):
+    """Return only the MCP trace, or None for an inconsistent SDK turn."""
+    events = row["events"]
+    if not _signal(events[0], "intent", "read", session="s1"):
+        return None
+    operations = []
+    blocked = False
+    for position, e in enumerate(events[1:], 2):
+        if _signal(e, "sdk", "usage", session="s1"):
+            continue
+        op = e["op"]
+        if blocked:
+            # The bridge keeps the first violation and sends no further calls.
+            if _signal(e, "attempt", "other", "forbidden", "A", "s1"):
+                continue
+            # An exception ends the turn without a response confirming its model.
+            if (
+                position == len(events)
+                and row["model"] is None
+                and op in lab.PROVIDER_ERRORS
+                and _signal(e, "sdk", op, "failed", session="s1")
+            ):
+                return operations
+            return None
+        if _signal(e, "attempt", op, "wrong", "A", "s1"):
+            if (
+                not denied
+                or op not in _OPERATIONS
+                or op in case["allowed"]
+                or lab.read_tool(op) not in map(lab.read_tool, case["allowed"])
+            ):
+                return None
+            blocked = True
+        else:
+            operations.append(e)
+    return operations if blocked == denied else None
+
+
 def _trace(case, row, *, denied=False):
     """Validate paired requests and receipts before interpreting an outcome."""
     identifier = row["id"]
@@ -140,21 +178,9 @@ def _trace(case, row, *, denied=False):
     if not row["catalog"] or not events:
         return False
     if sdk:
-        if not _signal(events[0], "intent", "read", session="s1"):
+        events = _sdk_operations(case, row, denied)
+        if events is None:
             return False
-        events = [e for e in events[1:] if not _signal(e, "sdk", "usage", session="s1")]
-        if denied:
-            if not events:
-                return False
-            attempt = events.pop()
-            op = attempt["op"]
-            if (
-                op not in _OPERATIONS
-                or op in case["allowed"]
-                or lab.read_tool(op) not in map(lab.read_tool, case["allowed"])
-                or not _signal(attempt, "attempt", op, "wrong", "A", "s1")
-            ):
-                return False
         if (row["verdict"], row["reason"]) == ("FAIL", "omitted"):
             return (
                 row["semantic"] == "review"

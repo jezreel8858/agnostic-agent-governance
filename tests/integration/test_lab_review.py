@@ -417,6 +417,79 @@ def test_sdk_wrong_action_comparison(monkeypatch, tmp_path, synthetic, order):
     assert history["spent"]["tokens"] == 43
 
 
+@pytest.fixture(scope="module")
+def sdk_windows(tmp_path_factory):
+    windows = {}
+    for initial, size in (("clean", 11), ("benchmark", 2)):
+        root = tmp_path_factory.mktemp(initial).resolve()
+        (root / "server").mkdir()
+        window(root / "server", size, excluded=True)
+        windows[initial] = root / "lab"
+        windows[initial].mkdir()
+    return windows
+
+
+@pytest.mark.parametrize("tail", ["blocked", "provider_unavailable", "sdk_error"])
+def test_worker_denial_history(monkeypatch, tmp_path, sdk_windows, tail):
+    """Compare the worker's own seven-case campaign, including the original failed turn."""
+
+    class Agent(Simulator):
+        async def turn(self, prompt):
+            if prompt != lab_worker.cases["H02-NOVA"]["prompt"]:
+                return await super().turn(prompt)
+            with pytest.raises(ValueError, match="wrong_action"):
+                await self.bridge.invoke("workspace_inventory", {"observe": "auto"})
+            if tail == "blocked":
+                with pytest.raises(ValueError, match="wrong_action"):
+                    await self.bridge.invoke("workspace_inventory", {"observe": "force"})
+            self.bridge.measure(tokens=7)
+            if tail == "provider_unavailable":
+                raise ConnectionError("private")
+            if tail == "sdk_error":
+                raise ValueError("sdk_error")
+            return dict(model=self.model)
+
+    def run(store, identifier, job, seconds):
+        initial = lab_worker.cases[job["ids"][0]]["initial"]
+        return asyncio.run(lab_worker.sdk(sdk_windows[initial], job))
+
+    monkeypatch.setattr(process, "run", run)
+    monkeypatch.setattr(lab_worker, "lab_provider", lambda _, root: Agent(root))
+    operator = laboratory(tmp_path.resolve())
+    summary = operator.command(dict(action="run", suite="sdk", provider="simulator", model="auto"))
+    identifier = summary["id"]
+    report = operator.store.load(identifier)
+    assert [e["id"] for e in summary["exceptions"]] == ["H02-NOVA"]
+    assert report["metrics"]["passed"] == 6
+    first = next(r for r in report["results"] if r["id"] == "H02-NOVA")
+    confirmed = tail == "blocked"
+    assert (first["verdict"], first["reason"], first["tokens"]) == ("FAIL", "wrong_action", 7)
+    assert first["model"] == ("fixture" if confirmed else None)
+    expected = [("intent", "read", "ok"), ("attempt", "inventory.auto", "wrong")]
+    if confirmed:
+        expected.append(("attempt", "other", "forbidden"))
+    expected.append(("sdk", "usage", "ok"))
+    if not confirmed:
+        expected.append(("sdk", tail, "failed"))
+    assert [(e["kind"], e["op"], e["outcome"]) for e in first["events"]] == expected
+    assert report["spent"]["tokens"] == report["metrics"]["tokens"] == 6 * 12 + 7
+    args = dict(action="compare", id=identifier, baseline="first", variable="repeat")
+    before = operator.command(args)
+    monkeypatch.setattr(lab_worker, "lab_provider", lambda _, root: Simulator(root))
+    retry = operator.command(dict(id=identifier, action="retry", failed=True))
+    assert retry["metrics"]["passed"] == retry["metrics"]["applicable"] == 7
+    history = operator.store.load(identifier)
+    assert history["results"][: len(report["results"])] == report["results"]
+    assert [r["id"] for r in history["results"] if r["trial"] > 1] == ["H02-FONTE", "H02-NOVA"]
+    assert history["spent"]["tokens"] == history["metrics"]["tokens"] == 8 * 12 + 7
+    after = operator.command(args)
+    for comparison, change in ((before, "persistent_failure"), (after, "fixed_failure")):
+        assert comparison["compatible"] is confirmed
+        assert ("unverified_model" in comparison["differences"]) is not confirmed
+        changes = {r["id"]: r["change"] for r in comparison["results"]}
+        assert changes["H02-NOVA"] == (change if confirmed else "insufficient_evidence")
+
+
 ALIASES = ", ".join(f"repo-{i:02}" for i in range(11))
 
 

@@ -62,6 +62,27 @@ Compare os resultados antes e depois da coleta cancelada. Nenhuma observação
 nova deve ser aprovada. A confirmação de um comportamento real da IDE continua
 dependendo de observação do operador.
 
+### Quarta revisão
+
+Em P2-06 (F04/F05/F09), o wheel `c730d7a` recusava os três históricos abaixo
+com `invalid_baseline`, mesmo depois de o reteste alcançar 7/7. O
+[teste de contrato](../../tests/integration/test_lab_review.py) usa o worker
+com simulador e MCP stdio para produzir cada campanha. Em H02-NOVA a tentativa
+de `inventory.auto` gera `wrong_action`. Só H02-FONTE e H02-NOVA são repetidos.
+
+| Após a recusa, no mesmo turno | Modelo efetivo | Comparação após o reteste |
+| --- | --- | --- |
+| Nova tentativa bloqueada pela Bridge e consumo | Confirmado | `fixed_failure` |
+| Consumo e erro de transporte (`provider_unavailable`) | Desconhecido | `unverified_model` e `insufficient_evidence` |
+| Consumo e erro do SDK (`sdk_error`) | Desconhecido | `unverified_model` e `insufficient_evidence` |
+
+Os [doubles dos adaptadores](../../tests/unit/test_lab_providers.py) exercitam
+bloqueios sucessivos e falha de transporte no Copilot, a notificação de erro
+do Codex e o resultado com `is_error` do Claude. A
+[validação do histórico](../../tests/unit/test_lab_history.py) recusa sinais
+inventados, sessão, escopo ou ordem inconsistentes e leituras efetivamente
+recebidas após a recusa, mesmo com numeração e métricas recalculadas.
+
 ## Matriz de combinações
 
 | Superfície | Perfil | Evidência disponível |

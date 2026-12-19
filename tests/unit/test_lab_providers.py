@@ -21,6 +21,24 @@ def bridge():
     return Bridge(AsyncMock(), [NS(name="workspace_inventory", description="read", inputSchema={})])
 
 
+def check_denial(case, channel, result, provider, requested, model):
+    assert (result["verdict"], result["reason"], result["model"]) == ("FAIL", "wrong_action", model)
+    channel.client.call_tool.assert_not_awaited()
+    combination = dict(
+        layer="sdk",
+        provider=provider,
+        host="none",
+        sdk={"copilot": "1.0.35", "codex": "0.179.0", "claude": "0.2.200"}[provider],
+        requested=requested,
+        catalog=channel.catalog,
+        ide=None,
+        extension=None,
+    )
+    evidence = result.copy()
+    combination["model"] = evidence.pop("model")
+    assert coherent(case, row(case, combination, **evidence))
+
+
 @pytest.fixture
 def copilot_double(monkeypatch):
     session = NS(
@@ -99,6 +117,8 @@ def test_copilot_native_discovery_and_permission_boundary(copilot_double, tmp_pa
     ("mode", "reason"),
     [
         ("usage", "wrong_action"),
+        ("retry", "wrong_action"),
+        ("transport", "wrong_action"),
         ("mixed", "identity_changed"),
         ("cancel", "cancelled"),
         ("changed_error", "identity_changed"),
@@ -133,9 +153,15 @@ def test_copilot_usage_after_denial(copilot_double, tmp_path, mode, reason):
                         data=NS(model=model, input_tokens=3, output_tokens=2),
                     )
                 )
+            if mode == "retry":
+                for observe in ("force", "auto"):
+                    with pytest.raises(ValueError, match="wrong_action"):
+                        await options["tools"][0].handler(
+                            NS(tool_name="workspace_inventory", arguments={"observe": observe})
+                        )
             if mode == "cancel":
                 raise asyncio.CancelledError()
-            if mode == "changed_error":
+            if mode in {"changed_error", "transport"}:
                 raise ConnectionError("private")
             return NS(data=NS(content="answer"))
 
@@ -148,20 +174,13 @@ def test_copilot_usage_after_denial(copilot_double, tmp_path, mode, reason):
     assert result["reason"] == reason
     assert result["tokens"] == (10 if reason == "identity_changed" else 5)
     assert [e["op"] for e in result["events"]][:3] == ["read", "inventory.auto", "usage"]
-    if mode == "usage":
-        assert result.pop("model") == "live-catalog"
-        combination = dict(
-            layer="sdk",
-            provider="copilot",
-            host="none",
-            sdk="1.0.35",
-            requested="live-catalog",
-            model="live-catalog",
-            catalog=channel.catalog,
-            ide=None,
-            extension=None,
-        )
-        assert coherent(case, row(case, combination, **result))
+    if mode == "retry":
+        assert [e["outcome"] for e in result["events"][3:]] == ["forbidden", "forbidden"]
+    if mode in {"changed_error", "transport"}:
+        assert result["events"][-1]["op"] == "provider_unavailable"
+    if reason == "wrong_action":
+        model = None if mode == "transport" else "live-catalog"
+        check_denial(case, channel, result, "copilot", "live-catalog", model)
 
 
 def test_codex_read_account_and_ephemeral_thread_without_default_approvals(monkeypatch, tmp_path):
@@ -209,6 +228,26 @@ def test_codex_read_account_and_ephemeral_thread_without_default_approvals(monke
 
         channel = bridge()
         channel.restrict(case)
+        channel.record(event("intent", "read", session="s1"))
+        await agent.open(channel, "from-catalog", None, DEFAULTS)
+
+        def deny_then_error():
+            with pytest.raises(ValueError, match="wrong_action"):
+                handler(
+                    "item/tool/call",
+                    dict(
+                        threadId="thread", tool="workspace_inventory", arguments={"observe": "auto"}
+                    ),
+                )
+            return NS(method="error", payload=None)
+
+        client.next_notification.side_effect = deny_then_error
+        result = await lab_worker._turn(agent, channel, case, "from-catalog")
+        assert [e["op"] for e in result["events"]] == ["read", "inventory.auto", "sdk_error"]
+        check_denial(case, channel, result, "codex", "from-catalog", None)
+
+        channel = bridge()
+        channel.restrict(case)
         await agent.open(channel, "from-catalog", None, DEFAULTS)
         with pytest.raises(ValueError, match="wrong_action"):
             await channel.invoke("workspace_inventory", {"observe": "auto"})
@@ -224,7 +263,8 @@ def test_codex_read_account_and_ephemeral_thread_without_default_approvals(monke
     asyncio.run(check())
 
 
-def test_claude_api_only_and_no_inherited_tools(monkeypatch, tmp_path):
+@pytest.mark.parametrize("changed", [True, False])
+def test_claude_api_only_and_no_inherited_tools(monkeypatch, tmp_path, changed):
     for key in (
         "ANTHROPIC_API_KEY",
         "CLAUDE_CODE_USE_BEDROCK",
@@ -292,18 +332,26 @@ def test_claude_api_only_and_no_inherited_tools(monkeypatch, tmp_path):
             yield Assistant(model="available")
             with pytest.raises(ValueError, match="wrong_action"):
                 await agent.bridge.invoke("workspace_inventory", {"observe": "auto"})
-            yield Assistant(model="other")
+            if changed:
+                yield Assistant(model="other")
             yield Result(
                 is_error=True, usage={"input_tokens": 4, "output_tokens": 1}, total_cost_usd=0.03
             )
 
         case = lab_worker.cases["H02-NOVA"]
         agent.bridge.restrict(case)
+        agent.bridge.events = [event("intent", "read", session="s1")]
+        agent.bridge.usage = {}
         client.receive_response = failed_stream
         result = await lab_worker._turn(agent, agent.bridge, case, "available")
-        assert (result["reason"], result["tokens"]) == ("identity_changed", 5)
+        assert result["tokens"] == 5
         assert result["cost_usd"] == pytest.approx(0.02)
         assert any(e["outcome"] == "wrong" for e in result["events"])
+        assert [e["op"] for e in result["events"][-2:]] == ["usage", "sdk_error"]
+        if changed:
+            assert result["reason"] == "identity_changed"
+        else:
+            check_denial(case, agent.bridge, result, "claude", "available", None)
         await agent.cancel()
         await agent.close()
         client.interrupt.assert_awaited_once()
