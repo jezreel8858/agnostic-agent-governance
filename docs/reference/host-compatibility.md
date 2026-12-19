@@ -395,8 +395,12 @@ migra o perfil.
 
 Perfis que já compartilham um bloco gerenciado podem atualizá-lo em
 qualquer ordem. O marcador original e o texto ao redor permanecem no
-arquivo. Se o bloco divergir ou a propriedade do arquivo ou do perfil não
-puder ser confirmada, confira os originais antes de tentar novamente.
+arquivo. O vínculo do perfil com o arquivo permite reconhecer o bloco
+mesmo após uma edição manual do título, do espaçamento ou do conteúdo.
+O plano retorna `instructions_modified` sem propor outro bloco. Confira
+os originais se houver divergência ou se não for possível confirmar a
+propriedade do arquivo ou do perfil. Sem vínculo anterior com o arquivo,
+o AAG preserva seções independentes de outros perfis.
 A troca de destino preserva o arquivo anterior. Confira separadamente se
 o cliente lê mais de uma fonte. Para desfazer, use `onboard rollback` com o mesmo perfil,
 escopo, janela, `--run-id` do recibo e `--authorize`. Preserve edições

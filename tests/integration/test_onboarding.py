@@ -157,6 +157,43 @@ def test_shared_guidance_upgrade_preserves_one_section_in_either_order(session, 
         assert all(not run("plan", *flags)["changes"] for flags in profiles)
 
 
+@pytest.mark.parametrize("upgraded", [False, True], ids=["current", "legacy"])
+@pytest.mark.parametrize("edit", ["heading", "blank_line", "heading_and_body"])
+def test_both_profiles_block_edits_to_shared_guidance(session, monkeypatch, upgraded, edit):
+    run, apply, home, _, tools = session
+    guide = home / "guide.md"
+    guide.write_bytes(b"\xef\xbb\xbf# Operator notes\r\n")
+    profiles = [[], ["--profile", "lab", "--window", "lab"]]
+    with monkeypatch.context() as patch:
+        if upgraded:
+            previous_version(patch)
+        for flags in profiles:
+            apply(run("plan", *flags), *flags)
+    if upgraded:
+        apply(run("plan"))
+    records = list((tools / "runtime/state/onboarding-profiles").glob("*.json"))
+    key = digest(str(portable_path(guide)).encode())
+    assert len(records) == 2 and all(key in json.loads(p.read_bytes())["files"] for p in records)
+    original = guide.read_bytes()
+    assert original.count(b"AAG:BEGIN") == original.count(b"AAG:END") == 1
+    heading = b"## Agnostic Agent Governance"
+    replacement = b"\r\n" + heading if edit == "blank_line" else b"## Team policy"
+    edited = original.replace(heading, replacement, 1)
+    if edit == "heading_and_body":
+        edited = edited.replace(managed_instructions.skill_guidance("user").encode(), b"Local instructions")
+        assert b"Local instructions" in edited
+    assert edited != original
+    guide.write_bytes(edited)
+    before = {p: p.read_bytes() for p in [guide, home / "mcp.json", *records]}
+    for flags in profiles:
+        blocked = run("plan", *flags, status=1)
+        assert "instructions_modified" in blocked["conflicts"]
+        assert blocked["assisted"]["instructions_state"] == "modified"
+        assert not any(c["kind"] == "instructions" for c in blocked["changes"])
+        assert apply(blocked, *flags, status=2) == "onboarding_blocked"
+        assert all(p.read_bytes() == data for p, data in before.items())
+
+
 @pytest.mark.parametrize("damage", ["edited", "copied", "profile_copy", "divergent"])
 def test_shared_guidance_never_takes_over_unverified_content(session, monkeypatch, damage):
     run, apply, home, _, tools = session

@@ -35,7 +35,8 @@ def _sections(text: str) -> dict[str, tuple[int, int]]:
     return spans
 
 
-def _edit(text: str, guidance: str, profile: str, owned: bool, *, personal: bool = True) -> str:
+def _edit(text: str, guidance: str, profile: str, owned: bool, *, personal: bool = True,
+          tracked: bool = False) -> str:
     spans = _sections(text)
     newline = "\r\n" if "\r\n" in text else "\n"
     body = f"{_HEADING}\n\n{guidance}".replace("\n", newline)
@@ -44,9 +45,9 @@ def _edit(text: str, guidance: str, profile: str, owned: bool, *, personal: bool
                   for lo, hi in spans.values()]
         if body in bodies:
             return text
-        # Personal guidance has no profile-specific bindings. Keep the original
-        # marker when upgrading the one shared section, regardless of order.
-        if any(value.startswith(_HEADING + newline) for value in bodies):
+        # A manual edit can remove the heading from a shared section. The
+        # profile binding identifies it but never authorizes a replacement.
+        if tracked or any(value.startswith(_HEADING + newline) for value in bodies):
             if not personal or not owned or len(spans) != 1:
                 raise GovernanceError("instructions_modified", "Review the shared section.")
             profile = next(iter(spans))
@@ -64,7 +65,7 @@ def _edit(text: str, guidance: str, profile: str, owned: bool, *, personal: bool
 
 
 def project_instructions(result, host: str, scope: str, profile: str, workspace: Path,
-                         path: Path | None, read, owned) -> None:
+                         path: Path | None, read, owned, tracks) -> None:
     guidance = skill_guidance(scope)
     if path is None:
         result.assisted["instructions"] = _edit("", guidance, profile, False)
@@ -119,7 +120,9 @@ def project_instructions(result, host: str, scope: str, profile: str, workspace:
                             return
         if spans:
             check["instructions_state"] = "modified"
-        updated = _edit(text, guidance, profile, owned(path), personal=scope == "user")
+        personal = scope == "user"
+        tracked = personal and bool(spans) and profile not in spans and tracks(path)
+        updated = _edit(text, guidance, profile, owned(path), personal=personal, tracked=tracked)
         if updated == text:
             check["instructions_state"] = "present"
         result.targets.append((path, updated.encode(encoding), "instructions"))

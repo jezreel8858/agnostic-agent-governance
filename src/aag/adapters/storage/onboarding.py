@@ -199,13 +199,14 @@ class OnboardingFiles:
                     and (owner["kind"] not in {"agent", "mcp", "profile"}
                          or owner["binding"] == self._binding(owner["kind"])))
 
-    def _tracks(self, path):
+    def tracks(self, path):
+        """The verified profile lists this path, even if the file itself has changed."""
         return (self.owned(self.profile, kind="profile")
                 and self._owner(path).name in json.loads(self.read(self.profile))["files"])
 
     def owned_instructions(self, path):
         """A personal update needs both the managed file and this profile's own receipt."""
-        return self.owned(path, kind="instructions") and (self.project is not None or self._tracks(path))
+        return self.owned(path, kind="instructions") and (self.project is not None or self.tracks(path))
 
     def profile_instructions(self, home):
         """Reuse only an intact private binding for the same personal root."""
@@ -410,7 +411,7 @@ class OnboardingFiles:
             if (self.onboard and not self.project and original is not None
                     and change["kind"] in {"instructions", "skill", "reference"}
                     and item["previous"] and item["previous"]["after"] == item["before"]
-                    and self._tracks(path)):
+                    and self.tracks(path)):
                 require(self.owned(path, kind=change["kind"], expected=item["previous"]),
                         "onboarding_changed", "Keep replaced files")
                 item["managed_update"] = True

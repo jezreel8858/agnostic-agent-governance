@@ -203,6 +203,7 @@ class Onboarding:
             skills_dir=o["skills_dir"], instructions_file=o["instructions_file"], mcp_file=o["mcp_file"],
             saved_instructions=self.files.profile_instructions,
             owned_instructions=self.files.owned_instructions,
+            tracks_instructions=self.files.tracks,
             command=self.command, args=args, read=self.files.read, owned=self.files.owned,
             profile=o["profile"], external=external, tools=tools, mcp_surface=o.get("mcp_surface"))
         host = self.projection
