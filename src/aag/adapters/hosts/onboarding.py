@@ -179,6 +179,7 @@ def project_host(
     profile: str = "default", external: dict | None = None, tools: list[str] | None = None,
     mcp_surface: str | None = None,
     saved_instructions: Callable[[Path], Path | None] | None = None,
+    owned_instructions: Callable[[Path], bool] | None = None,
 ) -> HostProjection:
     """Project the selected surface. Only operator-verified external selections may enter."""
     result = HostProjection()
@@ -253,7 +254,8 @@ def project_host(
                                   else "project" if scope == "project" else "personal")
     if instructions is not None:
         check["instructions_file"] = str(instructions)
-    project_instructions(result, host, scope, profile, workspace, instructions, read, owned)
+    project_instructions(result, host, scope, profile, workspace, instructions, read,
+                         owned_instructions or owned)
     project_mcp(result, host, profile, workspace, config, command, args,
                 tools if tools is not None else tool_names(), read, owned, surface=mcp_surface)
     result.conflicts = sorted(set(result.conflicts))

@@ -8,6 +8,7 @@ from aag.packs import skill_guidance
 
 _MARKER = re.compile(r"<!-- AAG:(BEGIN|END)(?: ([a-z][a-z0-9_-]{0,47}))? -->")
 _IMPORT = re.compile(r"^\s*@(?:\./)?AGENTS\.md\s*$", re.M)
+_HEADING = "## Agnostic Agent Governance"
 
 
 def _sections(text: str) -> dict[str, tuple[int, int]]:
@@ -34,10 +35,21 @@ def _sections(text: str) -> dict[str, tuple[int, int]]:
     return spans
 
 
-def _edit(text: str, guidance: str, profile: str, owned: bool) -> str:
+def _edit(text: str, guidance: str, profile: str, owned: bool, *, personal: bool = True) -> str:
     spans = _sections(text)
     newline = "\r\n" if "\r\n" in text else "\n"
-    body = f"## Agnostic Agent Governance\n\n{guidance}".replace("\n", newline)
+    body = f"{_HEADING}\n\n{guidance}".replace("\n", newline)
+    if profile not in spans and spans:
+        bodies = [text[lo:hi].partition("\n")[2].rpartition("\n")[0].rstrip("\r")
+                  for lo, hi in spans.values()]
+        if body in bodies:
+            return text
+        # Personal guidance has no profile-specific bindings. Keep the original
+        # marker when upgrading the one shared section, regardless of order.
+        if any(value.startswith(_HEADING + newline) for value in bodies):
+            if not personal or not owned or len(spans) != 1:
+                raise GovernanceError("instructions_modified", "Review the shared section.")
+            profile = next(iter(spans))
     suffix = "" if profile == "default" else " " + profile
     block = newline.join((f"<!-- AAG:BEGIN{suffix} -->", body, f"<!-- AAG:END{suffix} -->"))
     if profile in spans:
@@ -47,11 +59,6 @@ def _edit(text: str, guidance: str, profile: str, owned: bool) -> str:
         if not owned or len(spans) > 1:
             raise GovernanceError("instructions_modified", "Review the managed section.")
         return text[:lo] + block + text[hi:]
-    # The section is intentionally free of private bindings. A second server
-    # profile can reuse identical instructions without a second copy.
-    if any(body == text[lo:hi].partition("\n")[2].rpartition("\n")[0].rstrip("\r")
-           for lo, hi in spans.values()):
-        return text
     separator = "" if not text or text.endswith(newline) else newline
     return text + separator + block + newline
 
@@ -110,9 +117,9 @@ def project_instructions(result, host: str, scope: str, profile: str, workspace:
                         if not spans:
                             result.conflicts.append("instructions_scope_conflict")
                             return
-        if profile in spans:
+        if spans:
             check["instructions_state"] = "modified"
-        updated = _edit(text, guidance, profile, owned(path))
+        updated = _edit(text, guidance, profile, owned(path), personal=scope == "user")
         if updated == text:
             check["instructions_state"] = "present"
         result.targets.append((path, updated.encode(encoding), "instructions"))

@@ -202,6 +202,7 @@ class Onboarding:
             host=o["host"], scope=o["scope"], workspace=self.anchor, home=home,
             skills_dir=o["skills_dir"], instructions_file=o["instructions_file"], mcp_file=o["mcp_file"],
             saved_instructions=self.files.profile_instructions,
+            owned_instructions=self.files.owned_instructions,
             command=self.command, args=args, read=self.files.read, owned=self.files.owned,
             profile=o["profile"], external=external, tools=tools, mcp_surface=o.get("mcp_surface"))
         host = self.projection
@@ -227,6 +228,7 @@ class Onboarding:
                                       ("source", "profile", "selection_digest", "enabled", "missing")}
         self.files.track_profile(unobserved_mcp=not any(kind == "mcp" for _, _, kind in host.targets),
                                  instructions_home=host.instructions_home,
+                                 instructions_confirmed=o["instructions_file"] is not None,
                                  mcp_entry=host.mcp_check["entry"])
         changes = self.files.changes()
         basic = env["available"] and self.raw is not None and not conflicts and config == self.raw

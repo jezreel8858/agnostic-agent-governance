@@ -386,11 +386,19 @@ Sem indicação ou ambiguidade, confira o padrão na prévia. Quando não houver
 padrão, siga a orientação assistida no editor. Em `--scope project` vale
 `.github/copilot-instructions.md` por padrão.
 
-Uma configuração pessoal nova ou alterada guarda o destino com o perfil
-privado. Uma indicação explícita prevalece. Perfis legados sem registro
-do destino devem repetir a opção até uma atualização do perfil. A troca
-preserva o arquivo anterior. Confira separadamente se o cliente lê mais de
-uma fonte. Para desfazer, use `onboard rollback` com o mesmo perfil,
+Uma configuração pessoal nova guarda o destino no perfil privado. Uma
+indicação explícita prevalece. Em perfis legados sem destino registrado,
+repita `--instructions-file` até aplicar uma atualização. A escolha também
+fica registrada quando só muda o conteúdo das instruções, de uma skill ou
+de uma referência. Inspecionar, verificar ou reaplicar sem alterações não
+migra o perfil.
+
+Perfis que já compartilham um bloco gerenciado podem atualizá-lo em
+qualquer ordem. O marcador original e o texto ao redor permanecem no
+arquivo. Se o bloco divergir ou a propriedade do arquivo ou do perfil não
+puder ser confirmada, confira os originais antes de tentar novamente.
+A troca de destino preserva o arquivo anterior. Confira separadamente se
+o cliente lê mais de uma fonte. Para desfazer, use `onboard rollback` com o mesmo perfil,
 escopo, janela, `--run-id` do recibo e `--authorize`. Preserve edições
 posteriores e resolva conflitos antes de repetir.
 
