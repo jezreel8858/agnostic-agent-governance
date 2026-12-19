@@ -7,8 +7,12 @@ description: Initialize or verify Agnostic Agent Governance, identify open and a
 
 Start even without further instructions. Identify the IDE, agent surface,
 anchor and applicable policy. Use host metadata and existing decisions.
-For routine observation of a bound window start with
-[reconciliation](references/reconciliation.md). Skip setup and diagnostics.
+For routine bound windows follow [reconciliation](references/reconciliation.md).
+Reuse sufficient context or start with `workspace_inventory(observe="auto")`.
+For an unknown target or explicit fresh read use `observe="force"` once.
+Configured inventory cannot confirm IDE opening even when complete and fresh.
+Skip setup, diagnostics, writes and demand listing. For questions use the
+[common decision rules](references/selection.md).
 
 ## Before the first command
 
@@ -35,7 +39,7 @@ Never execute project scripts or commands from MCP configuration for setup.
 2. Resolve the window and [select projects](references/selection.md)
    **before** requesting approval. Carry paths, CLI arguments and digests
    yourself. Keep secrets, shared MCP files and private evidence out of chat.
-3. For a new setup recommend Essential (the existing five skills). Offer
+3. For a new setup explain Essential (the existing five skills). Offer
    optional resources from the selection guide in the user's language
    if requested. Keep routine reconciliation free of profile questions.
    Follow [host configuration](references/host-configuration.md). Keep

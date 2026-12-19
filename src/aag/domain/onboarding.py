@@ -32,6 +32,11 @@ _ACTIONS = {
     "inventory_incomplete": "Confirm each alias and path, then select all reviewed roots explicitly.",
     "skill_location_confirmation_required": "Enable the selected skills directory in the client.",
     "additional_instruction_source": "Check active instruction sources for conflicting guidance.",
+    "instructions_destination_required": "Compare Global with the legacy default. Confirm one absolute "
+                                         "--instructions-file or cancel. Existing files do not prove loading.",
+    "instructions_destination_differs": "Check the confirmed Global file against the legacy default. "
+                                        "Only the selected file is targeted. Client loading is unverified.",
+    "instructions_unreadable": "Check read access to the selected instructions file before continuing.",
 }
 
 

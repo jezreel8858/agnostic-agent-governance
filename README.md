@@ -6,6 +6,12 @@
 ambiente sem uma sequência de comandos manuais quando o host e as
 permissões permitirem.
 
+Na janela vinculada, pergunte quais projetos estão autorizados. O inventário
+configurado não comprova quais estão abertos na IDE. Para consultar o projeto
+aberto sem sinal confiável do editor, confirme a janela e o alias. Veja
+[como selecionar o alvo](docs/how-to/workspace-discovery.md) e
+[como conferir o piloto no IntelliJ](docs/how-to/intellij-read-pilot.md).
+
 No **Windows x64**, o [instalador gráfico em desenvolvimento](docs/how-to/windows-installer.md)
 inclui Python privado, AAG, MCP e todas as skills canônicas. Após o download,
 a instalação por usuário funciona offline. Escolha a pasta e os clientes no

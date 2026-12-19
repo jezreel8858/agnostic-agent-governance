@@ -105,6 +105,26 @@ def test_projects_all_canonical_skills_with_the_actual_host_surface(tmp_path, ho
     assert "mcp_restart_required" not in again.diagnostics
 
 
+def test_jetbrains_profile_scope_and_unverifiable_destination(tmp_path):
+    project = _prepare(tmp_path, scope="project")
+    check = project.instruction_check
+    assert check["instructions_kind"] == check["instructions_scope"] == "project"
+    assert "instructions_global" not in check
+    assert Path(check["instructions_file"]) == tmp_path / "orçamento/.github/copilot-instructions.md"
+    custom = tmp_path / "private/guide.md"
+
+    def denied(path):
+        if path == custom:
+            raise PermissionError
+        return _read(path)
+
+    blocked = _prepare(tmp_path, instructions_file=custom, read=denied)
+    assert blocked.instruction_check["instructions_state"] == "unverified"
+    assert blocked.instruction_check["instructions_kind"] == "custom"
+    assert "instructions_unreadable" in blocked.conflicts
+    assert not any(kind == "instructions" for _, _, kind in blocked.targets)
+
+
 def test_future_skill_metadata_and_references_follow_the_pack(tmp_path, monkeypatch):
     manifest = packs.load_manifest()
     source = "skills/migration/SKILL.md"

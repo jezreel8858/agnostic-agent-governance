@@ -20,6 +20,34 @@ omite `window` e `refresh`. Cada projeto da análise recebe sua própria
 chamada governada com o `context` correspondente. Se não houver uma
 associação inequívoca, o agente pergunta qual ambiente ou alvo usar.
 
+### Qual é o alvo da pergunta?
+
+Para pendências no checkout principal, reutilize o contexto válido do pedido.
+Quando faltar contexto, consulte o inventário e use apenas `projects`. Um
+alias explícito e único resolve a escolha. Sem alvo indicado, um único
+elegível compatível basta. Se houver vários, pergunte uma vez no idioma do
+operador, com os aliases nas opções e Cancelar. Sem opções, explique o
+impedimento. Uma resposta inválida ou cancelada interrompe a consulta.
+
+“Neste projeto aberto” exige conferir o vínculo, mesmo com um único servidor
+habilitado. Confira o foco fornecido pelo cliente com `target` confiável e
+resultado resolvido ou peça confirmação do vínculo por janela e alias.
+Com divergência, interrompa antes de ler demandas ou pendências. O arquivo
+MCP e o filtro de ferramentas podem ser compartilhados entre janelas.
+
+Associe a resposta às identidades exibidas na janela e no workspace.
+Depois de reconexão, retomada ou mudança da seleção, confira `project_id`
+e `project_ref` no inventário atual e use o novo contexto. Posição, diretório
+incidental e histórico de outro chat não identificam o projeto. Pare diante
+de suspensão, revogação ou troca de identidade. Declare se a origem foi
+escolha explícita, foco confirmado, único elegível ou alvo indefinido.
+
+`pending` recebe o `context` como `work_context`, mais `project_ref` em
+ecossistema. Assim uma reconciliação simples termina no inventário e a
+consulta das pendências pode ir diretamente a `pending`. Reserve a ação
+`list` para demandas, descoberta de trabalho e repetição exigida pelo roteiro.
+Em worktrees, mantenha o contexto de `status` da demanda e sessão corretas.
+
 ### Exemplo com dois projetos e dois módulos
 
 Em outra janela de teste, A e D são repositórios separados. Abra as pastas

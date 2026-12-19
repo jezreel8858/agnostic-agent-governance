@@ -49,13 +49,13 @@ from aag.domain.plans import check_page
 from aag.domain.risk import assess_risk
 from aag.domain.serialization import canonical_digest
 from aag.domain.work import RECOVERY_METHODS, require
-from aag.packs import load_default_policy, load_workflow, skill_guidance
+from aag.packs import load_default_policy, load_workflow, skill_guidance, window_guidance
 
 __all__ = ["Ecosystem", "GovernanceService", "HOST_TARGETS", "bind_legacy_state", "doctor",
            "initialize_project", "render_bundle", "workspace_root", "skill_library",
            "import_seeds", "import_skill", "curate_skill", "verify_skill_bundle",
            "operator_settings", "observation_sink", "manage_installation", "diagnostics", "inspect_task",
-           "review_tests", "inconclusive_review", "audit_skills", "skill_guidance", "onboard"]
+           "review_tests", "inconclusive_review", "audit_skills", "skill_guidance", "window_guidance", "onboard"]
 
 
 def _database(workspace: Path, paths: RuntimePaths) -> Path:

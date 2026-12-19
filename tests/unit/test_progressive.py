@@ -12,7 +12,7 @@ pytest.importorskip("mcp")
 from mcp import types
 
 from benchmarks.progressive import compare, journey
-from benchmarks.progressive_client import Discovery, pending
+from benchmarks.progressive_client import Discovery, choose_project, pending
 
 HELLO = SimpleNamespace(protocolVersion="2025-11-25", instructions="Read only.")
 GROUPS = ["parallel", "operations"]
@@ -106,6 +106,33 @@ def test_full_without_search_or_with_unavailable_metadata(mode, description):
         sdk.call_tool.assert_not_called()
 
     asyncio.run(exercise())
+
+
+def test_assisted_selection_binds_the_displayed_option_and_fails_closed():
+    def row(name):
+        return dict(alias=name, project_id=name, project_ref=name,
+                    context=dict(window="w", inventory_generation=1, project_ref=name))
+
+    rows = [row(f"demo-{i}") for i in range(30)]
+    inventory = dict(window="w", workspace_id="one", generation=1, projects=rows)
+    only = dict(inventory, projects=rows[:1])
+    assert choose_project(only)[1] == "sole"
+    for answer in (True, -1, 31, "2", None, 0):
+        with pytest.raises(ValueError, match="invalid_answer|cancelled"):
+            choose_project(inventory, ask=lambda _: answer)
+    selected, _ = choose_project(inventory, ask=lambda names: names.index("demo-19") + 1)
+    rows.reverse()
+    assert selected.current(inventory)["alias"] == "demo-19"
+    for stale in (only, dict(inventory, workspace_id="two"), dict(inventory, projects=[])):
+        with pytest.raises(ValueError, match="selection_lost"):
+            selected.current(stale)
+    with pytest.raises(ValueError, match="no_eligible_project"):
+        choose_project(dict(inventory, projects=[]))
+    with pytest.raises(ValueError, match="ambiguous_inventory"):
+        choose_project(dict(inventory, projects=[row("One"), row("one")]))
+    selected.current(inventory)["project_id"] = "replacement"
+    with pytest.raises(ValueError, match="selection_lost"):
+        selected.current(inventory)
 
 
 def test_pending_without_conflict_keeps_the_original_selection():

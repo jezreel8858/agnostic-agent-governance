@@ -139,9 +139,9 @@ begin
   if CurPageID = wpSelectTasks then LoadPayload;
   if CurPageID = wpFinished then begin
     WizardForm.FinishedLabel.AutoSize := False;
-    WizardForm.FinishedLabel.Height := ScaleY(180);
+    WizardForm.FinishedLabel.Height := ScaleY(200);
     WizardForm.FinishedLabel.Caption := Completion + #13#10 +
-      'Abra sua IDE e solicite ao agente que utilize a skill initialize-aag.';
+      'Peça ao agente para usar a skill initialize-aag.';
   end;
 end;
 

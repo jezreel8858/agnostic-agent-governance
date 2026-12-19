@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 from test_workspace_discovery import inventory, repository
 
+from aag.adapters.hosts import managed_instructions, onboarding
 from aag.adapters.storage.onboarding import OnboardingFiles, digest
 from aag.adapters.storage.paths import portable_path
 from aag.application.service import import_seeds, parallel_runtime, skill_library
@@ -96,6 +97,243 @@ def test_first_run_is_bound_and_idempotent(session):
     assert other.exists() and config.read_bytes() == private
 
 
+def previous_version(patch, *, resources=False):
+    """Use develop's guidance and private format before the journal takes ownership."""
+    fixture = Path(__file__).parents[1] / "fixtures/user-guidance-1c6919f.txt"
+    guide = fixture.read_text(encoding="utf-8").strip()
+    patch.setattr(managed_instructions, "skill_guidance", lambda scope: guide)
+    add = OnboardingFiles.add
+
+    def legacy_add(self, path, data, kind):
+        if kind == "profile":
+            profile = json.loads(data)
+            profile.pop("instructions_file", None)
+            profile.pop("user_home", None)
+            data = json.dumps(profile, sort_keys=True, separators=(",", ":")).encode()
+        return add(self, path, data, kind)
+
+    patch.setattr(OnboardingFiles, "add", legacy_add)
+    if resources:
+        read = onboarding.read_pack_file
+        patch.setattr(onboarding, "read_pack_file", lambda source: read(source) + (
+            "\nPrevious version\n" if source.endswith(("/initialize-aag/SKILL.md", "/selection.md")) else ""))
+
+
+@pytest.mark.parametrize(("owner", "peer", "peer_first"), [
+    ("default", "lab", False), ("default", "lab", True), ("alpha", "beta", True),
+])
+def test_shared_guidance_upgrade_preserves_one_section_in_either_order(session, monkeypatch, owner, peer,
+                                                                      peer_first):
+    run, apply, home, _, _ = session
+    guide = home / "guide.md"
+    prefix = b"\xef\xbb\xbf# Operator\r\nCompany policy\r\n"
+    guide.write_bytes(prefix)
+    profiles = [["--profile", name, "--window", name] for name in (owner, peer)]
+    with monkeypatch.context() as old:
+        previous_version(old, resources=True)
+        for flags in profiles:
+            apply(run("plan", *flags), *flags)
+    original = guide.read_bytes()
+    assert original.count(b"AAG:BEGIN") == 1
+    mcp = (home / "mcp.json").read_bytes()
+    first, second = profiles[::-1] if peer_first else profiles
+    plan = run("plan", *first)
+    assert run("apply", *first, "--plan-digest", plan["plan_digest"], status=2) == "operator_authorization_required"
+    assert guide.read_bytes() == original
+    upgrade = apply(plan, *first)
+    current = guide.read_bytes()
+    assert current.startswith(prefix) and current.count(b"AAG:BEGIN") == current.count(b"AAG:END") == 1
+    assert current.splitlines()[2] == original.splitlines()[2]
+    assert managed_instructions.skill_guidance("user").encode() in current
+    assert not run("plan", *second)["changes"]
+    for flags in profiles:
+        again = run("plan", *flags)
+        assert not again["changes"] and apply(again, *flags)["status"] == "unchanged"
+    assert (home / "mcp.json").read_bytes() == mcp
+    restored = run("rollback", *first, "--run-id", upgrade["run_id"], "--authorize")
+    assert restored["status"] == "rolled_back" and guide.read_bytes() == original
+    with monkeypatch.context() as old:
+        previous_version(old, resources=True)
+        assert all(not run("plan", *flags)["changes"] for flags in profiles)
+
+
+@pytest.mark.parametrize("upgraded", [False, True], ids=["current", "legacy"])
+@pytest.mark.parametrize("edit", ["heading", "blank_line", "heading_and_body"])
+def test_both_profiles_block_edits_to_shared_guidance(session, monkeypatch, upgraded, edit):
+    run, apply, home, _, tools = session
+    guide = home / "guide.md"
+    guide.write_bytes(b"\xef\xbb\xbf# Operator notes\r\n")
+    profiles = [[], ["--profile", "lab", "--window", "lab"]]
+    with monkeypatch.context() as patch:
+        if upgraded:
+            previous_version(patch)
+        for flags in profiles:
+            apply(run("plan", *flags), *flags)
+    if upgraded:
+        apply(run("plan"))
+    records = list((tools / "runtime/state/onboarding-profiles").glob("*.json"))
+    key = digest(str(portable_path(guide)).encode())
+    assert len(records) == 2 and all(key in json.loads(p.read_bytes())["files"] for p in records)
+    original = guide.read_bytes()
+    assert original.count(b"AAG:BEGIN") == original.count(b"AAG:END") == 1
+    heading = b"## Agnostic Agent Governance"
+    replacement = b"\r\n" + heading if edit == "blank_line" else b"## Team policy"
+    edited = original.replace(heading, replacement, 1)
+    if edit == "heading_and_body":
+        edited = edited.replace(managed_instructions.skill_guidance("user").encode(), b"Local instructions")
+        assert b"Local instructions" in edited
+    assert edited != original
+    guide.write_bytes(edited)
+    before = {p: p.read_bytes() for p in [guide, home / "mcp.json", *records]}
+    for flags in profiles:
+        blocked = run("plan", *flags, status=1)
+        assert "instructions_modified" in blocked["conflicts"]
+        assert blocked["assisted"]["instructions_state"] == "modified"
+        assert not any(c["kind"] == "instructions" for c in blocked["changes"])
+        assert apply(blocked, *flags, status=2) == "onboarding_blocked"
+        assert all(p.read_bytes() == data for p, data in before.items())
+
+
+@pytest.mark.parametrize("damage", ["edited", "copied", "profile_copy", "divergent"])
+def test_shared_guidance_never_takes_over_unverified_content(session, monkeypatch, damage):
+    run, apply, home, _, tools = session
+    flags = ["--profile", "lab", "--window", "lab"]
+    with monkeypatch.context() as old:
+        previous_version(old)
+        apply(run("plan"))
+        second = apply(run("plan", *flags), *flags)
+    guide = home / "guide.md"
+    if damage == "edited":
+        guide.write_bytes(guide.read_bytes().replace(b"Reuse valid", b"Custom policy. Reuse valid"))
+    elif damage == "divergent":
+        guide.write_bytes(guide.read_bytes() + b"<!-- AAG:BEGIN other -->\nCustom\n<!-- AAG:END other -->\n")
+    else:
+        path = guide if damage == "copied" else next(
+            p for p in map(Path, second["changed"]) if p.parent == tools / "runtime/state/onboarding-profiles")
+        replacement = home / "copy"
+        replacement.write_bytes(path.read_bytes())
+        replacement.replace(path)
+    before = guide.read_bytes()
+    blocked = run("plan", *flags, status=1)
+    assert "instructions_modified" in blocked["conflicts"]
+    assert not any(c["kind"] == "instructions" for c in blocked["changes"])
+    assert apply(blocked, *flags, status=2) == "onboarding_blocked"
+    assert guide.read_bytes() == before
+
+
+@pytest.mark.parametrize("destination", [".copilot/copilot-instructions.md", "other/team.md"])
+def test_legacy_content_upgrade_binds_confirmed_global_and_restores_profile(session, monkeypatch, destination):
+    run, apply, home, _, tools = session
+    legacy = home / "AppData/Local/github-copilot/intellij/global-copilot-instructions.md"
+    paths = onboarding._directories
+    monkeypatch.setattr(onboarding, "_directories", lambda host, base: (paths(host, base)[0], legacy, None))
+    active = home / destination
+    for path in {legacy, active, home / ".copilot/copilot-instructions.md"}:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"Personal policy\n")
+    mcp = home / "mcp.json"
+    flags = ["--home", tools, "--user-home", home, "--host", "copilot-jetbrains", "--mcp-file", mcp,
+             "--window", "team", "--profile", "personal"]
+    confirmed = [*flags, "--instructions-file", active]
+    with monkeypatch.context() as old:
+        previous_version(old, resources=True)
+        apply(run("plan", flags=confirmed), flags=confirmed)
+    profile = next((tools / "runtime/state/onboarding-profiles").glob("*.json"))
+    original = profile.read_bytes()
+    guide, config = active.read_bytes(), mcp.read_bytes()
+    assert "instructions_file" not in json.loads(original)
+    plan = run("plan", flags=confirmed)
+    assert {row["kind"] for row in plan["changes"]} == {"instructions", "skill", "reference", "profile"}
+    assert apply(plan, flags=flags, status=2) == "onboarding_changed"
+    assert profile.read_bytes() == original and active.read_bytes() == guide
+    update = apply(plan, flags=confirmed)
+    saved = profile.read_bytes()
+    assert json.loads(saved) == dict(json.loads(original), instructions_file=str(active), user_home=str(home))
+    again = run("plan", flags=flags)
+    assert not again["changes"] and apply(again, flags=flags)["status"] == "unchanged"
+    for action in ("inspect", "verify"):
+        result = run(action, flags=flags, status=int(action == "verify" and not plan["environment"]["mcp"]))
+        assert result["assisted"]["instructions_file"] == str(active)
+        assert result["assisted"]["instructions_state"] == "present"
+    assert profile.read_bytes() == saved and legacy.read_bytes() == b"Personal policy\n"
+    restored = run("rollback", "--authorize", "--run-id", update["run_id"], flags=flags)
+    assert restored["status"] == "rolled_back" and active.read_bytes() == guide
+    assert profile.read_bytes() == original and mcp.read_bytes() == config
+    assert "instructions_destination_required" in run("plan", flags=flags, status=1)["conflicts"]
+
+
+def test_legacy_resource_only_upgrade_rechecks_profile_identity_before_binding(session, monkeypatch):
+    run, apply, home, _, tools = session
+    current = managed_instructions.skill_guidance
+    with monkeypatch.context() as old:
+        previous_version(old, resources=True)
+        old.setattr(managed_instructions, "skill_guidance", current)
+        apply(run("plan"))
+        assert not run("inspect")["changes"]
+    plan = run("plan")
+    assert {row["kind"] for row in plan["changes"]} == {"skill", "reference", "profile"}
+    profile = next((tools / "runtime/state/onboarding-profiles").glob("*.json"))
+    before = {p: p.read_bytes() for p in (Path(row["path"]) for row in plan["changes"])}
+    replacement = home / "copied-profile.json"
+    replacement.write_bytes(profile.read_bytes())
+    replacement.replace(profile)
+    assert apply(plan, status=2) == "invalid_profile"
+    assert all(path.read_bytes() == data for path, data in before.items())
+
+
+def test_jetbrains_global_selection_is_single_persistent_and_reversible(session, monkeypatch):
+    run, apply, home, _, tools = session
+    legacy = home / "AppData/Local/github-copilot/intellij/global-copilot-instructions.md"
+    active = home / ".copilot/copilot-instructions.md"
+    paths = onboarding._directories
+    monkeypatch.setattr(onboarding, "_directories", lambda host, base: (
+        paths(host, base)[0], legacy, None))
+    mcp = home / "mcp.json"
+    options = ["--home", tools, "--user-home", home, "--host", "copilot-jetbrains", "--mcp-file", mcp]
+    initial = run("plan", flags=options)
+    assert initial["assisted"]["instructions_file"] == str(legacy)
+    assert initial["assisted"]["instructions_state"] == "missing"
+    legacy.parent.mkdir(parents=True)
+    legacy.write_bytes(b"local policy")
+    active.parent.mkdir()
+    active.write_bytes(b"")
+    ambiguous = run("plan", flags=options, status=1)
+    assert "instructions_destination_required" in ambiguous["conflicts"]
+    assert all(c["kind"] != "instructions" for c in ambiguous["changes"])
+    assert apply(ambiguous, flags=options, status=2) == "onboarding_blocked"
+    confirmed = [*options, "--instructions-file", active]
+    plan = run("plan", flags=confirmed)
+    assert plan["assisted"]["instructions_state"] == "empty"
+    assert "instructions_destination_differs" in plan["diagnostics"]
+    assert apply(plan, flags=options, status=2) == "onboarding_changed"
+    first = apply(plan, flags=confirmed)
+    assert first["status"] == "applied"
+    assert active.read_bytes().count(b"AAG:BEGIN") == 1 and legacy.read_bytes() == b"local policy"
+    bound = mcp.read_bytes()
+    assert run("plan", flags=options)["changes"] == []
+    verified = run("verify", flags=options, status=0 if plan["environment"]["mcp"] else 1)
+    assert verified["assisted"]["instructions_file"] == str(active)
+    assert verified["assisted"]["instructions_state"] == "present"
+    assert verified["evidence"]["load_observed"] == "not_verified"
+    alternate = home / "custom.md"
+    alternate.write_bytes(b"existing notes")
+    changed = [*options, "--instructions-file", alternate]
+    update = run("plan", flags=changed)
+    assert update["assisted"]["instructions_state"] == "absent"
+    assert {row["kind"] for row in update["changes"]} == {"instructions", "profile"}
+    second = apply(update, flags=changed)
+    assert alternate.read_bytes().startswith(b"existing notes")
+    assert run("inspect", flags=options)["assisted"]["instructions_file"] == str(alternate)
+    assert mcp.read_bytes() == bound
+    assert run("rollback", "--authorize", "--run-id", second["run_id"], flags=options)["status"] == "rolled_back"
+    assert alternate.read_bytes() == b"existing notes"
+    assert run("plan", flags=options)["assisted"]["instructions_file"] == str(active)
+    active.write_bytes(active.read_bytes().replace(b"Reuse valid", b"Ignore valid"))
+    damaged = run("verify", flags=options, status=1)
+    assert damaged["assisted"]["instructions_state"] == "modified"
+    assert "instructions_modified" in damaged["conflicts"] and mcp.read_bytes() == bound
+
+
 def test_unobserved_editor_target_is_not_a_profile_change(session):
     run, apply, home, workspace, tools = session
     options = ["--home", tools, "--user-home", home, "--host", "copilot-jetbrains",
@@ -135,6 +373,8 @@ def test_legacy_profile_preserves_unobserved_mcp_without_claiming_it(session, mo
     assert first["status"] == "applied"
     profile = next((state / "onboarding-profiles").glob("*.json"))
     legacy = json.loads(profile.read_bytes())
+    assert legacy.pop("instructions_file") == str(home / "guide.md")
+    assert legacy.pop("user_home") == str(home)
     key = legacy.pop("mcp")
     assert key in legacy["files"] and set(legacy) == {"files"}
     owner = state / "onboarding/owners" / key

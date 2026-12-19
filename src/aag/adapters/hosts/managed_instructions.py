@@ -8,6 +8,7 @@ from aag.packs import skill_guidance
 
 _MARKER = re.compile(r"<!-- AAG:(BEGIN|END)(?: ([a-z][a-z0-9_-]{0,47}))? -->")
 _IMPORT = re.compile(r"^\s*@(?:\./)?AGENTS\.md\s*$", re.M)
+_HEADING = "## Agnostic Agent Governance"
 
 
 def _sections(text: str) -> dict[str, tuple[int, int]]:
@@ -34,10 +35,22 @@ def _sections(text: str) -> dict[str, tuple[int, int]]:
     return spans
 
 
-def _edit(text: str, guidance: str, profile: str, owned: bool) -> str:
+def _edit(text: str, guidance: str, profile: str, owned: bool, *, personal: bool = True,
+          tracked: bool = False) -> str:
     spans = _sections(text)
     newline = "\r\n" if "\r\n" in text else "\n"
-    body = f"## Agnostic Agent Governance\n\n{guidance}".replace("\n", newline)
+    body = f"{_HEADING}\n\n{guidance}".replace("\n", newline)
+    if profile not in spans and spans:
+        bodies = [text[lo:hi].partition("\n")[2].rpartition("\n")[0].rstrip("\r")
+                  for lo, hi in spans.values()]
+        if body in bodies:
+            return text
+        # A manual edit can remove the heading from a shared section. The
+        # profile binding identifies it but never authorizes a replacement.
+        if tracked or any(value.startswith(_HEADING + newline) for value in bodies):
+            if not personal or not owned or len(spans) != 1:
+                raise GovernanceError("instructions_modified", "Review the shared section.")
+            profile = next(iter(spans))
     suffix = "" if profile == "default" else " " + profile
     block = newline.join((f"<!-- AAG:BEGIN{suffix} -->", body, f"<!-- AAG:END{suffix} -->"))
     if profile in spans:
@@ -47,23 +60,22 @@ def _edit(text: str, guidance: str, profile: str, owned: bool) -> str:
         if not owned or len(spans) > 1:
             raise GovernanceError("instructions_modified", "Review the managed section.")
         return text[:lo] + block + text[hi:]
-    # The section is intentionally free of private bindings. A second server
-    # profile can reuse identical instructions without a second copy.
-    if any(body == text[lo:hi].partition("\n")[2].rpartition("\n")[0].rstrip("\r")
-           for lo, hi in spans.values()):
-        return text
     separator = "" if not text or text.endswith(newline) else newline
     return text + separator + block + newline
 
 
 def project_instructions(result, host: str, scope: str, profile: str, workspace: Path,
-                         path: Path | None, read, owned) -> None:
+                         path: Path | None, read, owned, tracks) -> None:
     guidance = skill_guidance(scope)
     if path is None:
         result.assisted["instructions"] = _edit("", guidance, profile, False)
         result.diagnostics.append("instructions_editor_required")
         return
-    original = read(path)
+    try:
+        original = read(path)
+    except OSError:
+        result.conflicts.append("instructions_unreadable")
+        return
     raw = original or b""
     encoding = "utf-8-sig" if raw.startswith(b"\xef\xbb\xbf") else "utf-8"
     try:
@@ -71,6 +83,9 @@ def project_instructions(result, host: str, scope: str, profile: str, workspace:
         if "\x00" in text:
             raise ValueError
         spans = _sections(text)
+        check = result.instruction_check
+        check["instructions_state"] = ("missing" if original is None else "empty" if not text.strip()
+                                       else "absent")
         if scope == "project":
             # Project files must never expose an operator profile identifier.
             profile = "default"
@@ -83,6 +98,7 @@ def project_instructions(result, host: str, scope: str, profile: str, workspace:
                 source = inherited.decode("utf-8-sig")
                 if any(guidance in source[lo:hi] for lo, hi in _sections(source).values()):
                     if _IMPORT.search(text) and not spans:
+                        check["instructions_state"] = "present"
                         result.targets.append((path, raw, "instructions"))
                         return
                     guidance = "@AGENTS.md"
@@ -102,11 +118,19 @@ def project_instructions(result, host: str, scope: str, profile: str, workspace:
                         if not spans:
                             result.conflicts.append("instructions_scope_conflict")
                             return
-        result.targets.append((path, _edit(text, guidance, profile, owned(path)).encode(encoding),
-                               "instructions"))
+        if spans:
+            check["instructions_state"] = "modified"
+        personal = scope == "user"
+        tracked = personal and bool(spans) and profile not in spans and tracks(path)
+        updated = _edit(text, guidance, profile, owned(path), personal=personal, tracked=tracked)
+        if updated == text:
+            check["instructions_state"] = "present"
+        result.targets.append((path, updated.encode(encoding), "instructions"))
     except GovernanceError as error:
         if error.code != "instructions_modified":
             raise
         result.conflicts.append(error.code)
     except ValueError:
+        if b"AAG:" in raw:
+            result.instruction_check["instructions_state"] = "modified"
         result.conflicts.append("instructions_invalid")

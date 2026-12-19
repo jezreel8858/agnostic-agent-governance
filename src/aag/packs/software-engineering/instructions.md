@@ -9,14 +9,12 @@ discovery or open the projected path for the relevant responsibility only.
 Read linked references on demand. Reuse current content and evidence across
 sessions. Answer simple questions directly.
 
-Use only the enabled tools relevant to the request. Reuse valid context.
-On the matching window-bound server, call `workspace_inventory(observe="auto")`
-only for missing or changed context. For an unknown target use `observe="force"`
-once. Select each requested project and worktree unambiguously or ask. Pass its
-context as work_context on project calls. In an ecosystem also use the matching
-project_ref. For pending items use `pending` when enabled. On inventory_conflict
-retry only a read, once, after revalidating the same window and project.
-When unbound, pass the original window explicitly on the reread.
+## Work and plans
+
+Use only enabled tools relevant to the request. Keep the selected project
+context as work_context with its matching project_ref in ecosystems.
+On inventory_conflict reread once and retry only the same read after
+identity checks. When unbound, pass the original window explicitly.
 For worktrees recheck status for the same demand and session. Only
 inventory_generation may advance. Stop on drift,
 ambiguity, another conflict or uncertain effects. Never guess from
