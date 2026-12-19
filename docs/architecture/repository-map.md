@@ -2,7 +2,9 @@
 
 ## Laboratório opcional
 
-O [ADR 0019](decisions/0019-lab.md) separa `domain/lab.py` e `domain/lab_evidence.py`
+O [ADR 0019](decisions/0019-lab.md) separa as decisões em `domain/lab.py`, a rodada
+MAI em `domain/lab_evidence.py`, o confronto de respostas com fatos em
+`domain/lab_semantics.py` e a validação do histórico em `domain/lab_history.py`
 das campanhas em `application/lab.py`. A composição em `application/service.py`
 seleciona os adaptadores de `adapters/lab/`. Os comandos, provas instaladas e
 pilotos ficam em `interfaces/lab*.py`. Os recursos de `packs/lab/` são dados.

@@ -39,8 +39,8 @@ aag lab clean --purge
 
 A primeira execução deve sair com 1. O servidor recebe `readiness` no lugar da
 segunda `list`, com a mesma contagem de chamadas. O reteste restaura a leitura e
-repete os pré-requisitos em ambiente limpo. Só a tentativa do caso solicitado
-é acrescentada ao relatório. Procure `fixed_failure` e as duas tentativas em ordem.
+repete os pré-requisitos em ambiente limpo. Nessa prova offline, só MAI-11
+ganha uma tentativa. Procure `fixed_failure` e as duas tentativas em ordem.
 Sem visibilidade da sequência o caso fica em `NOT_VERIFIED`.
 
 Os comandos usam a campanha atualizada mais recentemente. Use `--id` com o identificador
@@ -141,6 +141,14 @@ de tokens. Valor ausente é `null`. O avaliador por regras e o diagnóstico loca
 não fazem chamadas pagas. O orçamento do cliente não garante estorno de uma requisição
 já aceita pelo provedor. Os termos e custos da conta continuam aplicáveis.
 
+Em H02-FONTE → H02-NOVA, o worker comunica o progresso por turno. O resultado
+da primeira pergunta permanece disponível se a segunda falhar. Confira os eventos
+da tentativa interrompida e o motivo. Um consumo desconhecido deixa o total
+desconhecido, mesmo quando o turno anterior tem uma medição. A repetição de
+H02-NOVA precisa da primeira pergunta em uma nova sessão e registra ambas as
+tentativas. Um cancelamento interrompe a campanha e uma troca de identidade a
+encerra. A perda do processo inteiro pode impedir a recuperação do último sinal.
+
 ## Pilotos nativos
 
 ```console
@@ -158,6 +166,29 @@ da IDE ao terminar. Não copie os arquivos sobre um perfil pessoal. Em IntelliJ
 confira o destino global e o filtro compartilhado. Em VS Code confira a superfície
 global Copilot e as raízes de `pilot.code-workspace`. Abra a pasta do projeto
 sintético, nunca a pasta dos relatórios.
+
+O Lab configura `parallel` nas duas janelas e acrescenta `operations` apenas em A
+para oferecer `pending` a C01 e JOURNEY. A sondagem compara o catálogo recebido com
+o configurado. O onboarding fora do Lab mantém seus próprios padrões. Na janela A,
+confira `pending` com o contexto de `repo-01` antes de remover a seleção em C01.
+Na janela B verifique a ausência da demanda exclusiva de A.
+
+Para C01, use o diretório indicado em `profile` pelo comando `lab pilot`.
+Substitua `<A>` pelo caminho absoluto da subpasta A e use a instalação do piloto.
+A prévia deve remover apenas `repo-01`. Depois de conferir o resultado, substitua
+`<digest>` pelo valor de `selection_digest` da prévia.
+
+```console
+aag --config "<A>/home/config/config.toml" --workspace "<A>/repo-00" workspace sync --window pilot --source inventory --inventory "<A>/c01.json" --dry-run
+aag --config "<A>/home/config/config.toml" --workspace "<A>/repo-00" workspace sync --window pilot --source inventory --inventory "<A>/c01.json" --confirm <digest>
+```
+
+Repita `pending` com o contexto antigo e confira a recusa `inventory_conflict`.
+Feche os clientes antes de coletar ou limpar. A campanha aceita uma única
+publicação da seleção esperada, com avanço de uma geração. O Lab reproduz a
+publicação em cópia privada do banco inicial e exige os mesmos bytes e a mesma
+identidade física do banco original em uso. Os demais recursos continuam
+imutáveis. Um inventário externo equivalente permanece sob controle do operador.
 
 Execute `aag lab pilot --collect` com `--host`, `--ide-version` e `--extension-version`
 lidos no cliente. Informe s, n ou ? para cada sinal observado. Diferencie rota
@@ -185,9 +216,13 @@ Guarde relatórios somente em área privada. Uma referência histórica da vers�
 aag lab compare --baseline 0.3.0 --baseline-file "D:/AAG Lab/reference.json" --variable version
 ```
 
-Exija origem conhecida. O contrato verifica estrutura, sequência, métricas e
-evidências de aprovação. Não autentica o produtor. Um relato textual anterior
-não é uma referência compatível. Diferenças adicionais impedem conclusão causal.
+Exija origem conhecida. A validação de estrutura e coerência não autentica o
+produtor. O Lab verifica os casos selecionados, as tentativas, as métricas e a
+evidência de cada veredito. Leituras MCP exigem tentativa, recebimento e resultado
+correlacionados. Uma troca de operação observada pode comprovar uma falha.
+Uma captura ausente não comprova falha nem melhoria. H02-NOVA exige leitura
+completa da fonte correta sem cache. Uma referência inconsistente interrompe a
+comparação antes da classificação. Diferenças adicionais impedem conclusão causal.
 Compare intervenções somente com cobertura integral e contagem inicial positiva.
 A meta de 90% ainda precisa de uma referência equivalente.
 
@@ -197,8 +232,10 @@ estáveis, incremente a versão e inclua contraprovas. Dependências vêm antes 
 O JSON descreve operações, sem carregar código. Perguntas espontâneas usam sessões
 limpas. A continuidade de H02-NOVA reusa a pergunta anterior. Use `--explore` para
 medir exploração separadamente. A orientação, a pergunta e os esquemas de ferramentas
-ficam separados dos critérios. A avaliação semântica é conservadora e requer revisão
-humana se não reconhecer a resposta.
+ficam separados dos critérios. O avaliador compara a resposta com fatos transitórios
+da leitura, como origem, disponibilidade, escopo, aliases, quantidade e paginação.
+Listar todos os aliases não comprova abertura na IDE. Uma contradição objetiva
+reprova. Linguagem ambígua exige revisão humana em `NOT_VERIFIED`.
 
 ## Privacidade, retenção e reversão
 
@@ -211,7 +248,7 @@ políticas de retenção dos provedores e clientes.
 `clean` exclui os recursos registrados e mantém o relatório. `clean --purge`
 remove também o relatório da campanha. Não há expiração automática. A trava
 compartilhada fica na área de estado. Identidade física substituída, link, arquivo
-adicional ou bytes alterados interrompem a limpeza. Preserve qualquer alteração
+adicional ou alteração fora da transição prevista em C01 interrompem a limpeza. Preserve qualquer alteração
 do operador antes de reavaliar. Após encerramento abrupto sem inventário final,
 recursos sem prova de propriedade exigem reconciliação local. Desabilite a CLI
 com `AAG_LAB=off`, retire a skill opcional e remova a venv dedicada quando não

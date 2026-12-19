@@ -43,7 +43,40 @@ async def product_run(root, job):
     return {group: [rules.event("effect", op) for op in ops]}, None
 
 
-async def sdk(root, job):
+async def _turn(agent, bridge, case, model):
+    response = {}
+    failure = None
+    try:
+        response = await agent.turn(case["prompt"])
+        if response.get("model") != model:
+            failure = "identity_changed" if response.get("model") else "model_unverified"
+    except asyncio.CancelledError as exc:
+        failure = "timeout" if exc.args == ("timeout",) else "cancelled"
+    except TimeoutError:
+        failure = "timeout"
+    except Exception as exc:
+        failure = "identity_changed" if str(exc) == "identity_changed" else "provider_unavailable"
+    usage = {key: response.get(key) for key in rules.METERS}
+    failure = bridge.violation or failure
+    if failure:
+        result = rules.failed_turn(bridge.events, failure, **usage)
+        if response.get("model") == model and failure != "identity_changed":
+            result["model"] = model
+        return result
+    meaning = rules.semantic(case["prompt"], response.get("answer"), case["criteria"], bridge.facts)
+    verdict, reason = rules.adjudicate(case, bridge.events, bridge.complete, meaning)
+    return dict(
+        events=bridge.events,
+        meaning=meaning,
+        model=model,
+        complete=bridge.complete,
+        verdict=verdict,
+        reason=reason,
+        **usage,
+    )
+
+
+async def sdk(root, job, progress=None):
     provider = job["provider"]
     agent = lab_provider(provider, root)
     try:
@@ -82,39 +115,28 @@ async def sdk(root, job):
             for identifier in ids:
                 case = cases[identifier]
                 bridge.allowed = case["allowed"]
-                bridge.observation = {}
+                bridge.facts = {}
                 bridge.events = [rules.event("intent", "read", session=bridge.session)]
-                try:
-                    response = await agent.turn(case["prompt"])
-                except Exception:
-                    if bridge.violation:
-                        return {"problem": bridge.violation}
-                    raise
-                if bridge.violation:
-                    return {"problem": bridge.violation}
-                effective = response.pop("model")
-                if effective != model:
-                    return {"problem": "identity_changed" if effective else "model_unverified"}
-                evidence = bridge.observation or (
-                    {"received": True} if any(e["kind"] == "result" for e in bridge.events) else {}
-                )
-                meaning = rules.semantic(
-                    case["prompt"], response.pop("answer"), case["criteria"], evidence
-                )
-                verdict, why = rules.adjudicate(
-                    case, bridge.events, bridge.complete, meaning, bridge.violation
-                )
-                results[identifier] = dict(
-                    events=bridge.events,
-                    meaning=meaning,
-                    model=model,
-                    complete=bridge.complete,
-                    verdict=verdict,
-                    reason=why,
-                    **response,
-                )
-                if verdict != "PASS" or any(
-                    limits[k] is not None and (response.get(k) is None or response[k] >= limits[k])
+                if progress:
+                    bridge.progress = lambda active=identifier: progress(
+                        {
+                            "results": results,
+                            "catalog": bridge.catalog,
+                            "active": active,
+                            "events": bridge.events,
+                        }
+                    )
+                    bridge.progress()
+                item = await _turn(agent, bridge, case, model)
+                results[identifier] = item
+                if progress:
+                    progress({"results": results, "catalog": bridge.catalog})
+                if item["verdict"] != "PASS":
+                    with contextlib.suppress(Exception, asyncio.CancelledError):
+                        await agent.cancel()
+                    break
+                if any(
+                    limits[k] is not None and (item[k] is None or item[k] >= limits[k])
                     for k in rules.METERS
                 ):
                     break
@@ -127,7 +149,7 @@ async def sdk(root, job):
         await agent.close()
 
 
-async def execute(job):
+async def execute(job, progress=None):
     root = Path.cwd()
     if job["provider"] != "product":
         running = asyncio.current_task()
@@ -135,11 +157,13 @@ async def execute(job):
         async def monitor():
             while not (root.parent / "stop").exists():
                 await asyncio.sleep(0.2)
-            running.cancel()
+            running.cancel(
+                "timeout" if (root.parent / "stop").read_bytes() == b"timeout" else "cancelled"
+            )
 
         guard = asyncio.create_task(monitor())
         try:
-            return await sdk(root, job)
+            return await sdk(root, job, progress)
         finally:
             guard.cancel()
     if job["group"] == "pilot":
@@ -159,9 +183,14 @@ async def execute(job):
 
 def main():
     job = json.load(sys.stdin)
+    output = sys.stdout
+
+    def progress(snapshot):
+        print(json.dumps({"progress": snapshot}, allow_nan=False), file=output, flush=True)
+
     with contextlib.redirect_stdout(sys.stderr):
         try:
-            data = asyncio.run(execute(job))
+            data = asyncio.run(execute(job, progress))
         except BaseException as exc:
             while isinstance(exc, BaseExceptionGroup):
                 exc = exc.exceptions[0]

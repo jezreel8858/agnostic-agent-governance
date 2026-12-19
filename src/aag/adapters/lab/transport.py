@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import sys
 from contextlib import asynccontextmanager
 from hashlib import sha256
@@ -61,10 +62,16 @@ class Bridge:
         self.contexts = []
         self.allowed = None
         self.violation = None
-        self.observation = {}
+        self.facts = {}
         self.session = "s1"
         self.scope = "A"
         self.complete = True
+        self.progress = None
+
+    def record(self, signal):
+        self.events.append(signal)
+        if self.progress:
+            self.progress()
 
     def restrict(self, case):
         self.allowed = case["allowed"]
@@ -114,19 +121,19 @@ class Bridge:
             self.violation = "outside_scope"
         if self.allowed is not None and not self.violation and op not in self.allowed:
             self.violation = "wrong_action"
-            self.events.append(event("attempt", op, "wrong", self.scope, self.session))
+            self.record(event("attempt", op, "wrong", self.scope, self.session))
             raise ValueError("wrong_action")
         if self.violation:
-            self.events.append(event("attempt", "other", "forbidden", self.scope, self.session))
+            self.record(event("attempt", "other", "forbidden", self.scope, self.session))
             raise ValueError("Unapproved request")
-        self.events.append(event("attempt", op, "attempted", self.scope, self.session))
+        self.record(event("attempt", op, "attempted", self.scope, self.session))
         try:
             result = await self.client.call_tool(name, args)
         except BaseException:
             self.complete = False
             raise
         data = result.structuredContent or {}
-        self.events.append(event("received", op, "ok", self.scope, self.session))
+        self.record(event("received", op, "ok", self.scope, self.session))
         outcome = "ok"
         if result.isError:
             outcome = (
@@ -136,8 +143,34 @@ class Bridge:
             )
         elif name == "workspace_inventory":
             self.contexts = [p["context"] for p in data["projects"] if p["alias"] == "repo-01"]
-            self.observation = data.get("observation", {})
+            observation = data.get("observation", {})
+            self.facts = {
+                **{k: observation.get(k) for k in ("source", "available", "coverage", "cached")},
+                "op": op,
+                "count": len(data["projects"]),
+                "aliases": tuple(
+                    p["alias"] for p in data["projects"] if re.fullmatch(r"repo-\d{2}", p["alias"])
+                ),
+            }
+        elif name == "pending":
+            self.facts = dict(
+                op=op,
+                count=len(data["items"]),
+                more=data.get("has_more"),
+                target="repo-01" if args.get("work_context") in self.contexts else None,
+            )
         elif op == "list":
+            self.facts = dict(
+                op=op,
+                count=len(data["items"]),
+                more=data["has_more"],
+                references=tuple(
+                    ref.casefold()
+                    for item in data["items"]
+                    if isinstance(ref := item.get("reference"), str)
+                    and re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", ref)
+                ),
+            )
             outcome = (
                 "many"
                 if data["has_more"] or len(data["items"]) > 1
@@ -145,9 +178,9 @@ class Bridge:
                 if data["items"]
                 else "empty"
             )
-        self.events.append(
-            event("result", op, outcome, self.scope, self.session, data.get("observation"))
-        )
+        if self.facts:
+            self.facts.update(scope=self.scope, outcome=outcome)
+        self.record(event("result", op, outcome, self.scope, self.session, data.get("observation")))
         return data
 
     async def invoke(self, name, args):

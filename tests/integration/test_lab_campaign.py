@@ -1,5 +1,6 @@
 """Campaign state across invocations. The installed wheel journey runs separately on Actions."""
 
+import copy
 import json
 import os
 import subprocess
@@ -9,7 +10,7 @@ import pytest
 
 from aag.adapters.lab import process
 from aag.application.service import laboratory
-from aag.domain.lab import event
+from aag.domain.lab import event, summarize
 from aag.interfaces.cli import main
 
 
@@ -168,6 +169,39 @@ def test_installed_journey(tmp_path):
     baseline = root / "baseline.json"
     baseline.write_text(json.dumps(history), encoding="utf-8")
     assert call("compare", "--baseline", "0.3.0", "--baseline-file", str(baseline))["compatible"]
+    for damage in ("result_only", "blind_failure", "cached_force"):
+        altered = copy.deepcopy(history)
+        last = {r["id"]: r for r in altered["results"]}
+        repeat = last["MAI-11"]
+        if damage == "result_only":
+            repeat["events"] = [dict(repeat["events"][-1], seq=1)]
+        elif damage == "blind_failure":
+            repeat.update(events=[], complete=False, verdict="FAIL", reason="wrong_action")
+        else:
+            last["H02-NOVA"]["events"][-1]["cached"] = True
+        baseline.write_text(json.dumps(summarize(altered)), encoding="utf-8")
+        rejected = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                "-B",
+                "-m",
+                "aag",
+                "--runtime-dir",
+                str(root),
+                "lab",
+                "compare",
+                "--baseline",
+                "0.3.0",
+                "--baseline-file",
+                str(baseline),
+            ],
+            cwd=root,
+            capture_output=True,
+            timeout=120,
+        )
+        assert rejected.returncode == 2 and not rejected.stdout
+        assert json.loads(rejected.stderr) == {"error": "invalid_baseline"}
     baseline.unlink()
     call("clean", "--purge")
     assert not (root / "state/lab" / history["id"]).exists()
@@ -188,5 +222,6 @@ def test_installed_journey(tmp_path):
         "2",
     )
     assert simulated["metrics"]["verified"] == 2 and not simulated["exceptions"]
+    assert call("compare", "--baseline", "first", "--variable", "repeat")["compatible"]
     assert not list((root / "state/lab" / simulated["id"] / "work").iterdir())
     call("clean", "--purge")

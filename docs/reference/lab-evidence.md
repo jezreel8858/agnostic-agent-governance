@@ -21,6 +21,24 @@ qualificação de modelo, estação corporativa ou IDE nesta matriz.
 | F09 | compare e metrics no domínio, importação validada pelo coordenador | Variação, correção, falhas, cobertura e incompatibilidade em testes focais. Ainda não existe referência histórica equivalente validada para afirmar redução de intervenções. |
 | F10 | [Contrato](../../src/aag/contracts/v1/lab_report.schema.json), consulta `insights`, [CI](../../.github/workflows/ci.yml) e [fluxo protegido](../../.github/workflows/lab-authorized.yml) | [Projeção e retenção](../../tests/unit/test_lab.py). A consulta não requer dashboard. Nenhuma execução paga foi disparada. |
 
+## Contraprovas da revisão do PR 45
+
+Os testes de [integração com o wheel](../../tests/integration/test_lab_review.py)
+usam servidores stdio reais, perfis temporários e respostas de um agente simulado.
+Os [testes de histórico e instalação](../../tests/unit/test_lab_history.py)
+isolam os contratos de eventos e os layouts. A
+[jornada instalada](../../tests/integration/test_lab_campaign.py) mantém a
+exigência de uma única falha injetada antes do reteste.
+
+| Achado | Regressão reproduzida | Evidência exigida após a correção |
+| --- | --- | --- |
+| P1-01 · F04–F06 | Inventário interpretado como prova de abertura ou uma demanda descrita como lista vazia. | [Avaliação](../../src/aag/domain/lab_semantics.py) confronta fonte, escopo, identidade e quantidade. Contradições falham, controles positivos passam e ambiguidade requer revisão humana. |
+| P1-02 · F08 | Os catálogos descartáveis de ambos os hosts omitiam `pending`. | O teste inicia cada entrada gerada, lista ferramentas e lê `pending` com o contexto de `repo-01` em A. |
+| P1-03 · F01/F08 | A publicação governada de C01 invalidava o banco da campanha. | A seleção passa de onze para dez projetos. A referência anterior é recusada. Coleta, retomada e limpeza aceitam a transição reproduzida. Substituição física, edição da demanda, arquivo adicional e reversão indevida são recusadas. |
+| P1-04 · F02 | A instalação Windows convencional procurava o launcher no diretório de Python. | O teste cobre scripts do prefixo, venv, standalone, POSIX, espaços e recusa do PATH alheio. A prova instalada exige PORTABLE em cada sistema com Python 3.13 no CI. |
+| P2-01 · F04/F07 | A falha de H02-NOVA apagava H02-FONTE. | Ação incorreta, erro, timeout, cancelamento e identidade divergente preservam o primeiro turno. O consumo não observado continua desconhecido. |
+| P2-02 · F05/F09 | Aprovação sem recebimento, falha sem evidência e leitura nova com cache eram comparáveis. | A [validação](../../src/aag/domain/lab_history.py) recusa as três importações mesmo com métricas recalculadas. A falha observada de MAI-11 continua comparável. A origem do arquivo requer verificação independente. |
+
 ## Matriz de combinações
 
 | Superfície | Perfil | Evidência disponível |
@@ -30,8 +48,8 @@ qualificação de modelo, estação corporativa ou IDE nesta matriz.
 | Copilot 1.0.35 | Sem conta | Importação, API e doubles. Login, modelos habilitados e faturamento pendentes |
 | Codex 0.179.0 | Sem conta | Importação, API e doubles. Perfil local, ferramentas dinâmicas e cobrança pendentes |
 | Claude Agent 0.2.200 | Sem conta | Importação, API e doubles. Catálogo da conta, chamadas e custo pendentes |
-| IntelliJ IDEA + Copilot | Descartável | Transporte sondado. Versões, permissões, skill e foco pendentes |
-| VS Code + Copilot | Descartável | Transporte sondado. Versões, raízes, skill e foco pendentes |
+| IntelliJ IDEA + Copilot | Descartável | Servidor de `mcp.json`, leitura em A e recusa após C01. Versões, permissões, skill e foco pendentes |
+| VS Code + Copilot | Descartável | Servidor de `.copilot/mcp-config.json`, leitura em A e recusa após C01. Versões, raízes, skill e foco pendentes |
 
 ## Revisão independente
 

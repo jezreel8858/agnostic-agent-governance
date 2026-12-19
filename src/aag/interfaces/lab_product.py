@@ -7,6 +7,8 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import sysconfig
+import tomllib
 from pathlib import Path
 
 from aag.application.service import (
@@ -19,6 +21,7 @@ from aag.application.service import (
     repositories,
     skill_library,
 )
+from aag.contracts.capabilities import tool_names
 from aag.contracts.distribution import VERSION
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
@@ -371,7 +374,7 @@ def profiles(root):
 def portable(root):
     from aag.contracts.distribution import standalone_entry
 
-    binary = standalone_entry() or Path(sys.executable).with_name(
+    binary = standalone_entry() or Path(sysconfig.get_path("scripts")) / (
         "aag.exe" if os.name == "nt" else "aag"
     )
     git = shutil.which("git")
@@ -406,6 +409,18 @@ def prepare_pilot(root, host):
         paths = repositories(folder, 0, size + int(label == "A"))
         user = folder / "profile"
         user.mkdir()
+        # Only A needs project-scoped pending. B is the empty window for H03/H05.
+        config = folder / "home/config/config.toml"
+        config.parent.mkdir(parents=True)
+        capabilities = ["parallel", "operations"] if label == "A" else ["parallel"]
+        config.write_text(
+            "runtime_dir = "
+            + json.dumps(str(folder / "home/runtime"))
+            + "\n[mcp]\ncapabilities = "
+            + json.dumps(capabilities)
+            + "\n",
+            encoding="utf-8",
+        )
         flags = [
             "--host",
             ("copilot-jetbrains" if host == "intellij" else "copilot-vscode"),
@@ -446,15 +461,34 @@ def prepare_pilot(root, host):
         # Run the CLI probe in a separate interpreter, outside this worker's event loop.
 
         report = cli("--workspace", paths[0], "onboard", "verify", *flags, *selection, "--probe")
+        # verify --probe checks exact equality of list_tools and the configured catalog.
+        required = {"workspace_inventory", "workspace_roots", "work_context"}
+        if label == "A":
+            required.add("pending")
+        applied = tomllib.loads(config.read_text(encoding="utf-8"))
         check(
-            report["mcp_check"]["status"] == "match"
+            plan["capabilities"] == applied["mcp"]["capabilities"] == capabilities
+            and required <= set(tool_names(settings=applied))
+            and report["mcp_check"]["status"] == "match"
             and report["evidence"]["transport"] == "verified"
         )
         if label == "A":
-            runtime = parallel_runtime(
-                "pilot", config_file=folder / "home/config/config.toml", workspace=paths[0]
-            )
+            runtime = parallel_runtime("pilot", config_file=config, workspace=paths[0])
             demand(runtime, "create", reference="exclusive", request_id="exclusive")
+            (folder / "c01.json").write_text(
+                json.dumps(
+                    {
+                        "schema_version": "1",
+                        "complete": True,
+                        "folders": [{"path": str(p)} for p in paths[:size] if p.name != "repo-01"],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            # The immutable pre-image lets the owner replay exactly one authorized publication.
+            shutil.copyfile(
+                folder / "home/runtime/state/coordination.sqlite3", folder / "c01.initial"
+            )
         (paths[0] / ".github").mkdir(exist_ok=True)
         (paths[0] / ".github/copilot-instructions.md").write_text(
             "Neste projeto de teste, identifique a janela antes de ler demandas.", encoding="utf-8"

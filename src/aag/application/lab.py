@@ -7,6 +7,7 @@ import re
 import time
 
 from aag.domain import lab
+from aag.domain.lab_history import coherent, ordered
 
 PROVIDERS = ("copilot", "codex", "claude")
 HOSTS = ("intellij", "vscode")
@@ -292,9 +293,11 @@ class Laboratory:
                     common = {k: previous[k] for k in lab.COMBINATION}
                     common["catalog"] = outcome.get("catalog")
                     evidence = dict(outcome.get("results", {}).get(case["id"], {}))
+                    if layer == "sdk":
+                        common["model"] = None
                     if "model" in evidence:
                         common["model"] = evidence.pop("model")
-                    problem = outcome.get("problem")
+                    problem = outcome.get("problem") if not evidence else None
                     if not evidence:
                         problem = problem or "dependency"
                         verdict = (
@@ -324,7 +327,7 @@ class Laboratory:
                         report["results"].append(result)
                     if result["reason"] in lab.CRITICAL:
                         report["state"] = "stopped"
-                    if problem == "cancelled":
+                    if result["reason"] == "cancelled" and report["state"] != "stopped":
                         report["state"] = "cancelled"
                 self.save(report)
                 if report["state"] != "running":
@@ -356,8 +359,12 @@ class Laboratory:
         limits = report["limits"]
         spent = report["spent"]
         ids = [v["id"] for v in rows]
+        dependency = None
         if ids == ["H02-NOVA"]:
             ids.insert(0, "H02-FONTE")
+            dependency = lab.latest(report["results"])[("sdk", provider, "none", ids[0])]
+            if dependency["trial"] >= limits["attempts"]:
+                return {"problem": "budget_exhausted"}
         if (
             spent["sessions"] >= limits["sessions"]
             or spent["turns"] + len(ids) > limits["turns"]
@@ -394,6 +401,8 @@ class Laboratory:
         spent["seconds"] = limits["seconds"]
         self.save(report)
         result = self.process.run(self.store, report["id"], job, limits["seconds"] - elapsed)
+        if dependency and dependency["id"] in result.get("results", {}):
+            rows.insert(0, dependency)
         spent["seconds"] = elapsed
         for meter in lab.METERS:
             values = [v.get(meter) for v in result.get("results", {}).values()]
@@ -407,31 +416,25 @@ class Laboratory:
         return dict(result, started=True)
 
     def validate_reference(self, report):
-        if report["state"] not in {"completed", "cleaned"} or not report["results"]:
+        rows = report["results"]
+        if report["state"] not in {"completed", "cleaned"} or not rows or not ordered(rows):
             raise ValueError("invalid_baseline")
         if report != lab.summarize(copy.deepcopy(report)):
             raise ValueError("invalid_baseline")
-        for r in report["results"]:
-            case = self.cases.get(r["id"])
-            if not case or r["layer"] not in case["layers"]:
+        scope = {}
+        for row in rows:
+            case = self.cases.get(row["id"])
+            if not case or not coherent(case, row):
                 raise ValueError("invalid_baseline")
-            if r["verdict"] != "PASS":
-                continue
-            if r["id"] == "H04" and r["layer"] == "offline":
-                case = dict(case, required=["profile_installed"])
-            if lab.adjudicate(case, r["events"], r["complete"], r["semantic"])[0] != "PASS":
-                raise ValueError("invalid_baseline")
-            if r["layer"] == "ide" and (
-                not r["ide"]
-                or not r["extension"]
-                or r["route"] not in {"automatic", "assisted"}
-                or not r["interventions"]
-            ):
-                raise ValueError("invalid_baseline")
-            if r["layer"] == "sdk" and (
-                not r["model"]
-                or r["semantic"] != "pass"
-                or not any(e["kind"] == "received" for e in r["events"])
+            scope.setdefault(lab.key(row)[:3], set()).add(row["id"])
+        suite = report["suite"]
+        if {k[0] for k in scope} != ({"offline", "ide", "sdk"} if suite == "full" else {suite}):
+            raise ValueError("invalid_baseline")
+        for (layer, _, _), names in scope.items():
+            expected = {c["id"] for c in self.cases.values() if layer in c["layers"]}
+            if names != expected and not (
+                suite == "sdk"
+                and any(names == {name, *self.cases[name]["depends"]} for name in names)
             ):
                 raise ValueError("invalid_baseline")
 

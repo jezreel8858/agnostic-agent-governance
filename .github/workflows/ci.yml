@@ -94,7 +94,7 @@ jobs:
         if: matrix.python == '3.13'
         env:
           AAG_LAB_WHEEL: "1"
-        run: python -m pytest -q tests/integration/test_lab_campaign.py::test_installed_journey
+        run: python -m pytest -q tests/integration/test_lab_campaign.py::test_installed_journey tests/integration/test_lab_review.py
       - name: Measure read-only MCP discovery in the installed wheel
         if: matrix.os == 'ubuntu-latest' && matrix.python == '3.13'
         run: python -I -B scripts/discovery_check.py

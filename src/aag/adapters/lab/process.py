@@ -14,7 +14,7 @@ from pathlib import Path
 
 from aag.adapters.lab.storage import digest
 from aag.contracts.distribution import VERSION
-from aag.domain.lab import INSTRUCTIONS
+from aag.domain.lab import INSTRUCTIONS, failed_turn
 
 PACKAGES = {
     "copilot": ("github-copilot-sdk", "1.0.35"),
@@ -142,6 +142,28 @@ def environment(root, provider):
     return env
 
 
+def worker_result(output, problem=None):
+    """Only complete frames count. Preserve observed SDK turns even after a forced stop."""
+    checkpoint = None
+    for frame in output.splitlines(keepends=True):
+        if not frame.endswith(b"\n"):
+            break
+        data = json.loads(frame)
+        if "progress" in data:
+            checkpoint = data["progress"]
+        elif not problem and ("results" in data or not checkpoint):
+            return data
+        elif checkpoint and data.get("problem"):
+            problem = problem or data["problem"]
+    reason = problem or "worker_failed"
+    if not checkpoint:
+        return {"problem": reason}
+    active = checkpoint.pop("active", None)
+    if active:
+        checkpoint["results"][active] = failed_turn(checkpoint.pop("events"), reason)
+    return checkpoint
+
+
 def worker(root, job, seconds, cancelled):
     env = environment(root, job["provider"])
     if job["provider"] == "codex":
@@ -175,11 +197,20 @@ def worker(root, job, seconds, cancelled):
                     break
                 except subprocess.TimeoutExpired:
                     data = None
-                    if cancelled() or time.monotonic() - start >= seconds:
-                        return {"problem": "cancelled" if cancelled() else "timeout"}
-            if process.returncode or not output:
-                return {"problem": "worker_failed"}
-            return json.loads(output)
+                    stop = cancelled()
+                    if stop or time.monotonic() - start >= seconds:
+                        reason = "cancelled" if stop else "timeout"
+                        if job["group"] != "sdk":
+                            return {"problem": reason}
+                        with (root.parent / "stop").open("xb") as signal:
+                            signal.write(reason.encode())
+                        try:
+                            output, _ = process.communicate(timeout=4)
+                        except subprocess.TimeoutExpired:
+                            process.kill()
+                            output, _ = process.communicate(timeout=4)
+                        return worker_result(output, reason)
+            return worker_result(output, "worker_failed" if process.returncode else None)
         finally:
             if process.poll() is None:
                 try:

@@ -4,14 +4,22 @@ import json
 import os
 import re
 import secrets
+import shutil
+import sqlite3
 import stat
+from contextlib import closing
 from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
+from aag.adapters.storage.coordination import Coordination
 from aag.adapters.storage.locking import WorkspaceLock
 from aag.adapters.storage.paths import direct, directory_id, private_path
 from aag.contracts.validation import validate
+from aag.domain.lab_history import ordered
 
 ID = re.compile("[0-9a-f]{24}")
+PILOT_DB = re.compile(r"pilot-(?:intellij|vscode)/lab/A/home/runtime/state/coordination\.sqlite3")
 
 
 def digest(value):
@@ -40,12 +48,8 @@ def _read(path):
 
 def read_report(path):
     report = validate("lab_report", _read(path))
-    trials = {}
-    for row in report["results"]:
-        k = (row["id"], row["layer"], row["provider"], row["host"])
-        trials[k] = trials.get(k, 0) + 1
-        if row["trial"] != trials[k] or any(i != e["seq"] for i, e in enumerate(row["events"], 1)):
-            raise ValueError("invalid_history")
+    if not ordered(report["results"]):
+        raise ValueError("invalid_history")
     return report
 
 
@@ -89,6 +93,63 @@ def remove_owned(work, records):
             if os.name == "nt" and not path.stat().st_mode & stat.S_IWRITE:
                 path.chmod(stat.S_IWRITE)
             path.unlink()
+
+
+def _c01_transition(work, name, recorded, current):
+    """Verify one C01 removal by replaying the canonical write on a sealed pre-image."""
+    if not PILOT_DB.fullmatch(name) or current[name][0] != recorded[name][0]:
+        return False
+    path = work / name
+    folder = path.parents[3]
+    initial = folder / "c01.initial"
+    # Once accepted the recorded digest differs from the pre-image, closing the transition.
+    if fingerprint(initial)[1] != recorded[name][1] or path.stat().st_size > 2_000_000:
+        return False
+    try:
+        # The selection file can belong to the operator. Treat its name as inert data.
+        with closing(sqlite3.connect(path.as_uri() + "?mode=ro&immutable=1", uri=True)) as db:
+            db.execute("PRAGMA trusted_schema=OFF")
+            if db.execute("PRAGMA integrity_check").fetchone() != ("ok",):
+                return False
+            (row,) = db.execute("SELECT data FROM windows WHERE window='pilot'").fetchall()
+            inventory = json.loads(row[0])["inventory"]
+        if (
+            not isinstance(inventory, str)
+            or not Path(inventory).is_absolute()
+            or ".." in Path(inventory).parts
+        ):
+            return False
+        if Path(inventory).is_relative_to(work) and Path(inventory) != folder / "c01.json":
+            return False
+        with TemporaryDirectory(dir=work.parent) as scratch:
+            replay = Coordination(Path(scratch), window="pilot")
+            shutil.copyfile(initial, replay.database)
+            with replay.transaction() as db:
+                (binding,) = db.execute(
+                    "SELECT namespace FROM windows WHERE window='pilot'"
+                ).fetchall()
+            replay = Coordination(Path(scratch), binding[0], "pilot")
+            before = replay.snapshot()
+            generation = before.pop("generation")
+            projects = before["projects"]
+            if (
+                before["anchor"] != str(folder / "repo-00")
+                or len(projects) != 11
+                or {v["alias"] for v in projects.values()} != {f"repo-{i:02}" for i in range(11)}
+            ):
+                return False
+            (removed,) = [ref for ref, v in projects.items() if v["alias"] == "repo-01"]
+            del projects[removed]
+            before.get("modules", {}).pop(removed, None)
+            before.update(source="inventory", inventory=inventory)
+            if replay.publish(generation, before) != generation + 1:
+                return False
+            return (
+                fingerprint(replay.database)[1] == current[name][1]
+                and fingerprint(path) == current[name]
+            )
+    except (sqlite3.Error, OSError, ValueError, KeyError, TypeError):
+        return False
 
 
 class Store:
@@ -184,10 +245,17 @@ class Store:
         work = folder / "work"
         current = snapshot(work) if direct(work, missing_ok=True) else {}
         recorded = manifest["files"]
-        if current != recorded and (
-            not cleaning or any(recorded.get(k) != v for k, v in current.items())
-        ):
+        if current.keys() - recorded.keys() or (not cleaning and recorded.keys() - current.keys()):
             raise ValueError("resource_changed")
+        changed = [k for k in current if current[k] != recorded[k]]
+        if changed:
+            if current.keys() != recorded.keys() or not all(
+                _c01_transition(work, name, recorded, current) for name in changed
+            ):
+                raise ValueError("resource_changed")
+            for name in changed:
+                recorded[name] = current[name]
+            _atomic(folder / "ownership.json", manifest)
         return current
 
     def load(self, identifier):
