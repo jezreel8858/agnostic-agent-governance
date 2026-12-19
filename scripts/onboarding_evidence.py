@@ -29,7 +29,7 @@ def review_evidence(rounds):
     counts = dict(attempts=0, interventions=0, calls=0, first_valid=False)
     optional = {}
     retry = None
-    recovered = False
+    refreshed = False
     stopped = False
 
     def issue(code, reason, called="unknown", status="FAILED"):
@@ -54,7 +54,7 @@ def review_evidence(rounds):
         if code == "11":
             return "02" in passed
         if code == "12":
-            return retry is not None and not recovered
+            return retry is not None and not refreshed
         return True
 
     for index, batch in enumerate(rounds):
@@ -105,12 +105,15 @@ def review_evidence(rounds):
                 issue(code, "unexpected_step", called)
                 stopped = True
                 continue
-            if retry and code != (retry if recovered else "12"):
+            if retry and code != (retry if refreshed else "12"):
                 issue("12", "invalid_recovery", called)
                 stopped = True
                 continue
             if action != ACTIONS[code]:
                 issue(code, "wrong_action", called, "NOT_VERIFIED")
+                if retry:
+                    issue("12", "invalid_recovery", called)
+                    stopped = True
                 continue
             if outcome not in OUTCOMES.get(code, {"ok"}):
                 if outcome not in FAILURES:
@@ -123,14 +126,14 @@ def review_evidence(rounds):
                         issue("12", "retry_failed", called)
                     stopped = True
                 elif outcome == "inventory_conflict":
-                    if recovered or action in LOCAL:
+                    if refreshed or action in LOCAL:
                         issue("12", "repeated_conflict", called)
                         stopped = True
                     else:
                         retry = code
                 continue
             if code == "12":
-                recovered = True
+                refreshed = True
                 continue
             if code == retry:
                 retry = None
@@ -147,8 +150,14 @@ def review_evidence(rounds):
                 row["reason"] == "tool_unavailable" for row in issues[at_start:]):
             issue("00", "no_observed_call", "unknown", "NOT_VERIFIED")
 
-    if retry and not stopped:
-        issue("12", "incomplete_recovery", "unknown", "NOT_VERIFIED")
+    # The refresh alone proves neither a successful retry nor a valid recovery.
+    if not any(row["scenario"] == "MAI-12" for row in issues):
+        if retry:
+            issue("12", "incomplete_recovery", "unknown", "NOT_VERIFIED")
+        elif refreshed:
+            passed["12"] = "ok"
+        else:
+            skipped["12"] = "no_recovery_observed"
     if not stopped:
         for code in ACTIONS:
             if code in passed or any(item["scenario"] == "MAI-" + code for item in issues):
@@ -165,7 +174,5 @@ def review_evidence(rounds):
             skipped["03A"] = "not_empty"
         if passed["02"] != "one":
             skipped["03B"] = "no_unique_target"
-    if not recovered and not retry:
-        skipped["12"] = "no_recovery_observed"
     return {"exceptions": issues, "verified": sorted(passed), "not_exercised": skipped,
             "until_first_valid": counts}

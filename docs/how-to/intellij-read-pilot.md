@@ -136,7 +136,7 @@ referência e resposta. Uma chamada invisível fica sem evento ou com
 | Escolha | `explicit`, `assisted`, `focus`, `sole`. Registre `no_eligible`, `ambiguous` ou `selection_lost` quando não resolvida. |
 | Catálogo do cliente | `present`, `absent`, `unknown`. Se habilitada, registre também a chamada de 10 com `module_read`. |
 | Diagnóstico | `input_missing`, `tool_unavailable`, `rejected`, `invalid_inventory`, `invalid_result`, `mismatch` ou `not_observed`. Para ação não prevista use `other`. |
-| Recuperação | Após `inventory_conflict` registre `["12","inventory.auto","same"]` apenas com identidade revalidada, depois a mesma etapa e ação. |
+| Recuperação | Após `inventory_conflict` registre `["12","inventory.auto","same"]` apenas com identidade revalidada, depois a mesma etapa e ação. Em `--details`, MAI-12 só entra em `verified` se a repetição tiver êxito e não houver novo conflito. Sem a repetição, a recuperação fica incompleta. A primeira falha permanece nas exceções, inclusive na saída padrão. |
 | Parada | `cancelled`, `scope_lost`, `session_changed`, `timeout`, `uncertain` ou `forbidden` na etapa em curso. |
 
 Uma retomada no mesmo escopo acrescenta um objeto `mode=resume` com

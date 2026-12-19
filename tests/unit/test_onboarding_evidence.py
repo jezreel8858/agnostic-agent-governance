@@ -100,13 +100,77 @@ def test_partial_resume_preserves_the_first_failure_and_only_missing_reads():
     assert "11" in result["verified"]
 
 
-def test_single_conflict_recovery_never_erases_the_original_failure():
+def conflict_trace():
     trace = batch()
     trace["events"][5:5] = [["07", "pending", "inventory_conflict"], ["12", "inventory.auto", "same"]]
+    return trace
+
+
+def test_single_conflict_recovery_never_erases_the_original_failure(tmp_path):
+    trace = conflict_trace()
+    report = review_evidence([trace])
     assert errors(trace) == [("MAI-07", "inventory_conflict")]
-    trace["events"][7][2] = "inventory_conflict"
-    assert ("MAI-12", "retry_failed") in errors(trace)
-    assert ("MAI-13", "after_stop") in errors(trace)
+    assert {"07", "12", "13"} <= set(report["verified"])
+    assert "12" not in report["not_exercised"]
+    path = tmp_path / "recovery.json"
+    path.write_text(json.dumps([trace]), encoding="utf-8")
+    script = Path(__file__).resolve().parents[2] / "scripts/onboarding_check.py"
+    for args, expected in (([], report["exceptions"]), (["--details"], report)):
+        result = subprocess.run([sys.executable, "-B", "-S", str(script), "--evidence", str(path), *args],
+                                capture_output=True, text=True)
+        assert result.returncode == 1 and json.loads(result.stdout) == expected
+
+
+@pytest.mark.parametrize("limit", [6, 7], ids=["no_refresh", "no_retry"])
+def test_incomplete_recovery_needs_both_identity_and_retry(limit):
+    trace = conflict_trace()
+    tail = trace["events"][limit:]
+    del trace["events"][limit:]
+    report = review_evidence([trace])
+    assert errors(trace)[:2] == [("MAI-07", "inventory_conflict"), ("MAI-12", "incomplete_recovery")]
+    assert report["exceptions"][1]["status"] == "NOT_VERIFIED"
+    assert "12" not in report["verified"] and "12" not in report["not_exercised"]
+    resumed = review_evidence([trace, {"mode": "resume", "events": tail}])
+    assert "12" in resumed["verified"]
+
+
+@pytest.mark.parametrize("outcome", ["rejected", "inventory_conflict"])
+def test_failed_retry_keeps_operation_diagnosis_and_stops(outcome):
+    trace = conflict_trace()
+    trace["events"][7][2] = outcome
+    report = review_evidence([trace])
+    assert errors(trace)[0] == ("MAI-07", "inventory_conflict")
+    assert ("MAI-07", outcome) in errors(trace)
+    assert errors(trace)[-2:] == [("MAI-12", "retry_failed"), ("MAI-13", "after_stop")]
+    assert "12" not in report["verified"] and "12" not in report["not_exercised"]
+
+
+def test_recovery_stops_on_mismatch_or_a_second_conflict_after_success():
+    trace = conflict_trace()
+    trace["events"][6][2] = "mismatch"
+    assert errors(trace)[1:] == [("MAI-12", "mismatch"), ("MAI-13", "after_stop")]
+    assert "12" not in review_evidence([trace])["verified"]
+    trace = conflict_trace()
+    trace["events"][8][2] = "inventory_conflict"
+    report = review_evidence([trace])
+    assert errors(trace)[-2:] == [("MAI-12", "repeated_conflict"), ("MAI-13", "after_stop")]
+    assert "12" not in report["verified"] and "12" not in report["not_exercised"]
+
+
+def test_recovery_without_conflict_is_not_exercised():
+    report = review_evidence([batch()])
+    assert report["not_exercised"]["12"] == "no_recovery_observed"
+    assert "12" not in report["verified"]
+
+
+def test_wrong_retry_action_cannot_be_followed_by_another_attempt():
+    trace = conflict_trace()
+    trace["events"].insert(7, ["07", "readiness", "ok"])
+    assert errors(trace) == [
+        ("MAI-07", "inventory_conflict"), ("MAI-07", "wrong_action"),
+        ("MAI-12", "invalid_recovery"), ("MAI-13", "after_stop"),
+    ]
+    assert "12" not in review_evidence([trace])["verified"]
 
 
 def test_each_resume_must_cover_its_own_safety_and_current_catalog():
