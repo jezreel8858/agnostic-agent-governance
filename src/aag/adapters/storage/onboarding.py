@@ -195,9 +195,25 @@ class OnboardingFiles:
                     and (kind is None or owner["kind"] == kind)
                     and self.read(path) is not None and owner["after"] == digest(self.read(path))
                     and owner["physical"] == directory_id(checked(path).lstat())
-                    and (owner["kind"] not in {"agent", "mcp"} or owner["binding"] == self._binding(owner["kind"])))
+                    and (owner["kind"] not in {"agent", "mcp", "profile"}
+                         or owner["binding"] == self._binding(owner["kind"])))
 
-    def track_profile(self, *, retain=False, unobserved_mcp=False, mcp_entry=None):
+    def profile_instructions(self, home):
+        """Reuse only an intact private binding for the same personal root."""
+        profile = self.root.parent / "onboarding-profiles" / (self.binding + ".json")
+        raw = self.read(profile)
+        prior = json.loads(raw) if raw else {}
+        if "instructions_file" not in prior:
+            return None
+        require(self.owned(profile, kind="profile") and prior.get("user_home") == str(home)
+                and isinstance(prior["instructions_file"], str), "invalid_profile",
+                "Confirm the instructions file explicitly for this personal profile")
+        path = Path(prior["instructions_file"])
+        require(self._owner(path).name in prior["files"], "invalid_profile",
+                "Confirm the instructions file explicitly for this personal profile")
+        return path
+
+    def track_profile(self, *, retain=False, unobserved_mcp=False, mcp_entry=None, instructions_home=None):
         self.mcp_entry = mcp_entry
         # Protect shared personal files when another installation depends on them.
         profile = self.root.parent / "onboarding-profiles" / (self.binding + ".json")
@@ -226,6 +242,10 @@ class OnboardingFiles:
                         keys.add(key)
         # No migration-only writes for existing installations.
         data = {"files": sorted(keys)}
+        if instructions_home and ("instructions_file" in prior or previous != keys):
+            for path, (_, kind) in self.targets.items():
+                if kind == "instructions":
+                    data.update(instructions_file=str(path), user_home=str(instructions_home))
         if mcp and (prior.get("mcp") or previous != keys):
             data["mcp"] = mcp
         self.add(profile, _json(data), "profile")

@@ -197,12 +197,15 @@ class Onboarding:
             conflicts.append("project_suspended")
         if report["issues"] or any(p["status"] == "pending" for p in report["projects"]):
             conflicts.append("inventory_incomplete")
+        home = o.get("user_home") or Path.home()
         self.projection = self.project(
-            host=o["host"], scope=o["scope"], workspace=self.anchor, home=o.get("user_home") or Path.home(),
+            host=o["host"], scope=o["scope"], workspace=self.anchor, home=home,
             skills_dir=o["skills_dir"], instructions_file=o["instructions_file"], mcp_file=o["mcp_file"],
+            saved_instructions=self.files.profile_instructions,
             command=self.command, args=args, read=self.files.read, owned=self.files.owned,
             profile=o["profile"], external=external, tools=tools, mcp_surface=o.get("mcp_surface"))
         host = self.projection
+        host.assisted.update(host.instruction_check)
         conflicts.extend(host.conflicts)
         diagnostics.extend(host.diagnostics)
         for path, content, kind in host.targets:
@@ -223,6 +226,7 @@ class Onboarding:
             module_info["modules"] = {k: preview[k] for k in
                                       ("source", "profile", "selection_digest", "enabled", "missing")}
         self.files.track_profile(unobserved_mcp=not any(kind == "mcp" for _, _, kind in host.targets),
+                                 instructions_home=host.instructions_home,
                                  mcp_entry=host.mcp_check["entry"])
         changes = self.files.changes()
         basic = env["available"] and self.raw is not None and not conflicts and config == self.raw

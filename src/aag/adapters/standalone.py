@@ -288,11 +288,22 @@ def apply(home, payload, expected, selected, mode, source, authorization):
                 _recover(home, current, pending)
             raise
         journal.unlink()
-    return (f"AAG {item['version']}   {launcher}\n"
-            + ("Versão e integridade verificadas." if mode == "reuse" else "Validação offline e MCP stdio concluídos.")
-            + "\nSkills do pack disponíveis. Integrações selecionadas: " + (", ".join(selected) or "nenhuma")
-            + "\n" + "\n".join("Preservado: " + path for path in report["conflicts"])
-            + "\nReinicie a IDE. O vínculo com projetos e MCP fica para a primeira janela.")
+    return completion(item["version"], mode, report)
+
+
+def completion(version, mode, report):
+    """Summarize the committed skills transaction without claiming a host profile or native load."""
+    lines = [f"AAG {version} · " + ("Integridade verificada." if mode == "reuse"
+                                   else "Validação offline e MCP stdio concluídos.")]
+    for client, status in report["personal_status"].items():
+        outcome = "preparadas" if status == "prepared" else "com conflito"
+        lines.append(f"{client} · skills pessoais {outcome} · perfil não verificado")
+    if not report["personal_status"]:
+        lines.append("Skills pessoais sem preparação solicitada.")
+    if report["conflicts"]:
+        lines.append(f"Revise os itens preservados na prévia · {len(report['conflicts'])}")
+    lines.append("Reinicie a IDE. Configure ou confira as instruções do perfil e o vínculo MCP.")
+    return "\n".join(lines)
 
 
 def remove(home, work, *, stage=False):

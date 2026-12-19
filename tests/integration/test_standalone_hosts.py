@@ -92,6 +92,22 @@ def test_conflicting_skill_is_preserved_as_a_unit_and_same_content_is_not_adopte
     assert original.read_bytes() == b"custom" and personal.read_bytes() == b"operator"
 
 
+def test_completion_distinguishes_shared_skills_from_unverified_profiles(paths):
+    from aag.adapters.standalone import completion
+
+    home, user = paths
+    put(user / ".copilot/skills/initialize-aag/SKILL.md")
+    clients = ["copilot-jetbrains", "copilot-cli", "codex", "claude"]
+    preview = standalone.plan(home, user, clients)
+    assert preview["personal_status"] == dict.fromkeys(clients[:2], "conflict") | dict.fromkeys(
+        clients[2:], "prepared")
+    install(home, user, clients)
+    message = completion("test", "install", preview)
+    assert all(message.count(host) == 1 for host in clients)
+    assert message.count("perfil não verificado") == len(clients)
+    assert str(user) not in message
+
+
 def test_upgrade_repair_and_reverse_order(paths, monkeypatch):
     home, user = paths
     hosts = ["claude"]

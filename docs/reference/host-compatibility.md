@@ -375,6 +375,30 @@ enforcement da mera existência de um hook.
 
 ### GitHub Copilot em JetBrains
 
+Confira o destino aberto por **Global** no cliente. O padrão legado no Windows
+é `%LOCALAPPDATA%/github-copilot/intellij/global-copilot-instructions.md`.
+No piloto, o cliente indicou `~/.copilot/copilot-instructions.md`. Se esse
+segundo arquivo existir, mesmo vazio, sem escolha anterior o assistente pede
+uma decisão. Compare os destinos na prévia e escolha um deles, outro arquivo
+pessoal autorizado ou Cancelar. Use o caminho absoluto confirmado em
+`--instructions-file` no `onboard inspect`, `plan`, `apply` e `verify`.
+Sem indicação ou ambiguidade, confira o padrão na prévia. Quando não houver
+padrão, siga a orientação assistida no editor. Em `--scope project` vale
+`.github/copilot-instructions.md` por padrão.
+
+Uma configuração pessoal nova ou alterada guarda o destino com o perfil
+privado. Uma indicação explícita prevalece. Perfis legados sem registro
+do destino devem repetir a opção até uma atualização do perfil. A troca
+preserva o arquivo anterior. Confira separadamente se o cliente lê mais de
+uma fonte. Para desfazer, use `onboard rollback` com o mesmo perfil,
+escopo, janela, `--run-id` do recibo e `--authorize`. Preserve edições
+posteriores e resolva conflitos antes de repetir.
+
+O filtro **Configure Tools** indica disponibilidade. Cada instância AAG
+mantém o vínculo lógico configurado na partida. Um arquivo ou filtro comum
+não identifica o projeto aberto. Em caso de dúvida, confira o servidor,
+a janela e os aliases antes de consultar dados. Preserve as demais entradas.
+
 A [matriz de customização](https://docs.github.com/en/copilot/reference/customization-cheat-sheet)
 não dá suporte a hooks nessa superfície. O bundle não herda essa capacidade da
 CLI ou de VS Code. Recursos como agentes e skills podem depender de versões e

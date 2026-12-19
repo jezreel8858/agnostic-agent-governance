@@ -63,7 +63,11 @@ def project_instructions(result, host: str, scope: str, profile: str, workspace:
         result.assisted["instructions"] = _edit("", guidance, profile, False)
         result.diagnostics.append("instructions_editor_required")
         return
-    original = read(path)
+    try:
+        original = read(path)
+    except OSError:
+        result.conflicts.append("instructions_unreadable")
+        return
     raw = original or b""
     encoding = "utf-8-sig" if raw.startswith(b"\xef\xbb\xbf") else "utf-8"
     try:
@@ -71,6 +75,9 @@ def project_instructions(result, host: str, scope: str, profile: str, workspace:
         if "\x00" in text:
             raise ValueError
         spans = _sections(text)
+        check = result.instruction_check
+        check["instructions_state"] = ("missing" if original is None else "empty" if not text.strip()
+                                       else "absent")
         if scope == "project":
             # Project files must never expose an operator profile identifier.
             profile = "default"
@@ -83,6 +90,7 @@ def project_instructions(result, host: str, scope: str, profile: str, workspace:
                 source = inherited.decode("utf-8-sig")
                 if any(guidance in source[lo:hi] for lo, hi in _sections(source).values()):
                     if _IMPORT.search(text) and not spans:
+                        check["instructions_state"] = "present"
                         result.targets.append((path, raw, "instructions"))
                         return
                     guidance = "@AGENTS.md"
@@ -102,11 +110,17 @@ def project_instructions(result, host: str, scope: str, profile: str, workspace:
                         if not spans:
                             result.conflicts.append("instructions_scope_conflict")
                             return
-        result.targets.append((path, _edit(text, guidance, profile, owned(path)).encode(encoding),
-                               "instructions"))
+        if profile in spans:
+            check["instructions_state"] = "modified"
+        updated = _edit(text, guidance, profile, owned(path))
+        if updated == text:
+            check["instructions_state"] = "present"
+        result.targets.append((path, updated.encode(encoding), "instructions"))
     except GovernanceError as error:
         if error.code != "instructions_modified":
             raise
         result.conflicts.append(error.code)
     except ValueError:
+        if b"AAG:" in raw:
+            result.instruction_check["instructions_state"] = "modified"
         result.conflicts.append("instructions_invalid")

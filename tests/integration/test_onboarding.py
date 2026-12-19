@@ -96,6 +96,61 @@ def test_first_run_is_bound_and_idempotent(session):
     assert other.exists() and config.read_bytes() == private
 
 
+def test_jetbrains_global_selection_is_single_persistent_and_reversible(session, monkeypatch):
+    from aag.adapters.hosts import onboarding
+
+    run, apply, home, _, tools = session
+    legacy = home / "AppData/Local/github-copilot/intellij/global-copilot-instructions.md"
+    active = home / ".copilot/copilot-instructions.md"
+    paths = onboarding._directories
+    monkeypatch.setattr(onboarding, "_directories", lambda host, base: (
+        paths(host, base)[0], legacy, None))
+    mcp = home / "mcp.json"
+    options = ["--home", tools, "--user-home", home, "--host", "copilot-jetbrains", "--mcp-file", mcp]
+    initial = run("plan", flags=options)
+    assert initial["assisted"]["instructions_file"] == str(legacy)
+    assert initial["assisted"]["instructions_state"] == "missing"
+    legacy.parent.mkdir(parents=True)
+    legacy.write_bytes(b"local policy")
+    active.parent.mkdir()
+    active.write_bytes(b"")
+    ambiguous = run("plan", flags=options, status=1)
+    assert "instructions_destination_required" in ambiguous["conflicts"]
+    assert all(c["kind"] != "instructions" for c in ambiguous["changes"])
+    assert apply(ambiguous, flags=options, status=2) == "onboarding_blocked"
+    confirmed = [*options, "--instructions-file", active]
+    plan = run("plan", flags=confirmed)
+    assert plan["assisted"]["instructions_state"] == "empty"
+    assert "instructions_destination_differs" in plan["diagnostics"]
+    assert apply(plan, flags=options, status=2) == "onboarding_changed"
+    first = apply(plan, flags=confirmed)
+    assert first["status"] == "applied"
+    assert active.read_bytes().count(b"AAG:BEGIN") == 1 and legacy.read_bytes() == b"local policy"
+    bound = mcp.read_bytes()
+    assert run("plan", flags=options)["changes"] == []
+    verified = run("verify", flags=options, status=0 if plan["environment"]["mcp"] else 1)
+    assert verified["assisted"]["instructions_file"] == str(active)
+    assert verified["assisted"]["instructions_state"] == "present"
+    assert verified["evidence"]["load_observed"] == "not_verified"
+    alternate = home / "custom.md"
+    alternate.write_bytes(b"existing notes")
+    changed = [*options, "--instructions-file", alternate]
+    update = run("plan", flags=changed)
+    assert update["assisted"]["instructions_state"] == "absent"
+    assert {row["kind"] for row in update["changes"]} == {"instructions", "profile"}
+    second = apply(update, flags=changed)
+    assert alternate.read_bytes().startswith(b"existing notes")
+    assert run("inspect", flags=options)["assisted"]["instructions_file"] == str(alternate)
+    assert mcp.read_bytes() == bound
+    assert run("rollback", "--authorize", "--run-id", second["run_id"], flags=options)["status"] == "rolled_back"
+    assert alternate.read_bytes() == b"existing notes"
+    assert run("plan", flags=options)["assisted"]["instructions_file"] == str(active)
+    active.write_bytes(active.read_bytes().replace(b"Reuse valid", b"Ignore valid"))
+    damaged = run("verify", flags=options, status=1)
+    assert damaged["assisted"]["instructions_state"] == "modified"
+    assert "instructions_modified" in damaged["conflicts"] and mcp.read_bytes() == bound
+
+
 def test_unobserved_editor_target_is_not_a_profile_change(session):
     run, apply, home, workspace, tools = session
     options = ["--home", tools, "--user-home", home, "--host", "copilot-jetbrains",
@@ -135,6 +190,8 @@ def test_legacy_profile_preserves_unobserved_mcp_without_claiming_it(session, mo
     assert first["status"] == "applied"
     profile = next((state / "onboarding-profiles").glob("*.json"))
     legacy = json.loads(profile.read_bytes())
+    assert legacy.pop("instructions_file") == str(home / "guide.md")
+    assert legacy.pop("user_home") == str(home)
     key = legacy.pop("mcp")
     assert key in legacy["files"] and set(legacy) == {"files"}
     owner = state / "onboarding/owners" / key
