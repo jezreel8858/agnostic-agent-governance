@@ -21,6 +21,17 @@ para o nome projetado. O ID interno e a política de aprovação são preservado
 | [onboarding_result](../../src/aag/contracts/v1/onboarding_result.schema.json) | Execução, arquivos alterados, conflitos e geração quando aplicável. `unchanged` dispensa novo recibo. `incomplete` pede reconciliação. |
 | [onboarding_verification](../../src/aag/contracts/v1/onboarding_verification.schema.json) | Evidências distintas para bytes, configuração de descoberta, inventário, transporte e observação nativa. |
 
+Inspeção, plano e verificação usam o mapa de strings `assisted` para o
+diagnóstico local. `instructions_scope` distingue `user` e `project`.
+`instructions_kind` indica `personal`, `project` ou `custom`. Quando resolvido,
+`instructions_file` identifica o único destino. Em JetBrains, compare
+`instructions_default` (quando disponível) e `instructions_global`.
+`instructions_state` distingue arquivo ausente (`missing`), vazio (`empty`),
+sem bloco (`absent`), bloco vigente (`present`), divergente (`modified`)
+e verificação indisponível (`unverified`). O caminho é privado.
+O booleano `evidence.instructions` continua referindo-se aos bytes locais.
+O carregamento permanece `not_verified` até conferência no cliente.
+
 Em uma operação incompleta de módulos pelo onboarding, `error` preserva
 a causa e `recovery` identifica o recibo, a ação, o escopo e os parâmetros
 de instalação conhecidos. `remediation` orienta a retomada. O recibo não
@@ -328,6 +339,14 @@ contém `source`, `coverage`, `available`, `cached`, `changed`, `issues`,
 `changes` e `operator_required`. A cobertura vale para a fonte consultada.
 Uma observação indisponível pode retornar `changed=false` sem comprovar
 estabilidade. Uma ausência parcial não encerra a autorização.
+
+Em uma consulta inicial da janela sem contexto suficiente use `auto`.
+Uma leitura nova explícita ou um alvo desconhecido pede `force` uma vez.
+`{}` e `off` omitem `observation`. `refresh` pode publicar alterações e
+fica fora desse fluxo. `available` refere-se à disponibilidade da fonte.
+`cached=false` indica leitura sem reuso. Mesmo com `coverage=complete`,
+`source=inventory` descreve o arquivo configurado e não comprova abertura
+dos projetos na IDE. Nenhum desses modos de observação admite candidatos.
 
 | Evidência | Interpretação |
 |---|---|

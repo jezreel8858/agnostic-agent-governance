@@ -188,7 +188,24 @@ def exercise(entry, root):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--executable", type=Path, required=True)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--executable", type=Path)
+    source.add_argument("--evidence", type=Path, help="Check a local sanitized MAI trace without starting AAG")
+    parser.add_argument("--details", action="store_true", help="Include local coverage and first-read counts")
     options = parser.parse_args()
+    if options.evidence:
+        if __package__:
+            from .onboarding_evidence import review_evidence
+        else:
+            from onboarding_evidence import review_evidence
+
+        try:
+            report = review_evidence(json.loads(options.evidence.read_text(encoding="utf-8-sig")))
+        except (OSError, ValueError, RecursionError):
+            print(json.dumps([dict(scenario="MAI-00", stage="round", status="NOT_VERIFIED",
+                                   reason="invalid_evidence", called="unknown")]))
+            raise SystemExit(2) from None
+        print(json.dumps(report if options.details else report["exceptions"]))
+        raise SystemExit(int(bool(report["exceptions"])))
     with tempfile.TemporaryDirectory(prefix="aag-consumer-") as temporary:
         exercise(options.executable.resolve(strict=True), Path(temporary).resolve() / "fixture")

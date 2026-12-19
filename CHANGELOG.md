@@ -3,6 +3,14 @@
 O histórico registra alterações observáveis e limites relevantes. Uma seção
 de versão não implica publicação automática em um registry.
 
+## Em desenvolvimento
+
+- #42 · O pack e o MCP passam a distinguir seleção autorizada, fonte de
+  observação, projeto aberto e demandas. O onboarding JetBrains aceita e
+  verifica o destino Global confirmado. O assistente informa a preparação
+  das skills por cliente. O [roteiro de leitura](docs/how-to/intellij-read-pilot.md)
+  inclui conferência local de cobertura. A validação no cliente continua aberta.
+
 ## 0.3.0 — Inicialização guiada, trabalho governado e módulos opcionais
 
 ### Mudanças para quem usa a IDE
