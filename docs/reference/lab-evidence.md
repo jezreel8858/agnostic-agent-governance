@@ -49,6 +49,19 @@ exigência de uma única falha injetada antes do reteste.
 | P2-04 · F05/F09 | MAI-11 passava com uma única leitura ou ordem invertida. | A ordem registrada na rodada independe da apresentação. Outra operação, posição reutilizada, rodada ou catálogo divergente e pré-requisito ausente invalidam a referência. A repetição seletiva comprova as duas leituras. |
 | P3-01 · F08 | As perguntas tornavam o JSON ilegível. | Subprocessos com entrada dirigida nos dois hosts validam JSON em stdout, instruções e perguntas em stderr e saída 3 para coleta incompleta. |
 
+### Terceira revisão
+
+| Achado | RED em `8400f43` | Controle de regressão no wheel corrigido |
+| --- | --- | --- |
+| P1-07 · F01/F04/F07 | A ação incorreta em H02-NOVA ocultava a identidade divergente no retorno ou na exceção e o cancelamento. A campanha completava seis sessões. | Com MCP stdio, a ação isolada permite as seis sessões. Identidade divergente, cancelamento e interrupção param na segunda, preservando H02-FONTE, a tentativa e o consumo observado. Os [doubles dos SDKs](../../tests/unit/test_lab_providers.py) cobrem uso misto e cancelamento no Copilot, redirecionamento e erro no Codex e custo parcial no Claude. |
+| P2-05 · F01/F08 | Após o primeiro prompt, o cancelamento ainda permitia dez aprovações antes de C01. Após a publicação, o worker criava `stop` e invalidava o piloto com `resource_changed`. | Em IntelliJ IDEA e VS Code descartáveis, o [teste de coleta](../../tests/integration/test_lab_review.py) cancela antes e depois da transição e durante a sondagem. Timeout e interrupção preservam a coleta anterior. Retomada, nova coleta, limpeza e expurgo funcionam. Arquivo alheio chamado `stop`, substituição física e alteração do banco continuam bloqueados. |
+| P2-06 · F04/F05/F09 | `wrong_action` só era comparável sem consumo ou leitura anterior. As três variações com evidência adicional retornavam `invalid_baseline`. | Quatro sequências em H02-NOVA com o mesmo modelo chegam a `fixed_failure` após reteste. O [histórico](../../tests/unit/test_lab_history.py) exige ação incorreta demonstrável e recusa operação inventada, leitura incompleta, sessão, escopo, ordem, consumo ou identidade incoerentes. Modelo desconhecido impede atribuir a correção. A omissão ainda exige `turn_complete`. |
+
+Na reprodução, use as duas janelas de terminal do [guia operacional](../how-to/lab.md#pilotos-nativos).
+Compare os resultados antes e depois da coleta cancelada. Nenhuma observação
+nova deve ser aprovada. A confirmação de um comportamento real da IDE continua
+dependendo de observação do operador.
+
 ## Matriz de combinações
 
 | Superfície | Perfil | Evidência disponível |

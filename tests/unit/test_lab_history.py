@@ -7,9 +7,11 @@ import sys
 import sysconfig
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
 
+from aag.adapters.lab import process
 from aag.adapters.lab.process import worker_result
 from aag.application.service import laboratory
 from aag.contracts import distribution
@@ -107,6 +109,121 @@ def receipt(op):
     ]
 
 
+@pytest.mark.parametrize("failure", ["cancelled", "timeout", "interrupt"])
+def test_c01_worker_never_signals_inside_sealed_profile(tmp_path, monkeypatch, failure):
+    root = tmp_path / "lab"
+    root.mkdir()
+    child = MagicMock()
+    child.__enter__.return_value = child
+    child.poll.return_value = None
+    child.communicate.side_effect = (
+        KeyboardInterrupt if failure == "interrupt" else process.subprocess.TimeoutExpired("c01", 1)
+    )
+    monkeypatch.setattr(process.subprocess, "Popen", lambda *a, **kw: child)
+    job = dict(group="c01", provider="product")
+    if failure == "interrupt":
+        with pytest.raises(KeyboardInterrupt):
+            process.worker(root, job, 30, lambda: False)
+    else:
+        stops = iter([False, failure == "cancelled"])
+        assert process.worker(root, job, 0, lambda: next(stops)) == {"problem": failure}
+    assert list(tmp_path.iterdir()) == [root]
+    child.kill.assert_called_once()
+    child.wait.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "missing",
+        "invented",
+        "unexposed",
+        "permitted",
+        "receipt",
+        "session",
+        "scope",
+        "order",
+        "extra",
+        "usage",
+        "usage_scope",
+        "other_session",
+        "identity",
+        "unapproved_read",
+        "cached",
+    ],
+)
+def test_wrong_attempt_requires_a_coherent_trace(tmp_path, damage):
+    operator = laboratory(tmp_path.resolve())
+    report = operator.prepare(
+        dict(suite="sdk", provider="simulator", model="fixture", case="H02-NOVA")
+    )
+    report["state"] = "completed"
+    first, second = report["results"]
+    intent = lab.event("intent", "read", session="s1")
+    usage = lab.event("sdk", "usage", session="s1")
+    wrong = lab.event("attempt", "inventory.auto", "wrong", "A", "s1")
+    first.update(
+        model="fixture",
+        catalog="a" * 64,
+        round=1,
+        position=1,
+        complete=True,
+        events=[intent, *receipt("inventory.auto")],
+        verdict="PASS",
+        reason="verified",
+        semantic="pass",
+    )
+    second.update(
+        model="fixture",
+        catalog="a" * 64,
+        round=1,
+        position=2,
+        complete=True,
+        events=[intent, usage, *receipt("inventory.force"), wrong, usage],
+        verdict="FAIL",
+        reason="wrong_action",
+        tokens=5,
+    )
+
+    def validate():
+        for row in report["results"]:
+            row["events"] = [dict(e, seq=i) for i, e in enumerate(row["events"], 1)]
+            row["unnecessary"] = max(0, sum(e["kind"] == "received" for e in row["events"]) - 1)
+        operator.validate_reference(lab.summarize(report))
+
+    validate()
+    events = second["events"]
+    if damage == "missing":
+        del events[5]
+    elif damage in {"invented", "unexposed", "permitted"}:
+        events[5]["op"] = {"invented": "fake", "unexposed": "list", "permitted": "inventory.force"}[
+            damage
+        ]
+    elif damage == "receipt":
+        del events[3]
+    elif damage == "order":
+        events[2], events[3] = events[3], events[2]
+    elif damage == "extra":
+        events.extend(receipt("inventory.force"))
+    elif damage == "identity":
+        first["model"] = second["model"] = "different"
+    elif damage == "unapproved_read":
+        events[2:5] = receipt("inventory.auto")
+    elif damage == "cached":
+        events[4]["cached"] = True
+    else:
+        index, key, value = {
+            "session": (5, "session", "s2"),
+            "scope": (3, "scope", "B"),
+            "usage": (1, "outcome", "wrong"),
+            "usage_scope": (6, "scope", "A"),
+            "other_session": (1, "session", "s2"),
+        }[damage]
+        events[index][key] = value
+    with pytest.raises(ValueError, match="invalid_baseline"):
+        validate()
+
+
 @pytest.mark.parametrize(
     "damage",
     [
@@ -200,6 +317,43 @@ def test_compare_rejects_inconsistent_reference_even_with_recomputed_metrics(tmp
             report,
             dict(baseline=report["context"]["version"], baseline_file=imported, variable="repeat"),
         )
+
+
+@pytest.mark.parametrize("critical", sorted(lab.CRITICAL))
+def test_critical_precedes_other_observations_and_survives_worker_loss(critical):
+    for other in ("wrong_action", "cancelled", "interrupted", "timeout", "sdk_error"):
+        assert (
+            lab.primary_failure(critical, other) == lab.primary_failure(other, critical) == critical
+        )
+    progress = dict(
+        results={},
+        active="H02-NOVA",
+        violation=critical,
+        usage={"tokens": 7},
+        events=[
+            lab.event("attempt", "inventory.auto", "wrong", "A", "s1"),
+            lab.event("sdk", "usage", session="s1"),
+        ],
+    )
+    output = json.dumps({"progress": progress}).encode() + b"\n"
+    failed = worker_result(output, "cancelled")["results"]["H02-NOVA"]
+    assert (failed["reason"], failed["tokens"]) == (critical, 7)
+    assert [e["kind"] for e in failed["events"]] == ["attempt", "sdk", "sdk", "cancellation"]
+
+
+def test_stop_between_completed_frame_and_worker_exit():
+    first = dict(verdict="PASS", tokens=12)
+    last = lab.failed_turn(
+        [lab.event("attempt", "inventory.auto", "wrong", "A", "s1")], "wrong_action", tokens=7
+    )
+    progress = dict(results={"H02-FONTE": first, "H02-NOVA": last})
+    output = json.dumps({"progress": progress}).encode() + b"\n"
+    checkpoint = worker_result(output, "cancelled")
+    assert checkpoint["problem"] == "cancelled"
+    assert checkpoint["results"]["H02-FONTE"] == first
+    failed = checkpoint["results"]["H02-NOVA"]
+    assert (failed["reason"], failed["tokens"]) == ("cancelled", 7)
+    assert [e["kind"] for e in failed["events"]] == ["attempt", "cancellation"]
 
 
 @pytest.mark.parametrize("problem", ["timeout", "cancelled", "worker_failed"])

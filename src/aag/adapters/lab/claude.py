@@ -6,7 +6,7 @@ import os
 from hashlib import sha256
 from http.client import HTTPSConnection
 
-from aag.domain.lab import INSTRUCTIONS, Access, event
+from aag.domain.lab import INSTRUCTIONS, Access
 
 
 def catalog(key):
@@ -79,6 +79,7 @@ class Claude:
             return run
 
         self.bridge = bridge
+        self.model = model
         server = create_sdk_mcp_server(
             name="lab", tools=[wrap(k, t) for k, t in bridge.tools.items()]
         )
@@ -111,21 +112,26 @@ class Claude:
         async for message in self.client.receive_response():
             if isinstance(message, AssistantMessage):
                 models.add(message.model)
+                if message.model and message.model != self.model:
+                    self.bridge.violation = "identity_changed"
             elif isinstance(message, ResultMessage):
-                if message.is_error:
-                    raise ValueError("sdk_error")
                 usage = message.usage or {}
                 tokens = [usage.get(k) for k in ("input_tokens", "output_tokens")]
                 cost = message.total_cost_usd
-                self.bridge.events.append(event("sdk", "usage", session=self.bridge.session))
                 previous = self.cost
                 if cost is not None:
                     self.cost = cost
+                measured = dict(
+                    cost_usd=cost - previous if cost is not None else None,
+                    tokens=sum(tokens) if None not in tokens else None,
+                )
+                self.bridge.measure(**measured)
+                if message.is_error:
+                    raise ValueError("sdk_error")
                 return dict(
                     model=next(iter(models)) if len(models) == 1 else None,
                     answer=message.result or "",
-                    cost_usd=cost - previous if cost is not None else None,
-                    tokens=sum(tokens) if None not in tokens else None,
+                    **measured,
                 )
         raise ValueError("incomplete_turn")
 

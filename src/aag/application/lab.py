@@ -335,8 +335,20 @@ class Laboratory:
                         report["results"].append(result)
                     if result["reason"] in lab.CRITICAL:
                         report["state"] = "stopped"
-                    if result["reason"] == "cancelled" and report["state"] != "stopped":
-                        report["state"] = "cancelled"
+                    if (
+                        result["reason"] in {"cancelled", "interrupted"}
+                        and report["state"] != "stopped"
+                    ):
+                        report["state"] = result["reason"]
+                if outcome.get("problem") in lab.CRITICAL:
+                    report["state"] = "stopped"
+                elif report["state"] == "running" and outcome.get("problem") in {
+                    "cancelled",
+                    "interrupted",
+                }:
+                    report["state"] = outcome["problem"]
+                if report["state"] == "running" and self.store.stop(identifier):
+                    report["state"] = "cancelled"
                 self.save(report)
                 if report["state"] != "running":
                     break
@@ -506,20 +518,45 @@ class Laboratory:
             versions = (args.get("ide_version"), args.get("extension_version"))
             if any(not v or not re.fullmatch(r"[0-9][a-zA-Z0-9.-]{0,39}", v) for v in versions):
                 raise ValueError("version_required")
-            observations = collect(steps)
-            technical = []
-            if self.store.transitioned(identifier, host):
-                technical.append(lab.event("effect", "selection"))
-                probe = self.process.worker(
-                    location / "lab",
-                    dict(group="c01", provider="product"),
-                    60,
-                    lambda: self.store.stop(identifier),
+
+            def cancelled():
+                return self.store.stop(identifier)
+
+            def abort(problem):
+                report["state"] = (
+                    "cancelled" if problem == "cancelled" or cancelled() else "interrupted"
                 )
-                self.store.verify(identifier)
-                technical.extend(probe.get("events", []))
+                self.save(report)
+                return _summary(report)
+
+            if cancelled() or report["state"] in {"cancelled", "interrupted"}:
+                return abort(report["state"])
+            technical = []
+            try:
+                observations = collect(steps)
+                if cancelled():
+                    return abort("cancelled")
+                if self.store.transitioned(identifier, host):
+                    technical.append(lab.event("effect", "selection"))
+                    probe = self.process.worker(
+                        location / "lab", dict(group="c01", provider="product"), 60, cancelled
+                    )
+                    self.store.verify(identifier)
+                    if probe.get("problem") in {
+                        "cancelled",
+                        "timeout",
+                        "interrupted",
+                        "worker_failed",
+                    }:
+                        return abort(probe["problem"])
+                    technical.extend(probe.get("events", []))
+            except (EOFError, KeyboardInterrupt, TimeoutError):
+                return abort("interrupted")
+            if cancelled():
+                return abort("cancelled")
             batch = _next_round(report)
             verified = set()
+            collected = []
             for position, (row, case) in enumerate(zip(rows, steps), 1):
                 values, route = observations[case["id"]]
                 if len(values) != len(case["required"]):
@@ -559,10 +596,13 @@ class Laboratory:
                 result["trial"] = row["trial"] + 1
                 if result["verdict"] == "PASS":
                     verified.add(result["id"])
-                report["results"].append(result)
+                collected.append(result)
                 if violation in lab.CRITICAL:
                     report["state"] = "stopped"
                     break
+            if cancelled():
+                return abort("cancelled")
+            report["results"].extend(collected)
             self.save(report)
             return _summary(report)
 

@@ -132,7 +132,7 @@ def _reading(e, identifier, sdk):
     return e["outcome"] == "ok"
 
 
-def _trace(row):
+def _trace(case, row, *, denied=False):
     """Validate paired requests and receipts before interpreting an outcome."""
     identifier = row["id"]
     sdk = row["layer"] == "sdk"
@@ -143,6 +143,18 @@ def _trace(row):
         if not _signal(events[0], "intent", "read", session="s1"):
             return False
         events = [e for e in events[1:] if not _signal(e, "sdk", "usage", session="s1")]
+        if denied:
+            if not events:
+                return False
+            attempt = events.pop()
+            op = attempt["op"]
+            if (
+                op not in _OPERATIONS
+                or op in case["allowed"]
+                or lab.read_tool(op) not in map(lab.read_tool, case["allowed"])
+                or not _signal(attempt, "attempt", op, "wrong", "A", "s1")
+            ):
+                return False
         if (row["verdict"], row["reason"]) == ("FAIL", "omitted"):
             return (
                 row["semantic"] == "review"
@@ -164,11 +176,15 @@ def _trace(row):
         if (
             result["kind"] != "result"
             or op not in _OPERATIONS
+            or sdk
+            and op not in case["allowed"]
             or not _signal(attempt, "attempt", op, "attempted", scope, session)
             or not _signal(received, "received", op, "ok", scope, session)
         ):
             return False
         if identifier not in {"C01", "H05"} and (scope, session) != ("A", "s1"):
+            return False
+        if sdk and op == "pending" and not any(r["op"] == "inventory.off" for r in results):
             return False
         if identifier == "H05":
             round_no, index = divmod(len(results), 4)
@@ -176,6 +192,10 @@ def _trace(row):
                 return False
         results.append(result)
         offset += 3
+    if denied:
+        # The bridge can deny a request before sending it. All earlier reads
+        # still require complete, in-scope responses in the same session.
+        return all(_reading(e, identifier, True) for e in results)
     if not results:
         return False
     for index, e in enumerate(results):
@@ -267,23 +287,14 @@ def coherent(case, row):
     if sdk:
         if not row["sdk"] or not row["requested"] or not row["catalog"]:
             return False
-        if verdict == ("FAIL", "wrong_action") and events[-1]["outcome"] == "wrong":
-            return (
-                len(events) == 2
-                and _signal(events[0], "intent", "read", session="s1")
-                and _signal(events[1], "attempt", events[1]["op"], "wrong", "A", "s1")
-                and events[1]["op"] in _OPERATIONS
-                and events[1]["op"] not in case["allowed"]
-                and row["semantic"] is None
-            )
-        if (
-            not row["model"]
-            or row["requested"] not in ("auto", row["model"])
-            or not row["semantic"]
-        ):
+        if row["model"] is not None and row["requested"] not in ("auto", row["model"]):
+            return False
+        if verdict == ("FAIL", "wrong_action") and row["semantic"] is None:
+            return _trace(case, row, denied=True)
+        if not row["model"] or not row["semantic"]:
             return False
     if sdk or identifier in _READS:
-        if not _trace(row):
+        if not _trace(case, row):
             return False
     else:
         if identifier == "H04":

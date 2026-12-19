@@ -51,16 +51,23 @@ async def _turn(agent, bridge, case, model):
         if response.get("model") != model:
             failure = "identity_changed" if response.get("model") else "model_unverified"
     except asyncio.CancelledError as exc:
-        failure = "timeout" if exc.args == ("timeout",) else "cancelled"
+        failure = exc.args[0] if exc.args in (("timeout",), ("interrupted",)) else "cancelled"
+    except KeyboardInterrupt:
+        failure = "interrupted"
     except TimeoutError:
         failure = "timeout"
     except Exception as exc:
-        failure = "identity_changed" if str(exc) == "identity_changed" else "provider_unavailable"
-    usage = {key: response.get(key) for key in rules.METERS}
-    failure = bridge.violation or failure
-    if failure:
-        result = rules.failed_turn(bridge.events, failure, **usage)
-        if response.get("model") == model and failure != "identity_changed":
+        failure = str(exc)
+        if (
+            failure not in rules.CRITICAL | {"sdk_error", "interrupted", "cancelled"}
+            and failure != bridge.violation
+        ):
+            failure = "provider_unavailable"
+    observed = getattr(bridge, "usage", {})
+    usage = {key: response.get(key, observed.get(key)) for key in rules.METERS}
+    if bridge.violation or failure:
+        result = rules.failed_turn(bridge.events, bridge.violation, failure, **usage)
+        if response.get("model") == model and result["reason"] != "identity_changed":
             result["model"] = model
         return result
     meaning = rules.semantic(case["prompt"], response.get("answer"), case["criteria"], bridge.facts)
@@ -123,6 +130,7 @@ async def sdk(root, job, progress=None):
                 case = cases[identifier]
                 bridge.allowed = case["allowed"]
                 bridge.facts = {}
+                bridge.usage = {}
                 bridge.events = [rules.event("intent", "read", session=bridge.session)]
                 if progress:
                     bridge.progress = lambda active=identifier: progress(
@@ -131,6 +139,8 @@ async def sdk(root, job, progress=None):
                             "catalog": bridge.catalog,
                             "active": active,
                             "events": bridge.events,
+                            "violation": bridge.violation,
+                            "usage": bridge.usage,
                         }
                     )
                     bridge.progress()
@@ -164,8 +174,9 @@ async def execute(job, progress=None):
         async def monitor():
             while not (root.parent / "stop").exists():
                 await asyncio.sleep(0.2)
+            reason = (root.parent / "stop").read_bytes()
             running.cancel(
-                "timeout" if (root.parent / "stop").read_bytes() == b"timeout" else "cancelled"
+                reason.decode() if reason in {b"timeout", b"interrupted"} else "cancelled"
             )
 
         guard = asyncio.create_task(monitor())

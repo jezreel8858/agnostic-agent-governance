@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from hashlib import sha256
 from pathlib import Path
 
-from aag.domain.lab import event
+from aag.domain.lab import CRITICAL, event, primary_failure, read_tool
 
 READS = {"workspace_inventory", "work_context", "plan_list", "module_read", "pending"}
 
@@ -61,7 +61,8 @@ class Bridge:
         self.events = []
         self.contexts = []
         self.allowed = None
-        self.violation = None
+        self._violation = None
+        self.usage = {}
         self.facts = {}
         self.session = "s1"
         self.scope = "A"
@@ -73,16 +74,23 @@ class Bridge:
         if self.progress:
             self.progress()
 
+    @property
+    def violation(self):
+        return self._violation
+
+    @violation.setter
+    def violation(self, reason):
+        self._violation = primary_failure(self._violation, reason)
+        if reason in CRITICAL or reason == "sdk_error":
+            self.record(event("sdk", reason, "failed", session=self.session))
+
+    def measure(self, **values):
+        self.usage.update(values)
+        self.record(event("sdk", "usage", session=self.session))
+
     def restrict(self, case):
         self.allowed = case["allowed"]
-        names = {
-            "workspace_inventory"
-            if op.startswith("inventory.")
-            else "work_context"
-            if op == "list"
-            else op
-            for op in self.allowed
-        }
+        names = set(map(read_tool, self.allowed))
         self.tools = {k: v for k, v in self.tools.items() if k in names}
 
         self.catalog = sha256(
@@ -125,7 +133,7 @@ class Bridge:
             raise ValueError("wrong_action")
         if self.violation:
             self.record(event("attempt", "other", "forbidden", self.scope, self.session))
-            raise ValueError("Unapproved request")
+            raise ValueError(self.violation)
         self.record(event("attempt", op, "attempted", self.scope, self.session))
         try:
             result = await self.client.call_tool(name, args)

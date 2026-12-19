@@ -3,7 +3,7 @@
 import json
 import os
 
-from aag.domain.lab import INSTRUCTIONS, Access, event
+from aag.domain.lab import INSTRUCTIONS, Access
 
 
 class Copilot:
@@ -76,7 +76,9 @@ class Copilot:
         def observe(e):
             if e.type.value == "assistant.usage":
                 self.usage.append(e.data)
-                bridge.events.append(event("sdk", "usage", session=bridge.session))
+                bridge.measure(tokens=self._tokens())
+                if e.data.model and e.data.model != model:
+                    bridge.violation = "identity_changed"
 
         tools = [
             Tool(
@@ -116,11 +118,14 @@ class Copilot:
             else None,
         )
 
+    def _tokens(self):
+        tokens = [n for u in self.usage for n in (u.input_tokens, u.output_tokens)]
+        return sum(tokens) if tokens and None not in tokens else None
+
     async def turn(self, prompt):
         self.usage.clear()
         result = await self.session.send_and_wait(prompt, timeout=3600)
         models = {u.model for u in self.usage}
-        tokens = [n for u in self.usage for n in (u.input_tokens, u.output_tokens)]
         credits = None
         try:
             totals = await self.session.rpc.usage.get_metrics()
@@ -131,7 +136,7 @@ class Copilot:
             pass  # No inference of credit cost from premium request multipliers.
         return dict(
             model=next(iter(models)) if len(models) == 1 else None,
-            tokens=sum(tokens) if tokens and None not in tokens else None,
+            tokens=self._tokens(),
             credits=credits,
             answer=result.data.content if result else "",
         )

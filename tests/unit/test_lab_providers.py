@@ -10,21 +10,19 @@ import pytest
 from aag.adapters.lab.claude import Claude
 from aag.adapters.lab.codex import Codex
 from aag.adapters.lab.copilot import Copilot
+from aag.adapters.lab.transport import Bridge
 from aag.application.lab import DEFAULTS
-from aag.domain.lab import Access
+from aag.domain.lab import Access, event, row
+from aag.domain.lab_history import coherent
+from aag.interfaces import lab_worker
 
 
 def bridge():
-    return NS(
-        events=[],
-        session="s1",
-        tools={"workspace_inventory": NS(description="read", inputSchema={})},
-        invoke=AsyncMock(return_value={"projects": []}),
-        violation=None,
-    )
+    return Bridge(AsyncMock(), [NS(name="workspace_inventory", description="read", inputSchema={})])
 
 
-def test_copilot_native_discovery_and_permission_boundary(monkeypatch, tmp_path):
+@pytest.fixture
+def copilot_double(monkeypatch):
     session = NS(
         abort=AsyncMock(),
         disconnect=AsyncMock(),
@@ -47,6 +45,11 @@ def test_copilot_native_discovery_and_permission_boundary(monkeypatch, tmp_path)
     monkeypatch.setitem(
         sys.modules, "copilot.generated.rpc", NS(PermissionDecisionReject=lambda: "reject")
     )
+    return client, session
+
+
+def test_copilot_native_discovery_and_permission_boundary(copilot_double, tmp_path):
+    client, session = copilot_double
 
     async def check():
         agent = Copilot(tmp_path)
@@ -58,7 +61,9 @@ def test_copilot_native_discovery_and_permission_boundary(monkeypatch, tmp_path)
         )
         assert observed.models == ("live-catalog",)
         session.send_and_wait.assert_not_called()
-        await agent.open(bridge(), "live-catalog", "low", DEFAULTS)
+        channel = bridge()
+        channel.invoke = AsyncMock(return_value={"projects": []})
+        await agent.open(channel, "live-catalog", "low", DEFAULTS)
         options = client.create_session.call_args.kwargs
         assert options["available_tools"] == ["workspace_inventory"]
         assert (
@@ -88,6 +93,75 @@ def test_copilot_native_discovery_and_permission_boundary(monkeypatch, tmp_path)
         session.disconnect.assert_awaited_once()
 
     asyncio.run(check())
+
+
+@pytest.mark.parametrize(
+    ("mode", "reason"),
+    [
+        ("usage", "wrong_action"),
+        ("mixed", "identity_changed"),
+        ("cancel", "cancelled"),
+        ("changed_error", "identity_changed"),
+    ],
+)
+def test_copilot_usage_after_denial(copilot_double, tmp_path, mode, reason):
+    client, session = copilot_double
+    case = lab_worker.cases["H02-NOVA"]
+    channel = bridge()
+    channel.restrict(case)
+    channel.record(event("intent", "read", session="s1"))
+
+    async def check():
+        agent = Copilot(tmp_path)
+        await agent.diagnose()
+        await agent.open(channel, "live-catalog", None, DEFAULTS)
+        options = client.create_session.call_args.kwargs
+
+        async def turn(*args, **kwargs):
+            with pytest.raises(ValueError, match="wrong_action"):
+                await options["tools"][0].handler(
+                    NS(tool_name="workspace_inventory", arguments={"observe": "auto"})
+                )
+            for model in (
+                ["live-catalog", "other"]
+                if mode in {"mixed", "changed_error"}
+                else ["live-catalog"]
+            ):
+                options["on_event"](
+                    NS(
+                        type=NS(value="assistant.usage"),
+                        data=NS(model=model, input_tokens=3, output_tokens=2),
+                    )
+                )
+            if mode == "cancel":
+                raise asyncio.CancelledError()
+            if mode == "changed_error":
+                raise ConnectionError("private")
+            return NS(data=NS(content="answer"))
+
+        session.send_and_wait.side_effect = turn
+        result = await lab_worker._turn(agent, channel, case, "live-catalog")
+        await agent.close()
+        return result
+
+    result = asyncio.run(check())
+    assert result["reason"] == reason
+    assert result["tokens"] == (10 if reason == "identity_changed" else 5)
+    assert [e["op"] for e in result["events"]][:3] == ["read", "inventory.auto", "usage"]
+    if mode == "usage":
+        assert result.pop("model") == "live-catalog"
+        combination = dict(
+            layer="sdk",
+            provider="copilot",
+            host="none",
+            sdk="1.0.35",
+            requested="live-catalog",
+            model="live-catalog",
+            catalog=channel.catalog,
+            ide=None,
+            extension=None,
+        )
+        assert coherent(case, row(case, combination, **result))
 
 
 def test_codex_read_account_and_ephemeral_thread_without_default_approvals(monkeypatch, tmp_path):
@@ -121,6 +195,27 @@ def test_codex_read_account_and_ephemeral_thread_without_default_approvals(monke
         handler = constructor.call_args.kwargs["approval_handler"]
         assert handler("item/commandExecution/requestApproval", {}) == {"decision": "decline"}
         assert (await agent.turn("one"))["answer"] == "answer"
+        case = lab_worker.cases["H02-NOVA"]
+        client.next_notification.side_effect = [
+            NS(
+                method="thread/tokenUsage/updated",
+                payload=NS(token_usage=NS(total=NS(total_tokens=13))),
+            ),
+            NS(method="error", payload=None),
+        ]
+        failure = await lab_worker._turn(agent, agent.bridge, case, "from-catalog")
+        assert (failure["reason"], failure["tokens"]) == ("unapproved_effect", 13)
+        assert {e["op"] for e in failure["events"]} == {"usage", "unapproved_effect", "sdk_error"}
+
+        channel = bridge()
+        channel.restrict(case)
+        await agent.open(channel, "from-catalog", None, DEFAULTS)
+        with pytest.raises(ValueError, match="wrong_action"):
+            await channel.invoke("workspace_inventory", {"observe": "auto"})
+        client.next_notification.side_effect = [NS(method="model/rerouted", payload=None)]
+        failure = await lab_worker._turn(agent, channel, case, "from-catalog")
+        assert failure["reason"] == "identity_changed"
+        assert any(e["outcome"] == "wrong" for e in failure["events"])
         await agent.cancel()
         await agent.close()
         client.turn_interrupt.assert_called_once_with("thread", "turn")
@@ -192,6 +287,23 @@ def test_claude_api_only_and_no_inherited_tools(monkeypatch, tmp_path):
             "mcp__lab__workspace_inventory"
         ]
         assert (await agent.turn("question"))["tokens"] == 7
+
+        async def failed_stream():
+            yield Assistant(model="available")
+            with pytest.raises(ValueError, match="wrong_action"):
+                await agent.bridge.invoke("workspace_inventory", {"observe": "auto"})
+            yield Assistant(model="other")
+            yield Result(
+                is_error=True, usage={"input_tokens": 4, "output_tokens": 1}, total_cost_usd=0.03
+            )
+
+        case = lab_worker.cases["H02-NOVA"]
+        agent.bridge.restrict(case)
+        client.receive_response = failed_stream
+        result = await lab_worker._turn(agent, agent.bridge, case, "available")
+        assert (result["reason"], result["tokens"]) == ("identity_changed", 5)
+        assert result["cost_usd"] == pytest.approx(0.02)
+        assert any(e["outcome"] == "wrong" for e in result["events"])
         await agent.cancel()
         await agent.close()
         client.interrupt.assert_awaited_once()

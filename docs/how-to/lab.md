@@ -146,8 +146,18 @@ da primeira pergunta permanece disponível se a segunda falhar. Confira os event
 da tentativa interrompida e o motivo. Um consumo desconhecido deixa o total
 desconhecido, mesmo quando o turno anterior tem uma medição. A repetição de
 H02-NOVA precisa da primeira pergunta em uma nova sessão e registra ambas as
-tentativas. Um cancelamento interrompe a campanha e uma troca de identidade a
-encerra. A perda do processo inteiro pode impedir a recuperação do último sinal.
+tentativas.
+
+Se a mesma tentativa tiver mais de uma falha, confira os eventos além do motivo
+principal. Uma divergência de identidade, violação de escopo, efeito sem
+autorização ou quebra de isolamento ou integridade leva a campanha a `stopped`.
+Em seguida têm prioridade o cancelamento (`cancelled`) e a interrupção
+(`interrupted`). Nenhum desses estados inicia outra sessão. Uma chamada
+`inventory.auto` quando se exige `inventory.force` fica registrada com
+`outcome=wrong` mesmo se o modelo mudar em seguida. Isolada, essa falha permite
+continuar os demais grupos e usar `retry --failed`. Eventos de consumo e
+medições já recebidas ficam na tentativa. A perda do processo inteiro pode
+impedir a recuperação do último sinal.
 
 ## Pilotos nativos
 
@@ -209,6 +219,18 @@ A CLI não inicia a IDE, opera o seletor nativo ou altera perfis pessoais.
 Com `--format json`, as perguntas vão para stderr. Redirecione apenas stdout
 para obter o JSON. O código 3 indica coleta pendente quando não há falhas.
 
+Para cancelar, use `aag lab cancel --id <id>` em outro terminal. Se a coleta
+aguardar entrada, encerre-a com Ctrl+C ou fim de arquivo. A CLI confere o pedido
+antes de sondar C01 e antes de gravar as respostas. O cancelamento descarta as
+observações dessa coleta e preserva as anteriores. A saída é 130, com estado
+`cancelled` ou, em caso de interrupção ou timeout sem cancelamento, `interrupted`.
+
+Use `aag lab resume --id <id>` e repita `pilot --collect` com as versões do
+cliente. Se a seleção já mudou para dez projetos, mantenha esse estado para a
+nova sondagem. Também é possível usar `clean` ou `clean --purge`. Um arquivo
+alheio, inclusive um arquivo chamado `stop` dentro do piloto, continua bloqueando
+a limpeza. Confira sua origem antes de qualquer ação manual.
+
 ## Histórico, comparação e extensão
 
 `aag lab result` apresenta o relatório completo. `aag lab insights` entrega a
@@ -247,6 +269,16 @@ Em uma sessão SDK sem chamada, o worker registra `turn_complete` após receber
 uma resposta com identidade confirmada e captura completa. Assim uma omissão
 comprovada pode ser comparada antes e depois do reteste. Intenção ou consumo
 isolados não comprovam que o agente terminou de responder.
+
+Uma tentativa incorreta bloqueada antes do envio aparece como `attempt` com
+`outcome=wrong`. Para comparar `FAIL/wrong_action`, o Lab exige uma ação
+incompatível com o caso em uma ferramenta exposta. Leituras anteriores precisam
+de tentativa, recebimento e resultado válidos na mesma sessão e no mesmo escopo.
+Os sinais `sdk/usage` podem aparecer antes ou depois das operações e permanecem
+no JSON. Use `compare --baseline first --variable repeat` após o reteste.
+Uma falha corrigida em condições equivalentes com modelo confirmado aparece como
+`fixed_failure`. Se o modelo efetivo da tentativa for desconhecido, a diferença
+`unverified_model` impede essa conclusão.
 
 Para ampliar o corpus, edite [os cenários](../../src/aag/packs/lab/corpus.json) ou
 [o corpus MCP](../../src/aag/packs/lab/mcp-agent-corpus.json), mantenha os IDs

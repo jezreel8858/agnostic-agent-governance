@@ -5,7 +5,7 @@ import json
 import os
 from hashlib import sha256
 
-from aag.domain.lab import INSTRUCTIONS, Access, event
+from aag.domain.lab import INSTRUCTIONS, Access
 
 
 class Codex:
@@ -115,7 +115,7 @@ class Codex:
             payload = message.payload
             if message.method == "thread/tokenUsage/updated":
                 usage = payload.token_usage.total.total_tokens
-                self.bridge.events.append(event("sdk", "usage", session=self.bridge.session))
+                self.bridge.measure(tokens=usage - self.tokens if usage is not None else None)
             if message.method == "item/agentMessage/delta":
                 text.append(payload.delta)
             if message.method in {"model/rerouted", "error"}:

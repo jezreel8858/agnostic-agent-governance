@@ -14,7 +14,7 @@ from pathlib import Path
 
 from aag.adapters.lab.storage import digest
 from aag.contracts.distribution import VERSION
-from aag.domain.lab import INSTRUCTIONS, failed_turn
+from aag.domain.lab import CRITICAL, INSTRUCTIONS, failed_turn, primary_failure
 
 PACKAGES = {
     "copilot": ("github-copilot-sdk", "1.0.35"),
@@ -153,18 +153,34 @@ def worker_result(output, problem=None):
             checkpoint = data["progress"]
         elif not problem and ("results" in data or not checkpoint):
             return data
-        elif checkpoint and data.get("problem"):
-            problem = problem or data["problem"]
+        elif data.get("problem"):
+            problem = primary_failure(problem, data["problem"])
     reason = problem or "worker_failed"
     if not checkpoint:
         return {"problem": reason}
     active = checkpoint.pop("active", None)
     if active:
-        checkpoint["results"][active] = failed_turn(checkpoint.pop("events"), reason)
+        checkpoint["results"][active] = failed_turn(
+            checkpoint.pop("events"),
+            checkpoint.pop("violation", None),
+            reason,
+            **checkpoint.pop("usage", {}),
+        )
+    elif reason in CRITICAL | {"cancelled", "interrupted"}:
+        # A stop can race the last completed frame, before the worker exits.
+        checkpoint["problem"] = reason
+        last = next(reversed(checkpoint["results"].values()), None)
+        if last and last["verdict"] != "PASS":
+            model = last.get("model")
+            last.update(failed_turn(last["events"], last["reason"], reason))
+            if last["reason"] != "identity_changed":
+                last["model"] = model
     return checkpoint
 
 
 def worker(root, job, seconds, cancelled):
+    if cancelled():
+        return {"problem": "cancelled"}
     env = environment(root, job["provider"])
     if job["provider"] == "codex":
         home = Path(env["CODEX_HOME"])
@@ -195,28 +211,40 @@ def worker(root, job, seconds, cancelled):
                 try:
                     output, _ = process.communicate(data, timeout=0.5)
                     break
-                except subprocess.TimeoutExpired:
+                except (subprocess.TimeoutExpired, KeyboardInterrupt) as exc:
                     data = None
-                    stop = cancelled()
-                    if stop or time.monotonic() - start >= seconds:
-                        reason = "cancelled" if stop else "timeout"
+                    if isinstance(exc, KeyboardInterrupt):
                         if job["group"] != "sdk":
-                            return {"problem": reason}
-                        with (root.parent / "stop").open("xb") as signal:
-                            signal.write(reason.encode())
-                        try:
-                            output, _ = process.communicate(timeout=4)
-                        except subprocess.TimeoutExpired:
-                            process.kill()
-                            output, _ = process.communicate(timeout=4)
-                        return worker_result(output, reason)
+                            raise
+                        reason = "interrupted"
+                    elif cancelled():
+                        reason = "cancelled"
+                    elif time.monotonic() - start >= seconds:
+                        reason = "timeout"
+                    else:
+                        continue
+                    if job["group"] != "sdk":
+                        return {"problem": reason}
+                    with (root.parent / "stop").open("xb") as signal:
+                        signal.write(reason.encode())
+                    try:
+                        output, _ = process.communicate(timeout=4)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        output, _ = process.communicate(timeout=4)
+                    return worker_result(output, reason)
             return worker_result(output, "worker_failed" if process.returncode else None)
         finally:
             if process.poll() is None:
-                try:
-                    (root.parent / "stop").touch(exist_ok=False)
-                    process.wait(timeout=4)
-                except (subprocess.TimeoutExpired, OSError):
+                # Only SDK sessions watch a signal in their disposable sandbox.
+                # A product probe may be running inside an already sealed pilot.
+                if job["group"] == "sdk":
+                    try:
+                        (root.parent / "stop").touch(exist_ok=False)
+                        process.wait(timeout=4)
+                    except (subprocess.TimeoutExpired, OSError):
+                        pass
+                if process.poll() is None:
                     process.kill()
                     process.wait()
 

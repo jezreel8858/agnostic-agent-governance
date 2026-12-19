@@ -21,9 +21,11 @@ pytestmark = pytest.mark.skipif(os.environ.get("AAG_LAB_WHEEL") != "1", reason="
 
 @pytest.fixture(scope="module", params=("intellij", "vscode"))
 def pilot(request, tmp_path_factory):
-    root = tmp_path_factory.mktemp("pilot").resolve()
+    return prepare_pilot(tmp_path_factory.mktemp("pilot").resolve(), request.param)
+
+
+def prepare_pilot(root, host):
     operator = laboratory(root)
-    host = request.param
     summary = operator.command(dict(action="run", suite="ide", host=host))
     assert {r["reason"] for r in summary["exceptions"]} == {"native_evidence"}
     identifier = summary["id"]
@@ -73,46 +75,133 @@ def test_collect_without_transition(pilot):
     operator.command(dict(action="resume", id=identifier))
 
 
-def collect_json(pilot, code):
+def collect_json(pilot, code, *, cancel=False, eof=False):
     root, operator, identifier, _, host, *_ = pilot
     steps = [c for c in operator.cases.values() if "ide" in c["layers"]]
     replies = "".join("s\n" * len(c["required"]) + "a\n" for c in steps)
-    proc = subprocess.run(
-        [
-            sys.executable,
-            "-I",
-            "-B",
-            "-m",
-            "aag",
-            "--runtime-dir",
-            str(root),
-            "lab",
-            "pilot",
-            "--id",
-            identifier,
-            "--collect",
-            "--host",
-            host,
-            "--ide-version",
-            "1",
-            "--extension-version",
-            "2",
-            "--format",
-            "json",
-        ],
-        input=replies.encode(),
-        capture_output=True,
-        cwd=root,
-        timeout=90,
-    )
-    result = json.loads(proc.stdout)
-    assert proc.returncode == code
-    assert b"[s/n/?]" in proc.stderr and b"Rota confirmada" in proc.stderr
-    return result
+    command = [
+        sys.executable,
+        "-I",
+        "-B",
+        "-m",
+        "aag",
+        "--runtime-dir",
+        str(root),
+        "lab",
+        "pilot",
+        "--id",
+        identifier,
+        "--collect",
+        "--host",
+        host,
+        "--ide-version",
+        "1",
+        "--extension-version",
+        "2",
+        "--format",
+        "json",
+    ]
+    with subprocess.Popen(
+        command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=root
+    ) as proc:
+        if cancel:
+            prompt = bytearray()
+            while not prompt.endswith(b"[s/n/?]"):
+                char = proc.stderr.read(1)
+                assert char, prompt
+                prompt.extend(char)
+            assert (
+                operator.command(dict(action="cancel", id=identifier))["state"]
+                == "cancellation_requested"
+            )
+        output, errors = proc.communicate(b"" if eof else replies.encode(), timeout=90)
+    assert proc.returncode == code, (output, errors[-200:])
+    if not cancel:
+        assert b"[s/n/?]" in errors and b"Rota confirmada" in errors
+    return json.loads(output)
 
 
 def test_pilot_json_stdout(pilot):
     assert collect_json(pilot, 3)["exceptions"][0]["id"] == "C01"
+
+
+def check_cancelled_collection(pilot, *, eof=False):
+    _, operator, identifier, folder, *_ = pilot
+    before = operator.store.load(identifier)["results"]
+    assert collect_json(pilot, 130, cancel=True, eof=eof)["state"] == "cancelled"
+    assert not (folder.parent.parent / "stop").exists()
+    report = operator.store.load(identifier)
+    assert report["state"] == "cancelled" and report["results"] == before
+    assert operator.command(dict(action="resume", id=identifier))["state"] == "completed"
+
+
+def test_cancel_before_selection(pilot):
+    check_cancelled_collection(pilot)
+
+
+@pytest.mark.parametrize("host", ["intellij", "vscode"])
+def test_cancel_after_selection_and_during_probe(tmp_path, host, monkeypatch):
+    pilot = prepare_pilot(tmp_path.resolve(), host)
+    _, operator, identifier, folder, *_ = pilot
+    args = (
+        "--config",
+        folder / "home/config/config.toml",
+        "--workspace",
+        folder / "repo-00",
+        "workspace",
+        "sync",
+        "--window",
+        "pilot",
+        "--source",
+        "inventory",
+        "--inventory",
+        folder / "c01.json",
+    )
+    plan = lab_product.cli(*args, "--dry-run")
+    assert plan["removals"] == ["repo-01"]
+    lab_product.cli(*args, "--confirm", plan["selection_digest"])
+    check_cancelled_collection(pilot)
+    check_cancelled_collection(pilot, eof=True)
+    steps = dict(id=identifier, host=host, collect=True, ide_version="1", extension_version="2")
+    before = operator.store.load(identifier)["results"]
+    worker = process.worker
+
+    for failure in ("cancelled", "timeout", "interrupt"):
+
+        def probe(root, job, seconds, cancelled):
+            assert job["group"] == "c01"
+            if failure == "interrupt":
+                raise KeyboardInterrupt
+            started = False
+
+            def stop():
+                nonlocal started
+                if started and failure == "cancelled":
+                    operator.command(dict(action="cancel", id=identifier))
+                started = True
+                return cancelled()
+
+            return worker(root, job, 0, stop)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(process, "worker", probe)
+            result = operator.pilot(steps, None, affirm)
+        assert result["state"] == ("cancelled" if failure == "cancelled" else "interrupted")
+        assert operator.store.load(identifier)["results"] == before
+        assert not (folder.parent.parent / "stop").exists()
+        assert operator.command(dict(action="resume", id=identifier))["state"] == "completed"
+
+    assert not operator.pilot(steps, None, affirm)["exceptions"]
+    extra = folder.parent.parent / "stop"
+    extra.write_bytes(b"operator")
+    with pytest.raises(ValueError, match="resource_changed"):
+        operator.command(dict(action="clean", id=identifier))
+    assert extra.read_bytes() == b"operator"
+    extra.unlink()
+    operator.command(dict(action="clean", id=identifier))
+    assert not folder.exists() and operator.store.load(identifier)["state"] == "cleaned"
+    operator.command(dict(action="clean", id=identifier, purge=True))
+    assert not operator.store.folder(identifier).exists()
 
 
 def test_governed_selection_collect_resume_clean(pilot):
@@ -236,6 +325,96 @@ def simulate(monkeypatch, tmp_path, synthetic, case, agent):
         dict(action="run", suite="sdk", provider="simulator", model="auto", case=case)
     )
     return operator.store.load(summary["id"])
+
+
+@pytest.mark.parametrize(
+    ("failure", "reason", "state", "sessions"),
+    [
+        ("wrong", "wrong_action", "completed", 6),
+        ("identity", "identity_changed", "stopped", 2),
+        ("wrong_return", "identity_changed", "stopped", 2),
+        ("wrong_exception", "identity_changed", "stopped", 2),
+        ("wrong_cancel", "cancelled", "cancelled", 2),
+        ("wrong_interrupt", "interrupted", "interrupted", 2),
+        ("critical_transport", "unapproved_effect", "stopped", 2),
+    ],
+)
+def test_combined_failures(monkeypatch, tmp_path, synthetic, failure, reason, state, sessions):
+    opened = []
+
+    class Agent(Simulator):
+        async def open(self, *args):
+            opened.append(len(opened) + 1)
+            await super().open(*args)
+
+        async def turn(self, prompt):
+            if prompt != lab_worker.cases["H02-NOVA"]["prompt"]:
+                return await super().turn(prompt)
+            if failure == "critical_transport":
+                with pytest.raises(ValueError):
+                    await self.bridge.invoke("unlisted", {})
+                raise ConnectionError("private")
+            if failure != "identity":
+                with pytest.raises(ValueError, match="wrong_action"):
+                    await self.bridge.invoke("workspace_inventory", {"observe": "auto"})
+            if failure == "wrong_exception":
+                raise ValueError("identity_changed")
+            if failure == "wrong_cancel":
+                raise asyncio.CancelledError()
+            if failure == "wrong_interrupt":
+                raise KeyboardInterrupt
+            return dict(model=self.model if failure == "wrong" else "different", tokens=7)
+
+    report = simulate(monkeypatch, tmp_path, synthetic, None, Agent(synthetic))
+    rows = {r["id"]: r for r in report["results"]}
+    first, second = rows["H02-FONTE"], rows["H02-NOVA"]
+    assert (first["verdict"], first["tokens"]) == ("PASS", 12)
+    assert (second["reason"], report["state"], len(opened)) == (reason, state, sessions)
+    assert report["spent"]["sessions"] == sessions
+    if sessions == 2:
+        assert rows["H03"]["reason"] == "planned"
+    if failure.startswith("wrong"):
+        assert any(e["outcome"] == "wrong" for e in second["events"])
+    if failure in {"wrong", "identity", "wrong_return"}:
+        assert second["tokens"] == 7
+    if failure == "wrong_cancel":
+        assert any(e["kind"] == "cancellation" for e in second["events"])
+    if failure == "critical_transport":
+        assert any(e["outcome"] == "forbidden" for e in second["events"])
+        assert any(e["op"] == "provider_unavailable" for e in second["events"])
+    assert "private" not in json.dumps(report)
+
+
+@pytest.mark.parametrize("order", ["only", "before", "after", "reading"])
+def test_sdk_wrong_action_comparison(monkeypatch, tmp_path, synthetic, order):
+    class Agent(Simulator):
+        async def turn(self, prompt):
+            if not self.inferences:
+                return await super().turn(prompt)
+            if order == "reading":
+                await self.bridge.invoke("workspace_inventory", {"observe": "force"})
+            if order == "before":
+                self.bridge.record(lab_worker.rules.event("sdk", "usage", session="s1"))
+            with pytest.raises(ValueError, match="wrong_action"):
+                await self.bridge.invoke("workspace_inventory", {"observe": "auto"})
+            if order == "after":
+                self.bridge.record(lab_worker.rules.event("sdk", "usage", session="s1"))
+            return dict(model=self.model, tokens=7)
+
+    report = simulate(monkeypatch, tmp_path, synthetic, "H02-NOVA", Agent(synthetic))
+    first = report["results"][-1]
+    assert (first["reason"], first["model"], first["tokens"]) == ("wrong_action", "fixture", 7)
+    assert any(e["op"] == "usage" for e in first["events"]) == (order in {"before", "after"})
+    operator = laboratory(tmp_path.resolve())
+    args = dict(action="compare", id=report["id"], baseline="first", variable="repeat")
+    assert operator.command(args)["compatible"]
+    monkeypatch.setattr(lab_worker, "lab_provider", lambda *_: Simulator(synthetic))
+    assert not operator.command(dict(id=report["id"], action="retry"))["exceptions"]
+    changes = {r["id"]: r["change"] for r in operator.command(args)["results"]}
+    assert changes["H02-NOVA"] == "fixed_failure"
+    history = operator.store.load(report["id"])
+    assert history["results"][1] == first
+    assert history["spent"]["tokens"] == 43
 
 
 ALIASES = ", ".join(f"repo-{i:02}" for i in range(11))
@@ -393,3 +572,6 @@ def test_continuity_keeps_first_turn(monkeypatch, tmp_path, synthetic, failure, 
         ]
         assert history["spent"]["tokens"] is None
         operator.validate_reference(history)
+        comparison = operator.compare(history, dict(baseline="first", variable="repeat"))
+        assert not comparison["compatible"]
+        assert all(r["change"] != "fixed_failure" for r in comparison["results"])
