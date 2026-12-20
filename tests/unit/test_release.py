@@ -283,19 +283,26 @@ def test_release_permissions_and_graph():
 def test_lab_candidate_only_after_windows_313_proofs():
     ci = yaml.load((ROOT / ".github/workflows/ci.yml").read_text("utf-8"), Loader=yaml.BaseLoader)
     assert ci["permissions"] == {"contents": "read"}
-    quality = ci["jobs"]["quality"]
+    jobs = ci["jobs"]
+    quality = jobs["windows-quality"]
     assert "permissions" not in quality and "environment" not in quality
     steps = quality["steps"]
-    install, = [s for s in steps if s.get("id") == "install"]
-    assert 'hashlib.file_digest(wheel, "sha256")' in install["run"]
-    assert sum("python -m build" in s.get("run", "") for s in steps) == 1
-    prepare, upload = steps[-2:]
-    assert prepare["if"] == upload["if"] == "matrix.os == 'windows-latest' && matrix.python == '3.13'"
+    assert quality["needs"] == "windows-build"
+    assert sum("python -m build" in s.get("run", "") for s in jobs["windows-build"]["steps"]) == 1
+    assert all(s["if"] == "runner.os != 'Windows'" for s in steps
+               if "python -m build" in s.get("run", ""))
+    assert any(s.get("run") == "python -m scripts.ci install" for s in steps)
+    final = jobs["candidate"]
+    assert set(final["needs"]) == set(jobs) - {"candidate"}
+    assert final["runs-on"] == "windows-latest"
+    assert final["steps"][1]["with"]["python-version"] == "3.13"
+    assert not any("python -m build" in s.get("run", "") for s in final["steps"])
+    gate, prepare, upload = final["steps"][-3:]
+    assert gate["run"] == "python -m scripts.ci gate"
+    assert all("if" not in step for step in final["steps"])
     assert prepare["run"] == "python -m scripts.lab_candidate"
-    assert prepare["env"] == {
-        "TESTED_WHEEL_SHA256": "${{ steps.install.outputs.sha256 }}",
-        "PR_HEAD_SHA": "${{ github.event.pull_request.head.sha }}",
-    }
+    assert prepare["env"]["TESTED_WHEEL_SHA256"] == "${{ needs.windows-build.outputs.sha313 }}"
+    assert ci["env"]["PR_HEAD_SHA"] == "${{ github.event.pull_request.head.sha }}"
     assert re.fullmatch("actions/upload-artifact@[0-9a-f]{40}", upload["uses"])
     assert upload["with"]["if-no-files-found"] == "error"
     assert upload["with"]["name"] == (

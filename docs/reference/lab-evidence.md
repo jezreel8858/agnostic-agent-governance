@@ -3,8 +3,9 @@
 A evidência desta entrega se refere ao wheel de desenvolvimento no Windows,
 Python 3.12 e MCP 1.x. O teste instalado força um defeito em MAI-11, compara
 a primeira tentativa e a correção e exige a remoção da pasta da campanha.
-As demais plataformas e Python 3.13 dependem do GitHub Actions. Confira
-o resultado global da execução e o commit efetivamente testado antes de
+As demais plataformas e Python 3.13 dependem do GitHub Actions. O [CI](../how-to/ci.md)
+exige a matriz completa na mesma tentativa antes de oferecer o candidato.
+Confira o resultado global da execução e o commit efetivamente testado antes de
 [instalar a candidata](../how-to/lab-windows.md). Não há qualificação de
 modelo, estação corporativa ou IDE nesta matriz.
 

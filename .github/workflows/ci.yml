@@ -13,7 +13,70 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+  PYTHONIOENCODING: utf-8
+  PIP_DISABLE_PIP_VERSION_CHECK: '1'
+
 jobs:
+  fast-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &python313
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Check local documentation links
+        run: python scripts/check_docs.py
+      - name: Lint and check architecture and CI contracts
+        shell: python
+        run: |
+          import subprocess, sys, tomllib
+          with open("pyproject.toml", "rb") as src:
+              project = tomllib.load(src)["project"]
+          requirements = [p for p in project["optional-dependencies"]["dev"] if p.startswith(("ruff", "pytest"))]
+          requirements.extend(p for p in project["dependencies"] if p.startswith("PyYAML"))
+          subprocess.run([sys.executable, "-m", "pip", "install", *requirements], check=True)
+          subprocess.run([sys.executable, "-m", "ruff", "check", "."], check=True)
+          subprocess.run([sys.executable, "-m", "pytest", "-q", "tests/unit/test_architecture.py",
+                          "tests/unit/test_ci.py"], check=True)
+
+  windows-build:
+    name: Build Windows / ${{ matrix.python }}
+    runs-on: windows-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.12', '3.13']
+    outputs:
+      sha312: ${{ steps.record.outputs.sha312 }}
+      sha313: ${{ steps.record.outputs.sha313 }}
+    steps:
+      - *checkout
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Build distributable wheel
+        run: |
+          python -m pip install build
+          python -m build --wheel
+      - id: record
+        run: python -m scripts.ci record
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-wheel-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.python }}
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            dist/*.whl
+            dist/origin.json
+
   lab-codex:
     name: Codex 0.179.0 without credentials / ${{ matrix.os }}
     strategy:
@@ -31,15 +94,18 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install ".[lab-codex,dev]"
       - run: python -m pip check
-      - run: python -m pytest -q -s tests/integration/lab_codex_compatibility.py
+      - run: python -m scripts.ci_tests codex -s tests/integration/lab_codex_compatibility.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-proof-${{ github.run_id }}-${{ github.run_attempt }}-${{ runner.os }}-3.12-codex
+          retention-days: 1
+          if-no-files-found: error
+          path: ${{ runner.temp }}/ci-results/*.json
 
   windows-installer:
     name: Windows x64 standalone (unsigned development)
     runs-on: windows-2025
     timeout-minutes: 45
-    env:
-      PYTHONIOENCODING: utf-8
-      PIP_DISABLE_PIP_VERSION_CHECK: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -61,6 +127,59 @@ jobs:
             installer/*.exe
             installer/checks.json
 
+  windows-suite:
+    name: Windows suite / ${{ matrix.python }} / ${{ matrix.part }}
+    needs: windows-build
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.12', '3.13']
+        part: [first, second]
+    env: &windows-wheel
+      BUILD_SHA256: ${{ needs.windows-build.outputs[matrix.python == '3.13' && 'sha313' || 'sha312'] }}
+    steps:
+      - *checkout
+      - &setup
+        name: Set up Python
+        id: python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        env: &pip-cache
+          PIP_CACHE_DIR: ${{ runner.temp }}/ci-pip
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            .github/wheel-build.txt
+      - &download
+        name: Download the original Windows wheel
+        if: runner.os == 'Windows'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ci-wheel-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.python }}
+          path: dist
+      - &install
+        name: Install wheel with development and MCP extras
+        env: *pip-cache
+        run: python -m scripts.ci install
+      - &dependencies
+        name: Check dependencies
+        run: python -m pip check
+      - &cache-status
+        name: Report cache
+        run: python -m scripts.ci_metrics cache "${{ steps.python.outputs.cache-hit }}"
+      - name: Run Windows partition
+        run: python -m scripts.ci_tests ${{ matrix.part }}
+      - run: python -m scripts.ci attest
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-proof-${{ github.run_id }}-${{ github.run_attempt }}-${{ runner.os }}-${{ matrix.python }}-${{ matrix.part }}
+          retention-days: 1
+          if-no-files-found: error
+          path: ${{ runner.temp }}/ci-results/*.json
+
   quality:
     name: Python ${{ matrix.python }} / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
@@ -68,57 +187,34 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest]
         python: ['3.12', '3.13']
-    env:
-      PYTHONIOENCODING: utf-8
-      PIP_DISABLE_PIP_VERSION_CHECK: '1'
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: ${{ matrix.python }}
+    steps: &quality
+      - *checkout
+      - *setup
       - name: Build distributable wheel
+        if: runner.os != 'Windows'
+        env: *pip-cache
         run: |
           python -m pip install build
           python -m build --wheel
-      - name: Install wheel with development and MCP extras
-        id: install
-        shell: python
-        run: |
-          import hashlib
-          import os
-          import pathlib
-          import subprocess
-          import sys
-          wheels = list(pathlib.Path('dist').glob('*.whl'))
-          if len(wheels) != 1:
-              raise SystemExit(f'Expected one wheel, found {len(wheels)}')
-          with wheels[0].open("rb") as wheel, open(os.environ["GITHUB_OUTPUT"], "a") as outputs:
-              print("sha256=" + hashlib.file_digest(wheel, "sha256").hexdigest(), file=outputs)
-          subprocess.run(
-              [sys.executable, '-m', 'pip', 'install', str(wheels[0]) + '[dev,mcp]'],
-              check=True,
-          )
-      - name: Lint
-        run: python -m ruff check .
+      - *download
+      - *install
+      - *dependencies
+      - *cache-status
       - name: Validate every bundled schema and transitive reference in the installed wheel
         run: python -I -B -c "from aag.contracts.validation import CONTRACT_KINDS, schema; print(len([schema(k) for k in sorted(CONTRACT_KINDS)]))"
-      - name: Check local documentation links
-        run: python scripts/check_docs.py
       - name: Exercise clean installs from a local index, skill archives and Windows kits
         uses: ./.github/actions/prove-distribution
+        env:
+          PIP_NO_CACHE_DIR: '1'
       - name: Smoke test coordinated work in the installed wheel
-        run: python -m pytest -q tests/integration/test_parallel_scenario.py::test_closed_contracts_and_focal_cost -s
+        run: python -m scripts.ci_tests smoke tests/integration/test_parallel_scenario.py::test_closed_contracts_and_focal_cost -s
       - name: Verify installed Lab, fault detection, recovery and cleanup offline
         if: matrix.python == '3.13'
         env:
           AAG_LAB_WHEEL: "1"
-        run: python -m pytest -q tests/integration/test_lab_campaign.py::test_installed_journey tests/integration/test_lab_review.py tests/integration/test_lab_cleanup.py
+        run: python -m scripts.ci_tests installed tests/integration/test_lab_campaign.py::test_installed_journey tests/integration/test_lab_review.py tests/integration/test_lab_cleanup.py
       - name: Measure read-only MCP discovery in the installed wheel
         if: matrix.os == 'ubuntu-latest' && matrix.python == '3.13'
         run: python -I -B scripts/discovery_check.py
@@ -152,7 +248,11 @@ jobs:
             ${{ runner.temp }}/modules.json
             ${{ runner.temp }}/delegation.json
       - name: Run complete test suite on Actions
-        run: python -m pytest -q
+        if: runner.os != 'Windows'
+        run: python -m scripts.ci_tests suite
+      - name: Collect Windows reference without partitioning
+        if: runner.os == 'Windows'
+        run: python -m scripts.ci_tests reference
       - name: Smoke pure policy benchmark
         run: python benchmarks/policy.py --samples 10 --warmup 1
       - name: Smoke offline collaboration and process handoff
@@ -166,6 +266,8 @@ jobs:
           python benchmarks/continuity.py --revision "${{ github.sha }}"
       - name: Exercise independent offline installation outside checkout
         shell: python
+        env:
+          PIP_NO_CACHE_DIR: '1'
         run: |
           import os
           import pathlib
@@ -225,15 +327,63 @@ jobs:
                   )
                   json.loads(result.stdout)
               print('Installed wheel: import, init and doctor succeeded outside checkout.')
+      - run: python -m scripts.ci attest
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-proof-${{ github.run_id }}-${{ github.run_attempt }}-${{ runner.os }}-${{ matrix.python }}-quality
+          retention-days: 1
+          if-no-files-found: error
+          path: ${{ runner.temp }}/ci-results/*.json
+
+  windows-quality:
+    name: Python ${{ matrix.python }} / ${{ matrix.os }}
+    needs: windows-build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest]
+        python: ['3.12', '3.13']
+    env: *windows-wheel
+    steps: *quality
+
+  candidate:
+    name: Verify coverage and publish Lab candidate
+    needs: [fast-checks, windows-build, windows-suite, quality, windows-quality, lab-codex, windows-installer]
+    if: ${{ !cancelled() }}
+    runs-on: windows-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - *checkout
+      - *python313
+      - name: Summarize this attempt and require every job to succeed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: python -m scripts.ci_metrics report
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ci-proof-${{ github.run_id }}-${{ github.run_attempt }}-*
+          path: evidence
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ci-wheel-${{ github.run_id }}-${{ github.run_attempt }}-3.13
+          path: dist
+      - name: Verify coverage and original wheel
+        env:
+          SHA312: ${{ needs.windows-build.outputs.sha312 }}
+          SHA313: ${{ needs.windows-build.outputs.sha313 }}
+        run: python -m scripts.ci gate
       - name: Verify tested wheel and prepare qualification metadata
         id: lab
-        if: matrix.os == 'windows-latest' && matrix.python == '3.13'
         env:
-          TESTED_WHEEL_SHA256: ${{ steps.install.outputs.sha256 }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          TESTED_WHEEL_SHA256: ${{ needs.windows-build.outputs.sha313 }}
         run: python -m scripts.lab_candidate
       - name: Upload the tested Lab candidate
-        if: matrix.os == 'windows-latest' && matrix.python == '3.13'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           if-no-files-found: error
