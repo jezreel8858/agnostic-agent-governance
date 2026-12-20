@@ -7,7 +7,7 @@ import secrets
 import shutil
 import sqlite3
 import stat
-from contextlib import closing
+from contextlib import closing, suppress
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -16,9 +16,11 @@ from aag.adapters.storage.coordination import Coordination
 from aag.adapters.storage.locking import WorkspaceLock
 from aag.adapters.storage.paths import direct, directory_id, private_path
 from aag.contracts.validation import validate
+from aag.domain.errors import GovernanceError
 from aag.domain.lab_history import ordered
 
 ID = re.compile("[0-9a-f]{24}")
+MAX_JSON_BYTES = 32_000_000
 PILOT_DB = re.compile(r"pilot-(?:intellij|vscode)/lab/A/home/runtime/state/coordination\.sqlite3")
 
 
@@ -26,7 +28,7 @@ def digest(value):
     return sha256(json.dumps(value, sort_keys=True, allow_nan=False).encode()).hexdigest()
 
 
-def _atomic(path, data):
+def _atomic(path, data, *, cleanup_root=None):
     direct(path, missing_ok=True)
     tmp = path.with_suffix("." + secrets.token_hex(8))
     try:
@@ -34,6 +36,13 @@ def _atomic(path, data):
             json.dump(data, out, ensure_ascii=True, allow_nan=False)
             out.flush()
             os.fsync(out.fileno())
+        if cleanup_root is not None:
+            if fingerprint(path.parent) != cleanup_root["."]:
+                raise ValueError("identity_changed")
+            if fingerprint(path) != cleanup_root[path.name]:
+                raise ValueError("resource_changed")
+            # Bind to the staged object. The destination may change right after replace.
+            cleanup_root[path.name] = fingerprint(tmp)
         os.replace(tmp, path)
     finally:
         tmp.unlink(missing_ok=True)
@@ -41,7 +50,7 @@ def _atomic(path, data):
 
 def _read(path):
     direct(path)
-    if path.stat().st_size > 32_000_000:
+    if path.stat().st_size > MAX_JSON_BYTES:
         raise ValueError("size_limit")
     return json.loads(path.read_bytes())
 
@@ -93,6 +102,58 @@ def remove_owned(work, records):
             if os.name == "nt" and not path.stat().st_mode & stat.S_IWRITE:
                 path.chmod(stat.S_IWRITE)
             path.unlink()
+
+
+def _cleanup_root(folder, expected=None):
+    """Check the shallow campaign boundary without adopting unknown children."""
+    root = {".": fingerprint(folder)}
+    if root["."][1] is not None or (expected is not None and root["."] != expected["."]):
+        raise ValueError("identity_changed")
+    for entry in folder.iterdir():
+        direct(entry)
+        name = entry.name
+        if name not in {"ownership.json", "report.json", "work", "cancel"}:
+            raise ValueError("resource_changed")
+        info = entry.lstat()
+        if stat.S_ISDIR(info.st_mode) != (name == "work"):
+            raise ValueError("resource_changed")
+        if name != "work" and (
+            info.st_size > (len(b"cancel") if name == "cancel" else MAX_JSON_BYTES)
+            or (os.name == "nt" and not info.st_mode & stat.S_IWRITE)
+        ):
+            raise ValueError("resource_changed")
+        root[name] = fingerprint(entry)
+    if expected is None:
+        if not {"report.json", "ownership.json"} <= root.keys():
+            raise ValueError("resource_changed")
+    elif root != expected:
+        raise ValueError("resource_changed")
+    return root
+
+
+def _purge(folder, root):
+    """Keep both small metadata files recoverable through the final rmdir."""
+    removed = {}
+    try:
+        for name in ("ownership.json", "report.json"):
+            _cleanup_root(folder, root)
+            path = folder / name
+            data = path.read_bytes()
+            if fingerprint(path) != root[name] or sha256(data).hexdigest() != root[name][1]:
+                raise ValueError("resource_changed")
+            path.unlink()
+            removed[name] = data
+            del root[name]
+        _cleanup_root(folder, root)
+        folder.rmdir()
+    except (OSError, ValueError, GovernanceError):
+        # Best effort only. Never overwrite a concurrent entry or restore to a new root.
+        for name, data in removed.items():
+            if fingerprint(folder) != root["."]:
+                raise ValueError("identity_changed") from None
+            with suppress(FileExistsError), (folder / name).open("xb") as stream:
+                stream.write(data)
+        raise
 
 
 def _c01_transition(work, name, recorded, current):
@@ -237,7 +298,7 @@ class Store:
         _atomic(self.folder(identifier) / "ownership.json", manifest)
         return True
 
-    def verify(self, identifier, cleaning=False):
+    def verify(self, identifier, *, cleanup_root=None):
         folder = self.folder(identifier)
         manifest = _read(folder / "ownership.json")
         if manifest["root"] != fingerprint(folder):
@@ -245,7 +306,9 @@ class Store:
         work = folder / "work"
         current = snapshot(work) if direct(work, missing_ok=True) else {}
         recorded = manifest["files"]
-        if current.keys() - recorded.keys() or (not cleaning and recorded.keys() - current.keys()):
+        if current.keys() - recorded.keys() or (
+            cleanup_root is None and recorded.keys() - current.keys()
+        ):
             raise ValueError("resource_changed")
         changed = [k for k in current if current[k] != recorded[k]]
         if changed:
@@ -255,7 +318,9 @@ class Store:
                 raise ValueError("resource_changed")
             for name in changed:
                 recorded[name] = current[name]
-            _atomic(folder / "ownership.json", manifest)
+            if cleanup_root is not None:
+                _cleanup_root(folder, cleanup_root)
+            _atomic(folder / "ownership.json", manifest, cleanup_root=cleanup_root)
         return current
 
     def transitioned(self, identifier, host):
@@ -272,9 +337,9 @@ class Store:
             raise ValueError("identity_changed")
         return report
 
-    def save(self, report):
+    def save(self, report, *, cleanup_root=None):
         validate("lab_report", report)
-        _atomic(self.folder(report["id"]) / "report.json", report)
+        _atomic(self.folder(report["id"]) / "report.json", report, cleanup_root=cleanup_root)
 
     def stop(self, identifier):
         path = self.folder(identifier) / "cancel"
@@ -295,17 +360,21 @@ class Store:
 
     def clean(self, identifier, purge=False):
         folder = self.folder(identifier)
-        if not folder.exists():
+        if not direct(folder, missing_ok=True):
             return
+        root = _cleanup_root(folder)
         report = self.load(identifier)
-        records = self.verify(identifier, cleaning=True)
-        work = folder / "work"
-        remove_owned(work, records)
-        self.resume(identifier)
+        self.stop(identifier)
+        records = self.verify(identifier, cleanup_root=root)
+        _cleanup_root(folder, root)
+        remove_owned(folder / "work", records)
+        root.pop("work", None)
+        _cleanup_root(folder, root)
+        if "cancel" in root:
+            self.resume(identifier)
+            del root["cancel"]
+            _cleanup_root(folder, root)
         report["state"] = "cleaned"
-        self.save(report)
+        self.save(report, cleanup_root=root)
         if purge:
-            for name in ("ownership.json", "report.json"):
-                direct(folder / name)
-                (folder / name).unlink()
-            folder.rmdir()
+            _purge(folder, root)

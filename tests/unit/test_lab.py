@@ -9,7 +9,7 @@ import pytest
 
 from aag.adapters.lab import process
 from aag.adapters.lab.simulator import Simulator
-from aag.adapters.lab.storage import Store
+from aag.adapters.lab.storage import Store, snapshot
 from aag.adapters.lab.transport import Bridge
 from aag.application.lab import DEFAULTS, Laboratory, insights
 from aag.application.service import lab_provider
@@ -241,6 +241,103 @@ def test_cleanup_rejects_new_content_changed_bytes_and_physical_replacement(oper
     store.clean(identifier, True)
     store.clean(identifier, True)
     assert not store.folder(identifier).exists()
+
+
+@pytest.mark.parametrize("name", ["stop", ".private", "directory", "cancel", "cancel-directory"])
+@pytest.mark.parametrize("purge", [False, True])
+def test_cleanup_checks_entire_root_before_removing_work(operator, name, purge):
+    store = operator.store
+    identifier = operator.prepare({})["id"]
+    folder = store.folder(identifier)
+    entry = folder / ("cancel" if name == "cancel-directory" else name)
+    if name.endswith("directory"):
+        entry.mkdir()
+    else:
+        entry.write_bytes(b"operator")
+    before = snapshot(folder)
+    with pytest.raises(ValueError, match="resource_changed"):
+        store.clean(identifier, purge=purge)
+    assert snapshot(folder) == before
+
+
+@pytest.mark.parametrize("name", ["cancel", "ownership.json", "report.json"])
+def test_cleanup_refuses_linked_root_files(operator, tmp_path, name):
+    store = operator.store
+    identifier = operator.prepare({})["id"]
+    folder = store.folder(identifier)
+    store.cancel(identifier)
+    linked = tmp_path / "external"
+    linked.hardlink_to(folder / name)
+    with pytest.raises(GovernanceError) as exc:
+        store.clean(identifier, purge=True)
+    assert exc.value.code == "discovery_link_rejected"
+    assert (folder / "work").is_dir() and linked.samefile(folder / name)
+
+
+def test_cleanup_refuses_replaced_campaign(operator, tmp_path):
+    import shutil
+
+    store = operator.store
+    identifier = operator.prepare({})["id"]
+    folder = store.folder(identifier)
+    original = folder.rename(tmp_path / "original")
+    shutil.copytree(original, folder)
+    before = snapshot(folder)
+    with pytest.raises(ValueError, match="identity_changed"):
+        store.clean(identifier, purge=True)
+    assert snapshot(folder) == before
+
+
+@pytest.mark.parametrize("when", ["work", "ownership.json", "root"])
+def test_purge_rechecks_root_and_recovers_metadata(operator, monkeypatch, when):
+    from pathlib import Path
+
+    store = operator.store
+    identifier = operator.prepare({})["id"]
+    folder = store.folder(identifier)
+    extra = folder / "operator.txt"
+    manifest = (folder / "ownership.json").read_bytes()
+    original = Path.unlink if when == "ownership.json" else Path.rmdir
+
+    def raced(path, *args, **kwargs):
+        if when == "root" and path == folder:
+            extra.write_text("keep")
+        original(path, *args, **kwargs)
+        if when != "root" and path == folder / when:
+            extra.write_text("keep")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, original.__name__, raced)
+        with pytest.raises(OSError if when == "root" else ValueError):
+            store.clean(identifier, purge=True)
+    assert extra.read_text() == "keep"
+    assert store.load(identifier)["id"] == identifier
+    assert (folder / "ownership.json").read_bytes() == manifest
+    extra.unlink()
+    store.clean(identifier, purge=True)
+    assert not folder.exists()
+
+
+def test_purge_refuses_identical_replacement_after_save(operator, tmp_path, monkeypatch):
+    import os
+
+    store = operator.store
+    identifier = operator.prepare({})["id"]
+    folder = store.folder(identifier)
+    report = folder / "report.json"
+    replace = os.replace
+
+    def raced(source, target):
+        replace(source, target)
+        if target == report:
+            original = report.rename(tmp_path / "original")
+            report.write_bytes(original.read_bytes())
+
+    monkeypatch.setattr(os, "replace", raced)
+    with pytest.raises(ValueError, match="resource_changed"):
+        store.clean(identifier, purge=True)
+    assert report.read_bytes() == (tmp_path / "original").read_bytes()
+    assert (folder / "ownership.json").is_file()
 
 
 def test_linked_resource_and_consumer_workspace_are_refused(tmp_path):
