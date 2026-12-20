@@ -68,14 +68,19 @@ jobs:
           python -m pip install build
           python -m build --wheel
       - name: Install wheel with development and MCP extras
+        id: install
         shell: python
         run: |
+          import hashlib
+          import os
           import pathlib
           import subprocess
           import sys
           wheels = list(pathlib.Path('dist').glob('*.whl'))
           if len(wheels) != 1:
               raise SystemExit(f'Expected one wheel, found {len(wheels)}')
+          with wheels[0].open("rb") as wheel, open(os.environ["GITHUB_OUTPUT"], "a") as outputs:
+              print("sha256=" + hashlib.file_digest(wheel, "sha256").hexdigest(), file=outputs)
           subprocess.run(
               [sys.executable, '-m', 'pip', 'install', str(wheels[0]) + '[dev,mcp]'],
               check=True,
@@ -94,7 +99,7 @@ jobs:
         if: matrix.python == '3.13'
         env:
           AAG_LAB_WHEEL: "1"
-        run: python -m pytest -q tests/integration/test_lab_campaign.py::test_installed_journey tests/integration/test_lab_review.py
+        run: python -m pytest -q tests/integration/test_lab_campaign.py::test_installed_journey tests/integration/test_lab_review.py tests/integration/test_lab_cleanup.py
       - name: Measure read-only MCP discovery in the installed wheel
         if: matrix.os == 'ubuntu-latest' && matrix.python == '3.13'
         run: python -I -B scripts/discovery_check.py
@@ -201,3 +206,20 @@ jobs:
                   )
                   json.loads(result.stdout)
               print('Installed wheel: import, init and doctor succeeded outside checkout.')
+      - name: Verify tested wheel and prepare qualification metadata
+        id: lab
+        if: matrix.os == 'windows-latest' && matrix.python == '3.13'
+        env:
+          TESTED_WHEEL_SHA256: ${{ steps.install.outputs.sha256 }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python -m scripts.lab_candidate
+      - name: Upload the tested Lab candidate
+        if: matrix.os == 'windows-latest' && matrix.python == '3.13'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          if-no-files-found: error
+          name: aag-${{ steps.lab.outputs.version }}-lab-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            dist/${{ steps.lab.outputs.wheel }}
+            dist/SHA256SUMS
+            dist/candidate.json
