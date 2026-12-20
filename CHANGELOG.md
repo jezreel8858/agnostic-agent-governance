@@ -7,8 +7,10 @@ de versão não implica publicação automática em um registry.
 
 - #48 · O Lab consome a assinatura do turno no Codex 0.179.0 e registra
   [marcos de execução](docs/how-to/lab.md#diagnóstico-de-um-turno-codex)
-  opcionais. O encerramento do MCP preserva o prazo ou a interrupção do
-  supervisor. A homologação comercial segue pendente.
+  opcionais. Ferramentas exigem correlação com a thread e o turno ativo.
+  O Lab preserva respostas concluídas quando o supervisor pede parada na
+  liberação e mantém desconhecido o consumo sem base cumulativa confiável.
+  A homologação comercial segue pendente.
 - #48 · O Lab desabilita skills pessoais elegíveis do Codex 0.179.0
   exclusivamente no perfil descartável de API. Verifica as regras e o
   inventário antes do login, da thread e de cada turno. Uma recusa de

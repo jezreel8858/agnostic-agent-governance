@@ -224,6 +224,26 @@ prontidão determina quando o relógio do teste deve atingir o prazo.
 | B1–B6 | H02-AUTO percorre o callback, a Bridge e o MCP, com uma operação `inventory.auto` e resposta baseada nos aliases recebidos. O controle sem ferramenta produz `omitted`. Em R3, prazo e interrupção viravam `cancelled`, inclusive com falha secundária de fechamento. Compare as [saídas esperadas](../how-to/lab.md#encerramento-de-uma-sessão-sdk). |
 | B7–B15 | Descarte, transições, violação crítica, continuidade e fechamento conservam as evidências. Os [testes do worker](../../tests/unit/test_lab_providers.py) exercitam as janelas de cancelamento. Os [testes de histórico](../../tests/unit/test_lab_history.py) cobrem leitura antiga, comparação, adulteração e perda do worker com quadro parcial. |
 
+As cinco [contraprovas da revisão do PR #52](https://github.com/jezreel8858/agnostic-agent-governance/issues/48#issuecomment-7887816732)
+usam o mesmo servidor e o mesmo job nos dois sistemas. As saídas seguem a
+ordem `run / result / insights`.
+
+| Caso | Reproduzido em `7db4121` | Resultado esperado após a correção |
+| --- | --- | --- |
+| R1-A · ID alheio antes da resposta de início | MCP recebeu a operação e houve `PASS` · 0/0/0 | `FAIL / unapproved_effect` · 1/1/1, sem tentativa nem recebimento |
+| R1-B · ID ausente durante a leitura | MCP recebeu a operação e houve `PASS` · 0/0/0 | `FAIL / unapproved_effect` · 1/1/1, sem tentativa nem recebimento |
+| R2-A · Prazo durante a liberação com inventário verificado | `BLOCKED / timeout` · 3/3/3 | `PASS / verified` · 3/3/3 |
+| R2-B · Mesmo prazo após resposta sem ferramenta | `BLOCKED / timeout` · 3/3/3 | `FAIL / omitted` · 1/1/1 |
+| R3 · Primeiro uso ausente e segundo total de 19 | Deltas `null, 19` | Deltas `null, null`. Um terceiro total de 25 permite medir 6. |
+
+Em R1 o [contrato da chamada](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server-protocol/schema/typescript/v2/DynamicToolCallParams.ts)
+exige `threadId` e `turnId`. O controle positivo segura o retorno local de
+`turn_start` até a entrada do callback. Em R2 a barreira de teste aguarda o
+terminal processado, os dois trechos da resposta e os 12 tokens medidos.
+O prazo fica em `supervisor_stop` e `session_errors`, com estado `stopped`.
+Em R3 a matriz cobre também totais múltiplos e regressivos, uso parcial,
+recuperação da base e [consumo agregado](../how-to/lab.md#limites-e-recuperação).
+
 A [tentativa comercial R3](https://github.com/jezreel8858/agnostic-agent-governance/issues/48#issuecomment-7883042696)
 permanece `BLOCKED`. A causa remota é `NOT_VERIFIED`. As provas locais não
 estabelecem o comportamento do modelo, o consumo ou o custo. Preserve a tentativa

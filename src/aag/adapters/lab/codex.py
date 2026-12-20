@@ -86,9 +86,9 @@ class Codex:
         self.isolation = None
         self.ready = False
         self.client = self.thread = self.current = self.bridge = None
-        self.tokens = 0
-        self._active = self._tool = None
-        self._accept_tools = False
+        self._total = None
+        self._turn_ids = set()
+        self._active = self._start_task = self._tool = None
         self._closed = self._release_failed = False
 
     def _mark(self, **fields):
@@ -96,15 +96,29 @@ class Codex:
         if self.bridge.progress:
             self.bridge.progress()
 
-    async def _invoke(self, params):
+    async def _invoke(self, params, start):
+        # The sole reader can deliver a call just after routing the start reply,
+        # before turn_start returns on the executor. If the reply is still on
+        # the wire, the same reader needs our refusal to make progress.
+        if start is not None and start is self._start_task and not start.done():
+            await asyncio.wait({start}, timeout=0.5)
         if (
-            not self._accept_tools
+            start is None
+            or start is not self._start_task
+            or not start.done()
+            or start.cancelled()
+            or start.exception() is not None
+            or not self.ready
+            or self._active is None
             or self._active.cancelling()
-            or self.current
-            and params.get("turnId", self.current) != self.current
+            or params.get("threadId") != self.thread
+            or self.current is None
+            or params.get("turnId") != self.current
         ):
             self.bridge.violation = "unapproved_effect"
-            raise ValueError("unapproved_effect")
+            return None
+        if self.bridge.violation:
+            return None
         self._tool = asyncio.current_task()
         try:
             self._mark(tool_requested=True)
@@ -113,20 +127,20 @@ class Codex:
             self._tool = None
 
     def handle(self, method, params):
-        if (
-            method != "item/tool/call"
-            or self.bridge is None
-            or params.get("threadId") != self.thread
-        ):
+        if method != "item/tool/call" or self.bridge is None or not isinstance(params, dict):
             if self.bridge is not None:
                 self.bridge.violation = "unapproved_effect"
             return {"decision": "decline"}
-        request = asyncio.run_coroutine_threadsafe(self._invoke(params), self.loop)
+        request = asyncio.run_coroutine_threadsafe(
+            self._invoke(params, self._start_task), self.loop
+        )
         try:
             value = request.result(60)
         except TimeoutError:
             request.cancel()
             raise
+        if value is None:
+            return {"contentItems": [], "success": False}
         return {"contentItems": [{"type": "inputText", "text": json.dumps(value)}], "success": True}
 
     async def initialize(self, *, api_key):
@@ -295,9 +309,17 @@ class Codex:
             ),
         )
         self.thread = result.thread.id
-        if result.model != model or result.model_provider != "openai" or result.instruction_sources:
+        if (
+            not isinstance(self.thread, str)
+            or not self.thread.strip()
+            or result.model != model
+            or result.model_provider != "openai"
+            or result.instruction_sources
+        ):
             self.bridge.violation = "identity_changed"
             raise ValueError("identity_changed")
+        self._total = 0
+        self._turn_ids.clear()
         self.model = result.model
         self._mark(stage="thread_started")
 
@@ -313,7 +335,8 @@ class Codex:
     async def _start(self, prompt):
         if self._active.cancelling():
             return
-        self._accept_tools = True
+        if self.bridge.violation:
+            raise ValueError(self.bridge.violation)
         self._mark(stage="turn_requested")
         result = await asyncio.to_thread(
             self.client.turn_start,
@@ -321,7 +344,17 @@ class Codex:
             prompt,
             {"effort": self.effort} if self.effort else {},
         )
-        self.current = result.turn.id
+        turn_id = result.turn.id
+        if not isinstance(turn_id, str) or not turn_id.strip() or turn_id in self._turn_ids:
+            # The SDK has already subscribed. Never interrupt an untrusted ID.
+            self._unsubscribe(turn_id)
+            self.bridge.violation = "unapproved_effect"
+            raise ValueError("unapproved_effect")
+        self._turn_ids.add(turn_id)
+        self.current = turn_id
+        if result.turn.status.value != "inProgress":
+            # Still consume any buffered notifications, but never authorize tools.
+            self._start_task = None
         self._mark(stage="turn_started")
 
     async def _stream(self, prompt):
@@ -333,12 +366,15 @@ class Codex:
         await self._require_isolation()
         # Cancellation of to_thread does not stop the RPC. Keep its result (and
         # the SDK's automatically registered subscription) until we can release it.
-        pending = asyncio.create_task(self._start(prompt))
+        self._start_task = pending = asyncio.create_task(self._start(prompt))
         interruptible = True
+        response = None
+        baseline, self._total = self._total, None
         try:
             await asyncio.shield(pending)
             text = []
             tokens = usage = None
+            regressed = False
             first = True
             while True:
                 pending = asyncio.create_task(
@@ -350,8 +386,18 @@ class Codex:
                     first = False
                 payload = message.payload
                 if message.method == "thread/tokenUsage/updated":
-                    usage = payload.token_usage.total.total_tokens
-                    tokens = usage - self.tokens if usage is not None else None
+                    total = payload.token_usage.total.total_tokens
+                    previous = usage if usage is not None else baseline
+                    if (
+                        type(total) is not int
+                        or total < 0
+                        or (previous is not None and total < previous)
+                    ):
+                        regressed = True
+                    usage = None if regressed else total
+                    tokens = (
+                        usage - baseline if usage is not None and baseline is not None else None
+                    )
                     self.bridge.measure(tokens=tokens)
                 elif message.method == "item/agentMessage/delta":
                     text.append(payload.delta)
@@ -367,21 +413,40 @@ class Codex:
                     if not completed:
                         raise ValueError("incomplete_turn")
                     break
-            if usage is not None:
-                self.tokens = usage
-            return dict(model=self.model, answer="".join(text), tokens=tokens)
+            # A missing or inconsistent total invalidates the next delta. A
+            # fresh total can establish a baseline even when this delta is unknown.
+            self._total = usage
+            response = dict(model=self.model, answer="".join(text), tokens=tokens)
         except (TransportClosedError, ConnectionError, EOFError):
             # The transport's reader has exited. A new RPC would have no reader.
             interruptible = False
             raise
         finally:
-            self._accept_tools = False
-            release = asyncio.create_task(self._release(pending, interruptible))
+            self._start_task = None
+            release = asyncio.create_task(self._finish(pending, interruptible))
             try:
                 await asyncio.shield(release)
-            except asyncio.CancelledError:
+            except asyncio.CancelledError as exc:
                 await release
-                raise
+                # The worker owns the supervisor signal and stops the session.
+                # Only a complete answer can still be adjudicated at this point.
+                if (
+                    not response
+                    or not response["answer"].strip()
+                    or exc.args not in (("timeout",), ("cancelled",), ("interrupted",))
+                ):
+                    raise
+                self.ready = False
+        return response
+
+    async def _finish(self, pending, interruptible):
+        try:
+            await self._release(pending, interruptible)
+        except Exception:
+            self._release_failed = True
+        if self._release_failed:
+            self.bridge.close_failed = True
+            await self._disconnect()
 
     async def _drain(self, task):
         # Both RPC waiters and notification readers wake on transport closure.
@@ -395,6 +460,13 @@ class Codex:
             task.cancel()
         await asyncio.gather(task, return_exceptions=True)
 
+    def _unsubscribe(self, turn_id):
+        try:
+            # This public, local operation also wakes next_turn_notification.
+            self.client.unregister_turn_notifications(turn_id)
+        except Exception:
+            self._release_failed = True
+
     async def _release(self, pending, interruptible):
         if self._tool:
             tool = self._tool
@@ -405,19 +477,13 @@ class Codex:
             # has no subscription to unregister. Closing stdio wakes its waiter.
             await self._drain(pending)
         if self.current is not None:
-            try:
-                # This public, local operation also wakes next_turn_notification.
-                self.client.unregister_turn_notifications(self.current)
-            except Exception:
-                self._release_failed = True
+            self._unsubscribe(self.current)
             if interruptible and not self._closed:
                 interrupt = asyncio.create_task(
                     asyncio.to_thread(self.client.turn_interrupt, self.thread, self.current)
                 )
                 await self._drain(interrupt)
             self.current = None
-        if self._release_failed:
-            await self._disconnect()
         await self._drain(pending)
 
     async def cancel(self):

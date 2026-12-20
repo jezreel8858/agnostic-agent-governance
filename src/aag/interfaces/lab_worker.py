@@ -235,6 +235,9 @@ async def sdk(root, job, progress=None, stop=None):
                 outcome.update(results=results, catalog=bridge.catalog)
                 if progress:
                     progress({"results": results, "catalog": bridge.catalog})
+                if bridge.close_failed:
+                    outcome["close_failed"] = True
+                    break
                 if item["verdict"] != "PASS":
                     with contextlib.suppress(Exception, asyncio.CancelledError):
                         await agent.cancel()

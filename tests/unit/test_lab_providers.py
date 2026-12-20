@@ -319,6 +319,72 @@ def test_cancel_before_start_and_failure_during_release(codex_double, tmp_path):
     asyncio.run(asyncio.wait_for(check(), 5))
 
 
+@pytest.mark.parametrize("turn_id", ["", " ", 7, "turn"])
+def test_reject_invalid_or_reused_start_id(codex_double, tmp_path, turn_id):
+    async def check():
+        agent, client = Codex(tmp_path), codex_double.client
+        channel = bridge()
+        await agent.diagnose()
+        await agent.open(channel, "from-catalog", None, DEFAULTS)
+        await agent.turn("one")
+        client.turn_start.return_value.turn.id = turn_id
+        with pytest.raises(ValueError, match="^unapproved_effect$"):
+            await agent.turn("two")
+        assert channel.violation == "unapproved_effect"
+        channel.client.call_tool.assert_not_awaited()
+        assert client.next_turn_notification.call_count == 1
+        client.turn_interrupt.assert_not_called()
+        assert client.unregister_turn_notifications.call_count == 2
+        client.unregister_turn_notifications.assert_called_with(turn_id)
+        await agent.close()
+
+    asyncio.run(asyncio.wait_for(check(), 5))
+
+
+@pytest.mark.parametrize("failure", ["local_cancel", "release_error", "empty_timeout"])
+def test_terminal_release_boundaries(codex_double, tmp_path, failure):
+    async def check():
+        agent, client = Codex(tmp_path), codex_double.client
+        await agent.diagnose()
+        await agent.open(bridge(), "from-catalog", None, DEFAULTS)
+        if failure != "empty_timeout":
+            client.next_turn_notification.side_effect = [
+                NS(method="item/agentMessage/delta", payload=NS(delta="answer")),
+                client.next_turn_notification.return_value,
+            ]
+        entered, proceed = asyncio.Event(), asyncio.Event()
+        release = agent._release
+
+        async def barrier(pending, interruptible):
+            assert not interruptible
+            entered.set()
+            await proceed.wait()
+            await release(pending, interruptible)
+            if failure == "release_error":
+                raise OSError("private-release")
+
+        agent._release = barrier
+        task = asyncio.create_task(agent.turn("one"))
+        await entered.wait()
+        if failure == "release_error":
+            proceed.set()
+            assert (await task)["answer"] == "answer"
+            assert agent.bridge.close_failed
+            with pytest.raises(RuntimeError, match="^provider_close_failed$"):
+                await agent.close()
+        else:
+            task.cancel("timeout" if failure == "empty_timeout" else None)
+            proceed.set()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            await agent.close()
+        client.unregister_turn_notifications.assert_called_once_with("turn")
+        client.turn_interrupt.assert_not_called()
+        client.close.assert_called_once()
+
+    asyncio.run(asyncio.wait_for(check(), 5))
+
+
 def test_codex_read_account_and_ephemeral_thread_without_default_approvals(codex_double, tmp_path):
     client, constructor = codex_double.client, codex_double.constructor
     client.next_turn_notification.side_effect = [
@@ -338,23 +404,29 @@ def test_codex_read_account_and_ephemeral_thread_without_default_approvals(codex
         assert config["ephemeral"] and config["sandbox"] == "read-only"
         assert config["approvalPolicy"] == "never" and config["modelProvider"] == "openai"
         handler = constructor.call_args.kwargs["approval_handler"]
-        assert handler("item/commandExecution/requestApproval", {}) == {"decision": "decline"}
         assert (await agent.turn("one"))["answer"] == "answer"
         case = lab_worker.cases["H02-NOVA"]
-        client.next_turn_notification.side_effect = [
-            NS(
-                method="thread/tokenUsage/updated",
-                payload=NS(token_usage=NS(total=NS(total_tokens=13))),
-            ),
-            NS(method="error", payload=None),
-        ]
+        client.thread_start.return_value.thread.id = "other"
+        await agent.open(bridge(), "from-catalog", None, DEFAULTS)
+
+        def measured_then_denied():
+            usage = NS(total=NS(total_tokens=13))
+            yield NS(method="thread/tokenUsage/updated", payload=NS(token_usage=usage))
+            assert handler("item/commandExecution/requestApproval", {}) == {"decision": "decline"}
+            yield NS(method="error", payload=None)
+
+        client.next_turn_notification.side_effect = measured_then_denied()
         failure = await lab_worker._turn(agent, agent.bridge, case, "from-catalog")
         assert (failure["reason"], failure["tokens"]) == ("unapproved_effect", 13)
         assert {e["op"] for e in failure["events"]} == {"usage", "unapproved_effect", "sdk_error"}
+        with pytest.raises(ValueError, match="unapproved_effect"):
+            await agent.turn("blocked")
+        assert client.turn_start.call_count == 2
 
         channel = bridge()
         channel.restrict(case)
         channel.record(event("intent", "read", session="s1"))
+        client.thread_start.return_value.thread.id = "thread"
         await agent.open(channel, "from-catalog", None, DEFAULTS)
 
         def deny_then_error(turn_id):
@@ -363,7 +435,10 @@ def test_codex_read_account_and_ephemeral_thread_without_default_approvals(codex
                 handler(
                     "item/tool/call",
                     dict(
-                        threadId="thread", tool="workspace_inventory", arguments={"observe": "auto"}
+                        threadId="thread",
+                        turnId=turn_id,
+                        tool="workspace_inventory",
+                        arguments={"observe": "auto"},
                     ),
                 )
             return NS(method="error", payload=None)
@@ -376,9 +451,12 @@ def test_codex_read_account_and_ephemeral_thread_without_default_approvals(codex
         channel = bridge()
         channel.restrict(case)
         await agent.open(channel, "from-catalog", None, DEFAULTS)
-        with pytest.raises(ValueError, match="wrong_action"):
-            await channel.invoke("workspace_inventory", {"observe": "auto"})
-        client.next_turn_notification.side_effect = [NS(method="model/rerouted", payload=None)]
+
+        def deny_then_reroute(turn_id):
+            deny_then_error(turn_id)
+            return NS(method="model/rerouted", payload=None)
+
+        client.next_turn_notification.side_effect = deny_then_reroute
         failure = await lab_worker._turn(agent, channel, case, "from-catalog")
         assert failure["reason"] == "identity_changed"
         assert any(e["outcome"] == "wrong" for e in failure["events"])

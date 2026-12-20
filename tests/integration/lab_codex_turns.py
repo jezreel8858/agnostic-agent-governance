@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -25,6 +26,16 @@ from aag.interfaces.lab_fixtures import window
 
 HERE = Path(__file__).resolve()
 CONFIG = codex.configuration
+PAIRS = {"second", "previous", "second_partial", "second_gap", "release_failure_pair"}
+READ_DENIALS = ("empty", "invalid_type", "different", "other_thread", "previous", "inactive")
+REFUSED = (
+    "before_start",
+    "missing",
+    "matching_before",
+    *READ_DENIALS,
+    "while_cancelling",
+    "while_releasing",
+)
 
 
 def synthetic_config(root, *, api_key):
@@ -50,19 +61,65 @@ class LocalCodex(codex.Codex):
         assert isinstance(self.client, CodexClient)
         self.child = self.client._proc
         self.ready = True
-        if os.environ["SCENARIO"] == "tool":
+        scenario = os.environ["SCENARIO"]
+        if scenario in {"tool", "missing", *READ_DENIALS}:
             read = self.client.next_turn_notification
 
             def first_read(turn_id):
+                if scenario == "previous" and turn_id == "private-turn-1":
+                    return read(turn_id)
                 self.client.next_turn_notification = read
                 self.client.notify("test/reading")
                 return read(turn_id)
 
             self.client.next_turn_notification = first_read
+        if scenario == "immediate":
+            # The reader has routed the reply but the adapter cannot have
+            # received the returned turn ID before the callback enters.
+            self.entered = threading.Event()
+            start = self.client.turn_start
+
+            def until_callback(*args):
+                result = start(*args)
+                assert self.entered.wait(5)
+                return result
+
+            self.client.turn_start = until_callback
+        if scenario in {"release_failure", "release_failure_pair"}:
+            unregister = self.client.unregister_turn_notifications
+
+            def unregister_error(turn_id):
+                unregister(turn_id)
+                raise RuntimeError("private-unregister")
+
+            self.client.unregister_turn_notifications = unregister_error
+        if scenario in {"release_tool", "release_omission", "partial", "second_partial"}:
+            read = self.client.next_turn_notification
+            self.deltas = []
+
+            def observe(turn_id):
+                if self.bridge.usage and (
+                    scenario == "partial"
+                    or scenario == "second_partial"
+                    and turn_id == "private-turn-2"
+                ):
+                    (self.root / "waiting").touch()
+                message = read(turn_id)
+                if message.method == "item/agentMessage/delta":
+                    self.deltas.append(message.payload.delta)
+                return message
+
+            self.client.next_turn_notification = observe
         if os.environ["SCENARIO"] == "pre_turn":
             (self.root / "waiting").touch()
             await asyncio.Event().wait()
         return Access(True, "synthetic", "simulation", ("fixture",))
+
+    async def _invoke(self, *args):
+        if os.environ["SCENARIO"] == "immediate":
+            assert self.current is None
+            self.entered.set()
+        return await super()._invoke(*args)
 
     async def turn(self, prompt):
         scenario = os.environ["SCENARIO"]
@@ -73,14 +130,34 @@ class LocalCodex(codex.Codex):
             raise asyncio.CancelledError
         return await super().turn(prompt)
 
+    async def _release(self, pending, interruptible):
+        if os.environ["SCENARIO"] == "while_releasing":
+            assert not interruptible and self.current
+            self.client.notify("test/releasing")
+            async with asyncio.timeout(5):
+                while not (self.root / "declined").exists():
+                    await asyncio.sleep(0.01)
+        if os.environ["SCENARIO"] in {"release_tool", "release_omission"}:
+            assert not interruptible and pending.result().method == "turn/completed"
+            assert self.bridge.turn_diagnostic["stage"] == "turn_completed"
+            assert len(self.deltas) == 2 and all(self.deltas)
+            assert self.bridge.usage["tokens"] == 12
+            (self.root / "waiting").touch()
+            async with asyncio.timeout(5):
+                while not self._active.cancelling():
+                    await asyncio.sleep(0.01)
+        await super()._release(pending, interruptible)
+
     async def close(self):
-        await super().close()
-        if self.client:
-            assert not self.client._reader_thread.is_alive()
-            assert not self.client._stderr_thread.is_alive()
-            assert self.child.poll() is not None
-            assert not self.client._router._turn_notifications
-            (self.root / "closed").touch()
+        try:
+            await super().close()
+        finally:
+            if self.client:
+                assert not self.client._reader_thread.is_alive()
+                assert not self.client._stderr_thread.is_alive()
+                assert self.child.poll() is not None
+                assert not self.client._router._turn_notifications
+                (self.root / "closed").touch()
         if os.environ["SCENARIO"] == "close_error":
             raise RuntimeError("private-close")
         if os.environ["SCENARIO"] == "closing":
@@ -301,15 +378,23 @@ def campaign(tmp_path, monkeypatch, capsys, server, scenario, signal):
             outcome = worker(
                 root, job, min(60, seconds), lambda: signal == "cancelled" and ready.exists()
             )
-        outcomes.append(outcome)
+        outcomes.append(outcome.copy())
         assert (root / "closed").exists()
-        if signal and scenario not in {"closing", "pre_turn"}:
+        if scenario in REFUSED:
+            outcomes[-1]["declined"] = (root / "declined").exists()
+            turn = 2 if scenario == "previous" else 1
+            outcomes[-1]["forwarded"] = (root / f"forwarded-{turn}").exists()
+        if scenario in {"release_tool", "release_omission"}:
+            assert ready.exists() and not (root / "interrupted").exists()
+        elif signal and scenario not in {"closing", "pre_turn"}:
             assert (root / "interrupted").exists()
+        if scenario in REFUSED or scenario.startswith("release_"):
+            assert len(list(root.glob("started-*"))) == (2 if scenario == "previous" else 1)
         return outcome
 
     monkeypatch.setattr(process, "worker", run)
     args = ["lab", "run", "--suite", "sdk", "--provider", "simulator", "--model", "auto"]
-    case = "H02-NOVA" if scenario == "second" else "H02-AUTO"
+    case = "H02-NOVA" if scenario in PAIRS else "H02-AUTO"
     codes = [main([*args, "--case", case])]
 
     def public_output():
@@ -338,6 +423,97 @@ def campaign(tmp_path, monkeypatch, capsys, server, scenario, signal):
     return report, codes, outcomes[0]
 
 
+@pytest.mark.parametrize("scenario", REFUSED, ids=["R1-A", "R1-B", *REFUSED[2:]])
+def test_tool_identity(tmp_path, monkeypatch, capsys, server, scenario):
+    signal = "timeout" if scenario == "while_cancelling" else None
+    report, codes, outcome = campaign(tmp_path, monkeypatch, capsys, server, scenario, signal)
+    row = report["results"][-1]
+    if scenario == "previous":
+        assert report["results"][0]["verdict"] == "PASS" and row["position"] == 2
+    received = any(e["kind"] == "received" for e in row["events"])
+    observed = (row["verdict"], row["reason"], codes, outcome["forwarded"], received)
+    assert observed == ("FAIL", "unapproved_effect", [1] * 3, False, False), observed
+    assert outcome["declined"] and report["state"] == "stopped"
+    assert not any(e["kind"] == "attempt" for e in row["events"])
+    assert report["spent"]["sessions"] == 1
+    assert report["spent"]["turns"] == (2 if scenario == "previous" else 1)
+
+
+@pytest.mark.parametrize(
+    ("scenario", "signal", "verdict", "reason", "code"),
+    [
+        pytest.param("release_tool", "timeout", "PASS", "verified", 3, id="R2-A"),
+        pytest.param("release_omission", "timeout", "FAIL", "omitted", 1, id="R2-B"),
+        ("release_tool", "cancelled", "PASS", "verified", 130),
+        ("release_tool", "interrupted", "PASS", "verified", 130),
+        ("release_failure", None, "PASS", "verified", 3),
+        ("release_failure_pair", None, "PASS", "verified", 3),
+    ],
+)
+def test_stop_after_terminal(
+    tmp_path, monkeypatch, capsys, server, scenario, signal, verdict, reason, code
+):
+    report, codes, outcome = campaign(tmp_path, monkeypatch, capsys, server, scenario, signal)
+    (item,) = outcome["results"].values()
+    row = report["results"][0]
+    assert item["position"] == row["position"] == 1 and row["model"] == "fixture"
+    diagnostic = row["turn_diagnostic"]
+    assert diagnostic["stage"] == "turn_completed" and diagnostic["shutdown"]
+    assert diagnostic.get("tool_requested", False) == (verdict == "PASS")
+    assert diagnostic.get("supervisor_stop") == signal
+    assert report["spent"]["sessions"] == 1
+    assert row["tokens"] == report["spent"]["tokens"] == 12
+    if signal in {"cancelled", "interrupted"}:
+        assert report["state"] == signal and "session_errors" not in report
+    else:
+        assert report["state"] == "stopped"
+        assert report["session_errors"] == [signal or "provider_close_failed"]
+    observed = (row["verdict"], row["reason"], codes)
+    assert observed == (verdict, reason, [code] * 3), observed
+    if verdict == "PASS":
+        assert row["semantic"] == "pass"
+        assert [e["op"] for e in row["events"]] == ["read", *(["inventory.auto"] * 3), "usage"]
+    else:
+        assert [e["op"] for e in row["events"]] == ["read", "usage", "turn_complete"]
+
+
+@pytest.mark.parametrize(
+    ("totals", "expected"),
+    [
+        pytest.param([[], [19]], [None, None], id="R3"),
+        ([[12], [19]], [12, 7]),
+        ([[], [19], [25]], [None, None, 6]),
+        ([[12], [], [25]], [12, None, None]),
+        ([[12], [], [25], [30]], [12, None, None, 5]),
+        ([[4, 12], [14, 19]], [12, 7]),
+        ([[12], [7], [25], [30]], [12, None, None, 5]),
+        ([[12], [20, 18, 21], [25], [30]], [12, None, None, 5]),
+        ([[], [], []], [None, None, None]),
+        ([[12], [12]], [12, 0]),
+    ],
+)
+def test_cumulative_tokens(tmp_path, totals, expected):
+    root = tmp_path.resolve()
+    env = dict(process.environment(root, "product"), SCENARIO="totals=" + json.dumps(totals))
+
+    async def measure():
+        agent = LocalCodex(root)
+        try:
+            await agent.diagnose()
+            await agent.open(Bridge(None, []), "fixture", None, {})
+            results = [await agent.turn("private-prompt") for _ in totals]
+            assert all(item["answer"] == "private-answer" for item in results)
+            assert [item["tokens"] for item in results] == expected
+        finally:
+            await agent.close()
+
+    with (
+        patch.dict(os.environ, env, clear=True),
+        patch.object(codex, "configuration", synthetic_config),
+    ):
+        asyncio.run(asyncio.wait_for(measure(), 20))
+
+
 @pytest.mark.parametrize(
     ("scenario", "signal", "reason", "state", "code"),
     [
@@ -352,6 +528,9 @@ def campaign(tmp_path, monkeypatch, capsys, server, scenario, signal):
         ("closing", "interrupted", "verified", "interrupted", 130),
         ("normal", None, "omitted", "completed", 1),
         ("tool", None, "verified", "completed", 0),
+        ("immediate", None, "verified", "completed", 0),
+        ("empty_answer", None, "human_review", "completed", 3),
+        ("failed", None, "provider_unavailable", "completed", 3),
     ],
 )
 def test_campaign(tmp_path, monkeypatch, capsys, server, scenario, signal, reason, state, code):
@@ -363,11 +542,10 @@ def test_campaign(tmp_path, monkeypatch, capsys, server, scenario, signal, reaso
         assert report["session_errors"] == ["timeout", "cleanup_failed"]
     # A provider-local timeout leaves a completed campaign. The raw report
     # command retains its historical exit code for a successful read.
-    expected = [3, 0, 3] if scenario == "internal_timeout" else [code] * 3
+    expected = [3, 0, 3] if state == "completed" and code == 3 else [code] * 3
     assert (row["reason"], report["state"], codes) == (reason, state, expected)
-    assert row["verdict"] == (
-        "PASS" if reason == "verified" else "FAIL" if code == 1 else "BLOCKED"
-    )
+    expected_verdict = {"verified": "PASS", "human_review": "NOT_VERIFIED"}
+    assert row["verdict"] == expected_verdict.get(reason, "FAIL" if code == 1 else "BLOCKED")
     assert (report["spent"]["sessions"], report["spent"]["turns"], row["trial"]) == (1, 1, 1)
     if scenario == "pre_turn":
         assert not row["events"] and "turn_diagnostic" not in row
@@ -385,7 +563,7 @@ def test_campaign(tmp_path, monkeypatch, capsys, server, scenario, signal, reaso
         assert "supervisor_stop" not in row["turn_diagnostic"]
     if reason in {"verified", "omitted"}:
         assert row["model"] == "fixture" and row["tokens"] == report["spent"]["tokens"] == 12
-    if scenario == "tool":
+    if scenario in {"tool", "immediate"}:
         assert row["turn_diagnostic"] == dict(
             stage="turn_completed", tool_requested=True, shutdown=True
         )
@@ -414,6 +592,28 @@ def test_second_turn_interrupted(tmp_path, monkeypatch, capsys, server):
         stage="turn_started", shutdown=True, supervisor_stop="interrupted"
     )
     assert report["spent"]["tokens"] is None and report["spent"]["turns"] == 2
+
+
+@pytest.mark.parametrize("scenario", ["partial", "second_partial", "second_gap"])
+def test_observed_usage(tmp_path, monkeypatch, capsys, server, scenario):
+    signal = None if scenario == "second_gap" else "timeout"
+    report, codes, _ = campaign(tmp_path, monkeypatch, capsys, server, scenario, signal)
+    rows = report["results"]
+    last = rows[-1]
+    assert last["position"] == len(rows)
+    if scenario != "partial":
+        first = rows[0]
+        assert (first["verdict"], first["position"], first["model"]) == ("PASS", 1, "fixture")
+        assert last["position"] == 2
+    if scenario == "second_gap":
+        assert all(r["tokens"] is None for r in rows)
+        assert report["spent"]["tokens"] is None
+        assert last["reason"] == "omitted" and codes == [1] * 3
+    else:
+        assert (last["verdict"], last["reason"], codes) == ("BLOCKED", "timeout", [3] * 3)
+        assert report["state"] == "stopped"
+        assert [r["tokens"] for r in rows] == ([12] if scenario == "partial" else [12, 7])
+        assert report["spent"]["tokens"] == (12 if scenario == "partial" else 19)
 
 
 if __name__ == "__main__":

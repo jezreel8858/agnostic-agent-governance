@@ -298,8 +298,8 @@ etapa desconhecida. O resumo e os insights mantêm as métricas comportamentais.
 | `turn_completed` | O adaptador observou o terminal com status `completed`. A avaliação do caso ainda depende das evidências. |
 | `turn_failed` | Chegou um terminal com outro status. A resposta não qualifica como conclusão válida. |
 
-`tool_requested=true` indica que o callback recebeu uma solicitação de
-ferramenta. Confira os eventos de tentativa, recebimento e resultado antes de
+`tool_requested=true` indica que o adaptador correlacionou uma solicitação
+ao turno ativo. Confira os eventos de tentativa, recebimento e resultado antes de
 concluir que o MCP a executou. `shutdown=true` indica o início da saída da
 sessão após o último turno registrado. O campo preserva a etapa e não atesta
 sucesso do fechamento. `supervisor_stop` identifica o sinal pedido pelo
@@ -308,11 +308,18 @@ Os marcos não contêm prompts, texto da resposta, argumentos, IDs ou exceções
 
 O SDK 0.179.0 registra a assinatura em `turn_start`, incluindo notificações
 precoces. O adaptador lê `next_turn_notification` pelo ID devolvido e libera
-a assinatura com `unregister_turn_notifications`. O callback de
-`item/tool/call` permanece independente. Em uma parada, o adaptador conserva
-o ID para solicitar interrupção quando o canal ainda permite. Se o início
+a assinatura com `unregister_turn_notifications`. Em uma parada, conserva o ID
+para solicitar interrupção quando o canal ainda permite. Se o início
 continuar sem resposta após uma espera limitada, fecha o canal. O encerramento
 local não comprova interrupção remota nem determina cobrança.
+
+Toda chamada `item/tool/call` exige os IDs explícitos da thread e do turno
+ativo. O mesmo leitor do SDK recebe o pedido de ferramenta e a resposta de
+início. Se o SDK já encaminhou essa resposta, o adaptador aguarda até meio
+segundo para a tarefa de início confirmar o ID. Sem confirmação nesse intervalo,
+com IDs ausentes ou divergentes, durante o cancelamento ou na liberação,
+o Lab recusa a chamada antes do MCP e registra `unapproved_effect`.
+A Bridge ainda confere as permissões da operação.
 
 ### Limites e recuperação
 
@@ -326,6 +333,14 @@ Copilot e ao teto em dólares do Claude. Os três adaptadores recusam teto obrig
 de tokens. Valor ausente é `null`. O avaliador por regras e o diagnóstico local
 não fazem chamadas pagas. O orçamento do cliente não garante estorno de uma requisição
 já aceita pelo provedor. Os termos e custos da conta continuam aplicáveis.
+
+No Codex, a thread efêmera começa com base zero. O Lab subtrai do total
+cumulativo mais recente a base confiável do turno anterior. Sem medição,
+o delta atual e o seguinte ficam desconhecidos. O primeiro total confiável
+após a lacuna restabelece a base. Assim, os totais `12, null, 25, 30` produzem
+`12, null, null, 5`. Uma queda do total, inclusive dentro do mesmo turno,
+invalida a medição daquele turno e sua base para o próximo. O campo `last`
+pode representar apenas parte do turno.
 
 Em H02-FONTE → H02-NOVA, o worker comunica o progresso por turno. O resultado
 da primeira pergunta permanece disponível se a segunda falhar. Confira os eventos
@@ -365,7 +380,9 @@ os códigos de `run`, `result` e `insights` para o mesmo ID.
 
 | Observação | Caso | Estado | Saídas |
 | --- | --- | --- | --- |
-| Prazo do supervisor durante o turno | `BLOCKED / timeout` | `stopped` | 3 / 3 / 3 |
+| Prazo do supervisor antes da conclusão | `BLOCKED / timeout` | `stopped` | 3 / 3 / 3 |
+| Prazo na liberação com resposta correta e operação comprovada | `PASS / verified` | `stopped` | 3 / 3 / 3 |
+| Prazo na liberação com resposta completa e omissão comprovada | `FAIL / omitted` | `stopped` | 1 / 1 / 1 |
 | Cancelamento solicitado | `BLOCKED / cancelled` | `cancelled` | 130 / 130 / 130 |
 | Interrupção solicitada | `BLOCKED / interrupted` | `interrupted` | 130 / 130 / 130 |
 | Resposta concluída com omissão comprovada | `FAIL / omitted` | `completed` | 1 / 1 / 1 |
@@ -377,9 +394,12 @@ pendência com 3 e a leitura do relatório bruto retorna 0. Um evento
 `sdk / timeout` sozinho não identifica a origem. Consulte
 [as provas offline](../reference/lab-evidence.md#turnos-codex-e-parada-do-supervisor).
 
-Se chegar uma interrupção ou um cancelamento durante o fechamento, a campanha
-para com saída 130. Uma mensagem tardia de acesso, como `unauthenticated` ou
-`transport_failed`, não inicia outra sessão. Uma falha crítica continua
+Se o sinal chegar durante a liberação da assinatura após o terminal válido,
+o Lab usa a resposta completa em memória e os eventos para avaliar o caso.
+O marco `turn_completed` sozinho não comprova uma resposta. Se o supervisor
+interromper ou cancelar durante o fechamento, a saída continua 130. Uma
+mensagem tardia de acesso, como `unauthenticated` ou `transport_failed`,
+não inicia outra sessão. Uma falha crítica continua
 prioritária. As reservas do grupo iniciado permanecem contabilizadas. Quando
 apenas o prazo de fechamento expira antes do primeiro turno, o diagnóstico
 específico de acesso já recebido permanece como motivo.

@@ -30,7 +30,7 @@ def _codex_server(monkeypatch, root, closed_transport=ConnectionError):
         model_provider="openai",
         instruction_sources=[],
     )
-    client.turn_start.return_value = NS(turn=NS(id="turn"))
+    client.turn_start.return_value = NS(turn=NS(id="turn", status=NS(value="inProgress")))
     client.next_turn_notification.return_value = NS(
         method="turn/completed", payload=NS(turn=NS(id="turn", status=NS(value="completed")))
     )

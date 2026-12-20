@@ -9,6 +9,15 @@ scenario, *settings = sys.argv[1:]
 thread = "private-thread"
 cwd = str(Path.cwd())
 turns = 0
+invalid_calls = {
+    "missing": {},
+    "inactive": {},
+    "empty": {"turnId": ""},
+    "invalid_type": {"turnId": 1},
+    "different": {"turnId": "private-other"},
+    "other_thread": {"threadId": "private-other"},
+    "previous": {"turnId": "private-turn-1"},
+}
 
 
 def send(**message):
@@ -23,30 +32,44 @@ def respond(request, result):
     send(id=request["id"], result=result)
 
 
-def inventory(turn_id):
-    if scenario == "tool":
+def inventory(turn_id, *, reading=False, overrides=None):
+    if reading:
         # Wait for the adapter's first blocking read before asking for MCP.
         assert json.loads(sys.stdin.readline())["method"] == "test/reading"
-    send(
-        id="read-1",
-        method="item/tool/call",
-        params=dict(
-            threadId=thread,
-            turnId=turn_id,
-            callId="private-call",
-            tool="workspace_inventory",
-            arguments={"observe": "auto"},
-        ),
+    params = dict(
+        threadId=thread,
+        turnId=turn_id,
+        callId="private-call",
+        tool="workspace_inventory",
+        arguments={"observe": "auto"},
     )
+    params.update(overrides or {})
+    if scenario == "missing":
+        del params["turnId"]
+    send(id="read-1", method="item/tool/call", params=params)
     reply = json.loads(sys.stdin.readline())
-    assert reply["id"] == "read-1" and reply["result"]["success"] is True
+    assert reply["id"] == "read-1"
+    if reply["result"].get("success") is not True:
+        Path("declined").touch()
+        return "private-denied"
+    Path(f"forwarded-{turns}").touch()
     (item,) = reply["result"]["contentItems"]
     assert item["type"] == "inputText"
     projects = json.loads(item["text"])["projects"]
     return ", ".join(p["alias"] for p in projects)
 
 
-def events(turn):
+def usage(n):
+    return dict(
+        cachedInputTokens=0,
+        inputTokens=n - 2,
+        outputTokens=2,
+        reasoningOutputTokens=0,
+        totalTokens=n,
+    )
+
+
+def events(turn, answer=None):
     key = turn["id"]
     if scenario.startswith("error"):
         notify("error", turnId=key, error={"message": "private-error"}, willRetry=False)
@@ -63,32 +86,42 @@ def events(turn):
     if scenario == "mixed":
         send(method="test/global", params={})
         notify("item/agentMessage/delta", turnId="other", itemId="m", delta="foreign")
-    if scenario in {"tool", "closing", "second"}:
-        answer = inventory(key)
-        if scenario == "second":
-            answer = "O inventário não comprova abertura na IDE."
-    else:
+    if (
+        scenario in {"second", "previous", "second_partial", "second_gap", "release_failure_pair"}
+        and turns == 1
+    ):
+        inventory(key)
+        answer = "O inventário não comprova abertura na IDE."
+    elif scenario in invalid_calls:
+        answer = inventory(key, reading=True, overrides=invalid_calls[scenario])
+    elif scenario in {
+        "tool",
+        "closing",
+        "release_tool",
+        "immediate",
+        "release_failure",
+        "empty_answer",
+    }:
+        answer = inventory(key, reading=scenario == "tool")
+        if scenario == "empty_answer":
+            answer = ""
+    elif answer is None:
         answer = "private-answer"
     for delta in (answer[:3], answer[3:]):
         notify("item/agentMessage/delta", itemId="m", turnId=key, delta=delta)
-    if scenario != "unknown":
-
-        def usage(n):
-            return dict(
-                cachedInputTokens=0,
-                inputTokens=n - 2,
-                outputTokens=2,
-                reasoningOutputTokens=0,
-                totalTokens=n,
-            )
-
+    totals = [12 if turns == 1 else 19]
+    if scenario == "unknown" or (scenario == "second_gap" and turns == 1):
+        totals = []
+    elif scenario.startswith("totals="):
+        totals = json.loads(scenario.removeprefix("totals="))[turns - 1]
+    for total in totals:
         notify(
             "thread/tokenUsage/updated",
             turnId=key,
-            tokenUsage=dict(
-                last=usage(12 if turns == 1 else 7), total=usage(12 if turns == 1 else 19)
-            ),
+            tokenUsage=dict(last=usage(12 if turns == 1 else 7), total=usage(total)),
         )
+    if scenario == "partial" or (scenario == "second_partial" and turns == 2):
+        return
     status = "failed" if scenario == "failed" else "completed"
     notify("turn/completed", turn=dict(turn, status=status))
 
@@ -138,7 +171,10 @@ for line in sys.stdin:
     elif method == "turn/start":
         assert params["threadId"] == thread
         turns += 1
+        Path(f"started-{turns}").touch()
         turn = dict(id=f"private-turn-{turns}", items=[], status="inProgress")
+        if scenario == "inactive":
+            turn["status"] = "interrupted"
         if scenario in {"late", "no_id"}:
             Path("starting").touch()
             release = json.loads(sys.stdin.readline())
@@ -146,15 +182,26 @@ for line in sys.stdin:
         early = scenario.endswith("early")
         if early:
             events(turn)
+        answer = None
+        if scenario in {"before_start", "matching_before"}:
+            answer = inventory("private-other" if scenario == "before_start" else turn["id"])
         respond(request, {"turn": turn})
         if scenario == "disconnect":
             break
-        if scenario in {"silent", "close_error", "cleanup", "race", "broken_interrupt"} or (
-            scenario == "second" and turns == 2
-        ):
+        if scenario in {
+            "silent",
+            "close_error",
+            "cleanup",
+            "race",
+            "broken_interrupt",
+            "while_cancelling",
+        } or (scenario == "second" and turns == 2):
             Path("waiting").touch()
         elif not early:
-            events(turn)
+            events(turn, answer)
+    elif method == "test/releasing":
+        assert scenario == "while_releasing"
+        inventory(turn["id"])
     elif method == "turn/interrupt":
         assert params == {"turnId": turn["id"], "threadId": thread}
         Path("interrupted").touch()
@@ -162,6 +209,8 @@ for line in sys.stdin:
             break
         if scenario == "race":
             notify("turn/completed", turn=dict(turn, status="interrupted"))
+        if scenario == "while_cancelling":
+            inventory(turn["id"])
         respond(request, {})
     else:
         raise AssertionError("unexpected request")

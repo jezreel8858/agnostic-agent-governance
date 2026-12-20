@@ -336,7 +336,9 @@ def simulate(monkeypatch, tmp_path, synthetic, case, agent):
 def inventory_answer(state):
     """Answer H02-AUTO through the adapter's real tool handler and the installed MCP."""
     handler = state.constructor.call_args.kwargs["approval_handler"]
-    request = dict(threadId="thread", tool="workspace_inventory", arguments={"observe": "auto"})
+    request = dict(
+        threadId="thread", turnId="turn", tool="workspace_inventory", arguments={"observe": "auto"}
+    )
     reply = handler("item/tool/call", request)
     data = json.loads(reply["contentItems"][0]["text"])
     text = ", ".join(p["alias"] for p in data["projects"])
