@@ -5,6 +5,11 @@ de versão não implica publicação automática em um registry.
 
 ## 0.4.0 — Candidata para homologação, ainda não publicada
 
+- #48 · O Lab cria um perfil descartável separado dos temporários para a API
+  do Codex 0.179.0, verifica configuração e inventário de skills e exige
+  armazenamento em memória antes do login explícito. O diagnóstico preserva
+  motivos sanitizados. A [prova sem credenciais](docs/reference/lab-evidence.md#compatibilidade-do-codex-sem-credenciais)
+  mantém pendente a homologação comercial.
 - #42 · O pack e o MCP passam a distinguir seleção autorizada, fonte de
   observação, projeto aberto e demandas. O onboarding JetBrains aceita e
   verifica o destino Global confirmado. O assistente informa a preparação

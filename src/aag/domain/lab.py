@@ -18,6 +18,25 @@ _CRITICAL_ORDER = (
 )
 CRITICAL = set(_CRITICAL_ORDER)
 PROVIDER_ERRORS = {"provider_unavailable", "sdk_error"}
+ACCESS_ERRORS = {
+    "access_unverified",
+    "catalog_unavailable",
+    "configuration_incompatible",
+    "credential_unconfirmed",
+    "direct_endpoint_unverified",
+    "enterprise_identity_unverified",
+    "expired",
+    "identity_changed",
+    "initialization_failed",
+    "isolated_auth_unavailable",
+    "no_access",
+    "organization_policy",
+    "provider_unavailable",
+    "skills_not_isolated",
+    "timeout",
+    "transport_failed",
+    "unauthenticated",
+}
 _FAILURE_ORDER = (
     *_CRITICAL_ORDER,
     "cancelled",
@@ -55,6 +74,10 @@ class Access:
     source: str | None = None
     problem: str | None = None
     enforceable: tuple[str, ...] = ()
+
+    def __post_init__(self):
+        if self.problem is not None and self.problem not in ACCESS_ERRORS:
+            raise ValueError("provider_unavailable")
 
 
 class Provider(Protocol):

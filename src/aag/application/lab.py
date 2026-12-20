@@ -101,15 +101,22 @@ class Laboratory:
                 return dict(data, problem="automation_disabled")
         with self.store.lock():
             report = self.prepare({"suite": "sdk", "provider": provider})
+            result = None
             try:
-                return {
+                result = {
                     **data,
                     **self.process.run(
                         self.store, report["id"], {"provider": provider, "group": "doctor"}, 60
                     ),
                 }
+                return result
             finally:
-                self.store.clean(report["id"], True)
+                try:
+                    self.store.clean(report["id"], True)
+                except Exception:
+                    if not result or not result.get("problem"):
+                        raise
+                    result["cleanup_failed"] = True
 
     def prepare(self, args):
         suite = args.get("suite", "offline")
@@ -340,7 +347,7 @@ class Laboratory:
                         and report["state"] != "stopped"
                     ):
                         report["state"] = result["reason"]
-                if outcome.get("problem") in lab.CRITICAL:
+                if outcome.get("cleanup_failed") or outcome.get("problem") in lab.CRITICAL:
                     report["state"] = "stopped"
                 elif report["state"] == "running" and outcome.get("problem") in {
                     "cancelled",

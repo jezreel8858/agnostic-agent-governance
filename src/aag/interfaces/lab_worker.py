@@ -93,9 +93,11 @@ async def _turn(agent, bridge, case, model):
 async def sdk(root, job, progress=None):
     provider = job["provider"]
     agent = lab_provider(provider, root)
+    failed = True
     try:
         access = await agent.diagnose()
         if job["group"] == "doctor":
+            failed = bool(access.problem)
             return dict(
                 authenticated=access.authenticated,
                 account=access.account,
@@ -158,13 +160,19 @@ async def sdk(root, job, progress=None):
                     for k in rules.METERS
                 ):
                     break
+            failed = any(r["verdict"] != "PASS" for r in results.values())
             return {"results": results, "catalog": bridge.catalog}
     except BaseException:
-        with contextlib.suppress(Exception):
+        failed = True
+        with contextlib.suppress(Exception, asyncio.CancelledError):
             await agent.cancel()
         raise
     finally:
-        await agent.close()
+        try:
+            await agent.close()
+        except (Exception, asyncio.CancelledError):
+            if not failed:
+                raise
 
 
 async def execute(job, progress=None):
@@ -224,8 +232,13 @@ def main():
         except BaseException as exc:
             while isinstance(exc, BaseExceptionGroup):
                 exc = exc.exceptions[0]
-            reason = str(exc)
+            reason = "timeout" if isinstance(exc, TimeoutError) else str(exc)
+            if isinstance(exc, asyncio.CancelledError) and reason not in {"timeout", "interrupted"}:
+                reason = "cancelled"
             if reason not in rules.CRITICAL | {
+                "cancelled",
+                "interrupted",
+                "timeout",
                 "effort_unavailable",
                 "isolated_auth_unavailable",
                 "model_unavailable",

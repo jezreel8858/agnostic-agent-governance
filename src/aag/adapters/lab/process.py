@@ -12,9 +12,11 @@ import time
 from importlib import metadata
 from pathlib import Path
 
-from aag.adapters.lab.storage import digest
+from aag.adapters.lab.storage import digest, fingerprint
+from aag.adapters.storage.paths import direct, private_path
 from aag.contracts.distribution import VERSION
-from aag.domain.lab import CRITICAL, INSTRUCTIONS, failed_turn, primary_failure
+from aag.domain.errors import GovernanceError
+from aag.domain.lab import ACCESS_ERRORS, CRITICAL, INSTRUCTIONS, failed_turn, primary_failure
 
 PACKAGES = {
     "copilot": ("github-copilot-sdk", "1.0.35"),
@@ -135,11 +137,51 @@ def environment(root, provider):
         if k in os.environ:
             env[k] = os.environ[k]
     if provider == "codex":
-        if env.get("CODEX_API_KEY"):
-            env["CODEX_HOME"] = str(root / ".codex")
+        if "CODEX_API_KEY" in env:
+            env.update(private_codex_profile(root))
         else:
             env.setdefault("CODEX_HOME", str(Path.home() / ".codex"))
     return env
+
+
+def private_codex_profile(root):
+    """Create both siblings exclusively, before any SDK code runs."""
+    private_path(root)
+    home, temporary = root / ".codex", root / "tmp"
+    if not root.is_dir():
+        raise ValueError("profile_preparation_failed")
+    identities = {root: fingerprint(root)}
+    for path in (home, temporary):
+        if fingerprint(root) != identities[root]:
+            raise ValueError("profile_preparation_failed")
+        path.mkdir(mode=0o700)
+        identities[path] = fingerprint(path)
+    for path, identity in identities.items():
+        if identity != fingerprint(path) or not path.is_dir() or path.resolve() != path:
+            raise ValueError("profile_preparation_failed")
+    if any(home.iterdir()) or any(temporary.iterdir()) or home.samefile(temporary):
+        raise ValueError("profile_preparation_failed")
+    return {"CODEX_HOME": str(home), **dict.fromkeys(("TEMP", "TMP", "TMPDIR"), str(temporary))}
+
+
+def _isolated_profile(home):
+    conflicts = (
+        "config.toml",
+        "hooks.json",
+        "AGENTS.md",
+        "AGENTS.override.md",
+        "skills",
+        "plugins",
+    )
+    try:
+        return (
+            home.is_absolute()
+            and direct(home)
+            and home.is_dir()
+            and not any(direct(home / name, missing_ok=True) for name in conflicts)
+        )
+    except (GovernanceError, OSError):
+        return False
 
 
 def worker_result(output, problem=None):
@@ -152,6 +194,9 @@ def worker_result(output, problem=None):
         if "progress" in data:
             checkpoint = data["progress"]
         elif not problem and ("results" in data or not checkpoint):
+            return data
+        elif not checkpoint and data.get("problem") in ACCESS_ERRORS - {"provider_unavailable"}:
+            # Shutdown can hit the outer deadline after a diagnosis already failed.
             return data
         elif data.get("problem"):
             problem = primary_failure(problem, data["problem"])
@@ -191,21 +236,14 @@ def worker_result(output, problem=None):
 def worker(root, job, seconds, cancelled):
     if cancelled():
         return {"problem": "cancelled"}
-    env = environment(root, job["provider"])
-    if job["provider"] == "codex":
-        home = Path(env["CODEX_HOME"])
-        if not home.is_absolute() or any(
-            (home / name).exists()
-            for name in (
-                "config.toml",
-                "hooks.json",
-                "AGENTS.md",
-                "AGENTS.override.md",
-                "skills",
-                "plugins",
-            )
-        ):
-            return {"problem": "profile_not_isolated"}
+    try:
+        env = environment(root, job["provider"])
+    except (OSError, GovernanceError, ValueError, RuntimeError):
+        if job["provider"] != "codex":
+            raise
+        return {"problem": "profile_preparation_failed"}
+    if job["provider"] == "codex" and not _isolated_profile(Path(env["CODEX_HOME"])):
+        return {"problem": "profile_not_isolated"}
     with subprocess.Popen(
         [sys.executable, "-I", "-B", "-m", "aag.interfaces.lab_worker"],
         cwd=root,
@@ -269,8 +307,15 @@ def run(store, identifier, job, seconds):
     target.mkdir(mode=0o700)
     identity = store.start(identifier, target)
     root = target / "lab"
-    root.mkdir()
+    result = None
     try:
+        try:
+            root.mkdir(mode=0o700)
+        except OSError:
+            if job["provider"] != "codex":
+                raise
+            result = {"problem": "profile_preparation_failed"}
+            return result
         if job["provider"] != "product" and job["group"] != "doctor":
             started = time.monotonic()
             setup = worker(
@@ -280,15 +325,23 @@ def run(store, identifier, job, seconds):
                 lambda: store.stop(identifier),
             )
             if "problem" in setup:
-                return setup
+                result = setup
+                return result
             seconds -= time.monotonic() - started
             if seconds <= 0:
-                return {"problem": "budget_exhausted"}
+                result = {"problem": "budget_exhausted"}
+                return result
         if store.stop(identifier):
-            return {"problem": "cancelled"}
+            result = {"problem": "cancelled"}
+            return result
         result = worker(root, job, seconds, lambda: store.stop(identifier))
         if result.get("probed"):
             (target / "ready").touch(exist_ok=False)
         return result
     finally:
-        store.finish(identifier, target, identity, discard=job["provider"] != "product")
+        try:
+            store.finish(identifier, target, identity, discard=job["provider"] != "product")
+        except (GovernanceError, OSError, ValueError):
+            if not result or not result.get("problem"):
+                raise
+            result["cleanup_failed"] = True
