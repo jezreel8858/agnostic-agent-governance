@@ -238,6 +238,45 @@ def test_chatgpt_conflicts_block_before_launch(tmp_path, monkeypatch, conflict):
     assert snapshot(personal) == before
 
 
+@pytest.mark.parametrize("replaced", [".codex", "tmp"])
+def test_codex_worker_binds_profile_and_refuses_discard_after_replacement(
+    operator, monkeypatch, replaced
+):
+    store = operator.store
+    identifier = store.create()
+    monkeypatch.setenv("CODEX_API_KEY", "fictional")
+    child = MagicMock()
+    child.__enter__.return_value = child
+    child.returncode = 0
+    retained = []
+
+    def launch(command, *, cwd, env, **kwargs):
+        def communicate(data, timeout):
+            job = json.loads(data)
+            assert b"fictional" not in data
+            assert "private_profile" not in env and "private_profile" not in str(command)
+            process.verify_codex_profile(cwd, job["private_profile"])
+            path = cwd / replaced
+            path.rename(cwd / "original")
+            path.mkdir()
+            marker = path / "operator"
+            marker.write_text("preserve")
+            retained.append(marker)
+            return b'{"problem":"skills_not_isolated"}\n', None
+
+        child.communicate.side_effect = communicate
+        return child
+
+    monkeypatch.setattr(process.subprocess, "Popen", launch)
+    job = dict(group="doctor", provider="codex")
+    outcome = process.run(store, identifier, job, 10)
+    assert outcome == {"problem": "skills_not_isolated", "cleanup_failed": True}
+    assert "private_profile" not in job and retained[0].read_text() == "preserve"
+    with pytest.raises(ValueError, match="resource_changed"):
+        store.verify(identifier)
+    assert retained[0].read_text() == "preserve"
+
+
 @pytest.mark.parametrize("path", ["lab/.codex", "lab/tmp", "lab"])
 @pytest.mark.parametrize("redirect", [True, False])
 def test_codex_rejects_preexisting_profiles_and_redirects(tmp_path, monkeypatch, path, redirect):

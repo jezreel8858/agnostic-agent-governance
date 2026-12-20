@@ -7,6 +7,7 @@ import re
 from hashlib import sha256
 from pathlib import Path
 
+from aag.adapters.lab.codex_skills import SkillIsolation
 from aag.domain.lab import INSTRUCTIONS, Access
 
 SETTINGS = {
@@ -78,8 +79,11 @@ def _failure(exc, stage):
 
 
 class Codex:
-    def __init__(self, root):
+    def __init__(self, root, *, private_profile=None):
         self.root = root
+        self.private_profile = private_profile
+        self.diagnostic = {}
+        self.isolation = None
         self.ready = False
         self.client = self.thread = self.current = self.bridge = None
         self.tokens = 0
@@ -101,14 +105,52 @@ class Codex:
     async def initialize(self, *, api_key):
         """Prove isolation without credentials, account discovery or model calls."""
         from openai_codex.client import CodexClient
-        from openai_codex.generated.v2_all import ConfigReadResponse, SkillsListResponse
 
-        stage = "initialization_failed"
+        self.isolation = SkillIsolation(self.root, api_key, self.private_profile)
+        self.diagnostic = self.isolation.diagnostic
+        stage = "skills_not_isolated"
         try:
+            self.isolation.check_profile(fresh=True)
+            stage = "initialization_failed"
             config = configuration(self.root, api_key=api_key)
             self.client = CodexClient(config, approval_handler=self.handle)
             await asyncio.to_thread(self.client.start)
             await asyncio.to_thread(self.client.initialize)
+        except Exception as exc:
+            return _failure(exc, stage)
+        return await self._verify(initial=True)
+
+    async def _disable(self, paths):
+        from openai_codex.generated.v2_all import SkillsConfigWriteResponse
+
+        guard = self.isolation
+        if not guard.api_key or guard.written:
+            raise ValueError("isolation")
+        for path in paths:
+            guard.check_candidate(path)
+            guard.check_profile()
+            guard.diagnostic["reason"] = "disable_failed"
+            response = await asyncio.to_thread(
+                self.client.request,
+                "skills/config/write",
+                {"path": path, "enabled": False},
+                response_model=SkillsConfigWriteResponse,
+            )
+            guard.diagnostic["reason"] = "disable_unconfirmed"
+            if (
+                not isinstance(response, SkillsConfigWriteResponse)
+                or response.effective_enabled is not False
+            ):
+                raise ValueError
+            guard.check_profile(written=path)
+
+    async def _verify(self, *, initial=False):
+        from openai_codex.generated.v2_all import ConfigReadResponse, SkillsListResponse
+
+        guard = self.isolation
+        stage = "skills_not_isolated"
+        try:
+            guard.check_profile()
             stage = "configuration_incompatible"
             response = await asyncio.to_thread(
                 self.client.request,
@@ -119,19 +161,36 @@ class Codex:
             effective = response.config.model_dump(mode="json")
             if not all(_matches(effective, key, value) for key, value in SETTINGS.items()):
                 return stage
-            if api_key and not _matches(effective, "cli_auth_credentials_store", "ephemeral"):
+            if guard.api_key and not _matches(effective, "cli_auth_credentials_store", "ephemeral"):
                 return "isolated_auth_unavailable"
             stage = "skills_not_isolated"
+            guard.check_effective(effective)
+            guard.diagnostic["reason"] = "inventory_query_failed"
             inventory = await asyncio.to_thread(
                 self.client.request,
                 "skills/list",
                 {"cwds": [str(self.root)], "forceReload": True},
                 response_model=SkillsListResponse,
             )
+            guard.diagnostic["reason"] = "inventory_incomplete"
+            enabled = guard.classify(inventory.data)
+            if initial and guard.api_key and enabled:
+                await self._disable(enabled)
+                return await self._verify()
             if not _isolated(inventory.data, self.root):
+                guard.diagnostic["reason"] = "still_enabled"
                 return stage
+            guard.check_profile()
         except Exception as exc:
             return _failure(exc, stage)
+
+    async def _require_isolation(self):
+        problem = await self._verify()
+        if problem:
+            self.ready = False
+            if problem == "timeout":
+                raise TimeoutError
+            raise ValueError("isolation")
 
     async def diagnose(self):
         self.ready = False
@@ -194,6 +253,7 @@ class Codex:
             dict(type="function", name=k, description=t.description, inputSchema=t.inputSchema)
             for k, t in bridge.tools.items()
         ]
+        await self._require_isolation()
         result = await asyncio.to_thread(
             self.client.thread_start,
             dict(
@@ -214,6 +274,10 @@ class Codex:
         self.model = result.model
 
     async def turn(self, prompt):
+        if not self.ready:
+            raise ValueError("isolation")
+        self.current = None
+        await self._require_isolation()
         result = await asyncio.to_thread(
             self.client.turn_start,
             self.thread,
@@ -251,5 +315,6 @@ class Codex:
 
     async def close(self):
         self.ready = False
+        self.isolation = None
         if self.client:
             await asyncio.to_thread(self.client.close)

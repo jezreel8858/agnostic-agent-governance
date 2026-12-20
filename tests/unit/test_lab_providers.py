@@ -7,11 +7,13 @@ import os
 import sys
 import tomllib
 from hashlib import sha256
+from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, Mock
 
 import pytest
 
+from aag.adapters.lab import codex_skills, process
 from aag.adapters.lab.claude import Claude
 from aag.adapters.lab.codex import Codex
 from aag.adapters.lab.copilot import Copilot
@@ -201,17 +203,45 @@ def codex_double(tmp_path, monkeypatch):
     client.model_list.return_value = NS(data=[NS(model="from-catalog", hidden=False)])
     constructor = Mock(return_value=client)
     entry = NS(cwd=str(tmp_path), skills=[], errors=[])
-    state = NS(client=client, constructor=constructor, entry=entry, data=[entry], override={})
-    types = NS(ConfigReadResponse=object, SkillsListResponse=list)
+    state = NS(
+        client=client,
+        constructor=constructor,
+        entry=entry,
+        data=[entry],
+        override={},
+        root=tmp_path,
+    )
+    types = NS(ConfigReadResponse=object, SkillsListResponse=list, SkillsConfigWriteResponse=NS)
+    state.writes = []
 
     def request(method, params, *, response_model):
         if method == "config/read":
-            assert params == {"cwd": str(tmp_path)} and response_model is types.ConfigReadResponse
+            assert params == {"cwd": str(state.root)} and response_model is types.ConfigReadResponse
             options = constructor.call_args.args[0].config_overrides
             config = tomllib.loads("\n".join(options)) | state.override
+            if state.writes:
+                config["skills"]["config"] = [
+                    {"path": path, "enabled": False} for path in state.writes
+                ]
             return NS(config=NS(model_dump=lambda **kwargs: config))
+        if method == "skills/config/write":
+            assert response_model is types.SkillsConfigWriteResponse
+            assert params == {"path": params["path"], "enabled": False}
+            state.writes.append(params["path"])
+            rules = "".join(
+                f"[[skills.config]]\npath = {json.dumps(path)}\nenabled = false\n"
+                for path in state.writes
+            )
+            (Path(os.environ["CODEX_HOME"]) / "config.toml").write_text(rules)
+            return NS(effective_enabled=False)
         assert method == "skills/list" and response_model is types.SkillsListResponse
-        assert params == {"cwds": [str(tmp_path)], "forceReload": True}
+        assert params == {"cwds": [str(state.root)], "forceReload": True}
+        if state.writes:
+            skills = [
+                NS(**(vars(s) | {"enabled": False})) if s.path.root in state.writes else s
+                for s in entry.skills
+            ]
+            return NS(data=[NS(**(vars(entry) | {"skills": skills}))])
         return NS(data=state.data)
 
     client.request.side_effect = request
@@ -304,13 +334,356 @@ def test_codex_read_account_and_ephemeral_thread_without_default_approvals(codex
 MARKER = "fictitious-lab-credential"
 
 
-def test_explicit_login_only_after_isolation(monkeypatch, codex_double, tmp_path, capsys):
+def external_skill(personal, index=0):
+    path = personal / ".agents" / "skills" / f"private-{index}" / "SKILL.md"
+    path.parent.mkdir(parents=True)
+    path.write_text(MARKER)
+    return NS(
+        scope=NS(value="user"),
+        plugin_id=None,
+        path=NS(root=str(path)),
+        enabled=True,
+        name=f"private-{index}",
+        description=MARKER,
+    )
+
+
+@pytest.fixture
+def private_sdk(codex_double, tmp_path, monkeypatch):
+    state = codex_double
+    state.personal = tmp_path / "personal"
+    state.root = tmp_path / "job" / "lab"
+    state.root.mkdir(parents=True)
+    state.entry.cwd = str(state.root)
+    monkeypatch.chdir(state.root)
+    monkeypatch.setenv("HOME", str(state.root))
+    monkeypatch.setenv("USERPROFILE", str(state.root))
+    monkeypatch.setattr(codex_skills, "user_home", lambda: state.personal)
+    env, state.proof = process.private_codex_profile(state.root)
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
     monkeypatch.setenv("CODEX_API_KEY", MARKER)
-    client = codex_double.client
+    state.job = dict(group="doctor", provider="codex", private_profile=state.proof)
+    state.agent = Codex(state.root, private_profile=state.proof)
+    return state
+
+
+@pytest.mark.parametrize("count", [1, 5, 9])
+def test_private_user_skills_disabled_before_login(private_sdk, count):
+    state = private_sdk
+    state.entry.skills = [external_skill(state.personal, i) for i in range(count)]
+    state.client.account_read.return_value = NS(account=NS(root=NS(type="apiKey")))
+    result = asyncio.run(state.agent.diagnose())
+    assert result.problem is None
+    assert state.writes == [s.path.root for s in state.entry.skills]
+    assert all(Path(path).read_text() == MARKER for path in state.writes)
+    state.client.account_login_start.assert_called_once()
+
+
+def blocked(state, reason, *, problem="skills_not_isolated"):
+    result = asyncio.run(lab_worker.sdk(state.root, state.job))
+    assert result["problem"] == problem
+    assert result["diagnostic"]["reason"] == reason
+    for call in ("account_login_start", "account_read", "model_list", "thread_start", "turn_start"):
+        getattr(state.client, call).assert_not_called()
+    state.client.close.assert_called_once()
+    for value in (MARKER, "private-", str(state.personal), "SKILL.md", "config.toml"):
+        assert value not in json.dumps(result)
+    return result["diagnostic"]
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "repo",
+        "admin",
+        "system",
+        "unknown",
+        "plugin",
+        "relative",
+        "parent",
+        "sibling",
+        "internal",
+        "wrong_file",
+        "alias",
+        "hard_link",
+        "duplicate",
+        "missing",
+    ],
+)
+def test_entire_inventory_checked_before_any_write(private_sdk, source):
+    state = private_sdk
+    good, other = (external_skill(state.personal, n) for n in (0, 1))
+    state.entry.skills = [good, other]
+    document = Path(other.path.root)
+    error = "origin_denied"
+    if source in ("repo", "admin", "system", "unknown"):
+        other.scope.value = source if source != "unknown" else MARKER
+    elif source == "plugin":
+        other.plugin_id = MARKER
+    elif source == "relative":
+        other.path.root = str(document.relative_to(state.personal))
+    elif source == "parent":
+        other.path.root = str(document.parent / ".." / document.parent.name / document.name)
+    elif source == "sibling":
+        sibling = document.parents[2] / "skills-other" / "private"
+        sibling.mkdir(parents=True)
+        other.path.root = str(document.rename(sibling / document.name))
+    elif source == "internal":
+        state.personal = state.root
+        state.entry.skills = [external_skill(state.root)]
+    elif source == "wrong_file":
+        other.path.root = str(document.rename(document.with_name("instructions.md")))
+    elif source == "alias":
+        alias = document.parents[1] / "alias"
+        if os.name == "nt":
+            import _winapi
+
+            _winapi.CreateJunction(str(document.parent), str(alias))
+        else:
+            alias.symlink_to(document.parent, target_is_directory=True)
+        other.path.root = str(alias / document.name)
+    elif source == "hard_link":
+        document.with_name("alias").hardlink_to(document)
+    elif source == "duplicate":
+        other.path.root = good.path.root
+        error = "inventory_incomplete"
+    elif source == "missing":
+        del other.path
+        error = "inventory_incomplete"
+    blocked(state, error)
+    assert not state.writes
+
+
+@pytest.mark.parametrize(
+    "failure", ["no_proof", "external", "replaced", "existing", "late", "chatgpt"]
+)
+def test_never_write_to_unproven_or_inherited_profiles(private_sdk, monkeypatch, failure):
+    state = private_sdk
+    state.entry.skills = [external_skill(state.personal)]
+    home = state.root / ".codex"
+    config = home / "config.toml"
+    if failure == "no_proof":
+        del state.job["private_profile"]
+    elif failure == "external":
+        monkeypatch.setenv("CODEX_HOME", str(state.personal))
+    elif failure == "replaced":
+        home.rename(home.with_name("original"))
+        home.mkdir()
+    elif failure == "existing":
+        config.write_text(MARKER)
+    elif failure == "late":
+        state.client.initialize.side_effect = lambda: config.write_text(MARKER)
+    elif failure == "chatgpt":
+        monkeypatch.delenv("CODEX_API_KEY")
+        monkeypatch.setenv("CODEX_HOME", str(state.personal))
+    if failure in ("no_proof", "external", "replaced", "existing"):
+        result = asyncio.run(lab_worker.sdk(state.root, state.job))
+        assert result["problem"] == "skills_not_isolated"
+        assert result["diagnostic"]["reason"] == "profile_unverified"
+        state.constructor.assert_not_called()
+    else:
+        blocked(state, "still_enabled" if failure == "chatgpt" else "profile_unverified")
+    assert not state.writes and not (state.personal / "config.toml").exists()
+    if failure in ("existing", "late"):
+        assert config.read_text() == MARKER
+
+
+@pytest.mark.parametrize(
+    "fault,reason",
+    [
+        ("query", "inventory_query_failed"),
+        ("partial", "disable_failed"),
+        ("positive", "disable_unconfirmed"),
+        ("missing", "disable_unconfirmed"),
+        ("persisted", "disable_unconfirmed"),
+        ("extra_setting", "disable_unconfirmed"),
+        ("effective", "disable_unconfirmed"),
+        ("enabled", "still_enabled"),
+        ("additional", "inventory_changed"),
+        ("absent", "inventory_changed"),
+        ("renamed", "inventory_changed"),
+        ("changed_file", "inventory_changed"),
+        ("errors", "discovery_error"),
+        ("cwd", "cwd_mismatch"),
+    ],
+)
+def test_failed_transition_never_logs_in_or_retries(private_sdk, fault, reason, capsys):
+    state = private_sdk
+    state.entry.skills = [external_skill(state.personal, n) for n in range(2)]
+    config = state.root / ".codex" / "config.toml"
+    original = state.client.request.side_effect
+
+    def request(method, *args, **kwargs):
+        if method == "skills/list" and fault == "query":
+            raise RuntimeError(MARKER)
+        if method == "skills/config/write" and fault == "partial" and state.writes:
+            raise RuntimeError(MARKER)
+        result = original(method, *args, **kwargs)
+        if method == "skills/config/write":
+            if fault == "positive":
+                result.effective_enabled = True
+            if fault == "missing":
+                del result.effective_enabled
+            if fault == "persisted":
+                config.write_text("[[skills.config]]\nenabled = true\n")
+            if fault == "extra_setting":
+                with config.open("a") as stream:
+                    stream.write(f'[features]\nshell_tool = true\nsecret = "{MARKER}"\n')
+        if method == "config/read" and state.writes and fault == "effective":
+            result.config.model_dump()["skills"]["config"].pop()
+        if method == "skills/list" and state.writes:
+            entry = result.data[0]
+            if fault == "enabled":
+                entry.skills[-1].enabled = True
+            elif fault == "additional":
+                entry.skills.append(external_skill(state.personal, 2))
+            elif fault == "absent":
+                entry.skills.pop()
+            elif fault == "renamed":
+                entry.skills[0].name += "-changed"
+            elif fault == "changed_file":
+                Path(entry.skills[0].path.root).write_text("different")
+            elif fault == "errors":
+                entry.errors = [MARKER]
+            elif fault == "cwd":
+                entry.cwd = str(state.personal)
+        return result
+
+    state.client.request.side_effect = request
+    state.client.close.side_effect = RuntimeError(MARKER)
+    report = blocked(state, reason)
+    assert not any(capsys.readouterr())
+    assert len(state.writes) == len(set(state.writes))
+    if fault == "partial":
+        assert report["disabled"] == len(state.writes) == 1
+    elif fault == "enabled":
+        assert report["remaining"] == 1 and len(state.writes) == 2
+    elif fault == "errors":
+        assert report["errors"] == 1
+
+
+@pytest.mark.parametrize("change", ["document", "home", "deadline"])
+def test_recheck_before_next_write(private_sdk, change):
+    state = private_sdk
+    state.entry.skills = [external_skill(state.personal, n) for n in range(2)]
+    original = state.client.request.side_effect
+
+    def request(method, *args, **kwargs):
+        result = original(method, *args, **kwargs)
+        if method == "skills/config/write" and len(state.writes) == 1:
+            if change == "document":
+                Path(state.entry.skills[1].path.root).write_text("replaced")
+            elif change == "home":
+                home = state.root / ".codex"
+                home.rename(home.with_name("previous"))
+                home.mkdir()
+            else:
+                state.proof["deadline"] = 0
+        return result
+
+    state.client.request.side_effect = request
+    result = asyncio.run(lab_worker.sdk(state.root, state.job))
+    assert result["problem"] == ("timeout" if change == "deadline" else "skills_not_isolated")
+    assert len(state.writes) == 1
+    state.client.account_login_start.assert_not_called()
+    state.client.close.assert_called_once()
+
+
+@pytest.mark.parametrize("signal", ["interrupted", "cancelled", "timeout"])
+def test_stop_during_disable_preserves_primary_and_close_failure(private_sdk, signal):
+    state = private_sdk
+    state.entry.skills = [external_skill(state.personal, n) for n in range(3)]
+    state.job["group"] = "sdk"
+    original = state.client.request.side_effect
+
+    def request(method, *args, **kwargs):
+        if method == "skills/config/write" and state.writes:
+            if signal == "timeout":
+                raise TimeoutError(MARKER)
+            raise asyncio.CancelledError(signal)
+        return original(method, *args, **kwargs)
+
+    state.client.request.side_effect = request
+    state.client.close.side_effect = RuntimeError(MARKER)
+    state.job.update(
+        account="fixture",
+        billing="apiKey",
+        model="auto",
+        authorized=True,
+        limits=DEFAULTS,
+        spent={},
+    )
+    result = asyncio.run(lab_worker.sdk(state.root, state.job))
+    assert result["problem"] == signal and result["close_failed"]
+    assert MARKER not in json.dumps(result) and len(state.writes) == 1
+    state.client.account_login_start.assert_not_called()
+    state.client.thread_start.assert_not_called()
+    state.client.close.assert_called_once()
+
+
+@pytest.mark.parametrize("stage", ["thread", "turn", "next_turn"])
+@pytest.mark.parametrize("drift", ["new_skill", "setting", "rules", "replacement"])
+def test_approved_inventory_is_rechecked_without_repair(private_sdk, stage, drift):
+    state = private_sdk
+    agent, client = state.agent, state.client
+    state.entry.skills = [external_skill(state.personal)]
+    client.account_read.return_value = NS(account=NS(root=NS(type="apiKey")))
+    client.thread_start.return_value = NS(
+        thread=NS(id="thread"),
+        model="from-catalog",
+        model_provider="openai",
+        instruction_sources=[],
+    )
+    client.turn_start.return_value = NS(turn=NS(id="turn"))
+    client.next_notification.return_value = NS(
+        method="turn/completed", payload=NS(turn=NS(id="turn", status=NS(value="completed")))
+    )
+    channel = bridge()
+
+    async def check():
+        assert (await agent.diagnose()).authenticated
+        if stage != "thread":
+            await agent.open(channel, "from-catalog", None, DEFAULTS)
+        if stage == "next_turn":
+            await agent.turn("one")
+        config = state.root / ".codex" / "config.toml"
+        if drift == "new_skill":
+            state.entry.skills.append(external_skill(state.personal, 1))
+        elif drift == "setting":
+            state.override["web_search"] = "live"
+        elif drift == "rules":
+            with config.open("a") as stream:
+                stream.write("\n# changed\n")
+        else:
+            original = config.rename(config.with_name("original"))
+            config.write_bytes(original.read_bytes())
+        if stage == "thread":
+            with pytest.raises(ValueError, match="^isolation$"):
+                await agent.open(channel, "from-catalog", None, DEFAULTS)
+            client.thread_start.assert_not_called()
+        else:
+            result = await lab_worker._turn(
+                agent, channel, lab_worker.cases["H02-AUTO"], "from-catalog"
+            )
+            assert (result["verdict"], result["reason"]) == ("FAIL", "isolation")
+            assert result["tokens"] is None and MARKER not in json.dumps(result)
+        assert not agent.ready
+        await agent.close()
+
+    asyncio.run(check())
+    assert client.turn_start.call_count == int(stage == "next_turn")
+    assert len(state.writes) == 1
+
+
+def test_explicit_login_only_after_isolation(private_sdk, capsys):
+    client = private_sdk.client
     client.start.side_effect = lambda: "CODEX_API_KEY" not in os.environ or pytest.fail("inherited")
     client.account_read.return_value = NS(account=NS(root=NS(type="apiKey")))
-    codex_double.entry.skills = [NS(enabled=False)]
-    result = asyncio.run(lab_worker.sdk(tmp_path, dict(group="doctor", provider="codex")))
+    skill = external_skill(private_sdk.personal)
+    skill.enabled = False
+    private_sdk.entry.skills = [skill]
+    result = asyncio.run(lab_worker.sdk(private_sdk.root, private_sdk.job))
     assert result["account"] == "key-" + sha256(MARKER.encode()).hexdigest()[:12]
     assert result["billing"] == "apiKey" and result["source"] == "app-server"
     assert result["authenticated"] and not result["problem"]
@@ -326,11 +699,11 @@ def test_explicit_login_only_after_isolation(monkeypatch, codex_double, tmp_path
     ]
     client.account_login_start.assert_called_once_with({"type": "apiKey", "apiKey": MARKER})
     client.account_read.assert_called_once_with({"refreshToken": False})
-    config = codex_double.constructor.call_args.args[0]
+    config = private_sdk.constructor.call_args.args[0]
     assert "features.skills" not in str(config)
     assert 'cli_auth_credentials_store="ephemeral"' in config.config_overrides
     assert MARKER not in str((result, config, capsys.readouterr()))
-    assert not any(tmp_path.iterdir())
+    assert not any((private_sdk.root / ".codex").iterdir())
 
 
 @pytest.mark.parametrize(
@@ -348,11 +721,8 @@ def test_explicit_login_only_after_isolation(monkeypatch, codex_double, tmp_path
         ("unknown_enabled", "skills_not_isolated"),
     ],
 )
-def test_unproven_isolation_never_authenticates(
-    monkeypatch, codex_double, tmp_path, change, reason
-):
-    monkeypatch.setenv("CODEX_API_KEY", MARKER)
-    state = codex_double
+def test_unproven_isolation_never_authenticates(private_sdk, change, reason):
+    state = private_sdk
     if change in ("file", "missing_store"):
         state.override["cli_auth_credentials_store"] = "file" if change == "file" else None
     elif change == "shell":
@@ -362,7 +732,7 @@ def test_unproven_isolation_never_authenticates(
     elif change == "error":
         state.entry.errors = [MARKER]
     elif change == "wrong_cwd":
-        state.entry.cwd = str(tmp_path.parent)
+        state.entry.cwd = str(state.root.parent)
     elif change == "missing":
         state.data = []
     elif change == "duplicate":
@@ -371,7 +741,7 @@ def test_unproven_isolation_never_authenticates(
         del state.entry.errors
     else:
         state.entry.skills = [NS(description=MARKER)]
-    agent = Codex(tmp_path)
+    agent = state.agent
     result = asyncio.run(agent.diagnose())
     assert result.problem == reason and not result.authenticated and MARKER not in str(result)
     with pytest.raises(ValueError):
@@ -391,10 +761,10 @@ def test_unproven_isolation_never_authenticates(
         ("chatgpt", "unauthenticated"),
     ],
 )
-def test_codex_identity_no_fallback(monkeypatch, tmp_path, codex_double, failure, reason):
-    client = codex_double.client
-    if failure != "chatgpt":
-        monkeypatch.setenv("CODEX_API_KEY", MARKER)
+def test_codex_identity_no_fallback(monkeypatch, private_sdk, failure, reason):
+    client = private_sdk.client
+    if failure == "chatgpt":
+        monkeypatch.delenv("CODEX_API_KEY")
     if failure == "login":
         client.account_login_start.side_effect = RuntimeError(MARKER)
     elif failure == "mode":
@@ -404,7 +774,7 @@ def test_codex_identity_no_fallback(monkeypatch, tmp_path, codex_double, failure
     elif failure == "catalog":
         client.account_read.return_value = NS(account=NS(root=NS(type="apiKey")))
         client.model_list.side_effect = RuntimeError(MARKER)
-    result = asyncio.run(lab_worker.sdk(tmp_path, dict(group="doctor", provider="codex")))
+    result = asyncio.run(lab_worker.sdk(private_sdk.root, private_sdk.job))
     assert result["problem"] == reason and MARKER not in str(result)
     if failure in ("login", "mode"):
         client.account_read.assert_not_called()
@@ -429,12 +799,11 @@ def test_codex_identity_no_fallback(monkeypatch, tmp_path, codex_double, failure
         (TimeoutError(MARKER), "timeout"),
     ],
 )
-def test_worker_retains_safe_primary_reason(monkeypatch, capsys, codex_double, exc, reason):
-    monkeypatch.setenv("CODEX_API_KEY", MARKER)
-    client = codex_double.client
+def test_worker_retains_safe_primary_reason(monkeypatch, capsys, private_sdk, exc, reason):
+    client = private_sdk.client
     client.initialize.side_effect = exc
     client.close.side_effect = RuntimeError(MARKER)
-    monkeypatch.setattr(sys, "stdin", io.StringIO('{"group":"doctor","provider":"codex"}'))
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(private_sdk.job)))
     lab_worker.main()
     captured = capsys.readouterr()
     assert json.loads(captured.out)["problem"] == reason

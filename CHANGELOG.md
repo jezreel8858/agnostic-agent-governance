@@ -5,6 +5,12 @@ de versão não implica publicação automática em um registry.
 
 ## 0.4.0 — Candidata para homologação, ainda não publicada
 
+- #48 · O Lab desabilita skills pessoais elegíveis do Codex 0.179.0
+  exclusivamente no perfil descartável de API. Verifica as regras e o
+  inventário antes do login, da thread e de cada turno. A
+  [prova no Windows](docs/how-to/lab-windows.md#codex-no-windows) permite
+  conferir a descoberta real sem credencial ou inferência. O SDK ainda pode
+  ler as skills na descoberta. A homologação comercial permanece pendente.
 - #48 · O Lab cria um perfil descartável separado dos temporários para a API
   do Codex 0.179.0, verifica configuração e inventário de skills e exige
   armazenamento em memória antes do login explícito. O diagnóstico preserva

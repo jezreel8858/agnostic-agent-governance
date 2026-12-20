@@ -144,19 +144,19 @@ def environment(root, provider):
             env[k] = os.environ[k]
     if provider == "codex":
         if "CODEX_API_KEY" in env:
-            env.update(private_codex_profile(root))
+            env.pop("CODEX_HOME", None)
         else:
             env.setdefault("CODEX_HOME", str(Path.home() / ".codex"))
     return env
 
 
-def private_codex_profile(root):
-    """Create both siblings exclusively, before any SDK code runs."""
+def private_codex_profile(root, seconds=60):
+    """Return the private environment and independent physical IDs for worker stdin."""
     private_path(root)
     home, temporary = root / ".codex", root / "tmp"
-    if not root.is_dir():
+    if not root.is_dir() or root.name != "lab":
         raise ValueError("profile_preparation_failed")
-    identities = {root: fingerprint(root)}
+    identities = {root.parent: fingerprint(root.parent), root: fingerprint(root)}
     for path in (home, temporary):
         if fingerprint(root) != identities[root]:
             raise ValueError("profile_preparation_failed")
@@ -167,7 +167,16 @@ def private_codex_profile(root):
             raise ValueError("profile_preparation_failed")
     if any(home.iterdir()) or any(temporary.iterdir()) or home.samefile(temporary):
         raise ValueError("profile_preparation_failed")
-    return {"CODEX_HOME": str(home), **dict.fromkeys(("TEMP", "TMP", "TMPDIR"), str(temporary))}
+    env = {"CODEX_HOME": str(home), **dict.fromkeys(("TEMP", "TMP", "TMPDIR"), str(temporary))}
+    return env, {"directories": list(identities.values()), "deadline": time.monotonic() + seconds}
+
+
+def verify_codex_profile(root, profile):
+    paths = (root.parent, root, root / ".codex", root / "tmp")
+    if root.name != "lab" or not profile or any(not path.is_dir() for path in paths):
+        raise ValueError("profile_preparation_failed")
+    if [fingerprint(path) for path in paths] != profile["directories"]:
+        raise ValueError("profile_preparation_failed")
 
 
 def _isolated_profile(home):
@@ -248,6 +257,9 @@ def worker(root, job, seconds, cancelled):
         return {"problem": "cancelled"}
     try:
         env = environment(root, job["provider"])
+        if job["provider"] == "codex" and "CODEX_API_KEY" in env:
+            profile, job["private_profile"] = private_codex_profile(root, seconds)
+            env.update(profile)
     except (OSError, GovernanceError, ValueError, RuntimeError):
         if job["provider"] != "codex":
             raise
@@ -317,10 +329,14 @@ def run(store, identifier, job, seconds):
     target.mkdir(mode=0o700)
     identity = store.start(identifier, target)
     root = target / "lab"
+    job = job.copy()
+    lab_identity = None
     result = None
     try:
         try:
             root.mkdir(mode=0o700)
+            if job["provider"] == "codex":
+                lab_identity = fingerprint(root)
         except OSError:
             if job["provider"] != "codex":
                 raise
@@ -344,12 +360,19 @@ def run(store, identifier, job, seconds):
         if store.stop(identifier):
             result = {"problem": "cancelled"}
             return result
+        if lab_identity and (fingerprint(target) != identity or fingerprint(root) != lab_identity):
+            result = {"problem": "profile_preparation_failed"}
+            return result
         result = worker(root, job, seconds, lambda: store.stop(identifier))
         if result.get("probed"):
             (target / "ready").touch(exist_ok=False)
         return result
     finally:
         try:
+            if lab_identity and fingerprint(root) != lab_identity:
+                raise ValueError("identity_changed")
+            if "private_profile" in job:
+                verify_codex_profile(root, job["private_profile"])
             store.finish(identifier, target, identity, discard=job["provider"] != "product")
         except (GovernanceError, OSError, ValueError):
             if not result or not (

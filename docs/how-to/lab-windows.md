@@ -153,6 +153,23 @@ Para a [prova sem credenciais](../reference/lab-evidence.md#compatibilidade-do-c
 use uma venv de teste separada. O diagnóstico com provedor consulta uma conta
 e pertence à etapa posterior. Preserve as evidências e o perfil pessoal.
 
+Para repetir C01-R2-D1 em um Windows pessoal, instale a revisão em teste com
+`[lab-codex,dev]` na nova venv. Na raiz dessa revisão, use o Python da venv
+sem definir chaves. Execute somente o cenário nativo neste perfil.
+
+```console
+python -m pytest -q -s tests/integration/lab_codex_compatibility.py::test_windows_user_profile
+```
+
+O teste usa a pasta real que o Windows devolve por `SHGetKnownFolderPath`
+com `FOLDERID_Profile`. Mesmo com `HOME` e `USERPROFILE` privados, o SDK
+pode descobrir e ler documentos em `.agents\skills`. A prova preserva o
+inventário original e não cria fixtures no perfil pessoal. Confira os totais
+de descoberta e habilitação. Se houver skills elegíveis, a segunda leitura
+deve manter o total descoberto, com zero habilitadas e zero erros. Confira
+`close OK` e `discard OK`. As preferências transitórias ficam exclusivamente
+na área descartável. Um bloqueio requer investigação sem alterar as skills.
+
 Na modalidade de API, deixe o Lab criar `lab\.codex` e `lab\tmp` a cada
 job. Não prepare as pastas à mão, não use junções e não altere as variáveis
 globais do Windows. A separação evita o aviso de aliases quando o perfil
