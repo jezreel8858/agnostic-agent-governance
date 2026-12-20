@@ -9,9 +9,12 @@ das campanhas em `application/lab.py`. A composição em `application/service.py
 seleciona os adaptadores de `adapters/lab/`. Os comandos, provas instaladas e
 pilotos ficam em `interfaces/lab*.py`. Os recursos de `packs/lab/` são dados.
 Consulte a [rastreabilidade por feature](../reference/lab-evidence.md).
-O [CI](../../.github/workflows/ci.yml) usa
-[`scripts/lab_candidate.py`](../../scripts/lab_candidate.py) para conferir
-o hash do wheel instalado e gerar os metadados externos de homologação.
+No [CI](../../.github/workflows/ci.yml), `scripts/ci_tests.py` mede o pytest e
+particiona o Windows. `scripts/ci_metrics.py` confere os jobs da tentativa e
+`scripts/ci.py` verifica as seleções e os wheels. Só então
+[`scripts/lab_candidate.py`](../../scripts/lab_candidate.py) confere o hash
+instalado e gera os metadados de homologação.
+Consulte o [guia do CI](../how-to/ci.md) para diagnosticar uma falha.
 
 ## Critério de organização
 
