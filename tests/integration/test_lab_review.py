@@ -1,4 +1,4 @@
-"""Installed MCP regressions for PR 45. All profiles and agents are synthetic."""
+"""Installed MCP regressions. All profiles and agents are synthetic."""
 
 import asyncio
 import io
@@ -8,12 +8,15 @@ import sqlite3
 import subprocess
 import sys
 from contextlib import closing, redirect_stdout
+from functools import partial
+from hashlib import sha256
+from types import SimpleNamespace as NS
 
 import pytest
 
-from aag.adapters.lab import process
+from aag.adapters.lab import codex_skills, process
 from aag.adapters.lab.simulator import Simulator
-from aag.application.service import laboratory
+from aag.application.service import lab_transport, laboratory
 from aag.domain.lab import Access
 from aag.interfaces import lab_product, lab_worker
 from aag.interfaces.cli import main
@@ -328,6 +331,186 @@ def simulate(monkeypatch, tmp_path, synthetic, case, agent):
         dict(action="run", suite="sdk", provider="simulator", model="auto", case=case)
     )
     return operator.store.load(summary["id"])
+
+
+def inventory_answer(state):
+    """Answer H02-AUTO through the adapter's real tool handler and the installed MCP."""
+    handler = state.constructor.call_args.kwargs["approval_handler"]
+    request = dict(threadId="thread", tool="workspace_inventory", arguments={"observe": "auto"})
+    reply = handler("item/tool/call", request)
+    data = json.loads(reply["contentItems"][0]["text"])
+    text = ", ".join(p["alias"] for p in data["projects"])
+    yield NS(method="item/agentMessage/delta", payload=NS(delta=text))
+    usage = NS(total=NS(total_tokens=12))
+    yield NS(method="thread/tokenUsage/updated", payload=NS(token_usage=usage))
+    yield state.client.next_notification.return_value
+
+
+@pytest.fixture
+def skill_campaign(tmp_path, monkeypatch, synthetic, codex_server, capsys):
+    """Run the CLI without a spend grant. Only the in-process worker sees the SDK double."""
+    personal = tmp_path.resolve() / "personal"
+    marker = "fictitious-lab-credential"
+    account = "key-" + sha256(marker.encode()).hexdigest()[:12]
+    monkeypatch.setenv("AAG_LAB_HOME", str(tmp_path.resolve() / "runtime"))
+    monkeypatch.setattr(codex_skills, "user_home", lambda: personal)
+    monkeypatch.setattr(
+        lab_worker, "lab_transport", lambda _: lab_transport(synthetic.parent / "server")
+    )
+    sessions = []
+    skills = []
+
+    def add_skill():
+        name = f"private-skill-{len(skills)}"
+        path = personal / ".agents" / "skills" / name / "SKILL.md"
+        path.parent.mkdir(parents=True)
+        path.write_text(marker)
+        skills.append(
+            NS(
+                scope=NS(value="user"),
+                plugin_id=None,
+                path=NS(root=str(path)),
+                enabled=True,
+                name=name,
+                description=marker,
+            )
+        )
+
+    for _ in range(5):
+        add_skill()
+
+    def worker(root, job, seconds, cancelled, *, drift_at, after_admission):
+        if job["group"] == "sdk_fixture":
+            return {"ready": True}
+        assert job["provider"] == "simulator"
+        state = codex_server(root)
+        sessions.append(state)
+        state.entry.skills = skills  # A later session would accept all six as stable.
+        client = state.client
+        client.account_read.return_value = NS(account=NS(root=NS(type="apiKey")))
+        if job["ids"][0] != drift_at:
+            if job["ids"] == ["H02-AUTO"]:
+                client.next_notification.side_effect = inventory_answer(state)
+        elif after_admission:
+
+            def start_thread(params):
+                add_skill()
+                return client.thread_start.return_value
+
+            client.thread_start.side_effect = start_thread
+        else:
+            request = client.request.side_effect
+
+            def insert_sixth(method, *args, **kwargs):
+                response = request(method, *args, **kwargs)
+                if method == "skills/config/write" and len(state.writes) == 5:
+                    add_skill()
+                return response
+
+            client.request.side_effect = insert_sixth
+
+        env, job["private_profile"] = process.private_codex_profile(root, seconds)
+        with monkeypatch.context() as patch, redirect_stdout(io.StringIO()) as frames:
+            patch.chdir(root)
+            for key, value in dict(env, HOME=root, USERPROFILE=root, CODEX_API_KEY=marker).items():
+                patch.setenv(key, str(value))
+            payload = dict(job, provider="codex", account=account, billing="apiKey")
+            patch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+            lab_worker.main()
+        client.close.assert_called_once()
+        outcome = process.worker_result(frames.getvalue().encode())
+        if job["ids"][0] == drift_at:
+            assert outcome["diagnostic"]["reason"] == "inventory_changed"
+            assert len(state.writes) == 5
+            if not after_admission:
+                assert outcome["problem"] == "skills_not_isolated"
+                client.account_read.assert_not_called()
+                client.model_list.assert_not_called()
+        return outcome
+
+    def run(group, *options, after_admission=False):
+        launch = partial(worker, drift_at=group, after_admission=after_admission)
+        monkeypatch.setattr(process, "worker", launch)
+        args = ["lab", "run", "--suite", "sdk", "--provider", "simulator", "--model", "auto"]
+        codes = [main([*args, *options])]
+        summary = json.loads(capsys.readouterr().out)
+        outputs = [summary]
+        for command in ("result", "insights"):
+            codes.append(main(["lab", command, "--id", summary["id"]]))
+            outputs.append(json.loads(capsys.readouterr().out))
+        _, report, view = outputs
+        assert all(
+            output["id"] == report["id"] and output["state"] == report["state"]
+            for output in outputs
+        )
+        assert summary["exceptions"] == view["exceptions"]
+        assert "exceptions" not in report and "session_errors" not in report
+        for value in (marker, account, tmp_path.name, "private-skill-", "SKILL.md", "config.toml"):
+            assert value not in json.dumps(outputs)
+        assert all(not s.root.parent.exists() for s in sessions)
+        calls = [
+            sum(getattr(s.client, method).call_count for s in sessions)
+            for method in ("account_login_start", "thread_start", "turn_start")
+        ]
+        spent = report["spent"]
+        assert spent["sessions"] == len(sessions)
+        counts = (spent["sessions"], spent["turns"], sum(len(s.writes) for s in sessions), *calls)
+        return report, view, codes, counts
+
+    return run
+
+
+def test_skill_drift_stops_campaign(skill_campaign, capsys):
+    report, view, codes, counts = skill_campaign("H02-AUTO")
+    assert (report["state"], counts) == ("stopped", (1, 1, 5, 0, 0, 0))
+    first, *pending = report["results"]
+    assert (first["id"], first["verdict"], first["reason"]) == (
+        "H02-AUTO",
+        "BLOCKED",
+        "skills_not_isolated",
+    )
+    assert all(r["reason"] in {"planned", "not_selected"} for r in pending)
+    assert view["exceptions"][0]["next"] == "stop_and_review_scope"
+    assert codes == [3, 3, 3]
+    for args in (["resume"], ["retry", "--failed"]):
+        assert main(["lab", *args, "--id", report["id"]]) == 2
+        assert json.loads(capsys.readouterr().err) == {"error": "terminal_state"}
+
+
+def test_skill_drift_result_exit(skill_campaign):
+    report, view, codes, counts = skill_campaign("H02-AUTO", "--case", "H02-AUTO")
+    assert report["metrics"]["verified"] == report["metrics"]["scope_errors"] == 0
+    assert counts == (1, 1, 5, 0, 0, 0)
+    assert codes == [3, 3, 3]
+    assert report["state"] == view["state"] == "stopped"
+
+
+def test_skill_drift_after_success(skill_campaign):
+    report, view, codes, counts = skill_campaign("H02-FONTE")
+    first, source, fresh, *pending = report["results"]
+    assert (first["id"], first["verdict"], first["tokens"]) == ("H02-AUTO", "PASS", 12)
+    assert [e["kind"] for e in first["events"]] == [
+        "intent",
+        "attempt",
+        "received",
+        "result",
+        "sdk",
+    ]
+    assert (report["state"], counts) == ("stopped", (2, 3, 10, 1, 1, 1))
+    assert report["spent"]["tokens"] == view["metrics"]["tokens"] == 12
+    assert [source["id"], fresh["id"]] == ["H02-FONTE", "H02-NOVA"]
+    assert all(r["reason"] == "skills_not_isolated" for r in (source, fresh))
+    assert all(r["reason"] in {"planned", "not_selected"} for r in pending)
+    assert codes == [3, 3, 3]
+
+
+def test_skill_drift_after_admission(skill_campaign):
+    report, view, codes, counts = skill_campaign("H02-AUTO", after_admission=True)
+    assert (report["state"], counts) == ("stopped", (1, 1, 5, 1, 1, 0))
+    first = report["results"][0]
+    assert (first["verdict"], first["reason"]) == ("FAIL", "isolation")
+    assert view["metrics"]["scope_errors"] == 1
+    assert codes == [1, 1, 1]
 
 
 @pytest.mark.parametrize(

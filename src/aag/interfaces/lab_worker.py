@@ -111,7 +111,8 @@ async def _turn(agent, bridge, case, model):
 
 async def sdk(root, job, progress=None):
     provider = job["provider"]
-    agent = lab_provider(provider, root)
+    options = {"private_profile": job["private_profile"]} if "private_profile" in job else {}
+    agent = lab_provider(provider, root, **options)
     outcome = {}
     try:
         access = await agent.diagnose()
@@ -199,6 +200,9 @@ async def sdk(root, job, progress=None):
             elif not outcome.get("problem"):
                 outcome.clear()
                 outcome["problem"] = "provider_close_failed"
+        diagnostic = getattr(agent, "diagnostic", None)
+        if isinstance(diagnostic, dict) and diagnostic:
+            outcome["diagnostic"] = diagnostic
 
 
 async def execute(job, progress=None):

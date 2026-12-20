@@ -132,12 +132,25 @@ de identidade e verifica que os arquivos ficam intactos. Os
 [códigos operacionais](../how-to/lab.md#encerramento-de-uma-sessão-sdk)
 permanecem consultáveis por `result` e `insights`.
 
+As [regressões de isolamento do PR #51](../../tests/integration/test_lab_review.py)
+usam a CLI, o coordenador, o worker e o adaptador Codex com SDK simulado.
+O servidor introduz a sexta skill após a quinta escrita, antes da releitura.
+Uma sessão posterior encontraria as seis entradas estáveis. O fechamento e
+o descarte devem ter êxito em todos os cenários.
+
+| Momento da mudança | Evidência esperada em `stopped` | Saídas de `run`, `result` e `insights` para o mesmo ID |
+| --- | --- | --- |
+| H02-AUTO, antes do login | `BLOCKED` com `skills_not_isolated`, uma sessão e um turno reservados, cinco escritas, zero logins, threads ou chamadas de turno. Os próximos grupos ficam pendentes. | 3 / 3 / 3, inclusive no caso isolado com zero verificados |
+| H02-FONTE, após H02-AUTO aprovado | Duas sessões e três turnos reservados. O primeiro caso conserva os eventos e os 12 tokens simulados. H02-FONTE e H02-NOVA ficam bloqueados. | 3 / 3 / 3 |
+| H02-AUTO, após abrir a thread | `FAIL` com `isolation` e nenhuma chamada de turno. | 1 / 1 / 1 |
+
 ## Compatibilidade do Codex sem credenciais
 
-A [regressão de C02-D1 e C02-D2](../../tests/integration/lab_codex_compatibility.py)
+A [regressão de C02-D1, C02-D2 e C01-R2-D1](../../tests/integration/lab_codex_compatibility.py)
 usa a preparação e o adaptador do produto em um subprocesso isolado, com prazo
-de 60 segundos. Para reproduzir em uma venv descartável, na raiz da revisão
-a testar, sem configurar chaves, execute
+de 60 segundos. Em uma conta de teste limpa, use uma venv descartável na
+revisão a testar e execute sem configurar chaves. Em um Windows pessoal com
+skills, siga a [prova nativa](../how-to/lab-windows.md#codex-no-windows).
 
 ```console
 python -m pip install ".[lab-codex,dev]"
@@ -151,12 +164,33 @@ Confira no mesmo SHA as versões 0.179.0 do SDK, pacote do executável e
 CLI resolvida, o início do servidor, `initialize`, `config/read`,
 `skills/list`, fechamento e descarte do job.
 
+- No cenário limpo, o servidor não recebe escrita e o perfil do SDK termina
+  sem `config.toml`. A conferência de `--version` usa outra pasta descartável.
+- No cenário sintético, apenas o teste registra uma raiz temporária externa
+  com `skills/extraRoots/set` e controla a resolução do perfil. Confere cinco
+  skills habilitadas, cinco desativações por caminho, cinco presentes e zero
+  habilitadas na releitura. Uma sexta skill habilitada deve bloquear a próxima
+  operação sem nova escrita. O teste compara identidades e hashes da origem
+  antes de remover a fixture e confere o descarte do job pelo `Store`.
+- No Windows, a prova nativa usa o resolvedor e o inventário reais, sem
+  presumir a quantidade de skills. A origem é verificada por metadados e
+  identidade física. Somente os arquivos sintéticos recebem leitura para hash.
+  Em todos os cenários, o perfil privado deve terminar sem `auth.json`.
+
 | Evidência | Limite |
 | --- | --- |
 | `config/read` no diretório do job | Provedor `openai`, `web_search=disabled`, histórico `none`, zero bytes de instruções de projeto, analytics desativado e flags `shell_tool`, `multi_agent`, `apps`, `plugins`, `hooks` e `unified_exec` falsas. A leitura confirma valores, sem executar ferramentas. |
 | `skills.bundled.enabled=false`, `skills.include_instructions=false`, `cloud.skills.enabled=false` | Controlam respectivamente as skills embarcadas, a inclusão das instruções e as skills da nuvem. Outras origens exigem conferir o inventário efetivo. |
-| `skills/list` com `forceReload` | Exige resposta tipada para exatamente o diretório solicitado, sem erros nem skills habilitadas. A prova vale para aquele instante e perfil. |
+| `skills/list` com `forceReload` | Exige uma entrada para o diretório solicitado, sem erros, com as identidades esperadas e zero habilitadas ao aprovar. A prova vale para aquele instante e perfil. |
+| `skills/config/write` | Cada resposta tipada deve confirmar `effective_enabled=false`. O arquivo privado e a releitura efetiva devem conter somente as regras esperadas de desativação por caminho. |
 | `cli_auth_credentials_store=ephemeral` | A configuração em memória é confirmada antes do envio de qualquer chave. Os [doubles](../../tests/unit/test_lab_providers.py) verificam login, conta, catálogo e ordem com dados fictícios. |
+
+Na versão fixada, o [resolvedor](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/ext/skills/src/host_roots.rs#L151-L180)
+inclui a raiz pessoal. O [serviço de skills](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/ext/skills/src/host_service.rs#L431-L459)
+aplica as regras após a descoberta. A [operação de escrita](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server/src/request_processors/catalog_processor.rs#L751-L785)
+usa o perfil do servidor. A prova confirma desativação funcional com o
+[adaptador](../../src/aag/adapters/lab/codex_skills.py). A leitura inicial pelo
+SDK e alterações entre verificações permanecem possíveis.
 
 A prova real não faz login, consulta de conta ou catálogo, criação de thread,
 turno ou inferência. Após revisão independente, a [homologação #48](https://github.com/jezreel8858/agnostic-agent-governance/issues/48)

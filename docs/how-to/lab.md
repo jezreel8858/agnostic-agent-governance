@@ -228,9 +228,27 @@ Use-o apenas na etapa autenticada, em terminal privado.
   a chave por stdio no login do SDK. Exige `apiKey` no login e na conta,
   sem recorrer a outra credencial. O identificador local é `key-…`.
 
-Nos dois fluxos o Lab confere as opções efetivas e força nova descoberta de
-skills no diretório privado. Um inventário incompleto, com escopo divergente,
-erro ou skill habilitada bloqueia a sessão antes de qualquer thread.
+O SDK pode descobrir e ler skills pessoais mesmo com `CODEX_HOME` privado.
+No Windows, a pasta de perfil conhecida pelo sistema pode divergir de `HOME`
+e `USERPROFILE`. Uma skill descoberta continua visível no inventário após ser
+desabilitada. O Lab verifica o isolamento funcional em cada ponto de uso.
+
+Nos dois fluxos, o Lab confere as opções efetivas e solicita nova descoberta
+para o diretório do job. Com zero skills habilitadas, não grava regras. Somente
+no perfil novo da modalidade de API, o Lab pode desabilitar skills de usuário
+sem plugin, com `SKILL.md` direto sob a raiz pessoal `.agents/skills` externa
+ao job. Antes da primeira escrita, valida todo o inventário. Erros, caminhos
+ambíguos, links, junções, duplicatas e outras origens bloqueiam a sessão.
+O Lab verifica os caminhos e as identidades sem abrir os documentos.
+
+Cada caminho segue por stdio em uma única passagem. O único `config.toml`
+permitido é o gerado pelo servidor no perfil descartável, apenas com essas
+desativações. O Lab verifica a identidade física e o conteúdo da configuração
+e relê as opções e o inventário no mesmo servidor antes de enviar a chave.
+Exige as mesmas skills, todas desabilitadas. Repete a verificação antes da
+thread e de cada turno. Qualquer mudança inesperada interrompe a execução
+sem nova tentativa de desativação. O descarte do job inclui as regras privadas.
+O perfil pessoal e os arquivos de origem permanecem fora desse descarte.
 
 | Código em `problem` ou `reason` | O que conferir |
 | --- | --- |
@@ -238,12 +256,22 @@ erro ou skill habilitada bloqueia a sessão antes de qualquer thread.
 | `profile_not_isolated` | Perfil inacessível ou com fontes conflitantes. |
 | `configuration_incompatible` | Versões e opções efetivas do servidor. |
 | `initialization_failed`, `transport_failed`, `timeout` | Início do processo, fechamento do canal ou prazo. Um aviso de aliases por si só não identifica a causa. |
-| `skills_not_isolated` | Cobertura, erros e habilitação no inventário. |
+| `skills_not_isolated` | O Lab recusou a admissão. Confira `diagnostic.reason` e as contagens disponíveis no `doctor`. |
+| `isolation` | A verificação falhou após a admissão. Revise o escopo antes de iniciar outra campanha. |
 | `isolated_auth_unavailable` | Armazenamento em memória sem confirmação. |
 | `unauthenticated`, `credential_unconfirmed` | Conta indisponível ou login explícito sem confirmação. A validade da chave pode continuar desconhecida. |
 | `identity_changed` | Modalidade, identidade ou modelo divergente. Interrompa a prova. |
 | `catalog_unavailable`, `model_unavailable` | Catálogo ausente ou sem entradas visíveis, ou modelo solicitado indisponível. |
 | `provider_unavailable` | Falha sem classificação segura. |
+
+O campo `diagnostic` apresenta apenas contagens e categorias conhecidas.
+`inventory_query_failed`, `inventory_incomplete`, `cwd_mismatch` e
+`discovery_error` distinguem falha de consulta, resposta incompleta ou
+duplicada, diretório divergente e erro de descoberta. `origin_denied` indica
+origem recusada e `profile_unverified` indica perfil ou configuração sem
+comprovação. `disable_failed` indica falha na escrita e `disable_unconfirmed`
+indica resposta ou regras sem confirmação. `inventory_changed` identifica
+mudança no conjunto observado e `still_enabled` indica habilitação residual.
 
 Se o diagnóstico indicar `cleanup_failed`, preserve a área para reconciliação
 e verifique a propriedade dos arquivos antes de repetir a prova. O motivo
@@ -284,6 +312,19 @@ Em seguida têm prioridade o cancelamento (`cancelled`) e a interrupção
 continuar os demais grupos e usar `retry --failed`. Eventos de consumo e
 medições já recebidas ficam na tentativa. A perda do processo inteiro pode
 impedir a recuperação do último sinal.
+
+Se o Lab recusar o isolamento das skills antes do login, o caso fica
+`BLOCKED` com `skills_not_isolated`. A campanha para em `stopped` mesmo que
+nenhum caso tenha sido verificado. O Lab conserva as reservas do grupo,
+as evidências e o consumo já medido. Nenhum grupo seguinte é iniciado.
+Depois da admissão, a quebra de isolamento gera `FAIL` com `isolation`.
+Nos dois casos, `resume` e `retry --failed` são recusados. Revise o escopo
+e o inventário antes de preparar outra campanha.
+
+Para o mesmo ID, `lab run`, `lab result` e `lab insights` retornam 3 quando
+a campanha para nesse bloqueio sem `FAIL`, inclusive se o relatório bruto
+não tiver `session_errors`. Um `FAIL` observado mantém a saída 1. Os estados
+`interrupted` e `cancelled` mantêm a saída 130.
 
 ### Encerramento de uma sessão SDK
 

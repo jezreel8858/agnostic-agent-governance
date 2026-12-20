@@ -238,6 +238,45 @@ def test_chatgpt_conflicts_block_before_launch(tmp_path, monkeypatch, conflict):
     assert snapshot(personal) == before
 
 
+@pytest.mark.parametrize("replaced", [".codex", "tmp"])
+def test_codex_worker_binds_profile_and_refuses_discard_after_replacement(
+    operator, monkeypatch, replaced
+):
+    store = operator.store
+    identifier = store.create()
+    monkeypatch.setenv("CODEX_API_KEY", "fictional")
+    child = MagicMock()
+    child.__enter__.return_value = child
+    child.returncode = 0
+    retained = []
+
+    def launch(command, *, cwd, env, **kwargs):
+        def communicate(data, timeout):
+            job = json.loads(data)
+            assert b"fictional" not in data
+            assert "private_profile" not in env and "private_profile" not in str(command)
+            process.verify_codex_profile(cwd, job["private_profile"])
+            path = cwd / replaced
+            path.rename(cwd / "original")
+            path.mkdir()
+            marker = path / "operator"
+            marker.write_text("preserve")
+            retained.append(marker)
+            return b'{"problem":"skills_not_isolated"}\n', None
+
+        child.communicate.side_effect = communicate
+        return child
+
+    monkeypatch.setattr(process.subprocess, "Popen", launch)
+    job = dict(group="doctor", provider="codex")
+    outcome = process.run(store, identifier, job, 10)
+    assert outcome == {"problem": "skills_not_isolated", "cleanup_failed": True}
+    assert "private_profile" not in job and retained[0].read_text() == "preserve"
+    with pytest.raises(ValueError, match="resource_changed"):
+        store.verify(identifier)
+    assert retained[0].read_text() == "preserve"
+
+
 @pytest.mark.parametrize("path", ["lab/.codex", "lab/tmp", "lab"])
 @pytest.mark.parametrize("redirect", [True, False])
 def test_codex_rejects_preexisting_profiles_and_redirects(tmp_path, monkeypatch, path, redirect):
@@ -279,18 +318,42 @@ def test_doctor_preserves_diagnostic_when_cleanup_refuses(operator, monkeypatch)
     assert outcome["problem"] == "configuration_incompatible" and outcome["cleanup_failed"]
 
 
-def test_access_failure_precedes_shutdown_timeout():
-    frame = b'{"problem":"transport_failed"}\n'
-    assert process.worker_result(frame, "timeout") == {"problem": "transport_failed"}
+@pytest.mark.parametrize("access", ["transport_failed", "skills_not_isolated"])
+def test_access_failure_precedes_shutdown_timeout(access):
+    frame = json.dumps({"problem": access}).encode() + b"\n"
+    assert process.worker_result(frame, "timeout") == {"problem": access}
     with pytest.raises(ValueError, match="^provider_unavailable$"):
         lab.Access(False, None, None, (), problem="private-sdk-text")
 
 
 @pytest.mark.parametrize("stop", ["interrupted", "cancelled", *sorted(lab.CRITICAL)])
-@pytest.mark.parametrize("access", ["unauthenticated", "transport_failed"])
+@pytest.mark.parametrize("access", ["unauthenticated", "transport_failed", "skills_not_isolated"])
 def test_stop_precedes_late_access_frame(stop, access):
     frame = json.dumps({"problem": access}).encode() + b"\n"
     assert process.worker_result(frame, stop) == {"problem": stop}
+
+
+def test_historical_skill_refusal_remains_blocked(operator):
+    report = operator.prepare(
+        dict(suite="sdk", provider="simulator", model="auto", case="H02-AUTO")
+    )
+    report["results"][0].update(verdict="BLOCKED", reason="skills_not_isolated")
+    report["spent"].update(sessions=1, turns=1)
+    report["state"] = "completed"  # Reports written before campaign-wide isolation stops.
+    operator.save(report)
+    previous = operator.store.load(report["id"])
+    assert previous["metrics"]["scope_errors"] == previous["metrics"]["verified"] == 0
+    assert "session_errors" not in previous
+    operator.validate_reference(previous)
+
+
+@pytest.mark.parametrize("access", ["unauthenticated", "transport_failed"])
+def test_ordinary_access_failure_allows_other_groups(operator, monkeypatch, access):
+    monkeypatch.setattr(process, "run", lambda *args: {"problem": access})
+    summary = operator.command(dict(action="run", suite="sdk", provider="simulator", model="auto"))
+    report = operator.store.load(summary["id"])
+    assert report["state"] == "completed" and report["spent"]["sessions"] > 1
+    assert all(e["reason"] == access for e in summary["exceptions"])
 
 
 def test_terminal_failure_after_completed_checkpoint(operator, monkeypatch):

@@ -151,7 +151,8 @@ def run_lab(args):
         if result.get("metrics", {}).get("failed"):
             return 1
         if (
-            result.get("exceptions")
+            result.get("state") == "stopped"
+            or result.get("exceptions")
             or result.get("session_errors")
             or result.get("problem")
             or result.get("compatible") is False

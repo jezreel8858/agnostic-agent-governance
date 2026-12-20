@@ -1058,7 +1058,7 @@ def lab_git(directory, *args):
     return git(directory, *args)
 
 
-def lab_provider(provider, root):
+def lab_provider(provider, root, *, private_profile=None):
     if provider == "copilot":
         from aag.adapters.lab.copilot import Copilot
 
@@ -1066,7 +1066,7 @@ def lab_provider(provider, root):
     if provider == "codex":
         from aag.adapters.lab.codex import Codex
 
-        return Codex(root)
+        return Codex(root, private_profile=private_profile)
     if provider == "claude":
         from aag.adapters.lab.claude import Claude
 
