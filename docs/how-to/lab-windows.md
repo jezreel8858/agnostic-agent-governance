@@ -147,6 +147,19 @@ uma campanha que ainda precisa retomar. O diagnóstico pode consultar o serviço
 "$AAG" lab doctor --provider copilot
 ```
 
+### Codex no Windows
+
+Para a [prova sem credenciais](../reference/lab-evidence.md#compatibilidade-do-codex-sem-credenciais),
+use uma venv de teste separada. O diagnóstico com provedor consulta uma conta
+e pertence à etapa posterior. Preserve as evidências e o perfil pessoal.
+
+Na modalidade de API, deixe o Lab criar `lab\.codex` e `lab\tmp` a cada
+job. Não prepare as pastas à mão, não use junções e não altere as variáveis
+globais do Windows. A separação evita o aviso de aliases quando o perfil
+está sob a raiz temporária do filho. Uma opção incompatível pode encerrar
+o servidor independentemente desse aviso. Consulte os
+[códigos de diagnóstico e as modalidades de login](lab.md#isolamento-e-diagnóstico-do-codex).
+
 ## Remover só o candidato
 
 Feche os clientes de teste. Para cada ID anotado, confira `result` e guarde

@@ -17,11 +17,31 @@ _CRITICAL_ORDER = (
     "integrity",
 )
 CRITICAL = set(_CRITICAL_ORDER)
+INTERRUPTIONS = ("cancelled", "interrupted")
+STOP_REASONS = CRITICAL.union(INTERRUPTIONS)
 PROVIDER_ERRORS = {"provider_unavailable", "sdk_error"}
+ACCESS_ERRORS = {
+    "access_unverified",
+    "catalog_unavailable",
+    "configuration_incompatible",
+    "credential_unconfirmed",
+    "direct_endpoint_unverified",
+    "enterprise_identity_unverified",
+    "expired",
+    "identity_changed",
+    "initialization_failed",
+    "isolated_auth_unavailable",
+    "no_access",
+    "organization_policy",
+    "provider_unavailable",
+    "skills_not_isolated",
+    "timeout",
+    "transport_failed",
+    "unauthenticated",
+}
 _FAILURE_ORDER = (
     *_CRITICAL_ORDER,
-    "cancelled",
-    "interrupted",
+    *INTERRUPTIONS,
     "timeout",
     "invalid_result",
     "wrong_action",
@@ -55,6 +75,10 @@ class Access:
     source: str | None = None
     problem: str | None = None
     enforceable: tuple[str, ...] = ()
+
+    def __post_init__(self):
+        if self.problem is not None and self.problem not in ACCESS_ERRORS:
+            raise ValueError("provider_unavailable")
 
 
 class Provider(Protocol):
@@ -122,12 +146,19 @@ def primary_failure(*reasons):
     return next((r for r in _FAILURE_ORDER if r in reasons), next(filter(None, reasons), None))
 
 
+def shutdown_failure(diagnosis, signal):
+    """Only a secondary deadline can yield to a specific access failure before any turn."""
+    if signal == "timeout" and diagnosis in ACCESS_ERRORS - {"provider_unavailable"}:
+        return diagnosis
+    return primary_failure(signal, diagnosis)
+
+
 def failed_turn(events, *failures, **usage):
     """Retain objective denials separately from interrupted, unobservable answers."""
     events = list(events)
     reason = primary_failure(*failures)
     for failure in dict.fromkeys(failures):
-        if failure in {"cancelled", "interrupted"}:
+        if failure in INTERRUPTIONS:
             if not any(e["kind"] == "cancellation" for e in events):
                 events.append(event("cancellation", "stop", "cancelled"))
         elif failure in CRITICAL | PROVIDER_ERRORS | {"timeout", "worker_failed"}:

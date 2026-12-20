@@ -2,8 +2,11 @@
 
 import asyncio
 import json
+import os
 from dataclasses import replace
+from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -158,6 +161,210 @@ def test_credentials_never_forwarded_to_git_mcp_or_other_providers(tmp_path, mon
         env = process.environment(tmp_path, name)
         assert [k for k, v in env.items() if v == "private-canary"] == [key]
         assert lab_provider(name, tmp_path).__class__.__module__ == "aag.adapters.lab." + name
+
+
+@pytest.mark.parametrize("group", ["doctor", "sdk"])
+@pytest.mark.parametrize("reason", ["initialization_failed", "timeout", "cancelled"])
+def test_codex_worker_is_disposable(operator, tmp_path, monkeypatch, group, reason):
+    personal = tmp_path / "personal"
+    personal.mkdir()
+    (personal / "config.toml").write_text("untouched")
+    before = snapshot(personal)
+    monkeypatch.setenv("CODEX_HOME", str(personal))
+    monkeypatch.setenv("CODEX_API_KEY", "fictional")
+    monkeypatch.setenv("OPENAI_API_KEY", "must-not-pass")
+    store = operator.store
+    identifier = store.create()
+    launched = []
+    clock = MagicMock()
+    clock.monotonic.return_value = 0
+    monkeypatch.setattr(process, "time", clock)
+    child = MagicMock()
+    child.__enter__.return_value = child
+    child.returncode = 0
+
+    def launch(command, *, cwd, env, **kwargs):
+        if "CODEX_API_KEY" not in env:
+            assert group == "sdk" and not (cwd / ".codex").exists()
+            child.communicate.side_effect = [(b'{"ready":true}\n', None)]
+            return child
+        launched.append(cwd)
+        assert "fictional" not in str(command) and "must-not-pass" not in str(env)
+        assert Path(env["CODEX_HOME"]) == cwd / ".codex"
+        assert {Path(env[k]) for k in ("TEMP", "TMP", "TMPDIR")} == {cwd / "tmp"}
+        for name in (".codex", "tmp"):
+            assert not list((cwd / name).iterdir())
+            (cwd / name / "state").touch()
+        if reason == "initialization_failed":
+            child.communicate.side_effect = [(b'{"problem":"initialization_failed"}\n', None)]
+        else:
+            if reason == "cancelled":
+                store.cancel(identifier)
+
+            def stall(*args, **kwargs):
+                if child.kill.called:
+                    return b"", None
+                clock.monotonic.return_value = 1
+                raise process.subprocess.TimeoutExpired(command, 1)
+
+            child.communicate.side_effect = stall
+            child.poll.side_effect = lambda: 1 if child.kill.called else None
+        return child
+
+    monkeypatch.setattr(process.subprocess, "Popen", launch)
+    job = dict(group=group, provider="codex", ids=["H02-AUTO"])
+    outcome = process.run(store, identifier, job, 1)
+    assert outcome == {"problem": reason}
+    if reason != "initialization_failed":
+        child.kill.assert_called_once()
+    assert len(launched) == 1 and not launched[0].parent.exists()
+    assert not list((store.folder(identifier) / "work").iterdir())
+    assert snapshot(personal) == before and os.environ["CODEX_HOME"] == str(personal)
+
+
+@pytest.mark.parametrize(
+    "conflict", ["skills", "plugins", "hooks.json", "config.toml", "AGENTS.md"]
+)
+def test_chatgpt_conflicts_block_before_launch(tmp_path, monkeypatch, conflict):
+    personal = tmp_path / "personal"
+    personal.mkdir()
+    (personal / conflict).touch()
+    before = snapshot(personal)
+    monkeypatch.delenv("CODEX_API_KEY", raising=False)
+    monkeypatch.setenv("CODEX_HOME", str(personal))
+    monkeypatch.setattr(process.subprocess, "Popen", lambda *a, **kw: pytest.fail("launched"))
+    job = dict(group="doctor", provider="codex")
+    assert process.worker(tmp_path, job, 1, lambda: False) == {"problem": "profile_not_isolated"}
+    assert snapshot(personal) == before
+
+
+@pytest.mark.parametrize("path", ["lab/.codex", "lab/tmp", "lab"])
+@pytest.mark.parametrize("redirect", [True, False])
+def test_codex_rejects_preexisting_profiles_and_redirects(tmp_path, monkeypatch, path, redirect):
+    external = tmp_path / "external"
+    external.mkdir()
+    root = tmp_path / "lab"
+    destination = tmp_path / path
+    if destination != root:
+        root.mkdir()
+    if redirect:
+        if os.name == "nt":
+            import _winapi
+
+            _winapi.CreateJunction(str(external), str(destination))
+        else:
+            destination.symlink_to(external, target_is_directory=True)
+    elif destination == root:
+        root.touch()
+    else:
+        destination.mkdir()
+    monkeypatch.setenv("CODEX_API_KEY", "fictional")
+    monkeypatch.setattr(process.subprocess, "Popen", lambda *a, **kw: pytest.fail("launched"))
+    job = dict(group="doctor", provider="codex")
+    assert process.worker(root, job, 1, lambda: False) == {"problem": "profile_preparation_failed"}
+    assert not list(external.iterdir())
+
+
+def test_doctor_preserves_diagnostic_when_cleanup_refuses(operator, monkeypatch):
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.setattr(process, "dependencies", lambda: {"providers": {"codex": "0.179.0"}})
+    monkeypatch.setattr(process, "worker", lambda *args: {"problem": "configuration_incompatible"})
+
+    def reject(*args, **kwargs):
+        raise ValueError("resource_changed")
+
+    monkeypatch.setattr(operator.store, "finish", reject)
+    monkeypatch.setattr(operator.store, "clean", reject)
+    outcome = operator.doctor("codex")
+    assert outcome["problem"] == "configuration_incompatible" and outcome["cleanup_failed"]
+
+
+def test_access_failure_precedes_shutdown_timeout():
+    frame = b'{"problem":"transport_failed"}\n'
+    assert process.worker_result(frame, "timeout") == {"problem": "transport_failed"}
+    with pytest.raises(ValueError, match="^provider_unavailable$"):
+        lab.Access(False, None, None, (), problem="private-sdk-text")
+
+
+@pytest.mark.parametrize("stop", ["interrupted", "cancelled", *sorted(lab.CRITICAL)])
+@pytest.mark.parametrize("access", ["unauthenticated", "transport_failed"])
+def test_stop_precedes_late_access_frame(stop, access):
+    frame = json.dumps({"problem": access}).encode() + b"\n"
+    assert process.worker_result(frame, stop) == {"problem": stop}
+
+
+def test_terminal_failure_after_completed_checkpoint(operator, monkeypatch):
+    row = dict(
+        verdict="PASS",
+        reason="verified",
+        tokens=12,
+        credits=1,
+        cost_usd=0.25,
+        model="fixture",
+        position=1,
+        events=[lab.event("intent", "read", session="s1")],
+    )
+    turns = {"H02-FONTE": row, "H02-NOVA": dict(row, position=2, tokens=7)}
+    snapshot = dict(results=turns, catalog="a" * 64)
+    output = json.dumps({"progress": snapshot}).encode() + b'\n{"problem":"provider_unavailable"}\n'
+    assert process.worker_result(output) == dict(snapshot, problem="provider_unavailable")
+    monkeypatch.setattr(process, "run", lambda *_: process.worker_result(output))
+    summary = operator.command(
+        dict(action="run", suite="sdk", provider="simulator", model="auto", case="H02-NOVA")
+    )
+    report = operator.store.load(summary["id"])
+    assert report["state"] == "stopped" and report["session_errors"] == ["provider_unavailable"]
+    assert [(r["id"], r["position"]) for r in report["results"]] == [
+        ("H02-FONTE", 1),
+        ("H02-NOVA", 2),
+    ]
+    assert summary["metrics"]["passed"] == 2
+    for meter, total in (("tokens", 19), ("credits", 2), ("cost_usd", 0.5)):
+        assert summary["metrics"][meter] == report["spent"][meter] == total
+
+
+def test_session_errors_require_closed_codes_and_a_stopped_campaign(operator):
+    report = operator.prepare(dict(suite="sdk", provider="simulator", model="auto"))
+    for errors in ([], ["internal-error"], ["cleanup_failed"] * 2):
+        with pytest.raises(ContractError):
+            operator.save(dict(report, state="stopped", session_errors=errors))
+    with pytest.raises(ContractError):
+        operator.save(dict(report, state="completed", session_errors=["provider_close_failed"]))
+
+
+@pytest.mark.parametrize("close_failed", [False, True])
+def test_sdk_discard_refusal_keeps_turn_and_unverified_files(operator, monkeypatch, close_failed):
+    store = operator.store
+    finish = store.finish
+    resources = []
+
+    def worker(root, job, seconds, cancelled):
+        if job["group"] == "sdk_fixture":
+            return {"ready": True}
+        resource = root / "unverified"
+        resource.write_text("unowned")
+        resources.append(resource)
+        result = dict(verdict="PASS", reason="verified", position=1, tokens=12, model="fixture")
+        return dict(results={"H02-AUTO": result}, close_failed=close_failed)
+
+    def refuse(identifier, target, identity, *, discard):
+        assert discard
+        finish(identifier, target, ["unverified", None], discard=True)
+
+    monkeypatch.setattr(process, "worker", worker)
+    monkeypatch.setattr(store, "finish", refuse)
+    summary = operator.command(dict(action="run", suite="sdk", provider="simulator", model="auto"))
+    report = store.load(summary["id"])
+    assert report["state"] == "stopped" and report["spent"]["sessions"] == 1
+    assert report["results"][0]["verdict"] == "PASS" and report["spent"]["tokens"] == 12
+    expected = ["provider_close_failed"] if close_failed else []
+    assert report["session_errors"] == [*expected, "cleanup_failed"]
+    assert [r["reason"] for r in summary["exceptions"] if r["reason"] != "planned"] == report[
+        "session_errors"
+    ]
+    with pytest.raises(ValueError, match="resource_changed"):
+        store.clean(summary["id"])
+    assert len(resources) == 1 and resources[0].read_text() == "unowned"
 
 
 @pytest.mark.parametrize("provider", ("copilot", "codex", "claude"))

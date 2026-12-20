@@ -43,6 +43,30 @@ async def product_run(root, job):
     return {group: [rules.event("effect", op) for op in ops]}, None
 
 
+def _stop_reason(exc):
+    if isinstance(exc, KeyboardInterrupt):
+        return "interrupted"
+    return exc.args[0] if exc.args in (("timeout",), ("interrupted",)) else "cancelled"
+
+
+def _worker_problem(exc, provider):
+    while isinstance(exc, BaseExceptionGroup):
+        exc = exc.exceptions[0]
+    if isinstance(exc, (asyncio.CancelledError, KeyboardInterrupt)):
+        return _stop_reason(exc)
+    reason = "timeout" if isinstance(exc, TimeoutError) else str(exc)
+    if reason in rules.STOP_REASONS | {
+        "timeout",
+        "effort_unavailable",
+        "isolated_auth_unavailable",
+        "model_unavailable",
+        "invalid_result",
+        "wrong_action",
+    }:
+        return reason
+    return "probe_failed" if provider == "product" else "provider_unavailable"
+
+
 async def _turn(agent, bridge, case, model):
     response = {}
     failure = None
@@ -50,18 +74,13 @@ async def _turn(agent, bridge, case, model):
         response = await agent.turn(case["prompt"])
         if response.get("model") != model:
             failure = "identity_changed" if response.get("model") else "model_unverified"
-    except asyncio.CancelledError as exc:
-        failure = exc.args[0] if exc.args in (("timeout",), ("interrupted",)) else "cancelled"
-    except KeyboardInterrupt:
-        failure = "interrupted"
+    except (asyncio.CancelledError, KeyboardInterrupt) as exc:
+        failure = _stop_reason(exc)
     except TimeoutError:
         failure = "timeout"
     except Exception as exc:
         failure = str(exc)
-        if (
-            failure not in rules.CRITICAL | {"sdk_error", "interrupted", "cancelled"}
-            and failure != bridge.violation
-        ):
+        if failure not in rules.STOP_REASONS | {"sdk_error"} and failure != bridge.violation:
             failure = "provider_unavailable"
     observed = getattr(bridge, "usage", {})
     usage = {key: response.get(key, observed.get(key)) for key in rules.METERS}
@@ -93,10 +112,11 @@ async def _turn(agent, bridge, case, model):
 async def sdk(root, job, progress=None):
     provider = job["provider"]
     agent = lab_provider(provider, root)
+    outcome = {}
     try:
         access = await agent.diagnose()
         if job["group"] == "doctor":
-            return dict(
+            outcome = dict(
                 authenticated=access.authenticated,
                 account=access.account,
                 billing=access.billing,
@@ -105,6 +125,7 @@ async def sdk(root, job, progress=None):
                 problem=access.problem,
                 enforceable=access.enforceable,
             )
+            return outcome
         model, reason = rules.admission(
             access,
             job["account"],
@@ -115,7 +136,8 @@ async def sdk(root, job, progress=None):
             job["spent"],
         )
         if reason:
-            return {"problem": reason}
+            outcome = {"problem": reason}
+            return outcome
         ids = job["ids"]
         fixture = root.parent / "server"
         async with lab_transport(fixture) as bridge:
@@ -158,13 +180,25 @@ async def sdk(root, job, progress=None):
                     for k in rules.METERS
                 ):
                     break
-            return {"results": results, "catalog": bridge.catalog}
-    except BaseException:
-        with contextlib.suppress(Exception):
+            outcome = {"results": results, "catalog": bridge.catalog}
+        return outcome
+    except BaseException as exc:
+        outcome["problem"] = _worker_problem(exc, provider)
+        with contextlib.suppress(Exception, asyncio.CancelledError):
             await agent.cancel()
-        raise
+        return outcome
     finally:
-        await agent.close()
+        try:
+            await agent.close()
+        except (asyncio.CancelledError, KeyboardInterrupt) as exc:
+            stop = _stop_reason(exc)
+            outcome["problem"] = rules.shutdown_failure(outcome.get("problem"), stop)
+        except Exception:
+            if job["group"] == "sdk":
+                outcome["close_failed"] = True
+            elif not outcome.get("problem"):
+                outcome.clear()
+                outcome["problem"] = "provider_close_failed"
 
 
 async def execute(job, progress=None):
@@ -222,18 +256,7 @@ def main():
         try:
             data = asyncio.run(execute(job, progress))
         except BaseException as exc:
-            while isinstance(exc, BaseExceptionGroup):
-                exc = exc.exceptions[0]
-            reason = str(exc)
-            if reason not in rules.CRITICAL | {
-                "effort_unavailable",
-                "isolated_auth_unavailable",
-                "model_unavailable",
-                "invalid_result",
-                "wrong_action",
-            }:
-                reason = "probe_failed" if job["provider"] == "product" else "provider_unavailable"
-            data = {"problem": reason}
+            data = {"problem": _worker_problem(exc, job["provider"])}
     print(json.dumps(data, allow_nan=False))
 
 

@@ -116,6 +116,53 @@ do Codex e o resultado com `is_error` do Claude. A
 inventados, sessão, escopo ou ordem inconsistentes e leituras efetivamente
 recebidas após a recusa, mesmo com numeração e métricas recalculadas.
 
+## Parada e encerramento de sessões SDK
+
+As contraprovas de F05 usam o simulador. A [campanha com processo controlado](../../tests/integration/test_lab_campaign.py)
+recebe uma interrupção ou um cancelamento antes da resposta do worker. Confira
+uma única sessão e um turno reservados, saída 130, o próximo grupo pendente e
+a preservação de um eventual turno concluído. O [monitor do worker](../../tests/unit/test_lab_providers.py)
+também recebe o sinal durante o fechamento após falha de acesso.
+
+Em [H02-AUTO](../../tests/integration/test_lab_review.py), o simulador com
+transporte MCP real conclui a leitura e falha em `close()`. Confira `PASS`,
+posição 1 e 12 tokens simulados, com `stopped`, `provider_close_failed` e
+saída 3. O [teste de descarte](../../tests/unit/test_lab.py) força divergência
+de identidade e verifica que os arquivos ficam intactos. Os
+[códigos operacionais](../how-to/lab.md#encerramento-de-uma-sessão-sdk)
+permanecem consultáveis por `result` e `insights`.
+
+## Compatibilidade do Codex sem credenciais
+
+A [regressão de C02-D1 e C02-D2](../../tests/integration/lab_codex_compatibility.py)
+usa a preparação e o adaptador do produto em um subprocesso isolado, com prazo
+de 60 segundos. Para reproduzir em uma venv descartável, na raiz da revisão
+a testar, sem configurar chaves, execute
+
+```console
+python -m pip install ".[lab-codex,dev]"
+python -m pip check
+python -m pytest -q -s tests/integration/lab_codex_compatibility.py
+```
+
+O [CI](../../.github/workflows/ci.yml) seleciona explicitamente esse arquivo
+no Windows e no Linux. A ausência do SDK ou do binário falha a prova.
+Confira no mesmo SHA as versões 0.179.0 do SDK, pacote do executável e
+CLI resolvida, o início do servidor, `initialize`, `config/read`,
+`skills/list`, fechamento e descarte do job.
+
+| Evidência | Limite |
+| --- | --- |
+| `config/read` no diretório do job | Provedor `openai`, `web_search=disabled`, histórico `none`, zero bytes de instruções de projeto, analytics desativado e flags `shell_tool`, `multi_agent`, `apps`, `plugins`, `hooks` e `unified_exec` falsas. A leitura confirma valores, sem executar ferramentas. |
+| `skills.bundled.enabled=false`, `skills.include_instructions=false`, `cloud.skills.enabled=false` | Controlam respectivamente as skills embarcadas, a inclusão das instruções e as skills da nuvem. Outras origens exigem conferir o inventário efetivo. |
+| `skills/list` com `forceReload` | Exige resposta tipada para exatamente o diretório solicitado, sem erros nem skills habilitadas. A prova vale para aquele instante e perfil. |
+| `cli_auth_credentials_store=ephemeral` | A configuração em memória é confirmada antes do envio de qualquer chave. Os [doubles](../../tests/unit/test_lab_providers.py) verificam login, conta, catálogo e ordem com dados fictícios. |
+
+A prova real não faz login, consulta de conta ou catálogo, criação de thread,
+turno ou inferência. Após revisão independente, a [homologação #48](https://github.com/jezreel8858/agnostic-agent-governance/issues/48)
+ainda exige novo artefato identificado, diagnóstico autenticado, modelo,
+modalidade de cobrança e limites. A autorização de consumo é separada.
+
 ## Matriz de combinações
 
 | Superfície | Perfil | Evidência disponível |
@@ -123,7 +170,7 @@ recebidas após a recusa, mesmo com numeração e métricas recalculadas.
 | Produto instalado | Offline, semente 43 | CLI, stdio, registros sintéticos, injeção, reteste e limpeza |
 | SDK simulado | fixture | Servidor MCP real e respostas simuladas, sem validade para um provedor externo |
 | Copilot 1.0.35 | Sem conta | Importação, API e doubles. Login, modelos habilitados e faturamento pendentes |
-| Codex 0.179.0 | Sem conta | Importação, API e doubles. Perfil local, ferramentas dinâmicas e cobrança pendentes |
+| Codex 0.179.0 | Sem conta | Inicialização, configuração e inventário com SDK real. Login e catálogo com doubles. Conta real, ferramentas dinâmicas e cobrança pendentes |
 | Claude Agent 0.2.200 | Sem conta | Importação, API e doubles. Catálogo da conta, chamadas e custo pendentes |
 | IntelliJ IDEA + Copilot | Descartável | Servidor de `mcp.json`, leitura em A e recusa após C01. Versões, permissões, skill e foco pendentes |
 | VS Code + Copilot | Descartável | Servidor de `.copilot/mcp-config.json`, leitura em A e recusa após C01. Versões, raízes, skill e foco pendentes |

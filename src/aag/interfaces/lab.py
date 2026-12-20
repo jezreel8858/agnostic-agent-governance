@@ -127,12 +127,11 @@ def run_lab(args):
                 "stop_and_review_scope": "Interrompa e confira o escopo.",
                 "collect_full_trace": "Repita com captura completa.",
                 "review_answer_locally": "Revise a resposta no cliente.",
+                "review_session": "Confira o encerramento da sessão e a propriedade dos recursos.",
             }
             for r in result["exceptions"]:
                 print(
-                    r.get("host"),
-                    r.get("provider"),
-                    r.get("id"),
+                    *(r[k] for k in ("host", "provider", "id") if k in r),
                     r["verdict"],
                     r["reason"],
                     "→",
@@ -151,7 +150,12 @@ def run_lab(args):
             return 130
         if result.get("metrics", {}).get("failed"):
             return 1
-        if result.get("exceptions") or result.get("problem") or result.get("compatible") is False:
+        if (
+            result.get("exceptions")
+            or result.get("session_errors")
+            or result.get("problem")
+            or result.get("compatible") is False
+        ):
             return 3
         return 0
     except KeyboardInterrupt:

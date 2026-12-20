@@ -196,9 +196,8 @@ das outras condições e o ID da campanha de referência.
 - Com `[lab-codex]`, use `aag lab doctor --provider codex` e `--provider codex`.
   O [Codex SDK](https://developers.openai.com/codex/sdk/) consulta
   [conta e modelos do app-server](https://developers.openai.com/codex/app-server/).
-  Usa conta ChatGPT local com perfil isolável ou API explícita via `CODEX_API_KEY`
-  quando identificada como `apiKey`. Configuração herdada, plugins, skills ou hooks
-  em `CODEX_HOME` bloqueiam a execução. O Lab não lê os arquivos de login.
+  Confira [isolamento e diagnóstico](#isolamento-e-diagnóstico-do-codex)
+  antes de consultar uma conta. O Lab não lê os arquivos de login.
   Ferramentas dinâmicas são experimentais. Use `--billing chatgpt` ou
   `--billing apiKey` conforme o retorno. Não há teto de créditos ou dólares
   executável neste adaptador. Se um teto financeiro for obrigatório, pare.
@@ -210,6 +209,50 @@ das outras condições e o ID da campanha de referência.
   diagnóstico. A chave permanece fora da linha de comando. Não use cookies ou
   sessão pessoal de Claude.ai. Bedrock, Vertex e Foundry ficam bloqueados quando o
   Lab não consegue provar identidade e cobrança.
+
+### Isolamento e diagnóstico do Codex
+
+Para verificar só a inicialização, siga a [prova sem credenciais](../reference/lab-evidence.md#compatibilidade-do-codex-sem-credenciais).
+O comando `doctor --provider codex` também consulta conta e catálogo.
+Use-o apenas na etapa autenticada, em terminal privado.
+
+- Sem `CODEX_API_KEY`, o Lab conserva o fluxo ChatGPT. O perfil indicado por
+  `CODEX_HOME` ou o padrão local precisa ser um diretório acessível e direto.
+  Configuração, instruções, hooks, skills ou plugins conflitantes bloqueiam o
+  lançamento. Preserve o perfil pessoal. Não apague arquivos para passar na prova.
+- Com `CODEX_API_KEY`, o Lab cria `lab/.codex` e `lab/tmp` novos e vazios na
+  área descartável de cada diagnóstico ou sessão. O filho usa o primeiro como
+  `CODEX_HOME` e o segundo para `TEMP`, `TMP` e `TMPDIR`. A chave sai do
+  ambiente do worker antes de iniciar o App Server. Só após confirmar
+  `cli_auth_credentials_store="ephemeral"` e o isolamento, o worker envia
+  a chave por stdio no login do SDK. Exige `apiKey` no login e na conta,
+  sem recorrer a outra credencial. O identificador local é `key-…`.
+
+Nos dois fluxos o Lab confere as opções efetivas e força nova descoberta de
+skills no diretório privado. Um inventário incompleto, com escopo divergente,
+erro ou skill habilitada bloqueia a sessão antes de qualquer thread.
+
+| Código em `problem` ou `reason` | O que conferir |
+| --- | --- |
+| `profile_preparation_failed` | Diretórios privados, permissões, reutilização, links e junções. |
+| `profile_not_isolated` | Perfil inacessível ou com fontes conflitantes. |
+| `configuration_incompatible` | Versões e opções efetivas do servidor. |
+| `initialization_failed`, `transport_failed`, `timeout` | Início do processo, fechamento do canal ou prazo. Um aviso de aliases por si só não identifica a causa. |
+| `skills_not_isolated` | Cobertura, erros e habilitação no inventário. |
+| `isolated_auth_unavailable` | Armazenamento em memória sem confirmação. |
+| `unauthenticated`, `credential_unconfirmed` | Conta indisponível ou login explícito sem confirmação. A validade da chave pode continuar desconhecida. |
+| `identity_changed` | Modalidade, identidade ou modelo divergente. Interrompa a prova. |
+| `catalog_unavailable`, `model_unavailable` | Catálogo ausente ou sem entradas visíveis, ou modelo solicitado indisponível. |
+| `provider_unavailable` | Falha sem classificação segura. |
+
+Se o diagnóstico indicar `cleanup_failed`, preserve a área para reconciliação
+e verifique a propriedade dos arquivos antes de repetir a prova. O motivo
+inicial permanece no resultado. Não compartilhe stderr, dados de login,
+conteúdo de skills ou caminhos privados.
+
+O login local não demonstra saldo nem direito de inferência. O catálogo
+identifica candidatos. O modelo efetivo ainda precisa ser confirmado na
+sessão e todo consumo depende de autorização e limites próprios.
 
 ### Limites e recuperação
 
@@ -241,6 +284,32 @@ Em seguida têm prioridade o cancelamento (`cancelled`) e a interrupção
 continuar os demais grupos e usar `retry --failed`. Eventos de consumo e
 medições já recebidas ficam na tentativa. A perda do processo inteiro pode
 impedir a recuperação do último sinal.
+
+### Encerramento de uma sessão SDK
+
+Se chegar uma interrupção ou um cancelamento durante o fechamento, a campanha
+para com saída 130. Uma mensagem tardia de acesso, como `unauthenticated` ou
+`transport_failed`, não inicia outra sessão. Uma falha crítica continua
+prioritária. As reservas do grupo iniciado permanecem contabilizadas. Quando
+apenas o prazo de fechamento expira antes do primeiro turno, o diagnóstico
+específico de acesso já recebido permanece como motivo.
+
+O último turno pode ter `PASS` mesmo quando a sessão falha ao encerrar.
+Confira o estado e as exceções de `aag lab insights`. Em `aag lab result`,
+o campo opcional `session_errors` registra os códigos operacionais.
+
+| Código | Interpretação |
+| --- | --- |
+| `provider_close_failed` | O provedor lançou uma exceção ao fechar. |
+| `provider_unavailable`, `sdk_error`, `timeout`, `worker_failed` | Após o último turno concluído, o worker informou falha ou terminou sem confirmar o encerramento. |
+| `cleanup_failed` | O descarte da área privada falhou ou foi recusado. Preserve a área e confira a propriedade dos recursos. |
+
+Com todos os turnos aprovados e falha de fechamento, a campanha fica
+`stopped` e a CLI retorna 3. Um `FAIL` observado mantém seu motivo e a saída 1.
+Uma interrupção ou um cancelamento mantém a saída 130. Os eventos, a ordem e
+as medições continuam disponíveis. Campanhas com `session_errors` não admitem
+`resume`, `retry` nem uso como referência, inclusive após `clean`. Resolva a
+falha antes de iniciar outra campanha.
 
 ## Pilotos nativos
 

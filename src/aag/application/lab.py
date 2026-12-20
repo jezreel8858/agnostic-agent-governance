@@ -65,6 +65,8 @@ def _summary(report):
             {k: row[k] for k in ("id", "layer", "provider", "host", "verdict", "reason")}
             | {"next": lab.diagnose(row)["next"]}
         )
+    for reason in report.get("session_errors", ()):
+        exceptions.append({"verdict": "BLOCKED", "reason": reason, "next": "review_session"})
     if not exceptions and (report["metrics"]["coverage"] != 1 or report["state"] != "completed"):
         exceptions.append({"verdict": "NOT_VERIFIED", "reason": "incomplete", "next": "resume"})
     return {
@@ -78,6 +80,19 @@ def _summary(report):
 def insights(report):
     """Read model for local consumers. Never return event streams, prompts or provider identities."""
     return {"schema_version": "1", **_summary(report), "matrix": report["matrix"]}
+
+
+def _session_errors(outcome):
+    """Keep shutdown diagnostics separate from the observed turn verdicts."""
+    errors = []
+    problem = outcome.get("problem")
+    if outcome.get("close_failed"):
+        errors.append("provider_close_failed")
+    elif outcome.get("results") and problem and problem not in lab.STOP_REASONS:
+        errors.append(problem if problem in lab.PROVIDER_ERRORS | {"timeout"} else "worker_failed")
+    if outcome.get("cleanup_failed"):
+        errors.append("cleanup_failed")
+    return errors
 
 
 class Laboratory:
@@ -101,15 +116,22 @@ class Laboratory:
                 return dict(data, problem="automation_disabled")
         with self.store.lock():
             report = self.prepare({"suite": "sdk", "provider": provider})
+            result = None
             try:
-                return {
+                result = {
                     **data,
                     **self.process.run(
                         self.store, report["id"], {"provider": provider, "group": "doctor"}, 60
                     ),
                 }
+                return result
             finally:
-                self.store.clean(report["id"], True)
+                try:
+                    self.store.clean(report["id"], True)
+                except Exception:
+                    if not result or not result.get("problem"):
+                        raise
+                    result["cleanup_failed"] = True
 
     def prepare(self, args):
         suite = args.get("suite", "offline")
@@ -206,7 +228,7 @@ class Laboratory:
         self.store.save(lab.summarize(report))
 
     def validate(self, report):
-        if report["state"] in {"cleaned", "stopped"}:
+        if report["state"] in {"cleaned", "stopped"} or report.get("session_errors"):
             raise ValueError("terminal_state")
         self.store.verify(report["id"])
         if self.process.context(self.corpus, _options(report)) != report["context"]:
@@ -295,6 +317,7 @@ class Laboratory:
                 batch = _next_round(report)
                 if layer == "offline" and retry:
                     self.record_prerequisites(report, rows, outcome, batch)
+                failure = outcome.get("problem")
                 for index, previous in enumerate(rows):
                     case = self.cases[previous["id"]]
                     common = {k: previous[k] for k in lab.COMBINATION}
@@ -333,20 +356,14 @@ class Laboratory:
                     else:
                         result["trial"] = previous["trial"] + 1
                         report["results"].append(result)
-                    if result["reason"] in lab.CRITICAL:
-                        report["state"] = "stopped"
-                    if (
-                        result["reason"] in {"cancelled", "interrupted"}
-                        and report["state"] != "stopped"
-                    ):
-                        report["state"] = result["reason"]
-                if outcome.get("problem") in lab.CRITICAL:
+                    failure = lab.primary_failure(failure, result["reason"])
+                errors = _session_errors(outcome) if layer == "sdk" else []
+                if errors:
+                    report["session_errors"] = errors
+                if failure in lab.INTERRUPTIONS:
+                    report["state"] = failure
+                elif errors or outcome.get("cleanup_failed") or failure in lab.CRITICAL:
                     report["state"] = "stopped"
-                elif report["state"] == "running" and outcome.get("problem") in {
-                    "cancelled",
-                    "interrupted",
-                }:
-                    report["state"] = outcome["problem"]
                 if report["state"] == "running" and self.store.stop(identifier):
                     report["state"] = "cancelled"
                 self.save(report)
@@ -454,7 +471,12 @@ class Laboratory:
 
     def validate_reference(self, report):
         rows = report["results"]
-        if report["state"] not in {"completed", "cleaned"} or not rows or not ordered(rows):
+        if (
+            report["state"] not in {"completed", "cleaned"}
+            or report.get("session_errors")
+            or not rows
+            or not ordered(rows)
+        ):
             raise ValueError("invalid_baseline")
         if report != lab.summarize(copy.deepcopy(report)):
             raise ValueError("invalid_baseline")

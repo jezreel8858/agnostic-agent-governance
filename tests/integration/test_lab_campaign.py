@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -13,6 +14,65 @@ from aag.application.service import laboratory
 from aag.contracts.distribution import VERSION
 from aag.domain.lab import event, summarize
 from aag.interfaces.cli import main
+
+
+@pytest.mark.parametrize("stop", ["interrupted", "cancelled"])
+@pytest.mark.parametrize("late", ["unauthenticated", "transport_failed", "checkpoint"])
+def test_sdk_stop_during_drain(tmp_path, monkeypatch, capsys, late, stop):
+    monkeypatch.setenv("AAG_LAB_HOME", str(tmp_path.resolve()))
+    store = laboratory(tmp_path.resolve()).store
+    launches = []
+    observed = dict(
+        verdict="PASS", reason="verified", position=1, tokens=12, model="fixture", complete=True
+    )
+
+    def launch(command, *, cwd, **kwargs):
+        child = MagicMock(returncode=0)
+        child.__enter__.return_value = child
+
+        def communicate(data=None, *, timeout):
+            if data is None:
+                assert (cwd.parent / "stop").read_bytes() == stop.encode()
+                frame = (
+                    {"progress": {"results": {"H02-AUTO": observed}}}
+                    if late == "checkpoint"
+                    else {"problem": late}
+                )
+                return json.dumps(frame).encode() + b"\n", None
+            job = json.loads(data)
+            if job["group"] == "sdk_fixture":
+                return b'{"ready":true}\n', None
+            assert job["provider"] == "simulator"
+            launches.append(job["ids"])
+            if stop == "interrupted":
+                raise KeyboardInterrupt
+            store.cancel(store.latest())
+            raise subprocess.TimeoutExpired(command, timeout)
+
+        child.communicate.side_effect = communicate
+        return child
+
+    monkeypatch.setattr(
+        process,
+        "subprocess",
+        MagicMock(wraps=subprocess, Popen=launch, TimeoutExpired=subprocess.TimeoutExpired),
+    )
+    code = main(["lab", "run", "--suite", "sdk", "--provider", "simulator", "--model", "auto"])
+    captured = capsys.readouterr()
+    assert not captured.err, launches
+    summary = json.loads(captured.out)
+    report = store.load(summary["id"])
+    assert launches == [["H02-AUTO"]]
+    assert summary["state"] == report["state"] == stop
+    first = report["results"][0]
+    if late == "checkpoint":
+        assert all(first[key] == value for key, value in observed.items())
+        assert report["spent"]["tokens"] == 12
+    else:
+        assert first["reason"] == stop
+    assert code == 130
+    assert (report["spent"]["sessions"], report["spent"]["turns"]) == (1, 1)
+    assert report["results"][1]["reason"] == "planned"
 
 
 def test_pause_resume_retry_and_critical_stop(tmp_path, monkeypatch):
