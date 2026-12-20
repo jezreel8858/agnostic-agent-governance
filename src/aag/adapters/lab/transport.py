@@ -68,6 +68,7 @@ class Bridge:
         self.scope = "A"
         self.complete = True
         self.progress = None
+        self.turn_diagnostic = {}
 
     def record(self, signal):
         self.events.append(signal)

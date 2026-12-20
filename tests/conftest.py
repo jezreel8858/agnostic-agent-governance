@@ -31,7 +31,7 @@ def _codex_server(monkeypatch, root, closed_transport=ConnectionError):
         instruction_sources=[],
     )
     client.turn_start.return_value = NS(turn=NS(id="turn"))
-    client.next_notification.return_value = NS(
+    client.next_turn_notification.return_value = NS(
         method="turn/completed", payload=NS(turn=NS(id="turn", status=NS(value="completed")))
     )
     constructor = Mock(return_value=client)

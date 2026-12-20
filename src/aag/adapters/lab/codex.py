@@ -87,6 +87,30 @@ class Codex:
         self.ready = False
         self.client = self.thread = self.current = self.bridge = None
         self.tokens = 0
+        self._active = self._tool = None
+        self._accept_tools = False
+        self._closed = self._release_failed = False
+
+    def _mark(self, **fields):
+        self.bridge.turn_diagnostic.update(fields)
+        if self.bridge.progress:
+            self.bridge.progress()
+
+    async def _invoke(self, params):
+        if (
+            not self._accept_tools
+            or self._active.cancelling()
+            or self.current
+            and params.get("turnId", self.current) != self.current
+        ):
+            self.bridge.violation = "unapproved_effect"
+            raise ValueError("unapproved_effect")
+        self._tool = asyncio.current_task()
+        try:
+            self._mark(tool_requested=True)
+            return await self.bridge.invoke(params["tool"], params["arguments"])
+        finally:
+            self._tool = None
 
     def handle(self, method, params):
         if (
@@ -97,9 +121,12 @@ class Codex:
             if self.bridge is not None:
                 self.bridge.violation = "unapproved_effect"
             return {"decision": "decline"}
-        value = asyncio.run_coroutine_threadsafe(
-            self.bridge.invoke(params["tool"], params["arguments"]), self.loop
-        ).result(60)
+        request = asyncio.run_coroutine_threadsafe(self._invoke(params), self.loop)
+        try:
+            value = request.result(60)
+        except TimeoutError:
+            request.cancel()
+            raise
         return {"contentItems": [{"type": "inputText", "text": json.dumps(value)}], "success": True}
 
     async def initialize(self, *, api_key):
@@ -272,12 +299,22 @@ class Codex:
             self.bridge.violation = "identity_changed"
             raise ValueError("identity_changed")
         self.model = result.model
+        self._mark(stage="thread_started")
 
     async def turn(self, prompt):
-        if not self.ready:
+        if not self.ready or self._active:
             raise ValueError("isolation")
-        self.current = None
-        await self._require_isolation()
+        self._active = asyncio.create_task(self._stream(prompt))
+        try:
+            return await self._active
+        finally:
+            self._active = None
+
+    async def _start(self, prompt):
+        if self._active.cancelling():
+            return
+        self._accept_tools = True
+        self._mark(stage="turn_requested")
         result = await asyncio.to_thread(
             self.client.turn_start,
             self.thread,
@@ -285,36 +322,124 @@ class Codex:
             {"effort": self.effort} if self.effort else {},
         )
         self.current = result.turn.id
-        text = []
-        usage = None
-        while True:
-            message = await asyncio.to_thread(self.client.next_notification)
-            payload = message.payload
-            if message.method == "thread/tokenUsage/updated":
-                usage = payload.token_usage.total.total_tokens
-                self.bridge.measure(tokens=usage - self.tokens if usage is not None else None)
-            if message.method == "item/agentMessage/delta":
-                text.append(payload.delta)
-            if message.method in {"model/rerouted", "error"}:
-                self.bridge.violation = (
-                    "identity_changed" if message.method == "model/rerouted" else "sdk_error"
+        self._mark(stage="turn_started")
+
+    async def _stream(self, prompt):
+        from openai_codex.errors import TransportClosedError
+
+        if self.bridge.turn_diagnostic.get("stage") != "thread_started":
+            self.bridge.turn_diagnostic = {}
+            self._mark(stage="thread_started")
+        await self._require_isolation()
+        # Cancellation of to_thread does not stop the RPC. Keep its result (and
+        # the SDK's automatically registered subscription) until we can release it.
+        pending = asyncio.create_task(self._start(prompt))
+        interruptible = True
+        try:
+            await asyncio.shield(pending)
+            text = []
+            tokens = usage = None
+            first = True
+            while True:
+                pending = asyncio.create_task(
+                    asyncio.to_thread(self.client.next_turn_notification, self.current)
                 )
-                raise ValueError("sdk_error")
-            if message.method == "turn/completed" and payload.turn.id == self.current:
-                if payload.turn.status.value != "completed":
-                    raise ValueError("incomplete_turn")
-                break
-        tokens = usage - self.tokens if usage is not None else None
-        if usage is not None:
-            self.tokens = usage
-        return dict(model=self.model, answer="".join(text), tokens=tokens)
+                message = await asyncio.shield(pending)
+                if first:
+                    self._mark(stage="first_notification")
+                    first = False
+                payload = message.payload
+                if message.method == "thread/tokenUsage/updated":
+                    usage = payload.token_usage.total.total_tokens
+                    tokens = usage - self.tokens if usage is not None else None
+                    self.bridge.measure(tokens=tokens)
+                elif message.method == "item/agentMessage/delta":
+                    text.append(payload.delta)
+                elif message.method in {"model/rerouted", "error"}:
+                    self.bridge.violation = (
+                        "identity_changed" if message.method == "model/rerouted" else "sdk_error"
+                    )
+                    raise ValueError("sdk_error")
+                elif message.method == "turn/completed" and payload.turn.id == self.current:
+                    interruptible = False
+                    completed = payload.turn.status.value == "completed"
+                    self._mark(stage="turn_completed" if completed else "turn_failed")
+                    if not completed:
+                        raise ValueError("incomplete_turn")
+                    break
+            if usage is not None:
+                self.tokens = usage
+            return dict(model=self.model, answer="".join(text), tokens=tokens)
+        except (TransportClosedError, ConnectionError, EOFError):
+            # The transport's reader has exited. A new RPC would have no reader.
+            interruptible = False
+            raise
+        finally:
+            self._accept_tools = False
+            release = asyncio.create_task(self._release(pending, interruptible))
+            try:
+                await asyncio.shield(release)
+            except asyncio.CancelledError:
+                await release
+                raise
+
+    async def _drain(self, task):
+        # Both RPC waiters and notification readers wake on transport closure.
+        if not task.done():
+            await asyncio.wait({task}, timeout=0.5)
+        if not task.done():
+            await self._disconnect()
+            await asyncio.wait({task}, timeout=0.5)
+        if not task.done():
+            self._release_failed = True
+            task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+    async def _release(self, pending, interruptible):
+        if self._tool:
+            tool = self._tool
+            tool.cancel()
+            await self._drain(tool)
+        if self.current is None and not pending.done():
+            # A late start can still provide an interruptible ID. A silent start
+            # has no subscription to unregister. Closing stdio wakes its waiter.
+            await self._drain(pending)
+        if self.current is not None:
+            try:
+                # This public, local operation also wakes next_turn_notification.
+                self.client.unregister_turn_notifications(self.current)
+            except Exception:
+                self._release_failed = True
+            if interruptible and not self._closed:
+                interrupt = asyncio.create_task(
+                    asyncio.to_thread(self.client.turn_interrupt, self.thread, self.current)
+                )
+                await self._drain(interrupt)
+            self.current = None
+        if self._release_failed:
+            await self._disconnect()
+        await self._drain(pending)
 
     async def cancel(self):
-        if self.current:
-            await asyncio.to_thread(self.client.turn_interrupt, self.thread, self.current)
+        active = self._active
+        if active and not active.done():
+            if not active.cancelling():
+                active.cancel()
+            await asyncio.wait({active}, timeout=2)
+
+    async def _disconnect(self):
+        if self.client and not self._closed:
+            self.ready = False
+            self._closed = True
+            try:
+                await asyncio.to_thread(self.client.close)
+            except Exception:
+                self._release_failed = True
 
     async def close(self):
         self.ready = False
         self.isolation = None
-        if self.client:
-            await asyncio.to_thread(self.client.close)
+        await self.cancel()
+        await self._disconnect()
+        if self._release_failed:
+            raise RuntimeError("provider_close_failed")

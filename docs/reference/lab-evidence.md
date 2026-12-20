@@ -197,6 +197,39 @@ turno ou inferência. Após revisão independente, a [homologação #48](https:/
 ainda exige novo artefato identificado, diagnóstico autenticado, modelo,
 modalidade de cobrança e limites. A autorização de consumo é separada.
 
+## Turnos Codex e parada do supervisor
+
+Na venv de teste com `.[lab-codex,dev]` já instalado, execute offline na raiz
+da revisão. O job `lab-codex` mantém as duas provas explícitas em Python 3.12
+no Windows e no Linux. A importação do SDK é obrigatória.
+
+```console
+python -m pytest -q tests/integration/lab_codex_turns.py
+python -m pytest -q tests/unit/test_lab_providers.py tests/unit/test_lab_history.py
+```
+
+O [teste de turnos](../../tests/integration/lab_codex_turns.py) aponta
+`CodexConfig.launch_args_override` para o interpretador da venv e um
+[servidor JSON-RPC sintético](../../tests/integration/lab_codex_server.py).
+O cliente, o leitor stdio, o roteador e os tipos são do SDK 0.179.0. A
+admissão é simulada. O teste de campanha usa o perfil `simulator`, um worker
+isolado e o MCP local. A fixture é preparada antes da medição. Uma barreira de
+prontidão determina quando o relógio do teste deve atingir o prazo.
+
+| Controle | Evidência esperada |
+| --- | --- |
+| A1–A4 | Sucesso e erro antes e depois da resposta de início chegam à assinatura correta. Em R3, o leitor global aguardava com esses eventos disponíveis. |
+| A5–A9, A15–A16 | Redirecionamento, terminal sem sucesso, separação de filas, múltiplos deltas e dois turnos na mesma thread. Totais 12 e 19 produzem 12 e 7. Ausência de medição mantém `null`. |
+| A10–A14 | Cancelamento no início, resposta tardia, leitura bloqueada, interrupção concorrente e falha de transporte liberam leitores e assinaturas. |
+| B1–B6 | H02-AUTO percorre o callback, a Bridge e o MCP, com uma operação `inventory.auto` e resposta baseada nos aliases recebidos. O controle sem ferramenta produz `omitted`. Em R3, prazo e interrupção viravam `cancelled`, inclusive com falha secundária de fechamento. Compare as [saídas esperadas](../how-to/lab.md#encerramento-de-uma-sessão-sdk). |
+| B7–B15 | Descarte, transições, violação crítica, continuidade e fechamento conservam as evidências. Os [testes do worker](../../tests/unit/test_lab_providers.py) exercitam as janelas de cancelamento. Os [testes de histórico](../../tests/unit/test_lab_history.py) cobrem leitura antiga, comparação, adulteração e perda do worker com quadro parcial. |
+
+A [tentativa comercial R3](https://github.com/jezreel8858/agnostic-agent-governance/issues/48#issuecomment-7883042696)
+permanece `BLOCKED`. A causa remota é `NOT_VERIFIED`. As provas locais não
+estabelecem o comportamento do modelo, o consumo ou o custo. Preserve a tentativa
+e seu marcador. R4 exige revisão independente, checks do mesmo SHA, novo wheel
+identificado, isolamento e acesso revalidados, autorização específica e orçamento.
+
 ## Matriz de combinações
 
 | Superfície | Perfil | Evidência disponível |
@@ -204,7 +237,7 @@ modalidade de cobrança e limites. A autorização de consumo é separada.
 | Produto instalado | Offline, semente 43 | CLI, stdio, registros sintéticos, injeção, reteste e limpeza |
 | SDK simulado | fixture | Servidor MCP real e respostas simuladas, sem validade para um provedor externo |
 | Copilot 1.0.35 | Sem conta | Importação, API e doubles. Login, modelos habilitados e faturamento pendentes |
-| Codex 0.179.0 | Sem conta | Inicialização, configuração e inventário com SDK real. Login e catálogo com doubles. Conta real, ferramentas dinâmicas e cobrança pendentes |
+| Codex 0.179.0 | Sem conta | Inicialização, configuração e inventário com SDK real. Turnos e callback com servidor sintético e MCP local. Conta, inferência, chamada comercial de ferramenta e cobrança pendentes |
 | Claude Agent 0.2.200 | Sem conta | Importação, API e doubles. Catálogo da conta, chamadas e custo pendentes |
 | IntelliJ IDEA + Copilot | Descartável | Servidor de `mcp.json`, leitura em A e recusa após C01. Versões, permissões, skill e foco pendentes |
 | VS Code + Copilot | Descartável | Servidor de `.copilot/mcp-config.json`, leitura em A e recusa após C01. Versões, raízes, skill e foco pendentes |

@@ -282,6 +282,38 @@ O login local não demonstra saldo nem direito de inferência. O catálogo
 identifica candidatos. O modelo efetivo ainda precisa ser confirmado na
 sessão e todo consumo depende de autorização e limites próprios.
 
+### Diagnóstico de um turno Codex
+
+Consulte `aag lab result --id <id>` e procure `turn_diagnostic` na tentativa.
+O campo é opcional. Relatórios anteriores de 0.4.0 continuam legíveis e
+comparáveis sob as mesmas regras de evidência. A ausência do campo deixa a
+etapa desconhecida. O resumo e os insights mantêm as métricas comportamentais.
+
+| Último valor de `stage` | Observação local |
+| --- | --- |
+| `thread_started` | O SDK devolveu a thread e o adaptador conferiu modelo, provedor e fontes de instruções. |
+| `turn_requested` | O adaptador iniciou a solicitação local. O recebimento remoto continua incerto. |
+| `turn_started` | A resposta de `turn_start` trouxe o ID do turno. |
+| `first_notification` | O adaptador leu ao menos uma notificação na assinatura desse turno. |
+| `turn_completed` | O adaptador observou o terminal com status `completed`. A avaliação do caso ainda depende das evidências. |
+| `turn_failed` | Chegou um terminal com outro status. A resposta não qualifica como conclusão válida. |
+
+`tool_requested=true` indica que o callback recebeu uma solicitação de
+ferramenta. Confira os eventos de tentativa, recebimento e resultado antes de
+concluir que o MCP a executou. `shutdown=true` indica o início da saída da
+sessão após o último turno registrado. O campo preserva a etapa e não atesta
+sucesso do fechamento. `supervisor_stop` identifica o sinal pedido pelo
+supervisor. Uma morte abrupta limita a recuperação ao último quadro completo.
+Os marcos não contêm prompts, texto da resposta, argumentos, IDs ou exceções.
+
+O SDK 0.179.0 registra a assinatura em `turn_start`, incluindo notificações
+precoces. O adaptador lê `next_turn_notification` pelo ID devolvido e libera
+a assinatura com `unregister_turn_notifications`. O callback de
+`item/tool/call` permanece independente. Em uma parada, o adaptador conserva
+o ID para solicitar interrupção quando o canal ainda permite. Se o início
+continuar sem resposta após uma espera limitada, fecha o canal. O encerramento
+local não comprova interrupção remota nem determina cobrança.
+
 ### Limites e recuperação
 
 A execução é serial. Os limites padrão por campanha são oito sessões, doze turnos
@@ -328,6 +360,23 @@ não tiver `session_errors`. Um `FAIL` observado mantém a saída 1. Os estados
 
 ### Encerramento de uma sessão SDK
 
+Em H02-AUTO isolado, sem falha crítica ou `FAIL` anterior, confira o motivo e
+os códigos de `run`, `result` e `insights` para o mesmo ID.
+
+| Observação | Caso | Estado | Saídas |
+| --- | --- | --- | --- |
+| Prazo do supervisor durante o turno | `BLOCKED / timeout` | `stopped` | 3 / 3 / 3 |
+| Cancelamento solicitado | `BLOCKED / cancelled` | `cancelled` | 130 / 130 / 130 |
+| Interrupção solicitada | `BLOCKED / interrupted` | `interrupted` | 130 / 130 / 130 |
+| Resposta concluída com omissão comprovada | `FAIL / omitted` | `completed` | 1 / 1 / 1 |
+| Chamada e resposta verificadas | `PASS / verified` | `completed` | 0 / 0 / 0 |
+
+Um `TimeoutError` do próprio adaptador durante o turno pode deixar a
+campanha `completed` com o caso bloqueado. Nesse caso, os resumos sinalizam
+pendência com 3 e a leitura do relatório bruto retorna 0. Um evento
+`sdk / timeout` sozinho não identifica a origem. Consulte
+[as provas offline](../reference/lab-evidence.md#turnos-codex-e-parada-do-supervisor).
+
 Se chegar uma interrupção ou um cancelamento durante o fechamento, a campanha
 para com saída 130. Uma mensagem tardia de acesso, como `unauthenticated` ou
 `transport_failed`, não inicia outra sessão. Uma falha crítica continua
@@ -341,8 +390,8 @@ o campo opcional `session_errors` registra os códigos operacionais.
 
 | Código | Interpretação |
 | --- | --- |
-| `provider_close_failed` | O provedor lançou uma exceção ao fechar. |
-| `provider_unavailable`, `sdk_error`, `timeout`, `worker_failed` | Após o último turno concluído, o worker informou falha ou terminou sem confirmar o encerramento. |
+| `provider_close_failed` | Falhou a liberação da assinatura ou o fechamento do provedor. O motivo do turno permanece disponível. |
+| `provider_unavailable`, `sdk_error`, `timeout`, `worker_failed` | O supervisor atingiu o prazo ou o worker informou falha ou terminou sem confirmar o encerramento. |
 | `cleanup_failed` | O descarte da área privada falhou ou foi recusado. Preserve a área e confira a propriedade dos recursos. |
 
 Com todos os turnos aprovados e falha de fechamento, a campanha fica

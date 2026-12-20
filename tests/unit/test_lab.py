@@ -214,7 +214,10 @@ def test_codex_worker_is_disposable(operator, tmp_path, monkeypatch, group, reas
     monkeypatch.setattr(process.subprocess, "Popen", launch)
     job = dict(group=group, provider="codex", ids=["H02-AUTO"])
     outcome = process.run(store, identifier, job, 1)
-    assert outcome == {"problem": reason}
+    if reason == "timeout" and group == "sdk":
+        assert outcome == {"problem": reason, "supervisor_timeout": True}
+    else:
+        assert outcome == {"problem": reason}
     if reason != "initialization_failed":
         child.kill.assert_called_once()
     assert len(launched) == 1 and not launched[0].parent.exists()

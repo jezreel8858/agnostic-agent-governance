@@ -343,7 +343,7 @@ def inventory_answer(state):
     yield NS(method="item/agentMessage/delta", payload=NS(delta=text))
     usage = NS(total=NS(total_tokens=12))
     yield NS(method="thread/tokenUsage/updated", payload=NS(token_usage=usage))
-    yield state.client.next_notification.return_value
+    yield state.client.next_turn_notification.return_value
 
 
 @pytest.fixture
@@ -390,7 +390,7 @@ def skill_campaign(tmp_path, monkeypatch, synthetic, codex_server, capsys):
         client.account_read.return_value = NS(account=NS(root=NS(type="apiKey")))
         if job["ids"][0] != drift_at:
             if job["ids"] == ["H02-AUTO"]:
-                client.next_notification.side_effect = inventory_answer(state)
+                client.next_turn_notification.side_effect = inventory_answer(state)
         elif after_admission:
 
             def start_thread(params):

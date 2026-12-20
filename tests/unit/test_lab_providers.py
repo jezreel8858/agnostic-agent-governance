@@ -16,6 +16,7 @@ from aag.adapters.lab import codex_skills, process
 from aag.adapters.lab.claude import Claude
 from aag.adapters.lab.codex import Codex
 from aag.adapters.lab.copilot import Copilot
+from aag.adapters.lab.simulator import Simulator
 from aag.adapters.lab.transport import Bridge
 from aag.application.lab import DEFAULTS
 from aag.domain.lab import Access, event, row
@@ -25,6 +26,90 @@ from aag.interfaces import lab_worker
 
 def bridge():
     return Bridge(AsyncMock(), [NS(name="workspace_inventory", description="read", inputSchema={})])
+
+
+@pytest.mark.parametrize("boundary", ["before", "opening", "created", "between", "done"])
+def test_worker_stop_boundaries(tmp_path, monkeypatch, boundary):
+    root = tmp_path / "lab"
+    root.mkdir()
+    monkeypatch.chdir(root)
+    signal = tmp_path / "stop"
+    channel = bridge()
+    signal_value = b"interrupted" if boundary in {"between", "done"} else b"cancelled"
+    channel.client.call_tool.return_value = NS(
+        structuredContent=dict(
+            projects=[],
+            observation=dict(source="inventory", available=True, coverage="complete", cached=False),
+        ),
+        isError=False,
+    )
+
+    class Agent(Simulator):
+        async def open(self, *args):
+            await super().open(*args)
+            if boundary == "opening":
+                signal.write_bytes(signal_value)
+                await asyncio.Event().wait()
+
+        async def turn(self, prompt):
+            self.inferences += 1
+            await self.bridge.invoke("workspace_inventory", {"observe": "auto"})
+            if boundary == "done":
+                signal.write_bytes(signal_value)
+            return dict(
+                model="fixture", answer="O inventário não comprova abertura na IDE.", tokens=12
+            )
+
+    agent = Agent(root)
+    context = AsyncMock()
+    context.__aenter__.return_value = channel
+    monkeypatch.setattr(lab_worker, "lab_transport", lambda _: context)
+    monkeypatch.setattr(lab_worker, "lab_provider", lambda *_: agent)
+    job = dict(
+        group="sdk",
+        provider="simulator",
+        model="auto",
+        account="synthetic",
+        billing="simulation",
+        authorized=True,
+        limits=DEFAULTS,
+        spent=dict.fromkeys(DEFAULTS, 0),
+        effort=None,
+        ids=["H02-FONTE", "H02-NOVA"],
+    )
+
+    def progress(frame):
+        if boundary == "created" and frame.get("active"):
+            signal.write_bytes(signal_value)
+        if boundary == "between" and frame["results"]:
+            signal.write_bytes(signal_value)
+
+    if boundary == "before":
+        signal.write_bytes(signal_value)
+    outcome = asyncio.run(asyncio.wait_for(lab_worker.execute(job, progress), 5))
+    assert outcome["problem"] == signal_value.decode()
+    if boundary in {"between", "done"}:
+        (first,) = outcome["results"].values()
+        assert (first["verdict"], first["tokens"], first["position"]) == ("PASS", 12, 1)
+        assert agent.inferences == 1
+    else:
+        assert agent.inferences == 0
+
+
+def test_cancel_before_the_first_turn_await(tmp_path):
+    async def check():
+        signal = tmp_path / "stop"
+        signal.write_bytes(b"interrupted")
+        stop = lab_worker._Stop(signal)
+        channel = bridge()
+        agent = AsyncMock()
+        monitor = asyncio.create_task(stop.monitor())
+        item = await stop.turn(agent, channel, lab_worker.cases["H02-AUTO"], "fixture")
+        await monitor
+        assert item["reason"] == "interrupted" and stop.active is None
+        agent.turn.assert_not_awaited()
+
+    asyncio.run(check())
 
 
 def check_denial(case, channel, result, provider, requested, model):
@@ -198,11 +283,47 @@ def codex_double(tmp_path, codex_server):
     return codex_server(tmp_path, ClosedTransport)
 
 
+def test_cancel_before_start_and_failure_during_release(codex_double, tmp_path):
+    async def check():
+        agent = Codex(tmp_path)
+        client = codex_double.client
+        await agent.diagnose()
+        channel = bridge()
+        await agent.open(channel, "from-catalog", None, DEFAULTS)
+        entered = asyncio.Event()
+        verify = agent._require_isolation
+
+        async def checking():
+            entered.set()
+            await asyncio.Event().wait()
+
+        agent._require_isolation = checking
+        task = asyncio.create_task(agent.turn("first"))
+        await entered.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        client.turn_start.assert_not_called()
+        client.turn_interrupt.assert_not_called()
+        client.unregister_turn_notifications.assert_not_called()
+        agent._require_isolation = verify
+        client.next_turn_notification.side_effect = [NS(method="model/rerouted", payload=None)]
+        client.unregister_turn_notifications.side_effect = OSError("private-cleanup")
+        item = await lab_worker._turn(agent, channel, lab_worker.cases["H02-AUTO"], "from-catalog")
+        assert item["reason"] == "identity_changed"
+        with pytest.raises(RuntimeError, match="^provider_close_failed$"):
+            await agent.close()
+        client.turn_interrupt.assert_called_once_with("thread", "turn")
+        client.close.assert_called_once()
+
+    asyncio.run(asyncio.wait_for(check(), 5))
+
+
 def test_codex_read_account_and_ephemeral_thread_without_default_approvals(codex_double, tmp_path):
     client, constructor = codex_double.client, codex_double.constructor
-    client.next_notification.side_effect = [
+    client.next_turn_notification.side_effect = [
         NS(method="item/agentMessage/delta", payload=NS(delta="answer")),
-        client.next_notification.return_value,
+        client.next_turn_notification.return_value,
     ]
 
     async def check():
@@ -220,7 +341,7 @@ def test_codex_read_account_and_ephemeral_thread_without_default_approvals(codex
         assert handler("item/commandExecution/requestApproval", {}) == {"decision": "decline"}
         assert (await agent.turn("one"))["answer"] == "answer"
         case = lab_worker.cases["H02-NOVA"]
-        client.next_notification.side_effect = [
+        client.next_turn_notification.side_effect = [
             NS(
                 method="thread/tokenUsage/updated",
                 payload=NS(token_usage=NS(total=NS(total_tokens=13))),
@@ -236,7 +357,8 @@ def test_codex_read_account_and_ephemeral_thread_without_default_approvals(codex
         channel.record(event("intent", "read", session="s1"))
         await agent.open(channel, "from-catalog", None, DEFAULTS)
 
-        def deny_then_error():
+        def deny_then_error(turn_id):
+            assert turn_id == "turn"
             with pytest.raises(ValueError, match="wrong_action"):
                 handler(
                     "item/tool/call",
@@ -246,7 +368,7 @@ def test_codex_read_account_and_ephemeral_thread_without_default_approvals(codex
                 )
             return NS(method="error", payload=None)
 
-        client.next_notification.side_effect = deny_then_error
+        client.next_turn_notification.side_effect = deny_then_error
         result = await lab_worker._turn(agent, channel, case, "from-catalog")
         assert [e["op"] for e in result["events"]] == ["read", "inventory.auto", "sdk_error"]
         check_denial(case, channel, result, "codex", "from-catalog", None)
@@ -256,13 +378,17 @@ def test_codex_read_account_and_ephemeral_thread_without_default_approvals(codex
         await agent.open(channel, "from-catalog", None, DEFAULTS)
         with pytest.raises(ValueError, match="wrong_action"):
             await channel.invoke("workspace_inventory", {"observe": "auto"})
-        client.next_notification.side_effect = [NS(method="model/rerouted", payload=None)]
+        client.next_turn_notification.side_effect = [NS(method="model/rerouted", payload=None)]
         failure = await lab_worker._turn(agent, channel, case, "from-catalog")
         assert failure["reason"] == "identity_changed"
         assert any(e["outcome"] == "wrong" for e in failure["events"])
         await agent.cancel()
         await agent.close()
-        client.turn_interrupt.assert_called_once_with("thread", "turn")
+        assert client.turn_interrupt.call_count == 3
+        client.turn_interrupt.assert_called_with("thread", "turn")
+        assert client.unregister_turn_notifications.call_count == 4
+        client.next_notification.assert_not_called()
+        client.register_turn_notifications.assert_not_called()
         client.close.assert_called_once()
 
     asyncio.run(check())
