@@ -41,15 +41,16 @@ async def probe():
     assert not {"CODEX_API_KEY", "OPENAI_API_KEY"} & os.environ.keys()
     assert process.version("openai-codex") == process.version("openai-codex-cli-bin") == "0.179.0"
     binary = _resolve_codex_bin(configuration(root, api_key=True))
-    # Even --version initializes files. Keep the actual SDK home pristine.
-    version_home = root / "version"
-    version_home.mkdir(mode=0o700)
-    version = subprocess.check_output(
-        [binary, "--version"],
-        text=True,
-        timeout=10,
-        env=dict(os.environ, CODEX_HOME=str(version_home)),
-    ).strip()
+    # --version alone can leave arg0 symlinks on Linux. Give this helper its own
+    # temporary lifetime, separate from the SDK home and Store's link policy.
+    with tempfile.TemporaryDirectory(dir=root, prefix="version-") as version_home:
+        version = subprocess.check_output(
+            [binary, "--version"],
+            text=True,
+            timeout=10,
+            env=dict(os.environ, CODEX_HOME=version_home),
+        ).strip()
+    assert not Path(version_home).exists()
     assert version == "codex-cli 0.179.0"
     print("openai-codex 0.179.0", version, flush=True)
     request = CodexClient.request
