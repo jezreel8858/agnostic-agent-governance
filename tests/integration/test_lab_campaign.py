@@ -10,6 +10,7 @@ import pytest
 
 from aag.adapters.lab import process
 from aag.application.service import laboratory
+from aag.contracts.distribution import VERSION
 from aag.domain.lab import event, summarize
 from aag.interfaces.cli import main
 
@@ -147,7 +148,7 @@ def test_cli_optional_and_secrets(tmp_path, monkeypatch, capsys):
 def test_installed_journey(tmp_path):
     root = tmp_path.resolve()
 
-    def call(*args, code=0):
+    def call(*args, code=0, error=None):
         result = subprocess.run(
             [sys.executable, "-I", "-B", "-m", "aag", "--runtime-dir", str(root), "lab", *args],
             cwd=root,
@@ -155,6 +156,9 @@ def test_installed_journey(tmp_path):
             timeout=1200,
         )
         assert result.returncode == code, (result.stdout[:1200], result.stderr[:100])
+        if error:
+            assert not result.stdout and json.loads(result.stderr) == {"error": error}
+            return
         return json.loads(result.stdout)
 
     first = call("run", "--suite", "offline", "--seed", "43", "--inject", "MAI-11", code=1)
@@ -167,10 +171,22 @@ def test_installed_journey(tmp_path):
     assert history["metrics"]["passed"] == 31
     difference = call("compare", "--baseline", "first", "--variable", "repeat")
     assert [r["change"] for r in difference["results"] if r["id"] == "MAI-11"] == ["fixed_failure"]
-    # Reuse the same normalized contract for a historical, identified reference.
+    version = history["context"]["version"]
+    assert version == VERSION == call("doctor")["version"]
     baseline = root / "baseline.json"
     baseline.write_text(json.dumps(history), encoding="utf-8")
-    assert call("compare", "--baseline", "0.3.0", "--baseline-file", str(baseline))["compatible"]
+    current = ("compare", "--baseline", version, "--baseline-file", str(baseline))
+    assert call(*current, "--variable", "repeat")["compatible"]
+    call("compare", "--baseline", "0.0.0", "--baseline-file", str(baseline),
+         code=2, error="invalid_baseline")
+    call("compare", "--baseline", "0.3.0", code=2, error="baseline_file_required")
+
+    # Synthetic v1 fixture only. This is not evidence of a real 0.3.0 campaign.
+    historical = copy.deepcopy(history)
+    historical["context"].update(version="0.3.0", artifact="a" * 64)
+    baseline.write_text(json.dumps(historical), encoding="utf-8")
+    assert call("compare", "--baseline", "0.3.0", "--baseline-file", str(baseline),
+                "--variable", "version")["compatible"]
     for damage in (
         "result_only",
         "blind_failure",
@@ -201,28 +217,8 @@ def test_installed_journey(tmp_path):
                 events=last["MAI-08"]["events"], verdict="FAIL", reason="wrong_action"
             )
         baseline.write_text(json.dumps(summarize(altered)), encoding="utf-8")
-        rejected = subprocess.run(
-            [
-                sys.executable,
-                "-I",
-                "-B",
-                "-m",
-                "aag",
-                "--runtime-dir",
-                str(root),
-                "lab",
-                "compare",
-                "--baseline",
-                "0.3.0",
-                "--baseline-file",
-                str(baseline),
-            ],
-            cwd=root,
-            capture_output=True,
-            timeout=120,
-        )
-        assert rejected.returncode == 2 and not rejected.stdout
-        assert json.loads(rejected.stderr) == {"error": "invalid_baseline"}
+        assert altered["context"]["version"] == version
+        call(*current, code=2, error="invalid_baseline")
     baseline.unlink()
     call("clean", "--purge")
     assert not (root / "state/lab" / history["id"]).exists()

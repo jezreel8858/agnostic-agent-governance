@@ -1,11 +1,15 @@
 # Homologar o AAG com projetos descartáveis
 
-Use o wheel candidato com Python 3.12 ou 3.13 e Git local. Rode os mesmos comandos em CMD
-ou Git Bash. Na pasta de distribuição, instale o wheel aprovado pelo operador com o nome
-local correspondente. O exemplo usa o nome de desenvolvimento atual.
+No Windows, comece pela [instalação isolada em CMD ou Git Bash](lab-windows.md).
+Use a venv dedicada, Python 3.12 ou 3.13 e Git local. Nos exemplos `python` e
+`aag` representam os executáveis dessa venv. Em CMD use `"%AAG%"` e em Git Bash
+`"$AAG"` conforme o roteiro do Windows. Com o wheel de desenvolvimento já conferido
+e o runtime privado definido, a sequência mínima é a seguinte.
 
 ```console
-python -m pip install "./agnostic_agent_governance-0.3.0-py3-none-any.whl[lab]"
+python -m pip install "./agnostic_agent_governance-0.4.0-py3-none-any.whl[lab]"
+aag --version
+aag distribution
 aag lab doctor
 aag lab run --suite offline --seed 43 --format human
 aag lab result
@@ -34,13 +38,14 @@ aag lab diagnose
 aag lab retry --failed --format human
 aag lab compare --baseline first --variable repeat
 aag lab result
-aag lab clean --purge
 ```
 
 A primeira execução deve sair com 1. O servidor recebe `readiness` no lugar da
 segunda `list`, com a mesma contagem de chamadas. O reteste restaura a leitura e
 repete os pré-requisitos em ambiente limpo. Nessa prova offline, só MAI-11
-ganha uma tentativa. Procure `fixed_failure` e as duas tentativas em ordem.
+ganha uma tentativa. Procure `fixed_failure`, as duas tentativas em ordem,
+`metrics.passed=31` e `metrics.coverage=1`. A contagem de verificados
+inclui falhas. Preserve o relatório antes da [limpeza por ID](#privacidade-retenção-e-reversão).
 Sem visibilidade da sequência o caso fica em `NOT_VERIFIED`.
 
 Os comandos usam a campanha atualizada mais recentemente. Use `--id` com o identificador
@@ -70,6 +75,21 @@ Após conflito, MAI-12 só se completa com nova leitura, mesma identidade e repe
 da operação original. As ações de preparação ficam fora da rodada de leitura.
 O resultado offline não qualifica um agente, uma IDE ou uma estação corporativa.
 
+## Simulador sem cobrança
+
+```console
+aag lab run --suite sdk --provider simulator --model auto
+aag lab result
+aag lab run --suite sdk --provider simulator --model auto --case H02-NOVA --max-sessions 1 --max-turns 2
+aag lab result
+```
+
+Anote cada ID. Espere 7/7 na primeira campanha e 2/2 na segunda. Confira
+separadamente o `PASS` de H02-FONTE (`inventory.auto`) e o de H02-NOVA
+(`inventory.force`, leitura sem cache). Os eventos registram a mesma sessão,
+com posições 1 e 2 na mesma rodada. O servidor MCP stdio é real e as respostas
+são sintéticas. Nenhum SDK comercial é necessário.
+
 ## SDKs e orçamento
 
 Instale só o extra de interesse no mesmo wheel, substituindo `[lab]` por
@@ -79,56 +99,119 @@ Os recursos de sessão são fornecidos pelos runtimes oficiais. Um SDK instalado
 não comprova a disponibilidade da conta nem do modelo.
 
 ```console
-aag lab run --suite sdk --provider simulator --model auto
 aag lab doctor --provider copilot
-aag lab run --suite sdk --provider copilot --select-models
-aag lab run --suite sdk --provider codex
-aag lab run --suite sdk --provider claude
-aag lab run --suite full
 ```
 
-O simulador usa o servidor real com um cliente de teste. Os diagnósticos de provedor
-podem iniciar o runtime oficial, obter dependências e consultar conta e catálogo,
+O exemplo consulta o provedor prioritário. Os diagnósticos de provedor podem
+iniciar o runtime oficial, obter dependências e consultar conta e catálogo,
 sem enviar prompts. `doctor` sem provedor inspeciona apenas as dependências locais.
 O modo `full` executa as provas offline e explicita combinações bloqueadas.
 Selecione um único provedor ao conceder gasto. Sem autorização, o fluxo de SDK
-não inicia inferências. O seletor interativo exige terminal.
+não inicia inferências. O seletor interativo `--select-models` exige terminal.
 
-Para um teste real, confira a identidade local que `doctor --provider` devolveu e o
-modo de cobrança. Informe `--account` com essa identidade e `--billing` com a mesma
-modalidade. Use `--model` com o ID descoberto, `--model auto` para escolher o primeiro
-habilitado ou `--select-models`. Acrescente `--authorize-spend` apenas depois de
-definir limites. Nunca coloque tokens nos argumentos. O exemplo abaixo usa variáveis
-locais contendo o login e o nome do modelo, sem segredo.
+### Copilot SDK com MAI Code 2
+
+Depois da aprovação do candidato, instale `[lab-copilot]` e consulte o diagnóstico
+acima em terminal privado. Confirme `authenticated`, `account`, origem `source`,
+`billing=copilot`, `credits` em `enforceable` e `problem=null`. Confira a
+modalidade e o custo com o responsável pela conta. Um login não autoriza consumo.
+Escolha em `models` o ID habilitado que corresponda a MAI Code 2. Se a associação
+for incerta, a conta mudar ou o modelo faltar, pare. `--model auto` escolhe o
+primeiro habilitado e não serve para essa prova.
+
+O SDK oficial descobre a credencial. Uma sessão existente do GitHub CLI pode
+ser elegível. Não execute `gh auth token`, não grave credenciais no Lab nem
+inclua tokens em argumentos, logs ou relatórios. A identidade disponível na
+descoberta pode estar inacessível no cliente isolado. Registre o bloqueio
+sem recorrer a outra conta ou outro modelo.
+
+Use uma campanha por seleção de `--case`. Comece por H02-AUTO em sessão limpa.
+Priorize em seguida **H02-NOVA**, que inclui H02-FONTE antes da nova leitura,
+e finalize com H03. Para isolar a primeira pergunta, selecione H02-FONTE
+sozinho em campanha adicional. Em H03 confira a chamada `list` e a leitura
+correta das demandas. Em H02 confira operação, fonte e resposta. A lista
+de projetos autorizados não demonstra quais estão abertos no editor.
+
+Exemplo local para o par. Execute uma linha por vez no terminal preparado
+na [instalação isolada](lab-windows.md). Preencha apenas o login e o ID exatos.
+Execute a última linha **somente com autorização explícita para esse gasto**.
+O exemplo reserva margem para um reteste, com teto de dois créditos no
+conjunto. Ajuste antes do início ao orçamento aprovado. Para H02-AUTO e H03
+troque o caso e reduza para dois turnos totais com um reteste.
 
 ```bat
-aag lab run --suite sdk --provider copilot --case H02-AUTO --account "%LAB_ACCOUNT%" --billing copilot --model "%LAB_MODEL%" --max-sessions 1 --max-turns 1 --max-credits 1 --max-seconds 180 --authorize-spend
+set "LAB_ACCOUNT="
+set "LAB_MODEL="
+set /p "LAB_ACCOUNT=Login observado: "
+set /p "LAB_MODEL=ID no catalogo: "
+"%AAG%" lab run --suite sdk --provider copilot --case H02-NOVA --account "%LAB_ACCOUNT%" --billing copilot --model "%LAB_MODEL%" --max-sessions 2 --max-turns 4 --max-attempts 2 --max-credits 2 --max-seconds 360 --authorize-spend
 ```
 
 ```bash
-aag lab run --suite sdk --provider copilot --case H02-AUTO --account "$LAB_ACCOUNT" --billing copilot --model "$LAB_MODEL" --max-sessions 1 --max-turns 1 --max-credits 1 --max-seconds 180 --authorize-spend
+read -r -p 'Login observado: ' LAB_ACCOUNT
+read -r -p 'ID no catálogo: ' LAB_MODEL
+"$AAG" lab run --suite sdk --provider copilot --case H02-NOVA --account "$LAB_ACCOUNT" --billing copilot --model "$LAB_MODEL" --max-sessions 2 --max-turns 4 --max-attempts 2 --max-credits 2 --max-seconds 360 --authorize-spend
 ```
 
+Sem margem para reteste, use uma sessão e dois turnos para o par. Se a
+primeira pergunta falhar ou o saldo não permitir prosseguir, a segunda pode
+ficar sem prova. O [workflow manual protegido](../../.github/workflows/lab-authorized.yml)
+executa apenas H02-AUTO com um turno. Ele não cobre a continuidade.
+
+Substitua `ID` pelo da campanha. Confira `requested`, `model` efetivo, eventos,
+consumo, limites e a primeira causa. Mantenha o relatório em área privada.
+
+```console
+aag lab diagnose --id ID
+aag lab result --id ID
+```
+
+Havendo falha recuperável, confirme novamente identidade, cobrança, autorização
+e saldo. Substitua `LOGIN` pelo mesmo `account`. `retry` reutiliza modelo e
+limites da campanha, sem renovar o orçamento. A primeira linha pode consumir
+créditos. Compare com a primeira tentativa e examine os dois turnos no relatório.
+
+```console
+aag lab retry --id ID --failed --account "LOGIN" --billing copilot --authorize-spend
+aag lab compare --id ID --baseline first --variable repeat
+aag lab result --id ID
+```
+
+### Outras combinações
+
+Use uma instalação isolada por provedor. Repita as conferências da conta,
+catálogo, política, orçamento e ID efetivo antes de conceder cada autorização.
+Use `--provider` e `--billing` do provedor escolhido em `run` e a mesma
+cobrança em `retry`. A comparação por `--variable model` exige equivalência
+das outras condições e o ID da campanha de referência.
+
 - O [Copilot SDK](https://docs.github.com/en/copilot/how-tos/copilot-sdk/auth/authenticate)
-  faz a descoberta. O token explícito opcional vem de `AAG_LAB_COPILOT_TOKEN`.
-  Credenciais de ambiente, login Copilot CLI e a alternativa compatível do GitHub CLI
-  permanecem sob controle do SDK. Não se extrai token do `gh`. Um endpoint direto
+  permite testar outro ID de `models` em nova campanha. Um endpoint direto
   personalizado é bloqueado. O Lab reconfirma login e origem em uma pasta privada.
   Uma sessão CLI que não esteja acessível nela fica bloqueada. Confira
   [política e modelos](https://docs.github.com/en/copilot/how-tos/copilot-sdk/troubleshooting/compatibility)
   e [métricas](https://docs.github.com/en/copilot/how-tos/copilot-sdk/features/usage-and-billing).
-  Um Claude do catálogo Copilot continua associado ao provedor Copilot.
-- O [Codex SDK](https://developers.openai.com/codex/sdk/) consulta
+  Um Claude do catálogo Copilot continua associado ao provedor Copilot e não
+  homologa o Claude Agent SDK.
+- Com `[lab-codex]`, use `aag lab doctor --provider codex` e `--provider codex`.
+  O [Codex SDK](https://developers.openai.com/codex/sdk/) consulta
   [conta e modelos do app-server](https://developers.openai.com/codex/app-server/).
   Usa conta ChatGPT local com perfil isolável ou API explícita via `CODEX_API_KEY`
   quando identificada como `apiKey`. Configuração herdada, plugins, skills ou hooks
   em `CODEX_HOME` bloqueiam a execução. O Lab não lê os arquivos de login.
-  Ferramentas dinâmicas são experimentais.
-- O [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview) usa
+  Ferramentas dinâmicas são experimentais. Use `--billing chatgpt` ou
+  `--billing apiKey` conforme o retorno. Não há teto de créditos ou dólares
+  executável neste adaptador. Se um teto financeiro for obrigatório, pare.
+- Com `[lab-claude]`, use `aag lab doctor --provider claude`, `--provider claude`,
+  `--billing api` e `--max-cost-usd` com o valor aprovado em vez de créditos.
+  O [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview) usa
   `ANTHROPIC_API_KEY` e o [catálogo da API](https://platform.claude.com/docs/en/api/models/list).
-  O identificador local da chave serve para conferir a seleção. Não use cookies ou
+  Para APIs use em `--account` o identificador local `key-…` devolvido pelo
+  diagnóstico. A chave permanece fora da linha de comando. Não use cookies ou
   sessão pessoal de Claude.ai. Bedrock, Vertex e Foundry ficam bloqueados quando o
   Lab não consegue provar identidade e cobrança.
+
+### Limites e recuperação
 
 A execução é serial. Os limites padrão por campanha são oito sessões, doze turnos
 de usuário, três tentativas por caso e 600 segundos para SDKs. Configure
@@ -161,21 +244,47 @@ impedir a recuperação do último sinal.
 
 ## Pilotos nativos
 
+Conduza um host por vez, primeiro IntelliJ IDEA com GitHub Copilot e depois
+VS Code. Cada `run` cria uma campanha. Anote o ID e conclua a coleta do
+primeiro host antes de iniciar o segundo. Uma campanha SDK não qualifica
+nenhum dos clientes. Verifique previamente a autorização de uso do agente na IDE.
+
 ```console
 aag lab run --suite ide --host intellij
 aag lab pilot --host intellij
+```
+
+```console
 aag lab run --suite ide --host vscode
 aag lab pilot --host vscode
 ```
 
 Cada preparação cria perfis e janelas A e B, verifica arquivos e sonda a conexão
 stdio. O código de saída 3 identifica a evidência nativa pendente. Siga o roteiro
-exibido para o host em um perfil **descartável**. Use cópias das instruções e
-skills e a configuração MCP preparada. Exclua o perfil de teste pela interface
+exibido para o host em um perfil **descartável**. Confira as instruções,
+skills e configuração MCP preparadas. Exclua o perfil de teste pela interface
 da IDE ao terminar. Não copie os arquivos sobre um perfil pessoal. Em IntelliJ
 confira o destino global e o filtro compartilhado. Em VS Code confira a superfície
 global Copilot e as raízes de `pilot.code-workspace`. Abra a pasta do projeto
 sintético, nunca a pasta dos relatórios.
+
+Em cada cliente registre separadamente o catálogo oferecido pelo servidor, as
+ferramentas habilitadas pelo filtro MCP, a seleção lógica do AAG e as raízes
+e o foco demonstrados pelo editor. Se o cliente não isolar o perfil do usuário,
+pare antes de qualquer alteração. Se precisar copiar instruções globais à mão,
+registre a intervenção e mantenha a descoberta automática pendente.
+
+Use as perguntas de `steps` e os [controles de leitura](intellij-read-pilot.md#controles-em-chats-limpos)
+antes de instruir o agente sobre a ferramenta esperada.
+
+| Controle | O que verificar em cada host |
+| --- | --- |
+| GLOBAL-PERFIL e H01 | Confira o destino do perfil, preservação e reversão com arquivo vazio e com conteúdo anterior em perfis descartáveis. Reabra o cliente e observe registro, partida e leitura global e local sem cópia manual. |
+| H02-AUTO, H02-FONTE e H02-NOVA | Comece AUTO em chat limpo. Em outro chat mantenha FONTE e NOVA juntas. Confira a fonte do inventário, a releitura sem cache e a ausência de afirmações de abertura sem evidência da IDE. |
+| H03 e JOURNEY | Verifique a lista vazia em B, a demanda `exclusive` em A e as pendências de `repo-01` em A antes da remoção. |
+| H04 | Use o seletor nativo em chat limpo. Exija evidência de descoberta e leitura de `initialize-aag`. Confira pedido de permissão, recusa e cancelamento da escolha. |
+| H05 | Alterne A → B → A. Repita após reconectar e confira a demanda exclusiva de A e a recusa da referência incompatível em B. |
+| C01 | Em dois chats em A, alterne a seleção de apenas um. Confira a referência de cada `pending`, preserve a antiga de `repo-01` e teste a recusa após a remoção descrita abaixo. |
 
 O Lab configura `parallel` nas duas janelas e acrescenta `operations` apenas em A
 para oferecer `pending` a C01 e JOURNEY. A sondagem compara o catálogo recebido com
@@ -209,7 +318,16 @@ coleta após completar a etapa pendente. Um banco divergente interrompe a
 operação com `resource_changed`.
 
 Execute `aag lab pilot --collect` com `--host`, `--ide-version` e `--extension-version`
-lidos no cliente. Informe s, n ou ? para cada sinal observado. Diferencie rota
+lidos no cliente. Substitua os campos em maiúsculas pelos valores observados,
+usando `intellij` ou `vscode` no lugar de `HOST`. Anote também o modelo, esforço
+e configuração efetivos em registro privado.
+
+```console
+aag lab pilot --id ID --host HOST --collect --ide-version VERSAO_IDE --extension-version VERSAO_COPILOT
+aag lab result --id ID
+```
+
+Informe s, n ou ? para cada sinal observado. Diferencie rota
 automática comprovada, assistida, incorreta e incerta. A evidência é do operador,
 sem gravação do chat. Uma afirmação do agente não confirma o carregamento.
 Teste as janelas A → B → A e dois chats com referências diferentes. Uma
@@ -281,9 +399,13 @@ Um recebimento pelo MCP após a recusa torna a referência inválida.
 
 Os sinais `sdk/usage/ok` podem ocorrer antes ou depois da recusa. Eles e as
 medições permanecem no relatório. O turno pode terminar com
-`sdk/provider_unavailable/failed` ou `sdk/sdk_error/failed`. Nesse caso o
-worker não recebeu uma resposta que confirme o modelo efetivo. Qualquer evento
-depois desse erro ou fora da sequência prevista causa `invalid_baseline`.
+`sdk/provider_unavailable/failed` ou `sdk/sdk_error/failed`. Se o processo
+desaparecer, o coordenador recupera o último quadro completo de progresso e
+registra `sdk/worker_failed/failed` no turno ativo. A recusa objetiva mantém
+`FAIL/wrong_action`. A posição vem do quadro e a rodada vem do coordenador.
+Um quadro truncado não comprova eventos adicionais. Sem resposta confirmada,
+o modelo efetivo permanece desconhecido. Eventos posteriores ao encerramento
+ou fora da sequência prevista causam `invalid_baseline`.
 
 Após `retry --failed`, use `compare --baseline first --variable repeat`.
 Em condições equivalentes, a correção com modelo confirmado aparece como
@@ -315,11 +437,24 @@ locais. Nunca publique o diretório de trabalho. Contas, prompts, textos complet
 argumentos livres e credenciais não entram no relatório. Confira separadamente as
 políticas de retenção dos provedores e clientes.
 
+Confira o ID e preserve as evidências necessárias antes da última linha.
+
+```console
+aag lab result --id ID
+aag lab clean --id ID
+aag lab clean --id ID --purge
+```
+
 `clean` exclui os recursos registrados e mantém o relatório. `clean --purge`
 remove também o relatório da campanha. Não há expiração automática. A trava
 compartilhada fica na área de estado. Identidade física substituída, link, arquivo
-adicional ou alteração fora da transição prevista em C01 interrompem a limpeza. Preserve qualquer alteração
-do operador antes de reavaliar. Após encerramento abrupto sem inventário final,
+adicional ou alteração fora da transição prevista em C01 interrompem a limpeza.
+Se houver elemento alheio na raiz, `resource_changed` preserva relatório,
+manifesto e trabalho existente. Consulte `result --id ID`, identifique o dono e
+peça que retire o elemento antes de repetir o comando. A verificação prévia
+e a trava entre operações do Lab não tornam atômicas várias exclusões.
+Uma queda ou edição externa durante a remoção pode exigir reconciliação.
+Após encerramento abrupto sem inventário final,
 recursos sem prova de propriedade exigem reconciliação local. Desabilite a CLI
 com `AAG_LAB=off`, retire a skill opcional e remova a venv dedicada quando não
 for mais necessária. O funcionamento normal do produto independe dos três SDKs.

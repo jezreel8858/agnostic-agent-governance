@@ -14,6 +14,7 @@ from aag.adapters.lab import process
 from aag.adapters.lab.simulator import Simulator
 from aag.application.service import laboratory
 from aag.interfaces import lab_product, lab_worker
+from aag.interfaces.cli import main
 from aag.interfaces.lab_fixtures import demand, window
 
 pytestmark = pytest.mark.skipif(os.environ.get("AAG_LAB_WHEEL") != "1", reason="installed MCP")
@@ -429,8 +430,41 @@ def sdk_windows(tmp_path_factory):
     return windows
 
 
-@pytest.mark.parametrize("tail", ["blocked", "provider_unavailable", "sdk_error"])
-def test_worker_denial_history(monkeypatch, tmp_path, sdk_windows, tail):
+def lose_worker(monkeypatch, root, job, seconds):
+    """Run the installed worker with an abruptly terminating simulator only in the child."""
+    child = """
+import os
+from aag.adapters.lab.simulator import Simulator
+from aag.interfaces import lab_worker
+
+class Agent(Simulator):
+    async def turn(self, prompt):
+        if prompt != lab_worker.cases["H02-NOVA"]["prompt"]:
+            return await super().turn(prompt)
+        try:
+            await self.bridge.invoke("workspace_inventory", {"observe": "auto"})
+        except ValueError as exc:
+            if str(exc) != "wrong_action":
+                raise
+            self.bridge.measure(tokens=7)
+            os._exit(23)
+
+lab_worker.lab_provider = lambda _, root: Agent(root)
+lab_worker.main()
+"""
+    popen = subprocess.Popen
+
+    def launch(command, **kwargs):
+        assert command[-2:] == ["-m", "aag.interfaces.lab_worker"]
+        return popen([*command[:-2], "-c", child], **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(subprocess, "Popen", launch)
+        return process.worker(root, job, seconds, lambda: False)
+
+
+@pytest.mark.parametrize("tail", ["blocked", "provider_unavailable", "sdk_error", "worker_failed"])
+def test_worker_denial_history(monkeypatch, tmp_path, sdk_windows, tail, capsys):
     """Compare the worker's own seven-case campaign, including the original failed turn."""
 
     class Agent(Simulator):
@@ -449,8 +483,14 @@ def test_worker_denial_history(monkeypatch, tmp_path, sdk_windows, tail):
                 raise ValueError("sdk_error")
             return dict(model=self.model)
 
+    crash = tail == "worker_failed"
+
     def run(store, identifier, job, seconds):
+        nonlocal crash
         initial = lab_worker.cases[job["ids"][0]]["initial"]
+        if crash and "H02-NOVA" in job["ids"]:
+            crash = False
+            return lose_worker(monkeypatch, sdk_windows[initial], job, seconds)
         return asyncio.run(lab_worker.sdk(sdk_windows[initial], job))
 
     monkeypatch.setattr(process, "run", run)
@@ -473,8 +513,13 @@ def test_worker_denial_history(monkeypatch, tmp_path, sdk_windows, tail):
         expected.append(("sdk", tail, "failed"))
     assert [(e["kind"], e["op"], e["outcome"]) for e in first["events"]] == expected
     assert report["spent"]["tokens"] == report["metrics"]["tokens"] == 6 * 12 + 7
-    args = dict(action="compare", id=identifier, baseline="first", variable="repeat")
-    before = operator.command(args)
+
+    def compare():
+        args = ["--runtime-dir", str(tmp_path), "lab", "compare", "--id", identifier]
+        code = main([*args, "--baseline", "first", "--variable", "repeat"])
+        return code, capsys.readouterr()
+
+    before = compare()
     monkeypatch.setattr(lab_worker, "lab_provider", lambda _, root: Simulator(root))
     retry = operator.command(dict(id=identifier, action="retry", failed=True))
     assert retry["metrics"]["passed"] == retry["metrics"]["applicable"] == 7
@@ -482,12 +527,18 @@ def test_worker_denial_history(monkeypatch, tmp_path, sdk_windows, tail):
     assert history["results"][: len(report["results"])] == report["results"]
     assert [r["id"] for r in history["results"] if r["trial"] > 1] == ["H02-FONTE", "H02-NOVA"]
     assert history["spent"]["tokens"] == history["metrics"]["tokens"] == 8 * 12 + 7
-    after = operator.command(args)
-    for comparison, change in ((before, "persistent_failure"), (after, "fixed_failure")):
+    after = compare()
+    for (code, output), change in ((before, "persistent_failure"), (after, "fixed_failure")):
+        assert code == (0 if confirmed else 3), output.err
+        comparison = json.loads(output.out)
         assert comparison["compatible"] is confirmed
         assert ("unverified_model" in comparison["differences"]) is not confirmed
         changes = {r["id"]: r["change"] for r in comparison["results"]}
         assert changes["H02-NOVA"] == (change if confirmed else "insufficient_evidence")
+    source = next(r for r in report["results"] if r["id"] == "H02-FONTE")
+    assert (source["verdict"], source["position"], first["position"]) == ("PASS", 1, 2)
+    assert source["round"] == first["round"]
+    assert source["catalog"] == first["catalog"]
 
 
 ALIASES = ", ".join(f"repo-{i:02}" for i in range(11))

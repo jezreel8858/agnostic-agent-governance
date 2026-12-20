@@ -147,11 +147,11 @@ def _sdk_operations(case, row, denied):
             # The bridge keeps the first violation and sends no further calls.
             if _signal(e, "attempt", "other", "forbidden", "A", "s1"):
                 continue
-            # An exception ends the turn without a response confirming its model.
+            # A provider error or a lost worker ends the turn without a confirmed model.
             if (
                 position == len(events)
                 and row["model"] is None
-                and op in lab.PROVIDER_ERRORS
+                and (op in lab.PROVIDER_ERRORS or op == "worker_failed")
                 and _signal(e, "sdk", op, "failed", session="s1")
             ):
                 return operations

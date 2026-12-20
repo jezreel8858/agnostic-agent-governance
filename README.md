@@ -2,6 +2,11 @@
 
 ## Homologar uma instalação
 
+**0.4.0 é uma candidata de desenvolvimento, ainda sem publicação oficial.**
+Baixe o wheel testado pelo GitHub Actions depois de conferir a matriz completa.
+Siga a [instalação isolada no Windows em CMD ou Git Bash](docs/how-to/lab-windows.md)
+para preservar a instalação corporativa.
+
 O [AAG Lab](docs/how-to/lab.md) exercita o wheel instalado com projetos Git
 descartáveis. Instale o extra `lab` e rode `aag lab run --suite offline --format human`.
 A saída prioriza exceções e a próxima ação. O [relatório de evidências](docs/reference/lab-evidence.md)
@@ -10,7 +15,7 @@ O uso de modelos exige autorização explícita de gasto.
 
 ## Comece pela IDE
 
-**Na versão 0.3.0**, o agente pode preparar o
+Desde a versão 0.3.0, o agente pode preparar o
 ambiente sem uma sequência de comandos manuais quando o host e as
 permissões permitirem.
 
@@ -57,7 +62,7 @@ referências verificáveis; e coordenar demandas e projetos sem exigir uma
 hierarquia própria de agentes. Os ganhos de custo e produtividade ainda
 precisam ser medidos em pilotos reais.
 
-**Versão 0.3.0 (alpha).** Confira a disponibilidade e a proveniência
+Para instalações publicadas, confira a disponibilidade e a proveniência
 nos [GitHub Releases](https://github.com/jezreel8858/agnostic-agent-governance/releases)
 e na [página do pacote no PyPI](https://pypi.org/project/agnostic-agent-governance/).
 A [documentação completa no GitHub](https://github.com/jezreel8858/agnostic-agent-governance/tree/main/docs)
