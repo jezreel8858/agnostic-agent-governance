@@ -160,12 +160,22 @@ def worker_result(output, problem=None):
         return {"problem": reason}
     active = checkpoint.pop("active", None)
     if active:
-        checkpoint["results"][active] = failed_turn(
+        results = checkpoint["results"]
+        position = checkpoint.pop("position", None)
+        recovered = failed_turn(
             checkpoint.pop("events"),
             checkpoint.pop("violation", None),
             reason,
             **checkpoint.pop("usage", {}),
         )
+        # Each SDK frame contains every earlier turn. Never infer missing order.
+        if (
+            type(position) is int
+            and position == len(results) + 1
+            and all(r.get("position") != position for r in results.values())
+        ):
+            recovered["position"] = position
+        results[active] = recovered
     elif reason in CRITICAL | {"cancelled", "interrupted"}:
         # A stop can race the last completed frame, before the worker exits.
         checkpoint["problem"] = reason

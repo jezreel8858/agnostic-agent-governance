@@ -133,11 +133,12 @@ async def sdk(root, job, progress=None):
                 bridge.usage = {}
                 bridge.events = [rules.event("intent", "read", session=bridge.session)]
                 if progress:
-                    bridge.progress = lambda active=identifier: progress(
+                    bridge.progress = lambda active=identifier, order=position: progress(
                         {
                             "results": results,
                             "catalog": bridge.catalog,
                             "active": active,
+                            "position": order,
                             "events": bridge.events,
                             "violation": bridge.violation,
                             "usage": bridge.usage,

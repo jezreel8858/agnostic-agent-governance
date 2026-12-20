@@ -254,11 +254,12 @@ def test_wrong_attempt_requires_a_coherent_trace(denial_reference, damage):
         "two_errors",
     ],
 )
-def test_denial_tail_rejects_tampering_with_recomputed_metrics(denial_reference, damage):
+@pytest.mark.parametrize("terminal", ["provider_unavailable", "worker_failed"])
+def test_denial_tail_rejects_tampering_with_recomputed_metrics(denial_reference, damage, terminal):
     _, second, validate = denial_reference
     second["model"] = None
     second["events"].insert(-1, lab.event("attempt", "other", "forbidden", "A", "s1"))
-    second["events"].append(lab.event("sdk", "provider_unavailable", "failed", session="s1"))
+    second["events"].append(lab.event("sdk", terminal, "failed", session="s1"))
     validate()
     events = second["events"]
     wrong, blocked, usage, failure = events[-4:]
@@ -394,7 +395,8 @@ def test_compare_rejects_inconsistent_reference_even_with_recomputed_metrics(tmp
 
 
 @pytest.mark.parametrize("critical", sorted(lab.CRITICAL))
-def test_critical_precedes_other_observations_and_survives_worker_loss(critical):
+@pytest.mark.parametrize(("stop", "kind"), [("cancelled", "cancellation"), ("worker_failed", "sdk")])
+def test_critical_precedes_other_observations_and_survives_worker_loss(critical, stop, kind):
     for other in ("wrong_action", "cancelled", "interrupted", "timeout", "sdk_error"):
         assert (
             lab.primary_failure(critical, other) == lab.primary_failure(other, critical) == critical
@@ -410,9 +412,10 @@ def test_critical_precedes_other_observations_and_survives_worker_loss(critical)
         ],
     )
     output = json.dumps({"progress": progress}).encode() + b"\n"
-    failed = worker_result(output, "cancelled")["results"]["H02-NOVA"]
+    failed = worker_result(output, stop)["results"]["H02-NOVA"]
     assert (failed["reason"], failed["tokens"]) == (critical, 7)
-    assert [e["kind"] for e in failed["events"]] == ["attempt", "sdk", "sdk", "cancellation"]
+    assert [e["kind"] for e in failed["events"]] == ["attempt", "sdk", "sdk", kind]
+    assert failed["model"] is None
 
 
 def test_stop_between_completed_frame_and_worker_exit():
@@ -430,14 +433,16 @@ def test_stop_between_completed_frame_and_worker_exit():
     assert [e["kind"] for e in failed["events"]] == ["attempt", "cancellation"]
 
 
-@pytest.mark.parametrize("problem", ["timeout", "cancelled", "worker_failed"])
+@pytest.mark.parametrize("problem", ["timeout", "cancelled", "interrupted", "worker_failed"])
 def test_worker_interruption_uses_only_complete_progress_frames(problem):
-    first = {"model": "fixture", "tokens": 12, "verdict": "PASS"}
+    assert worker_result(b'{"progress":', problem) == {"problem": problem}
+    first = {"model": "fixture", "tokens": 12, "verdict": "PASS", "position": 1}
     progress = dict(
         results={"H02-FONTE": first},
         catalog="a" * 64,
         events=receipt("inventory.force")[:1],
         active="H02-NOVA",
+        position=2,
     )
     output = json.dumps({"progress": progress}).encode() + b'\n{"progress":'
     result = worker_result(output, problem)["results"]
@@ -445,6 +450,72 @@ def test_worker_interruption_uses_only_complete_progress_frames(problem):
     assert result["H02-NOVA"]["reason"] == problem
     assert result["H02-NOVA"]["events"][0]["kind"] == "attempt"
     assert not result["H02-NOVA"]["complete"]
+    assert result["H02-NOVA"]["position"] == 2
+    assert result["H02-NOVA"]["model"] is None
+
+
+@pytest.mark.parametrize("blocked", [False, True])
+@pytest.mark.parametrize("measured", [False, True])
+def test_worker_loss_preserves_observed_denial(denial_reference, blocked, measured):
+    first, second, validate = denial_reference
+    events = [
+        lab.event("intent", "read", session="s1"),
+        lab.event("attempt", "inventory.auto", "wrong", "A", "s1"),
+    ]
+    if blocked:
+        events.append(lab.event("attempt", "other", "forbidden", "A", "s1"))
+    if measured:
+        events.append(lab.event("sdk", "usage", session="s1"))
+    progress = dict(
+        results={"H02-FONTE": first},
+        active="H02-NOVA",
+        position=2,
+        events=events,
+        violation="wrong_action",
+        usage={"tokens": 7} if measured else {},
+    )
+    output = json.dumps({"progress": progress}).encode() + b'\n{"results":'
+    result = worker_result(output, "worker_failed")["results"]
+    assert result["H02-FONTE"] == first
+    recovered = result["H02-NOVA"]
+    assert recovered["events"] == [*events, lab.event("sdk", "worker_failed", "failed", session="s1")]
+    assert (recovered["verdict"], recovered["reason"]) == ("FAIL", "wrong_action")
+    assert recovered["model"] is None
+    assert recovered.get("tokens") == (7 if measured else None)
+    assert recovered["position"] == 2
+    second.update(recovered)
+    second["tokens"] = recovered.get("tokens")
+    validate()
+
+
+@pytest.mark.parametrize("position", [None, 0, -1, True, "2", 2.0, 1, 3])
+def test_worker_loss_does_not_guess_position(position):
+    progress = dict(
+        results={"H02-FONTE": {"position": 1}},
+        active="H02-NOVA",
+        violation="wrong_action",
+        events=[lab.event("attempt", "inventory.auto", "wrong", "A", "s1")],
+    )
+    if position is not None:
+        progress["position"] = position
+    output = json.dumps({"progress": progress}).encode() + b"\n"
+    failed = worker_result(output)["results"]["H02-NOVA"]
+    assert "position" not in failed
+    assert failed["reason"] == "wrong_action"
+
+
+@pytest.mark.parametrize("stop", ["timeout", "cancelled", "interrupted", "identity_changed"])
+def test_stop_during_denied_turn_takes_precedence(stop):
+    wrong = lab.event("attempt", "inventory.force", "wrong", "A", "s1")
+    snapshot = dict(
+        results={}, active="H02-AUTO", position=1, violation="wrong_action", events=[wrong]
+    )
+    output = json.dumps({"progress": snapshot}).encode() + b"\n"
+    failed = worker_result(output, stop)["results"]["H02-AUTO"]
+    assert failed["reason"] == stop
+    assert failed["events"][0] == wrong
+    assert not failed["complete"]
+    assert failed["model"] is None
 
 
 @pytest.mark.parametrize(
