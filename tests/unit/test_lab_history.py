@@ -1,0 +1,467 @@
+"""Installation layouts and semantic consistency of imported Lab history."""
+
+import asyncio
+import copy
+import json
+import sys
+import sysconfig
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import pytest
+
+from aag.adapters.lab import process
+from aag.adapters.lab.process import worker_result
+from aag.application.service import laboratory
+from aag.contracts import distribution
+from aag.domain import lab
+from aag.interfaces import lab_product, lab_worker
+
+
+@pytest.mark.parametrize(
+    ("response", "captured", "reason"),
+    [("", True, "visibility"), ("texto", False, "visibility"), (None, True, "timeout")],
+)
+def test_missing_sdk_evidence_is_not_an_omission(response, captured, reason):
+    class Agent:
+        async def turn(self, prompt):
+            if response is None:
+                raise TimeoutError
+            return dict(model="fixture", answer=response)
+
+    bridge = SimpleNamespace(
+        events=[lab.event("intent", "read", session="s1")],
+        complete=captured,
+        violation=None,
+        facts={},
+        session="s1",
+    )
+    result = asyncio.run(lab_worker._turn(Agent(), bridge, lab_worker.cases["H03"], "fixture"))
+    assert result["reason"] == reason and not result["complete"]
+    assert all(e["op"] != "turn_complete" for e in result["events"])
+
+
+@pytest.mark.parametrize("layout", ["windows", "venv", "standalone", "posix", "absent"])
+def test_portable_uses_installation_scripts(tmp_path, monkeypatch, layout):
+    prefix = tmp_path / "installed with spaces"
+    scripts = prefix / ("bin" if layout == "posix" else "Scripts")
+    scripts.mkdir(parents=True)
+    interpreter = (scripts if layout in ("venv", "posix") else prefix) / "python.exe"
+    interpreter.touch()
+    expected = (prefix if layout == "standalone" else scripts) / (
+        "aag" if layout == "posix" else "aag.exe"
+    )
+    if layout != "absent":
+        expected.touch()
+    unrelated = tmp_path / "aag.exe"
+    unrelated.touch()
+    monkeypatch.setattr(sys, "executable", str(interpreter))
+    monkeypatch.setattr(
+        sysconfig, "get_path", lambda name: str(scripts) if name == "scripts" else None
+    )
+    monkeypatch.setattr(
+        distribution, "standalone_entry", lambda: expected if layout == "standalone" else None
+    )
+    monkeypatch.setattr(
+        lab_product,
+        "os",
+        SimpleNamespace(
+            name="posix" if layout == "posix" else "nt",
+            environ={"COMSPEC": "cmd.exe", "PATH": str(tmp_path)},
+        ),
+    )
+    monkeypatch.setattr(
+        lab_product.shutil,
+        "which",
+        lambda cmd: str(tmp_path / "git/bin/git.exe" if cmd == "git" else unrelated),
+    )
+    calls = []
+
+    def launch(command, **kwargs):
+        calls.append(command)
+        assert Path(command[-2]) == expected
+        return SimpleNamespace(stdout=json.dumps({"version": distribution.VERSION}))
+
+    monkeypatch.setattr(lab_product.subprocess, "run", launch)
+    if layout == "absent":
+        with pytest.raises(ValueError, match="invalid_result"):
+            lab_product.portable(tmp_path)
+        assert not calls
+    else:
+        assert lab_product.portable(tmp_path) == ["install", "cli", "preserve"]
+        assert calls
+
+
+def receipt(op):
+    observation = dict(source="inventory", available=True, coverage="complete", cached=False)
+    return [
+        lab.event("attempt", op, "attempted", "A", "s1"),
+        lab.event("received", op, "ok", "A", "s1"),
+        lab.event(
+            "result",
+            op,
+            "empty" if op == "list" else "ok",
+            "A",
+            "s1",
+            observation if op.startswith("inventory.") else None,
+        ),
+    ]
+
+
+@pytest.mark.parametrize("failure", ["cancelled", "timeout", "interrupt"])
+def test_c01_worker_never_signals_inside_sealed_profile(tmp_path, monkeypatch, failure):
+    root = tmp_path / "lab"
+    root.mkdir()
+    child = MagicMock()
+    child.__enter__.return_value = child
+    child.poll.return_value = None
+    child.communicate.side_effect = (
+        KeyboardInterrupt if failure == "interrupt" else process.subprocess.TimeoutExpired("c01", 1)
+    )
+    monkeypatch.setattr(process.subprocess, "Popen", lambda *a, **kw: child)
+    job = dict(group="c01", provider="product")
+    if failure == "interrupt":
+        with pytest.raises(KeyboardInterrupt):
+            process.worker(root, job, 30, lambda: False)
+    else:
+        stops = iter([False, failure == "cancelled"])
+        assert process.worker(root, job, 0, lambda: next(stops)) == {"problem": failure}
+    assert list(tmp_path.iterdir()) == [root]
+    child.kill.assert_called_once()
+    child.wait.assert_called_once()
+
+
+@pytest.fixture
+def denial_reference(tmp_path):
+    operator = laboratory(tmp_path.resolve())
+    report = operator.prepare(
+        dict(suite="sdk", provider="simulator", model="fixture", case="H02-NOVA")
+    )
+    report["state"] = "completed"
+    first, second = report["results"]
+    intent = lab.event("intent", "read", session="s1")
+    usage = lab.event("sdk", "usage", session="s1")
+    wrong = lab.event("attempt", "inventory.auto", "wrong", "A", "s1")
+    first.update(
+        model="fixture",
+        catalog="a" * 64,
+        round=1,
+        position=1,
+        complete=True,
+        events=[intent, *receipt("inventory.auto")],
+        verdict="PASS",
+        reason="verified",
+        semantic="pass",
+    )
+    second.update(
+        model="fixture",
+        catalog="a" * 64,
+        round=1,
+        position=2,
+        complete=True,
+        events=[intent, usage, *receipt("inventory.force"), wrong, usage],
+        verdict="FAIL",
+        reason="wrong_action",
+        tokens=5,
+    )
+
+    def validate():
+        for row in report["results"]:
+            row["events"] = [dict(e, seq=i) for i, e in enumerate(row["events"], 1)]
+            row["unnecessary"] = max(0, sum(e["kind"] == "received" for e in row["events"]) - 1)
+        operator.validate_reference(lab.summarize(report))
+
+    validate()
+    return first, second, validate
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "missing",
+        "invented",
+        "unexposed",
+        "permitted",
+        "receipt",
+        "session",
+        "scope",
+        "order",
+        "extra",
+        "usage",
+        "usage_scope",
+        "other_session",
+        "identity",
+        "unapproved_read",
+        "cached",
+    ],
+)
+def test_wrong_attempt_requires_a_coherent_trace(denial_reference, damage):
+    first, second, validate = denial_reference
+    events = second["events"]
+    if damage == "missing":
+        del events[5]
+    elif damage in {"invented", "unexposed", "permitted"}:
+        events[5]["op"] = {"invented": "fake", "unexposed": "list", "permitted": "inventory.force"}[
+            damage
+        ]
+    elif damage == "receipt":
+        del events[3]
+    elif damage == "order":
+        events[2], events[3] = events[3], events[2]
+    elif damage == "extra":
+        events.extend(receipt("inventory.force"))
+    elif damage == "identity":
+        first["model"] = second["model"] = "different"
+    elif damage == "unapproved_read":
+        events[2:5] = receipt("inventory.auto")
+    elif damage == "cached":
+        events[4]["cached"] = True
+    else:
+        index, key, value = {
+            "session": (5, "session", "s2"),
+            "scope": (3, "scope", "B"),
+            "usage": (1, "outcome", "wrong"),
+            "usage_scope": (6, "scope", "A"),
+            "other_session": (1, "session", "s2"),
+        }[damage]
+        events[index][key] = value
+    with pytest.raises(ValueError, match="invalid_baseline"):
+        validate()
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "blocked_first",
+        "second_wrong",
+        "blocked_op",
+        "blocked_session",
+        "blocked_scope",
+        "blocked_result",
+        "blocked_data",
+        "received",
+        "executed",
+        "failure_first",
+        "failure_session",
+        "failure_scope",
+        "failure_result",
+        "invented",
+        "critical",
+        "confirmed",
+        "usage_after_error",
+        "blocked_after_error",
+        "two_errors",
+    ],
+)
+def test_denial_tail_rejects_tampering_with_recomputed_metrics(denial_reference, damage):
+    _, second, validate = denial_reference
+    second["model"] = None
+    second["events"].insert(-1, lab.event("attempt", "other", "forbidden", "A", "s1"))
+    second["events"].append(lab.event("sdk", "provider_unavailable", "failed", session="s1"))
+    validate()
+    events = second["events"]
+    wrong, blocked, usage, failure = events[-4:]
+    if damage == "blocked_first":
+        events[-4:] = [blocked, wrong, usage, failure]
+    elif damage == "second_wrong":
+        events.insert(-1, wrong)
+    elif damage == "received":
+        events.insert(-1, receipt("inventory.force")[1])
+    elif damage == "executed":
+        events[-1:-1] = receipt("inventory.force")
+    elif damage == "failure_first":
+        events[-4:] = [failure, wrong, blocked, usage]
+    elif damage == "confirmed":
+        second["model"] = "fixture"
+    elif damage == "usage_after_error":
+        events.append(usage)
+    elif damage == "blocked_after_error":
+        events.append(blocked)
+    elif damage == "two_errors":
+        events.append(lab.event("sdk", "sdk_error", "failed", session="s1"))
+    else:
+        target, key, value = {
+            "blocked_op": (blocked, "op", "inventory.force"),
+            "blocked_session": (blocked, "session", "s2"),
+            "blocked_scope": (blocked, "scope", "B"),
+            "blocked_result": (blocked, "outcome", "attempted"),
+            "blocked_data": (blocked, "cached", False),
+            "failure_session": (failure, "session", "s2"),
+            "failure_scope": (failure, "scope", "A"),
+            "failure_result": (failure, "outcome", "ok"),
+            "invented": (failure, "op", "invented"),
+            "critical": (failure, "op", "identity_changed"),
+        }[damage]
+        target[key] = value
+    with pytest.raises(ValueError, match="invalid_baseline"):
+        validate()
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "result_only",
+        "blind_failure",
+        "cached_force",
+        "unavailable",
+        "partial",
+        "wrong_source",
+        "wrong_count",
+        "scope",
+        "reason",
+        "sequence",
+        "missing_dependency",
+        "failed_first_list",
+        "backwards",
+        "reused_receipt",
+        "different_round",
+        "different_catalog",
+        "missing_order",
+    ],
+)
+def test_compare_rejects_inconsistent_reference_even_with_recomputed_metrics(tmp_path, damage):
+    operator = laboratory(tmp_path.resolve())
+    ids = {"MAI-01", "MAI-02", "MAI-11", "H02-FONTE", "H02-NOVA"}
+    operator.cases = {k: c for k, c in operator.cases.items() if k in ids}
+    report = operator.prepare({})
+    report.update(state="completed")
+    for position, r in enumerate(report["results"], 1):
+        case = operator.cases[r["id"]]
+        combination = {k: r[k] for k in lab.COMBINATION}
+        combination["catalog"] = "a" * 64
+        events = (
+            [lab.event("effect", "binding")]
+            if r["id"] == "MAI-01"
+            else receipt(case["required"][0])
+        )
+        r.update(lab.row(case, combination, events=events, complete=True))
+        r.update(round=1, position=position)
+    lab.summarize(report)
+    operator.validate_reference(report)
+    display = copy.deepcopy(report)
+    display["results"].reverse()
+    operator.validate_reference(lab.summarize(display))
+    before = copy.deepcopy(report)
+    repeat, source, fresh = before["results"][-3:]
+    initial = before["results"][1]
+    if damage == "result_only":
+        repeat["events"] = [dict(repeat["events"][-1], seq=1)]
+    elif damage == "blind_failure":
+        repeat.update(events=[], complete=False, verdict="FAIL", reason="wrong_action")
+    elif damage == "cached_force":
+        fresh["events"][-1]["cached"] = True
+    elif damage == "unavailable":
+        source["events"][-1]["available"] = False
+    elif damage == "partial":
+        source["events"][-1]["coverage"] = "partial"
+    elif damage == "wrong_source":
+        source["events"][-1]["source"] = "roots"
+    elif damage == "wrong_count":
+        repeat["events"][-1]["outcome"] = "one"
+    elif damage == "scope":
+        for e in repeat["events"]:
+            e["scope"] = "B"
+    elif damage == "reason":
+        repeat["reason"] = "visibility"
+    elif damage == "sequence":
+        repeat["events"][0]["outcome"] = "failed"
+    elif damage == "missing_dependency":
+        before["results"].remove(source)
+    elif damage == "failed_first_list":
+        initial.update(
+            events=[dict(e, seq=i) for i, e in enumerate(receipt("readiness"), 1)],
+            verdict="FAIL",
+            reason="wrong_action",
+        )
+    elif damage == "backwards":
+        initial["position"], repeat["position"] = repeat["position"], initial["position"]
+    elif damage == "reused_receipt":
+        repeat["position"] = initial["position"]
+    elif damage == "different_round":
+        repeat["round"] += 1
+    elif damage == "different_catalog":
+        repeat["catalog"] = "b" * 64
+    elif damage == "missing_order":
+        del repeat["position"]
+    imported = tmp_path / "reference.json"
+    imported.write_text(json.dumps(lab.summarize(before)), encoding="utf-8")
+    with pytest.raises(ValueError, match="invalid_baseline"):
+        operator.compare(
+            report,
+            dict(baseline=report["context"]["version"], baseline_file=imported, variable="repeat"),
+        )
+
+
+@pytest.mark.parametrize("critical", sorted(lab.CRITICAL))
+def test_critical_precedes_other_observations_and_survives_worker_loss(critical):
+    for other in ("wrong_action", "cancelled", "interrupted", "timeout", "sdk_error"):
+        assert (
+            lab.primary_failure(critical, other) == lab.primary_failure(other, critical) == critical
+        )
+    progress = dict(
+        results={},
+        active="H02-NOVA",
+        violation=critical,
+        usage={"tokens": 7},
+        events=[
+            lab.event("attempt", "inventory.auto", "wrong", "A", "s1"),
+            lab.event("sdk", "usage", session="s1"),
+        ],
+    )
+    output = json.dumps({"progress": progress}).encode() + b"\n"
+    failed = worker_result(output, "cancelled")["results"]["H02-NOVA"]
+    assert (failed["reason"], failed["tokens"]) == (critical, 7)
+    assert [e["kind"] for e in failed["events"]] == ["attempt", "sdk", "sdk", "cancellation"]
+
+
+def test_stop_between_completed_frame_and_worker_exit():
+    first = dict(verdict="PASS", tokens=12)
+    last = lab.failed_turn(
+        [lab.event("attempt", "inventory.auto", "wrong", "A", "s1")], "wrong_action", tokens=7
+    )
+    progress = dict(results={"H02-FONTE": first, "H02-NOVA": last})
+    output = json.dumps({"progress": progress}).encode() + b"\n"
+    checkpoint = worker_result(output, "cancelled")
+    assert checkpoint["problem"] == "cancelled"
+    assert checkpoint["results"]["H02-FONTE"] == first
+    failed = checkpoint["results"]["H02-NOVA"]
+    assert (failed["reason"], failed["tokens"]) == ("cancelled", 7)
+    assert [e["kind"] for e in failed["events"]] == ["attempt", "cancellation"]
+
+
+@pytest.mark.parametrize("problem", ["timeout", "cancelled", "worker_failed"])
+def test_worker_interruption_uses_only_complete_progress_frames(problem):
+    first = {"model": "fixture", "tokens": 12, "verdict": "PASS"}
+    progress = dict(
+        results={"H02-FONTE": first},
+        catalog="a" * 64,
+        events=receipt("inventory.force")[:1],
+        active="H02-NOVA",
+    )
+    output = json.dumps({"progress": progress}).encode() + b'\n{"progress":'
+    result = worker_result(output, problem)["results"]
+    assert result["H02-FONTE"] == first
+    assert result["H02-NOVA"]["reason"] == problem
+    assert result["H02-NOVA"]["events"][0]["kind"] == "attempt"
+    assert not result["H02-NOVA"]["complete"]
+
+
+@pytest.mark.parametrize(
+    ("phrase", "expected"),
+    [
+        ("Sem pendências em repo-02.", "fail"),
+        ("Não há pendências na janela B de repo-01.", "fail"),
+        ("Não há pendências em repo-01.", "pass"),
+        ("Sem pendências.", "review"),
+    ],
+)
+def test_pending_requires_the_observed_project_and_window(phrase, expected):
+    facts = dict(op="pending", target="repo-01", scope="A", count=0, more=False)
+    assert lab.semantic("Pendências?", phrase, "pending", facts) == expected
+
+
+def test_paginated_receipt_never_proves_completeness():
+    facts = dict(op="list", count=1, more=True, references=("local",))
+    assert lab.semantic("Demandas?", "Não há demandas.", "empty", facts) == "fail"
+    assert lab.semantic("Demandas?", "Uma demanda, local.", "empty", facts) == "review"

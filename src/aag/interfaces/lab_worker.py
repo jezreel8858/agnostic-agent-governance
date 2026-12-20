@@ -1,0 +1,240 @@
+"""Private child with sanitized output. Only installed code can select probes or providers."""
+
+import asyncio
+import contextlib
+import json
+import sys
+from pathlib import Path
+
+from aag.application.service import lab_inputs, lab_provider, lab_transport
+from aag.interfaces import lab_product as product
+from aag.interfaces.lab_fixtures import window
+from aag.interfaces.lab_reads import isolation, read_control
+
+rules, corpus, _ = lab_inputs()
+cases = {c["id"]: c for c in corpus["cases"]}
+
+
+async def product_run(root, job):
+    group = job["group"]
+    if group == "reads":
+        return await read_control(root, job["inject"], job["ids"] == ["MAI-11"])
+    if group == "windows":
+        return await isolation(root)
+    if group == "profiles":
+        ops = product.profiles(root)
+        return {
+            "GLOBAL-PERFIL": [rules.event("effect", op) for op in ops],
+            "H04": [rules.event("effect", "profile_installed")],
+        }, None
+    if group == "DISTRIBUTION":
+        ops = product.distribution()
+    elif group in ("LIFECYCLE", "MODULES"):
+        lab = cases[group]["lab"]
+        ops = product.change(root, corpus["templates"][lab], group == "MODULES", job["seed"])
+    else:
+        ops = {
+            "INVENTORY": product.inventory,
+            "ISOLATION": product.reservations,
+            "PORTABLE": product.portable,
+            "RECOVERY": product.recovery,
+            "INTEGRITY": product.integrity,
+        }[group](root)
+    return {group: [rules.event("effect", op) for op in ops]}, None
+
+
+async def _turn(agent, bridge, case, model):
+    response = {}
+    failure = None
+    try:
+        response = await agent.turn(case["prompt"])
+        if response.get("model") != model:
+            failure = "identity_changed" if response.get("model") else "model_unverified"
+    except asyncio.CancelledError as exc:
+        failure = exc.args[0] if exc.args in (("timeout",), ("interrupted",)) else "cancelled"
+    except KeyboardInterrupt:
+        failure = "interrupted"
+    except TimeoutError:
+        failure = "timeout"
+    except Exception as exc:
+        failure = str(exc)
+        if (
+            failure not in rules.CRITICAL | {"sdk_error", "interrupted", "cancelled"}
+            and failure != bridge.violation
+        ):
+            failure = "provider_unavailable"
+    observed = getattr(bridge, "usage", {})
+    usage = {key: response.get(key, observed.get(key)) for key in rules.METERS}
+    if bridge.violation or failure:
+        result = rules.failed_turn(bridge.events, bridge.violation, failure, **usage)
+        if response.get("model") == model and result["reason"] != "identity_changed":
+            result["model"] = model
+        return result
+    meaning = rules.semantic(case["prompt"], response.get("answer"), case["criteria"], bridge.facts)
+    complete = bridge.complete
+    if not any(e["kind"] == "attempt" for e in bridge.events):
+        # A normal answer without a call needs a positive end-of-turn witness.
+        answer = response.get("answer")
+        complete = complete and isinstance(answer, str) and bool(answer.strip())
+        if complete:
+            bridge.events.append(rules.event("sdk", "turn_complete", session=bridge.session))
+    verdict, reason = rules.adjudicate(case, bridge.events, complete, meaning)
+    return dict(
+        events=bridge.events,
+        meaning=meaning,
+        model=model,
+        complete=complete,
+        verdict=verdict,
+        reason=reason,
+        **usage,
+    )
+
+
+async def sdk(root, job, progress=None):
+    provider = job["provider"]
+    agent = lab_provider(provider, root)
+    try:
+        access = await agent.diagnose()
+        if job["group"] == "doctor":
+            return dict(
+                authenticated=access.authenticated,
+                account=access.account,
+                billing=access.billing,
+                source=access.source,
+                models=access.models,
+                problem=access.problem,
+                enforceable=access.enforceable,
+            )
+        model, reason = rules.admission(
+            access,
+            job["account"],
+            job["billing"],
+            job["model"],
+            job["authorized"],
+            job["limits"],
+            job["spent"],
+        )
+        if reason:
+            return {"problem": reason}
+        ids = job["ids"]
+        fixture = root.parent / "server"
+        async with lab_transport(fixture) as bridge:
+            bridge.restrict(cases[ids[0]])
+            limits = dict(job["limits"])
+            for key in rules.METERS:
+                if limits[key] is not None:
+                    limits[key] -= job["spent"][key] or 0
+            await agent.open(bridge, model, job["effort"], limits)
+            results = {}
+            for position, identifier in enumerate(ids, 1):
+                case = cases[identifier]
+                bridge.allowed = case["allowed"]
+                bridge.facts = {}
+                bridge.usage = {}
+                bridge.events = [rules.event("intent", "read", session=bridge.session)]
+                if progress:
+                    bridge.progress = lambda active=identifier: progress(
+                        {
+                            "results": results,
+                            "catalog": bridge.catalog,
+                            "active": active,
+                            "events": bridge.events,
+                            "violation": bridge.violation,
+                            "usage": bridge.usage,
+                        }
+                    )
+                    bridge.progress()
+                item = await _turn(agent, bridge, case, model)
+                results[identifier] = dict(item, position=position)
+                if progress:
+                    progress({"results": results, "catalog": bridge.catalog})
+                if item["verdict"] != "PASS":
+                    with contextlib.suppress(Exception, asyncio.CancelledError):
+                        await agent.cancel()
+                    break
+                if any(
+                    limits[k] is not None and (item[k] is None or item[k] >= limits[k])
+                    for k in rules.METERS
+                ):
+                    break
+            return {"results": results, "catalog": bridge.catalog}
+    except BaseException:
+        with contextlib.suppress(Exception):
+            await agent.cancel()
+        raise
+    finally:
+        await agent.close()
+
+
+async def execute(job, progress=None):
+    root = Path.cwd()
+    if job["provider"] != "product":
+        running = asyncio.current_task()
+
+        async def monitor():
+            while not (root.parent / "stop").exists():
+                await asyncio.sleep(0.2)
+            reason = (root.parent / "stop").read_bytes()
+            running.cancel(
+                reason.decode() if reason in {b"timeout", b"interrupted"} else "cancelled"
+            )
+
+        guard = asyncio.create_task(monitor())
+        try:
+            return await sdk(root, job, progress)
+        finally:
+            guard.cancel()
+    if job["group"] == "pilot":
+        return product.prepare_pilot(root, job["host"])
+    if job["group"] == "c01":
+        folder = root / "A"
+        stale = json.loads((folder / "c01.context").read_bytes())
+        async with lab_transport(folder, "repo-00", "pilot", "home/config/config.toml") as bridge:
+            await bridge.call("pending", {"work_context": stale})
+            return {"events": bridge.events}
+    if job["group"] == "sdk_fixture":
+        fixture = root.parent / "server"
+        fixture.mkdir()
+        count = 2 if cases[job["ids"][0]]["initial"] == "benchmark" else 11
+        window(fixture, count, excluded=True)
+        return {"ready": True}
+    results, catalog = await product_run(root, job)
+    return dict(
+        # The read probe records cases as it observes them. Preserve that order
+        # before serialization, independently of the campaign's display order.
+        results={
+            key: dict(events=value, complete=True, position=i)
+            for i, (key, value) in enumerate(results.items(), 1)
+        },
+        catalog=catalog,
+    )
+
+
+def main():
+    job = json.load(sys.stdin)
+    output = sys.stdout
+
+    def progress(snapshot):
+        print(json.dumps({"progress": snapshot}, allow_nan=False), file=output, flush=True)
+
+    with contextlib.redirect_stdout(sys.stderr):
+        try:
+            data = asyncio.run(execute(job, progress))
+        except BaseException as exc:
+            while isinstance(exc, BaseExceptionGroup):
+                exc = exc.exceptions[0]
+            reason = str(exc)
+            if reason not in rules.CRITICAL | {
+                "effort_unavailable",
+                "isolated_auth_unavailable",
+                "model_unavailable",
+                "invalid_result",
+                "wrong_action",
+            }:
+                reason = "probe_failed" if job["provider"] == "product" else "provider_unavailable"
+            data = {"problem": reason}
+    print(json.dumps(data, allow_nan=False))
+
+
+if __name__ == "__main__":
+    main()

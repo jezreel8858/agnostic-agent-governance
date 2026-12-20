@@ -1,0 +1,262 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:lab-corpus",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "templates",
+    "cases"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "templates": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "L01",
+        "L02",
+        "L03",
+        "L04",
+        "L05",
+        "L06",
+        "L07"
+      ],
+      "properties": {
+        "L01": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+          },
+          "minItems": 1
+        },
+        "L02": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+          },
+          "minItems": 1
+        },
+        "L03": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+          },
+          "minItems": 1
+        },
+        "L04": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+          },
+          "minItems": 1
+        },
+        "L05": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+          },
+          "minItems": 1
+        },
+        "L06": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+          },
+          "minItems": 1
+        },
+        "L07": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+          },
+          "minItems": 1
+        }
+      }
+    },
+    "cases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "lab",
+          "version",
+          "layers",
+          "kind",
+          "preconditions",
+          "initial",
+          "prompt",
+          "required",
+          "allowed",
+          "forbidden",
+          "effects",
+          "criteria",
+          "severity",
+          "depends",
+          "when"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+          },
+          "lab": {
+            "enum": [
+              "L01",
+              "L02",
+              "L03",
+              "L04",
+              "L05",
+              "L06",
+              "L07"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "layers": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "offline",
+                "sdk",
+                "ide"
+              ]
+            },
+            "minItems": 1
+          },
+          "kind": {
+            "enum": [
+              "control",
+              "spontaneous",
+              "continuity",
+              "exploratory"
+            ]
+          },
+          "preconditions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+            },
+            "minItems": 1
+          },
+          "initial": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+          },
+          "prompt": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "required": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+            },
+            "minItems": 1
+          },
+          "allowed": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+            },
+            "minItems": 1
+          },
+          "forbidden": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+            },
+            "minItems": 1
+          },
+          "effects": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+            },
+            "minItems": 1
+          },
+          "criteria": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+          },
+          "severity": {
+            "enum": [
+              "major",
+              "critical"
+            ]
+          },
+          "depends": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+            },
+            "minItems": 0
+          },
+          "when": {
+            "enum": [
+              "always",
+              "empty",
+              "unique",
+              "catalog",
+              "conflict",
+              "opt_in"
+            ]
+          }
+        }
+      },
+      "minItems": 1
+    }
+  }
+}

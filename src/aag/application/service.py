@@ -1030,3 +1030,59 @@ class Ecosystem:
                 external=selected, executable=executable, verify=verify, destination=destination, history=history,
                 tools=tool_names(True, self.registry.settings),
             )
+
+
+def repositories(root, start, size):
+    from aag.adapters.lab.fixtures import repositories as create
+
+    return create(root, start, size)
+
+
+def lab_inputs():
+    from aag.domain import lab
+    from aag.domain.lab_evidence import review_evidence
+    from aag.packs.lab import corpus
+
+    return lab, corpus(), review_evidence
+
+
+def lab_transport(*args):
+    from aag.adapters.lab.transport import connect
+
+    return connect(*args)
+
+
+def lab_git(directory, *args):
+    from aag.adapters.lab.fixtures import git
+
+    return git(directory, *args)
+
+
+def lab_provider(provider, root):
+    if provider == "copilot":
+        from aag.adapters.lab.copilot import Copilot
+
+        return Copilot(root)
+    if provider == "codex":
+        from aag.adapters.lab.codex import Codex
+
+        return Codex(root)
+    if provider == "claude":
+        from aag.adapters.lab.claude import Claude
+
+        return Claude(root)
+    if provider == "simulator":
+        from aag.adapters.lab.simulator import Simulator
+
+        return Simulator(root)
+    raise ValueError("provider_required")
+
+
+def laboratory(runtime_dir):
+    from aag.adapters.lab import process, storage
+    from aag.adapters.storage.paths import runtime_paths
+    from aag.application.lab import Laboratory
+    from aag.packs.lab import corpus, skill
+
+    paths = runtime_paths(runtime_dir, Path(), None, {}, config_selected=False)
+    return Laboratory(storage.Store(paths.state), corpus(), process, storage.read_report, skill)

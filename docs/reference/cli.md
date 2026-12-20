@@ -1,5 +1,27 @@
 # Referência da CLI
 
+## aag lab
+
+Use o [guia](../how-to/lab.md) para instalação, limites, exemplos em CMD e Git Bash
+e pilotos. `--runtime-dir` vem antes de `lab`. A campanha mais recente é o padrão
+dos comandos de consulta e controle. Selecione outra com `--id`.
+
+| Comando após `aag lab` | Efeito |
+| --- | --- |
+| `doctor` | Consulta local sem inferência. `--provider` pede diagnóstico explícito do SDK. |
+| `prepare`, `run` | `--suite offline` por padrão, ou `sdk`, `ide` e `full`. `--seed` fixa a variante. `--inject MAI-11` exercita o controle negativo. |
+| `run --suite sdk` | Selecione `--provider copilot`, `codex`, `claude` ou `simulator`, com `--model` ou `--select-models`. `--case` limita a um caso e suas dependências. |
+| `run --suite ide`, `pilot` | `--host intellij` ou `--host vscode`. `pilot --collect` exige versões da IDE e extensão. |
+| `cancel`, `resume`, `retry --failed` | Solicita parada, continua grupos pendentes ou repete falhas e lacunas. Reapresente a autorização de gastos. |
+| `result`, `diagnose`, `insights` | Relatório completo, diagnóstico consultivo ou projeção de leitura local. |
+| `compare --baseline first --variable repeat` | Compara a primeira tentativa com a atual. Aceita ID ou versão e `--baseline-file`. |
+| `skill`, `clean` | Emite a skill ou remove recursos comprovados. `--purge` retira também o relatório. |
+
+O formato padrão é JSON. Use `--format human` para o resumo. Em execução, 0 indica
+cobertura aplicável sem falha, 1 indica falha, 2 erro de entrada ou ambiente,
+3 lacuna, bloqueio ou comparação incompatível e 130 interrupção ou cancelamento.
+Os comandos de administração podem retornar 0 sem executar uma campanha.
+
 ## Onboarding no AAG 0.3.0
 
 `aag [--workspace ABS | --ecosystem ID] [--config ABS] [--runtime-dir ABS] onboard AÇÃO --host HOST [opções]`

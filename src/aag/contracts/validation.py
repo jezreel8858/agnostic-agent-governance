@@ -27,6 +27,7 @@ CONTRACT_KINDS = frozenset({
     "workspace", "workspace_inventory", "work_handoff", "plan_transfer", "integration_report",
     "work_context", "workspace_context", "workspace_observation", "work_request",
     "test_snapshot", "test_integrity",
+    "lab_corpus", "lab_report",
     "behavior_corpus", "behavior_result",
     "operation_request", "policy", "host_capabilities", "authorization", "decision",
     "pack_manifest", "workflow", "operation_result", "run", "task_request", "input_manifest", "task",

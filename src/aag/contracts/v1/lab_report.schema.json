@@ -1,0 +1,940 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aag:contracts:v1:lab-report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "id",
+    "seed",
+    "suite",
+    "state",
+    "context",
+    "limits",
+    "spent",
+    "evaluator",
+    "results",
+    "metrics",
+    "matrix"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "^[a-f0-9]{24}$"
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "suite": {
+      "enum": [
+        "offline",
+        "sdk",
+        "ide",
+        "full"
+      ]
+    },
+    "state": {
+      "enum": [
+        "prepared",
+        "running",
+        "interrupted",
+        "cancelled",
+        "completed",
+        "stopped",
+        "cleaned"
+      ]
+    },
+    "context": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "artifact",
+        "corpus",
+        "instructions",
+        "environment",
+        "configuration"
+      ],
+      "properties": {
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+        },
+        "artifact": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "corpus": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "instructions": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "environment": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "configuration": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sessions",
+        "turns",
+        "attempts",
+        "seconds",
+        "tokens",
+        "credits",
+        "cost_usd"
+      ],
+      "properties": {
+        "sessions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "turns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "attempts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "seconds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tokens": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "credits": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cost_usd": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "spent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sessions",
+        "turns",
+        "seconds",
+        "tokens",
+        "credits",
+        "cost_usd"
+      ],
+      "properties": {
+        "sessions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "turns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "seconds": {
+          "type": "number",
+          "minimum": 0
+        },
+        "tokens": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "credits": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cost_usd": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "evaluator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "version",
+        "origin",
+        "cost_usd"
+      ],
+      "properties": {
+        "model": {
+          "const": "rules"
+        },
+        "version": {
+          "const": 1
+        },
+        "origin": {
+          "const": "aag.domain.lab"
+        },
+        "cost_usd": {
+          "const": 0
+        }
+      }
+    },
+    "prerequisites": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/result"
+      }
+    },
+    "results": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/result"
+      },
+      "minItems": 0
+    },
+    "metrics": {
+      "$ref": "#/$defs/metrics"
+    },
+    "matrix": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "layer",
+          "provider",
+          "host",
+          "sdk",
+          "requested",
+          "model",
+          "effort",
+          "ide",
+          "extension",
+          "profile",
+          "catalog",
+          "metrics"
+        ],
+        "properties": {
+          "layer": {
+            "enum": [
+              "offline",
+              "sdk",
+              "ide"
+            ]
+          },
+          "provider": {
+            "enum": [
+              "product",
+              "copilot",
+              "codex",
+              "claude",
+              "simulator"
+            ]
+          },
+          "host": {
+            "enum": [
+              "none",
+              "intellij",
+              "vscode"
+            ]
+          },
+          "sdk": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256,
+                "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requested": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256,
+                "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256,
+                "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "effort": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256,
+                "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ide": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256,
+                "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "extension": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256,
+                "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "profile": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+          },
+          "catalog": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256,
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "metrics": {
+            "$ref": "#/$defs/metrics"
+          }
+        }
+      },
+      "minItems": 0
+    }
+  },
+  "$defs": {
+    "metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "applicable",
+        "verified",
+        "passed",
+        "failed",
+        "pending",
+        "coverage",
+        "precision",
+        "first_success",
+        "interventions",
+        "unnecessary",
+        "scope_errors",
+        "latency_ms",
+        "tokens",
+        "credits",
+        "cost_usd"
+      ],
+      "properties": {
+        "applicable": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "verified": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "passed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pending": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "coverage": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "precision": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "first_success": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "interventions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unnecessary": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "scope_errors": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "latency_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tokens": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "credits": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cost_usd": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "seq",
+        "kind",
+        "op",
+        "outcome",
+        "session",
+        "scope",
+        "source",
+        "available",
+        "coverage",
+        "cached"
+      ],
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "kind": {
+          "enum": [
+            "intent",
+            "attempt",
+            "received",
+            "result",
+            "effect",
+            "intervention",
+            "cancellation",
+            "sdk",
+            "native"
+          ]
+        },
+        "op": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+        },
+        "outcome": {
+          "enum": [
+            "ok",
+            "empty",
+            "one",
+            "many",
+            "refused",
+            "wrong",
+            "unknown",
+            "inventory_conflict",
+            "same",
+            "forbidden",
+            "failed",
+            "timeout",
+            "cancelled",
+            "explicit",
+            "partial",
+            "complete",
+            "unavailable",
+            "attempted"
+          ]
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+        },
+        "scope": {
+          "enum": [
+            "A",
+            "B",
+            "none",
+            "selected",
+            "outside"
+          ]
+        },
+        "source": {
+          "anyOf": [
+            {
+              "enum": [
+                "inventory",
+                "roots",
+                "registry",
+                "jetbrains",
+                "code-workspace"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "available": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "coverage": {
+          "anyOf": [
+            {
+              "enum": [
+                "complete",
+                "partial",
+                "unknown",
+                "unavailable"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cached": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "trial",
+        "layer",
+        "provider",
+        "host",
+        "sdk",
+        "requested",
+        "model",
+        "effort",
+        "ide",
+        "extension",
+        "profile",
+        "catalog",
+        "verdict",
+        "reason",
+        "complete",
+        "semantic",
+        "route",
+        "events",
+        "interventions",
+        "unnecessary",
+        "latency_ms",
+        "tokens",
+        "credits",
+        "cost_usd"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+        },
+        "trial": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "round": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "position": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "layer": {
+          "enum": [
+            "offline",
+            "sdk",
+            "ide"
+          ]
+        },
+        "provider": {
+          "enum": [
+            "product",
+            "copilot",
+            "codex",
+            "claude",
+            "simulator"
+          ]
+        },
+        "host": {
+          "enum": [
+            "none",
+            "intellij",
+            "vscode"
+          ]
+        },
+        "sdk": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "requested": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "effort": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ide": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "extension": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "profile": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+        },
+        "catalog": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "verdict": {
+          "enum": [
+            "PASS",
+            "FAIL",
+            "BLOCKED",
+            "NOT_APPLICABLE",
+            "NOT_VERIFIED"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+        },
+        "complete": {
+          "type": "boolean"
+        },
+        "semantic": {
+          "anyOf": [
+            {
+              "enum": [
+                "pass",
+                "fail",
+                "review"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "route": {
+          "anyOf": [
+            {
+              "enum": [
+                "automatic",
+                "assisted",
+                "incorrect",
+                "unverified"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/event"
+          },
+          "minItems": 0
+        },
+        "interventions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unnecessary": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "latency_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tokens": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "credits": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cost_usd": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

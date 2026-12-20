@@ -1,5 +1,26 @@
 # Contratos públicos
 
+## Lab v1
+
+[lab_corpus](../../src/aag/contracts/v1/lab_corpus.schema.json) é o corpus
+materializado, incluindo os casos MCP compartilhados. Valide dependências e
+IDs na ordem do pack. [lab_report](../../src/aag/contracts/v1/lab_report.schema.json)
+é um histórico de tentativas por campanha. Ambos usam JSON Schema 2020-12,
+objetos fechados e versão textual `1`. Não atribuem autorização.
+
+`results` preserva cada tentativa. A chave é camada, provedor, host e ID de
+cenário. Use `trial` crescente, `events.seq` local e o último veredito para
+cobertura. `PASS` e `FAIL` foram verificados. `BLOCKED` e `NOT_VERIFIED`
+continuam aplicáveis. `NOT_APPLICABLE` fica fora do denominador. `null`
+identifica medição indisponível. `matrix` separa combinações de SDK, modelo,
+perfil e cliente. A primeira falha continua consultável mesmo após correção.
+
+O contrato local de Insights v1 é a projeção de `aag lab insights`, reutilizável
+por `aag.application.lab.insights(report)` para relatórios validados. Expõe
+`schema_version`, `id`, `state`, `metrics`, `matrix` e `exceptions`. As exceções
+trazem motivo e próxima ação, sem a conversa nem os eventos individuais. Veja
+a [matriz de rastreabilidade](lab-evidence.md).
+
 O runtime carrega cada contrato v1 usado e suas dependências transitivas a
 partir do pacote. Confere dialeto, identidade, estrutura e referências locais
 antes de publicar os validadores no processo. Uma falha descarta a carga

@@ -1,5 +1,15 @@
 # Mapa do repositório
 
+## Laboratório opcional
+
+O [ADR 0019](decisions/0019-lab.md) separa as decisões em `domain/lab.py`, a rodada
+MAI em `domain/lab_evidence.py`, o confronto de respostas com fatos em
+`domain/lab_semantics.py` e a validação do histórico em `domain/lab_history.py`
+das campanhas em `application/lab.py`. A composição em `application/service.py`
+seleciona os adaptadores de `adapters/lab/`. Os comandos, provas instaladas e
+pilotos ficam em `interfaces/lab*.py`. Os recursos de `packs/lab/` são dados.
+Consulte a [rastreabilidade por feature](../reference/lab-evidence.md).
+
 ## Critério de organização
 
 O AAG é um monólito modular em um pacote Python. Altere o componente responsável pelo comportamento e preserve os contratos dos demais. A [decisão de composição](decisions/0007-modular-composition.md) explica as fronteiras.
