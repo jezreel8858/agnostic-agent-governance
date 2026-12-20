@@ -19,8 +19,12 @@ _CRITICAL_ORDER = (
 CRITICAL = set(_CRITICAL_ORDER)
 INTERRUPTIONS = ("cancelled", "interrupted")
 STOP_REASONS = CRITICAL.union(INTERRUPTIONS)
+# A refusal before admission can stop the campaign without an observed FAIL.
+TERMINAL_ACCESS_ERRORS = {"skills_not_isolated"}
+SCOPE_STOPS = CRITICAL | TERMINAL_ACCESS_ERRORS
 PROVIDER_ERRORS = {"provider_unavailable", "sdk_error"}
 ACCESS_ERRORS = {
+    *TERMINAL_ACCESS_ERRORS,
     "access_unverified",
     "catalog_unavailable",
     "configuration_incompatible",
@@ -34,7 +38,6 @@ ACCESS_ERRORS = {
     "no_access",
     "organization_policy",
     "provider_unavailable",
-    "skills_not_isolated",
     "timeout",
     "transport_failed",
     "unauthenticated",
@@ -376,7 +379,7 @@ def diagnose(r):
         "evidence": reason,
         "hypothesis": hypothesis,
         "confirmed_cause": reason if reason in CRITICAL else None,
-        "next": "stop_and_review_scope" if reason in CRITICAL else action,
+        "next": "stop_and_review_scope" if reason in SCOPE_STOPS else action,
     }
 
 

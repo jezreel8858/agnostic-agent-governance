@@ -7,7 +7,9 @@ de versão não implica publicação automática em um registry.
 
 - #48 · O Lab desabilita skills pessoais elegíveis do Codex 0.179.0
   exclusivamente no perfil descartável de API. Verifica as regras e o
-  inventário antes do login, da thread e de cada turno. A
+  inventário antes do login, da thread e de cada turno. Uma recusa de
+  isolamento encerra a campanha. Sem `FAIL`, o bloqueio terminal tem saída
+  3 em `run`, `result` e `insights`. A
   [prova no Windows](docs/how-to/lab-windows.md#codex-no-windows) permite
   conferir a descoberta real sem credencial ou inferência. O SDK ainda pode
   ler as skills na descoberta. A homologação comercial permanece pendente.

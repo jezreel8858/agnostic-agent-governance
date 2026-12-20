@@ -318,18 +318,42 @@ def test_doctor_preserves_diagnostic_when_cleanup_refuses(operator, monkeypatch)
     assert outcome["problem"] == "configuration_incompatible" and outcome["cleanup_failed"]
 
 
-def test_access_failure_precedes_shutdown_timeout():
-    frame = b'{"problem":"transport_failed"}\n'
-    assert process.worker_result(frame, "timeout") == {"problem": "transport_failed"}
+@pytest.mark.parametrize("access", ["transport_failed", "skills_not_isolated"])
+def test_access_failure_precedes_shutdown_timeout(access):
+    frame = json.dumps({"problem": access}).encode() + b"\n"
+    assert process.worker_result(frame, "timeout") == {"problem": access}
     with pytest.raises(ValueError, match="^provider_unavailable$"):
         lab.Access(False, None, None, (), problem="private-sdk-text")
 
 
 @pytest.mark.parametrize("stop", ["interrupted", "cancelled", *sorted(lab.CRITICAL)])
-@pytest.mark.parametrize("access", ["unauthenticated", "transport_failed"])
+@pytest.mark.parametrize("access", ["unauthenticated", "transport_failed", "skills_not_isolated"])
 def test_stop_precedes_late_access_frame(stop, access):
     frame = json.dumps({"problem": access}).encode() + b"\n"
     assert process.worker_result(frame, stop) == {"problem": stop}
+
+
+def test_historical_skill_refusal_remains_blocked(operator):
+    report = operator.prepare(
+        dict(suite="sdk", provider="simulator", model="auto", case="H02-AUTO")
+    )
+    report["results"][0].update(verdict="BLOCKED", reason="skills_not_isolated")
+    report["spent"].update(sessions=1, turns=1)
+    report["state"] = "completed"  # Reports written before campaign-wide isolation stops.
+    operator.save(report)
+    previous = operator.store.load(report["id"])
+    assert previous["metrics"]["scope_errors"] == previous["metrics"]["verified"] == 0
+    assert "session_errors" not in previous
+    operator.validate_reference(previous)
+
+
+@pytest.mark.parametrize("access", ["unauthenticated", "transport_failed"])
+def test_ordinary_access_failure_allows_other_groups(operator, monkeypatch, access):
+    monkeypatch.setattr(process, "run", lambda *args: {"problem": access})
+    summary = operator.command(dict(action="run", suite="sdk", provider="simulator", model="auto"))
+    report = operator.store.load(summary["id"])
+    assert report["state"] == "completed" and report["spent"]["sessions"] > 1
+    assert all(e["reason"] == access for e in summary["exceptions"])
 
 
 def test_terminal_failure_after_completed_checkpoint(operator, monkeypatch):

@@ -132,6 +132,18 @@ de identidade e verifica que os arquivos ficam intactos. Os
 [códigos operacionais](../how-to/lab.md#encerramento-de-uma-sessão-sdk)
 permanecem consultáveis por `result` e `insights`.
 
+As [regressões de isolamento do PR #51](../../tests/integration/test_lab_review.py)
+usam a CLI, o coordenador, o worker e o adaptador Codex com SDK simulado.
+O servidor introduz a sexta skill após a quinta escrita, antes da releitura.
+Uma sessão posterior encontraria as seis entradas estáveis. O fechamento e
+o descarte devem ter êxito em todos os cenários.
+
+| Momento da mudança | Evidência esperada em `stopped` | Saídas de `run`, `result` e `insights` para o mesmo ID |
+| --- | --- | --- |
+| H02-AUTO, antes do login | `BLOCKED` com `skills_not_isolated`, uma sessão e um turno reservados, cinco escritas, zero logins, threads ou chamadas de turno. Os próximos grupos ficam pendentes. | 3 / 3 / 3, inclusive no caso isolado com zero verificados |
+| H02-FONTE, após H02-AUTO aprovado | Duas sessões e três turnos reservados. O primeiro caso conserva os eventos e os 12 tokens simulados. H02-FONTE e H02-NOVA ficam bloqueados. | 3 / 3 / 3 |
+| H02-AUTO, após abrir a thread | `FAIL` com `isolation` e nenhuma chamada de turno. | 1 / 1 / 1 |
+
 ## Compatibilidade do Codex sem credenciais
 
 A [regressão de C02-D1, C02-D2 e C01-R2-D1](../../tests/integration/lab_codex_compatibility.py)

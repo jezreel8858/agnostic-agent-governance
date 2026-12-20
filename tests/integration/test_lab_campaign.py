@@ -17,7 +17,9 @@ from aag.interfaces.cli import main
 
 
 @pytest.mark.parametrize("stop", ["interrupted", "cancelled"])
-@pytest.mark.parametrize("late", ["unauthenticated", "transport_failed", "checkpoint"])
+@pytest.mark.parametrize(
+    "late", ["unauthenticated", "transport_failed", "skills_not_isolated", "checkpoint"]
+)
 def test_sdk_stop_during_drain(tmp_path, monkeypatch, capsys, late, stop):
     monkeypatch.setenv("AAG_LAB_HOME", str(tmp_path.resolve()))
     store = laboratory(tmp_path.resolve()).store
@@ -192,6 +194,8 @@ def test_cli_optional_and_secrets(tmp_path, monkeypatch, capsys):
     assert main(["lab", "run", "--suite", "sdk", "--provider", "copilot"]) == 3
     output = json.loads(capsys.readouterr().out)
     assert output["exceptions"] and not output["metrics"]["verified"]
+    assert main(["lab", "result", "--id", output["id"]]) == 0
+    assert json.loads(capsys.readouterr().out)["state"] == "completed"
     assert main(["lab", "result", "--id", "../private-canary"]) == 2
     assert "private-canary" not in capsys.readouterr().err
     assert main(["lab", "clean", "--purge"]) == 0

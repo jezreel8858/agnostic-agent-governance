@@ -256,8 +256,8 @@ O perfil pessoal e os arquivos de origem permanecem fora desse descarte.
 | `profile_not_isolated` | Perfil inacessível ou com fontes conflitantes. |
 | `configuration_incompatible` | Versões e opções efetivas do servidor. |
 | `initialization_failed`, `transport_failed`, `timeout` | Início do processo, fechamento do canal ou prazo. Um aviso de aliases por si só não identifica a causa. |
-| `skills_not_isolated` | Consulte `diagnostic.reason` e as contagens disponíveis no diagnóstico. |
-| `isolation` | A verificação falhou após a admissão. Confira o ambiente antes de iniciar outra sessão. |
+| `skills_not_isolated` | O Lab recusou a admissão. Confira `diagnostic.reason` e as contagens disponíveis no `doctor`. |
+| `isolation` | A verificação falhou após a admissão. Revise o escopo antes de iniciar outra campanha. |
 | `isolated_auth_unavailable` | Armazenamento em memória sem confirmação. |
 | `unauthenticated`, `credential_unconfirmed` | Conta indisponível ou login explícito sem confirmação. A validade da chave pode continuar desconhecida. |
 | `identity_changed` | Modalidade, identidade ou modelo divergente. Interrompa a prova. |
@@ -312,6 +312,19 @@ Em seguida têm prioridade o cancelamento (`cancelled`) e a interrupção
 continuar os demais grupos e usar `retry --failed`. Eventos de consumo e
 medições já recebidas ficam na tentativa. A perda do processo inteiro pode
 impedir a recuperação do último sinal.
+
+Se o Lab recusar o isolamento das skills antes do login, o caso fica
+`BLOCKED` com `skills_not_isolated`. A campanha para em `stopped` mesmo que
+nenhum caso tenha sido verificado. O Lab conserva as reservas do grupo,
+as evidências e o consumo já medido. Nenhum grupo seguinte é iniciado.
+Depois da admissão, a quebra de isolamento gera `FAIL` com `isolation`.
+Nos dois casos, `resume` e `retry --failed` são recusados. Revise o escopo
+e o inventário antes de preparar outra campanha.
+
+Para o mesmo ID, `lab run`, `lab result` e `lab insights` retornam 3 quando
+a campanha para nesse bloqueio sem `FAIL`, inclusive se o relatório bruto
+não tiver `session_errors`. Um `FAIL` observado mantém a saída 1. Os estados
+`interrupted` e `cancelled` mantêm a saída 130.
 
 ### Encerramento de uma sessão SDK
 

@@ -5,7 +5,6 @@ import io
 import json
 import os
 import sys
-import tomllib
 from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace as NS
@@ -195,77 +194,15 @@ class ClosedTransport(Exception):
 
 
 @pytest.fixture
-def codex_double(tmp_path, monkeypatch):
-    monkeypatch.delenv("CODEX_API_KEY", raising=False)
-    client = Mock()
-    client.account_login_start.return_value = NS(root=NS(type="apiKey"))
-    client.account_read.return_value = NS(account=NS(root=NS(type="chatgpt", email="fixture")))
-    client.model_list.return_value = NS(data=[NS(model="from-catalog", hidden=False)])
-    constructor = Mock(return_value=client)
-    entry = NS(cwd=str(tmp_path), skills=[], errors=[])
-    state = NS(
-        client=client,
-        constructor=constructor,
-        entry=entry,
-        data=[entry],
-        override={},
-        root=tmp_path,
-    )
-    types = NS(ConfigReadResponse=object, SkillsListResponse=list, SkillsConfigWriteResponse=NS)
-    state.writes = []
-
-    def request(method, params, *, response_model):
-        if method == "config/read":
-            assert params == {"cwd": str(state.root)} and response_model is types.ConfigReadResponse
-            options = constructor.call_args.args[0].config_overrides
-            config = tomllib.loads("\n".join(options)) | state.override
-            if state.writes:
-                config["skills"]["config"] = [
-                    {"path": path, "enabled": False} for path in state.writes
-                ]
-            return NS(config=NS(model_dump=lambda **kwargs: config))
-        if method == "skills/config/write":
-            assert response_model is types.SkillsConfigWriteResponse
-            assert params == {"path": params["path"], "enabled": False}
-            state.writes.append(params["path"])
-            rules = "".join(
-                f"[[skills.config]]\npath = {json.dumps(path)}\nenabled = false\n"
-                for path in state.writes
-            )
-            (Path(os.environ["CODEX_HOME"]) / "config.toml").write_text(rules)
-            return NS(effective_enabled=False)
-        assert method == "skills/list" and response_model is types.SkillsListResponse
-        assert params == {"cwds": [str(state.root)], "forceReload": True}
-        if state.writes:
-            skills = [
-                NS(**(vars(s) | {"enabled": False})) if s.path.root in state.writes else s
-                for s in entry.skills
-            ]
-            return NS(data=[NS(**(vars(entry) | {"skills": skills}))])
-        return NS(data=state.data)
-
-    client.request.side_effect = request
-    monkeypatch.setitem(sys.modules, "openai_codex", NS(CodexConfig=NS))
-    monkeypatch.setitem(sys.modules, "openai_codex.client", NS(CodexClient=constructor))
-    monkeypatch.setitem(sys.modules, "openai_codex.generated.v2_all", types)
-    monkeypatch.setitem(
-        sys.modules, "openai_codex.errors", NS(TransportClosedError=ClosedTransport)
-    )
-    return state
+def codex_double(tmp_path, codex_server):
+    return codex_server(tmp_path, ClosedTransport)
 
 
 def test_codex_read_account_and_ephemeral_thread_without_default_approvals(codex_double, tmp_path):
     client, constructor = codex_double.client, codex_double.constructor
-    client.thread_start.return_value = NS(
-        thread=NS(id="thread"),
-        model="from-catalog",
-        model_provider="openai",
-        instruction_sources=[],
-    )
-    client.turn_start.return_value = NS(turn=NS(id="turn"))
     client.next_notification.side_effect = [
         NS(method="item/agentMessage/delta", payload=NS(delta="answer")),
-        NS(method="turn/completed", payload=NS(turn=NS(id="turn", status=NS(value="completed")))),
+        client.next_notification.return_value,
     ]
 
     async def check():
@@ -629,16 +566,6 @@ def test_approved_inventory_is_rechecked_without_repair(private_sdk, stage, drif
     agent, client = state.agent, state.client
     state.entry.skills = [external_skill(state.personal)]
     client.account_read.return_value = NS(account=NS(root=NS(type="apiKey")))
-    client.thread_start.return_value = NS(
-        thread=NS(id="thread"),
-        model="from-catalog",
-        model_provider="openai",
-        instruction_sources=[],
-    )
-    client.turn_start.return_value = NS(turn=NS(id="turn"))
-    client.next_notification.return_value = NS(
-        method="turn/completed", payload=NS(turn=NS(id="turn", status=NS(value="completed")))
-    )
     channel = bridge()
 
     async def check():

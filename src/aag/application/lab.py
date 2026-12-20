@@ -362,7 +362,7 @@ class Laboratory:
                     report["session_errors"] = errors
                 if failure in lab.INTERRUPTIONS:
                     report["state"] = failure
-                elif errors or outcome.get("cleanup_failed") or failure in lab.CRITICAL:
+                elif errors or outcome.get("cleanup_failed") or failure in lab.SCOPE_STOPS:
                     report["state"] = "stopped"
                 if report["state"] == "running" and self.store.stop(identifier):
                     report["state"] = "cancelled"
@@ -458,6 +458,9 @@ class Laboratory:
         if dependency and dependency["id"] in result.get("results", {}):
             rows.insert(0, dependency)
         spent["seconds"] = elapsed
+        if not result.get("results") and result.get("problem") in lab.TERMINAL_ACCESS_ERRORS:
+            # No turn was admitted. Keep prior measurements and the new reservations.
+            return dict(result, started=True)
         for meter in lab.METERS:
             values = [v.get(meter) for v in result.get("results", {}).values()]
             spent[meter] = (
