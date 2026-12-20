@@ -1,6 +1,13 @@
 # Estado e evolução
 
-## AAG Lab e validação independente
+## 0.4.0 — Candidata para homologação integrada
+
+O [épico #42](https://github.com/jezreel8858/agnostic-agent-governance/issues/42)
+incorporou as melhorias da #41. A rodada anterior de MAI Code 2 (#39 e #40)
+teve aprovação parcial. No [candidato isolado](how-to/lab-windows.md), priorize
+a distinção entre inventário e projetos abertos, o isolamento entre janelas
+e a leitura das instruções globais sem cópia manual. A versão ainda aguarda
+homologação e publicação.
 
 O [épico #43](https://github.com/jezreel8858/agnostic-agent-governance/issues/43)
 introduz [campanhas descartáveis](how-to/lab.md) e uma [matriz de evidências](reference/lab-evidence.md).

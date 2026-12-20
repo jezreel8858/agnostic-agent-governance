@@ -9,6 +9,10 @@ em uma venv dedicada. Confira a instalação com `aag lab doctor` e
 O procedimento comprovado usa o wheel, com Git no PATH. A qualificação do
 instalador corporativo segue separada.
 
+Para a candidata 0.4.0, siga a [instalação isolada em CMD ou Git Bash](lab-windows.md).
+Os exemplos com pin ou kit 0.3.0 abaixo dependem da disponibilidade dessa
+versão no canal aprovado. Não use esses comandos para instalar a candidata.
+
 ## Instalar pelo assistente no Windows x64
 
 Na versão 0.3.0, o

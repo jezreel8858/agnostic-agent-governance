@@ -3,8 +3,41 @@
 A evidência desta entrega se refere ao wheel de desenvolvimento no Windows,
 Python 3.12 e MCP 1.x. O teste instalado força um defeito em MAI-11, compara
 a primeira tentativa e a correção e exige a remoção da pasta da campanha.
-As demais plataformas e Python 3.13 dependem do GitHub Actions. Não há
-qualificação de modelo, estação corporativa ou IDE nesta matriz.
+As demais plataformas e Python 3.13 dependem do GitHub Actions. Confira
+o resultado global da execução e o commit efetivamente testado antes de
+[instalar a candidata](../how-to/lab-windows.md). Não há qualificação de
+modelo, estação corporativa ou IDE nesta matriz.
+
+## Como registrar a homologação
+
+| Estado da evidência | Alcance |
+| --- | --- |
+| IMPLEMENTADO | Há código e um contrato identificável. A execução precisa de evidência própria. |
+| VALIDADO OFFLINE | O wheel instalado exercitou o produto e o transporte sem inferência externa. |
+| VALIDADO COM SIMULADOR | O servidor MCP stdio recebeu as chamadas de uma execução sintética. |
+| HOMOLOGADO COM SDK REAL | Uma campanha autorizada identificou provedor, modelo efetivo, cobrança, limites, casos e resultados. A aprovação vale para a combinação observada. |
+| HOMOLOGADO EM IDE REAL | O operador confirmou os sinais nativos no host, perfil e versões testados. |
+| NÃO VERIFICADO | Faltou evidência suficiente. Preserve a lacuna e o motivo. |
+
+Registre privadamente ID da campanha, SHA-256 do wheel, `tested_sha` e, quando
+aplicável, `pr_head_sha`. O `context.artifact` do Lab mede o conteúdo instalado
+e tem escopo distinto do hash do arquivo `.whl`. Confira cobertura, vereditos,
+intervenções, ordem e motivos antes de concluir. A referência histórica precisa
+ter origem verificável e condições equivalentes para medir a meta de redução de
+90% das intervenções. Essa medição continua pendente.
+
+Na [rodada real posterior](../how-to/lab.md#sdks-e-orçamento), mantenha separadas
+as contas, SDKs e modalidades de cobrança. Confira H02-AUTO, o par H02-FONTE
+e H02-NOVA em uma sessão e H03. No par, observe as duas decisões, a origem da
+leitura e a troca de `inventory.auto` para `inventory.force`. Registre o motivo
+de cada reteste. A aprovação parcial de [MAI Code 2](https://github.com/jezreel8858/agnostic-agent-governance/issues/40)
+na rodada anterior não qualifica a candidata.
+
+Nos [pilotos nativos](../how-to/lab.md#pilotos-nativos), registre separadamente
+versões da IDE e do Copilot, perfil, carga efetiva das instruções e da skill,
+filtro, seleção, foco, reconexão e recusa da referência antiga. Diferencie
+sinais `native` da prova técnica da seleção de C01. Omita credenciais, caminhos
+privados e conversas ao compartilhar conclusões.
 
 ## Rastreabilidade
 
@@ -113,3 +146,32 @@ proteja o ambiente `aag-lab` com revisão e regra de branch, cadastre nele a
 variável `AAG_LAB_AUTOMATION` e o segredo `AAG_LAB_COPILOT_TOKEN` de identidade de
 automação própria. Use apenas um modelo habilitado. Nunca disponibilize esse
 segredo como credencial geral do repositório. O CI de PR não o referencia.
+
+## Estabilização da candidata 0.4.0
+
+| Caso | Falha na base `4e19627` | Correção e prova reproduzível |
+| --- | --- | --- |
+| P3-01 · Perda do worker | O quadro ativo omitia a posição. Mesmo com posição válida, o histórico recusava o término `worker_failed` após `wrong_action`. | O [worker](../../src/aag/interfaces/lab_worker.py) inclui a posição no quadro privado. A [recuperação](../../src/aag/adapters/lab/process.py) usa o último quadro completo. O [validador](../../src/aag/domain/lab_history.py) exige evento terminal na sessão e escopo esperados, sem modelo confirmado. [Contraprovas de ordem e sinais](../../tests/unit/test_lab_history.py) e [test_worker_denial_history](../../tests/integration/test_lab_review.py) exercitam inclusive a queda de um filho no simulador. |
+| P3-02 · Expurgo parcial | Um arquivo do operador só era percebido no último `rmdir`, após perder trabalho, manifesto e relatório. | O [armazenamento](../../src/aag/adapters/lab/storage.py) confere a raiz antes de excluir e revalida as identidades durante a limpeza. [Testes de filesystem](../../tests/unit/test_lab.py) e [test_purge_rejects_operator_file_before_first_deletion](../../tests/integration/test_lab_cleanup.py) verificam recusa, consulta e nova tentativa em campanhas preparadas, canceladas e concluídas. |
+
+No P3-01, confira 6/7 com H02-FONTE aprovada, H02-NOVA recusada, sete
+tokens simulados no turno interrompido e posição 2. Somente o par ganha
+uma tentativa no reteste de 7/7. Antes e depois, o código 3 indica
+`unverified_model` e `insufficient_evidence`. A perda de uma resposta
+não comprova qual modelo atuou. Uma referência sem evidência da ordem
+continua inválida. Nenhum dado ausente é deduzido da ordem de exibição.
+
+No P3-02, `operator.txt` provoca código 2 com `resource_changed`. Compare
+identidades e conteúdo antes e depois da recusa. Retire só o arquivo extra
+e repita o expurgo pelo mesmo ID. Se uma operação final falhar, o Lab tenta
+recriar os JSON já removidos na mesma raiz física sem substituir arquivos
+concorrentes. O conjunto de exclusões não é atômico. Queda do sistema,
+falha persistente de escrita ou edição concorrente podem deixar trabalho
+parcial e exigir reconciliação manual.
+
+O [teste instalado](../../tests/integration/test_lab_campaign.py) usa a versão
+do próprio relatório para as adulterações e verifica separadamente a divergência
+de versão. A referência 0.3.0 ali é sintética e testa apenas a importação v1.
+Execute os três arquivos de integração com `AAG_LAB_WHEEL=1` na venv de teste
+com o wheel e os extras `dev,lab`. O [contrato de distribuição](../../tests/unit/test_release.py)
+confere o hash anterior à instalação, o manifesto externo e as permissões do CI.

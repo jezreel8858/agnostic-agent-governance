@@ -3,13 +3,27 @@
 O histórico registra alterações observáveis e limites relevantes. Uma seção
 de versão não implica publicação automática em um registry.
 
-## Em desenvolvimento
+## 0.4.0 — Candidata para homologação, ainda não publicada
 
 - #42 · O pack e o MCP passam a distinguir seleção autorizada, fonte de
   observação, projeto aberto e demandas. O onboarding JetBrains aceita e
   verifica o destino Global confirmado. O assistente informa a preparação
   das skills por cliente. O [roteiro de leitura](docs/how-to/intellij-read-pilot.md)
   inclui conferência local de cobertura. A validação no cliente continua aberta.
+- #42 · A confirmação do projeto e a retomada em janelas distintas passam
+  a considerar o escopo lógico da conexão, inclusive com filtro MCP compartilhado.
+- #43 · O [AAG Lab](docs/how-to/lab.md) executa campanhas offline, mede
+  decisões de agentes por SDK e prepara pilotos nativos em perfis descartáveis.
+  O relatório separa cobertura, falhas, tentativas e evidência ainda ausente.
+- P3-01 · A perda do processo após uma tentativa recusada preserva a posição
+  observada e o consumo conhecido. Um modelo sem confirmação impede atribuir
+  a melhora ao reteste.
+- P3-02 · A limpeza verifica a raiz da campanha antes de remover recursos.
+  O operador pode retirar uma entrada adicional e repetir o expurgo.
+- O CI oferece o [wheel de desenvolvimento para Windows](docs/how-to/lab-windows.md)
+  com hash e identificação da execução. A versão continua compatível com
+  Python 3.12 e 3.13, perfis existentes e relatórios v1 coerentes. Os SDKs
+  são opcionais. As campanhas reais e a publicação oficial continuam pendentes.
 
 ## 0.3.0 — Inicialização guiada, trabalho governado e módulos opcionais
 

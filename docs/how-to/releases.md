@@ -5,6 +5,11 @@ manual em `main` protegida. Um PR permite revisar e testar o mecanismo.
 A criação de tag e a publicação dependem de autorização própria. O operador
 deve conferir as proteções reais abaixo antes do primeiro disparo.
 
+Para homologar a 0.4.0, use o [artefato de desenvolvimento do CI](lab-windows.md).
+O manifesto externo registra o SHA testado e o HEAD do PR separadamente.
+O wheel conserva a proveniência de desenvolvimento, sem tag ou assinatura.
+A publicação oficial exige uma nova autorização após a homologação.
+
 ## Preparar o canal
 
 1. Restrinja alterações de `main`, workflows e scripts de distribuição a
