@@ -307,7 +307,9 @@ def test_cancel_before_start_and_failure_during_release(codex_double, tmp_path):
         client.turn_interrupt.assert_not_called()
         client.unregister_turn_notifications.assert_not_called()
         agent._require_isolation = verify
-        client.next_turn_notification.side_effect = [NS(method="model/rerouted", payload=None)]
+        client.next_turn_notification.side_effect = [
+            NS(method="model/rerouted", payload=NS(thread_id="thread", turn_id="turn"))
+        ]
         client.unregister_turn_notifications.side_effect = OSError("private-cleanup")
         item = await lab_worker._turn(agent, channel, lab_worker.cases["H02-AUTO"], "from-catalog")
         assert item["reason"] == "identity_changed"
@@ -341,6 +343,148 @@ def test_reject_invalid_or_reused_start_id(codex_double, tmp_path, turn_id):
     asyncio.run(asyncio.wait_for(check(), 5))
 
 
+@pytest.mark.parametrize(
+    ("method", "field", "invalid"),
+    [
+        ("turn/started", "nested", "previous"),
+        ("turn/completed", "nested", "previous"),
+        ("turn/completed", "nested", ""),
+        ("turn/completed", "nested", 1),
+        ("turn/completed", "nested", None),
+        ("item/agentMessage/delta", "turn_id", "previous"),
+        ("item/agentMessage/delta", "item_id", " "),
+        ("thread/tokenUsage/updated", "turn_id", None),
+        ("item/started", "turn_id", "previous"),
+        ("item/started", "thread_id", "private-other"),
+        ("item/completed", "turn_id", 1),
+        ("error", "thread_id", "private-other"),
+        ("model/rerouted", "thread_id", "private-other"),
+    ],
+)
+def test_untrusted_notification_cannot_replace_usage(
+    codex_double, tmp_path, method, field, invalid
+):
+    async def check():
+        agent, client, channel = Codex(tmp_path), codex_double.client, bridge()
+        await agent.diagnose()
+        await agent.open(channel, "from-catalog", None, DEFAULTS)
+        valid = NS(thread_id="thread", turn_id="turn", token_usage=NS(total=NS(total_tokens=12)))
+        payload = NS(
+            thread_id="thread",
+            turn_id="turn",
+            turn=NS(id="turn", status=NS(value="completed")),
+            item_id="m",
+            delta="private-foreign",
+            item=codex_double.started.payload.item,
+            token_usage=NS(total=NS(total_tokens=99)),
+        )
+        if field == "nested":
+            payload.turn.id = invalid
+        else:
+            setattr(payload, field, invalid)
+        client.next_turn_notification.side_effect = [
+            NS(method="thread/tokenUsage/updated", payload=valid),
+            NS(method=method, payload=payload),
+            client.next_turn_notification.return_value,
+        ]
+        result = await lab_worker._turn(
+            agent, channel, lab_worker.cases["H02-AUTO"], "from-catalog"
+        )
+        assert (result["verdict"], result["reason"], result["tokens"]) == (
+            "FAIL",
+            "identity_changed",
+            12,
+        )
+        assert [e["op"] for e in result["events"]] == ["usage", "identity_changed"]
+        assert client.next_turn_notification.call_count == 2
+        assert channel.turn_diagnostic["stage"] == "first_notification"
+        with pytest.raises(ValueError, match="identity_changed"):
+            await agent.turn("blocked")
+        client.turn_start.assert_called_once()
+        client.unregister_turn_notifications.assert_called_once_with("turn")
+        client.turn_interrupt.assert_called_once_with("thread", "turn")
+        channel.client.call_tool.assert_not_awaited()
+        await agent.close()
+
+    asyncio.run(asyncio.wait_for(check(), 5))
+
+
+@pytest.mark.parametrize(
+    ("problem", "changes"),
+    [
+        ("no_start", {}),
+        ("missing_id", {}),
+        ("empty_id", {"callId": " "}),
+        ("invalid_id", {"callId": 7}),
+        ("different_id", {"callId": "different"}),
+        ("tool", {"tool": "work_context"}),
+        ("namespace", {"namespace": "apps"}),
+        ("absent_namespace", {}),
+        ("arguments", {"arguments": {"observe": "off"}}),
+        ("missing_arguments", {}),
+        ("json_type", {"arguments": {"observe": True}}),
+        ("wrong_type", {}),
+        ("terminal_status", {}),
+        ("completed_item", {}),
+        ("consumed", {}),
+        ("duplicate_start", {}),
+    ],
+)
+def test_tool_requires_single_matching_start(codex_double, tmp_path, problem, changes):
+    agent, client, channel = Codex(tmp_path), codex_double.client, bridge()
+    channel.client.call_tool.return_value = NS(structuredContent={"projects": []}, isError=False)
+    start = codex_double.started
+    item = start.payload.item.root
+    request = codex_double.request | changes
+    if problem == "missing_id":
+        del request["callId"]
+    elif problem == "absent_namespace":
+        del request["namespace"]
+    elif problem == "missing_arguments":
+        del request["arguments"]
+    elif problem == "wrong_type":
+        item.type = "mcpToolCall"
+    elif problem == "terminal_status":
+        item.status.value = "completed"
+    elif problem == "json_type":
+        item.arguments = {"observe": 1}
+
+    def stream():
+        if problem != "no_start":
+            yield start
+        if problem == "completed_item":
+            item.status.value = "completed"
+            yield NS(method="item/completed", payload=start.payload)
+        if problem in {"consumed", "duplicate_start"}:
+            assert agent.handle("item/tool/call", request)["success"]
+        if problem == "duplicate_start":
+            yield start
+        assert agent.handle("item/tool/call", request) == {"success": False, "contentItems": []}
+        yield client.next_turn_notification.return_value
+
+    async def check():
+        await agent.diagnose()
+        await agent.open(channel, "from-catalog", None, DEFAULTS)
+        client.next_turn_notification.side_effect = stream()
+        result = await lab_worker._turn(
+            agent, channel, lab_worker.cases["H02-AUTO"], "from-catalog"
+        )
+        assert (result["verdict"], result["reason"]) == ("FAIL", "unapproved_effect")
+        calls = int(problem in {"consumed", "duplicate_start"})
+        assert channel.client.call_tool.await_count == calls
+        assert [e["kind"] for e in result["events"]] == [
+            "attempt",
+            "received",
+            "result",
+        ] * calls + ["sdk"]
+        assert channel.turn_diagnostic.get("tool_requested", False) == bool(calls)
+        assert agent._starts is None
+        client.unregister_turn_notifications.assert_called_once_with("turn")
+        await agent.close()
+
+    asyncio.run(asyncio.wait_for(check(), 5))
+
+
 @pytest.mark.parametrize("failure", ["local_cancel", "release_error", "empty_timeout"])
 def test_terminal_release_boundaries(codex_double, tmp_path, failure):
     async def check():
@@ -349,7 +493,10 @@ def test_terminal_release_boundaries(codex_double, tmp_path, failure):
         await agent.open(bridge(), "from-catalog", None, DEFAULTS)
         if failure != "empty_timeout":
             client.next_turn_notification.side_effect = [
-                NS(method="item/agentMessage/delta", payload=NS(delta="answer")),
+                NS(
+                    method="item/agentMessage/delta",
+                    payload=NS(thread_id="thread", turn_id="turn", item_id="m", delta="answer"),
+                ),
                 client.next_turn_notification.return_value,
             ]
         entered, proceed = asyncio.Event(), asyncio.Event()
@@ -388,7 +535,10 @@ def test_terminal_release_boundaries(codex_double, tmp_path, failure):
 def test_codex_read_account_and_ephemeral_thread_without_default_approvals(codex_double, tmp_path):
     client, constructor = codex_double.client, codex_double.constructor
     client.next_turn_notification.side_effect = [
-        NS(method="item/agentMessage/delta", payload=NS(delta="answer")),
+        NS(
+            method="item/agentMessage/delta",
+            payload=NS(thread_id="thread", turn_id="turn", item_id="m", delta="answer"),
+        ),
         client.next_turn_notification.return_value,
     ]
 
@@ -411,9 +561,12 @@ def test_codex_read_account_and_ephemeral_thread_without_default_approvals(codex
 
         def measured_then_denied():
             usage = NS(total=NS(total_tokens=13))
-            yield NS(method="thread/tokenUsage/updated", payload=NS(token_usage=usage))
+            yield NS(
+                method="thread/tokenUsage/updated",
+                payload=NS(thread_id="other", turn_id="turn", token_usage=usage),
+            )
             assert handler("item/commandExecution/requestApproval", {}) == {"decision": "decline"}
-            yield NS(method="error", payload=None)
+            yield NS(method="error", payload=NS(thread_id="other", turn_id="turn"))
 
         client.next_turn_notification.side_effect = measured_then_denied()
         failure = await lab_worker._turn(agent, agent.bridge, case, "from-catalog")
@@ -429,21 +582,13 @@ def test_codex_read_account_and_ephemeral_thread_without_default_approvals(codex
         client.thread_start.return_value.thread.id = "thread"
         await agent.open(channel, "from-catalog", None, DEFAULTS)
 
-        def deny_then_error(turn_id):
-            assert turn_id == "turn"
+        def deny_then(method):
+            yield codex_double.started
             with pytest.raises(ValueError, match="wrong_action"):
-                handler(
-                    "item/tool/call",
-                    dict(
-                        threadId="thread",
-                        turnId=turn_id,
-                        tool="workspace_inventory",
-                        arguments={"observe": "auto"},
-                    ),
-                )
-            return NS(method="error", payload=None)
+                handler("item/tool/call", codex_double.request)
+            yield NS(method=method, payload=NS(thread_id="thread", turn_id="turn"))
 
-        client.next_turn_notification.side_effect = deny_then_error
+        client.next_turn_notification.side_effect = deny_then("error")
         result = await lab_worker._turn(agent, channel, case, "from-catalog")
         assert [e["op"] for e in result["events"]] == ["read", "inventory.auto", "sdk_error"]
         check_denial(case, channel, result, "codex", "from-catalog", None)
@@ -452,11 +597,7 @@ def test_codex_read_account_and_ephemeral_thread_without_default_approvals(codex
         channel.restrict(case)
         await agent.open(channel, "from-catalog", None, DEFAULTS)
 
-        def deny_then_reroute(turn_id):
-            deny_then_error(turn_id)
-            return NS(method="model/rerouted", payload=None)
-
-        client.next_turn_notification.side_effect = deny_then_reroute
+        client.next_turn_notification.side_effect = deny_then("model/rerouted")
         failure = await lab_worker._turn(agent, channel, case, "from-catalog")
         assert failure["reason"] == "identity_changed"
         assert any(e["outcome"] == "wrong" for e in failure["events"])

@@ -9,6 +9,13 @@ scenario, *settings = sys.argv[1:]
 thread = "private-thread"
 cwd = str(Path.cwd())
 turns = 0
+foreign = {
+    "R4-A": {"item/agentMessage/delta"},
+    "R4-B": {"turn/completed"},
+    "R4-C": {"thread/tokenUsage/updated"},
+    "R4-D": {"item/agentMessage/delta", "turn/completed", "thread/tokenUsage/updated"},
+}
+late_tools = {"R5-B", "R5-C", "R5-D"}
 invalid_calls = {
     "missing": {},
     "inactive": {},
@@ -25,30 +32,53 @@ def send(**message):
 
 
 def notify(method, **params):
-    send(method=method, params={"threadId": thread, **params})
+    source = "private-other" if method in foreign.get(scenario, ()) else thread
+    send(method=method, params={"threadId": source, **params})
 
 
 def respond(request, result):
     send(id=request["id"], result=result)
 
 
-def inventory(turn_id, *, reading=False, overrides=None):
+def tool_start(turn_id, call_id="private-call", *, emit=True):
+    item = dict(
+        type="dynamicToolCall",
+        id=call_id,
+        namespace=None,
+        tool="workspace_inventory",
+        arguments={"observe": "auto"},
+        status="inProgress",
+    )
+    if emit:
+        notify("item/started", turnId=turn_id, item=item, startedAtMs=1000)
+    return dict(
+        threadId=thread,
+        turnId=turn_id,
+        callId=item["id"],
+        namespace=item["namespace"],
+        tool=item["tool"],
+        arguments=item["arguments"],
+    )
+
+
+def inventory(turn_id, *, reading=False, overrides=None, params=None):
     if reading:
         # Wait for the adapter's first blocking read before asking for MCP.
         assert json.loads(sys.stdin.readline())["method"] == "test/reading"
-    params = dict(
-        threadId=thread,
-        turnId=turn_id,
-        callId="private-call",
-        tool="workspace_inventory",
-        arguments={"observe": "auto"},
-    )
+    if params is None:
+        params = tool_start(turn_id)
+    if scenario != "R5-B":
+        params["supportedResultFormat"] = "structuredContent"
     params.update(overrides or {})
     if scenario == "missing":
         del params["turnId"]
-    send(id="read-1", method="item/tool/call", params=params)
+    send(id=params["callId"], method="item/tool/call", params=params)
     reply = json.loads(sys.stdin.readline())
-    assert reply["id"] == "read-1"
+    if reply.get("method") == "turn/interrupt":
+        Path("interrupted").touch()
+        respond(reply, {})
+        reply = json.loads(sys.stdin.readline())
+    assert reply["id"] == params["callId"]
     if reply["result"].get("success") is not True:
         Path("declined").touch()
         return "private-denied"
@@ -71,6 +101,45 @@ def usage(n):
 
 def events(turn, answer=None):
     key = turn["id"]
+    if scenario.startswith("identity_"):
+        assert json.loads(sys.stdin.readline())["method"] == "test/reading"
+        notify(
+            "thread/tokenUsage/updated",
+            turnId=key,
+            tokenUsage=dict(last=usage(7), total=usage(7)),
+        )
+        source = {"threadId": "private-other"}
+        if scenario == "identity_missing":
+            source.clear()
+        if scenario == "identity_empty":
+            source["threadId"] = ""
+        if scenario == "identity_start":
+            notify("turn/started", **source, turn=turn)
+        elif scenario == "identity_error":
+            notify(
+                "error", **source, turnId=key, error={"message": "private-error"}, willRetry=False
+            )
+        elif scenario == "identity_reroute":
+            notify(
+                "model/rerouted",
+                **source,
+                turnId=key,
+                fromModel="fixture",
+                toModel="other",
+                reason="highRiskCyberActivity",
+            )
+        else:
+            send(
+                method="item/agentMessage/delta",
+                params=dict(**source, turnId=key, itemId="m", delta="private-foreign"),
+            )
+        return
+    if scenario in {"pending", "terminal_pending"}:
+        assert json.loads(sys.stdin.readline())["method"] == "test/reading"
+        if scenario == "terminal_pending":
+            notify("turn/completed", turn=dict(turn, status="completed"))
+        inventory(key, params=tool_start(key, emit=False))
+        return
     if scenario.startswith("error"):
         notify("error", turnId=key, error={"message": "private-error"}, willRetry=False)
         return
@@ -92,6 +161,35 @@ def events(turn, answer=None):
     ):
         inventory(key)
         answer = "O inventário não comprova abertura na IDE."
+    elif scenario == "two_tools":
+        notify("turn/started", turn=turn)
+        first = tool_start(key)
+        notify("test/ignored", turnId=key, delta="private-noise")
+        second = tool_start(key, "private-second")
+        for params in (second, first):
+            answer = inventory(key, params=params)
+            item = dict(
+                type="dynamicToolCall",
+                id=params["callId"],
+                namespace=None,
+                tool=params["tool"],
+                arguments=params["arguments"],
+                status="completed",
+            )
+            notify("item/completed", turnId=key, item=item, completedAtMs=1001)
+    elif scenario == "unused" and turns == 1:
+        tool_start(key)
+        answer = "private-answer"
+    elif scenario == "unused":
+        answer = inventory(key, params=tool_start(key, emit=False))
+    elif scenario in foreign or scenario == "R5-A":
+        answer = inventory(key, reading=True)
+    elif scenario in late_tools:
+        # No tool has run. Only this synthetic peer knows the fixture's aliases.
+        answer = ", ".join(f"repo-{i:02d}" for i in range(11))
+        if scenario == "R5-D":
+            for _ in range(20000):
+                notify("item/agentMessage/delta", itemId="m", turnId=key, delta=" ")
     elif scenario in invalid_calls:
         answer = inventory(key, reading=True, overrides=invalid_calls[scenario])
     elif scenario in {
@@ -124,6 +222,8 @@ def events(turn, answer=None):
         return
     status = "failed" if scenario == "failed" else "completed"
     notify("turn/completed", turn=dict(turn, status=status))
+    if scenario in late_tools:
+        inventory(key)
 
 
 for line in sys.stdin:

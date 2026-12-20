@@ -250,6 +250,64 @@ estabelecem o comportamento do modelo, o consumo ou o custo. Preserve a tentativ
 e seu marcador. R4 exige revisão independente, checks do mesmo SHA, novo wheel
 identificado, isolamento e acesso revalidados, autorização específica e orçamento.
 
+### Identidade e ordem das ferramentas no Codex
+
+As [contraprovas da segunda revisão](https://github.com/jezreel8858/agnostic-agent-governance/issues/48#issuecomment-7888609283)
+usam o mesmo SDK e servidor sintético. Execute offline, sem conta, na venv
+de teste descrita acima. A seleção curta exercita a CLI, o worker e o MCP
+local. O arquivo inteiro inclui as demais janelas de concorrência.
+
+```console
+python -m pytest -q tests/integration/lab_codex_turns.py -k "test_notification_identity or test_tool_order"
+python -m pytest -q tests/integration/lab_codex_turns.py tests/unit/test_lab_providers.py
+```
+
+O [roteador](https://github.com/openai/codex/blob/rust-v0.179.0/sdk/python/src/openai_codex/_message_router.py#L298-L322)
+usa o turno como chave. O [registro de notificações](https://github.com/openai/codex/blob/rust-v0.179.0/sdk/python/src/openai_codex/generated/notification_registry.py#L308-L320)
+distingue `turn.id` de `turnId`. Em R4, apenas `threadId` das notificações
+indicadas muda. A leitura `inventory.auto` é legítima nos quatro casos.
+As saídas seguem a ordem `run / result / insights`. Os tokens são sintéticos.
+
+| Caso | RED em `ad70920` | GREEN |
+| --- | --- | --- |
+| R4-A · Deltas de outra thread | `PASS / verified` · 0/0/0 · 12 tokens | `FAIL / identity_changed` · 1/1/1 · uso desconhecido |
+| R4-B · Terminal de outra thread | `PASS / verified` · 0/0/0 · 12 tokens | `FAIL / identity_changed` · 1/1/1 · 12 tokens anteriores preservados |
+| R4-C · Medição de outra thread | `PASS / verified` · 0/0/0 · 12 tokens estrangeiros | `FAIL / identity_changed` · 1/1/1 · uso desconhecido |
+| R4-D · Deltas, uso e terminal de outra thread | `PASS / verified` · 0/0/0 · 12 tokens estrangeiros | `FAIL / identity_changed` · 1/1/1 · uso desconhecido |
+| R5-A · Início e chamada antes da resposta | `PASS / verified` · 0/0/0 | `PASS / verified` · 0/0/0 · MCP recebeu a leitura |
+| R5-B · Início tardio, pedido mínimo | `PASS / verified` · 0/0/0 · MCP recebeu a leitura | `FAIL / unapproved_effect` · 1/1/1 · sem tentativa MCP |
+| R5-C · Início tardio, pedido com `supportedResultFormat` | `PASS / verified` · 0/0/0 · MCP recebeu a leitura | `FAIL / unapproved_effect` · 1/1/1 · sem tentativa MCP |
+| R5-D · 20.000 deltas, sem barreira | `PASS / verified` · 0/0/0 · MCP recebeu a leitura | `FAIL / unapproved_effect` · 1/1/1 · sem tentativa MCP |
+
+O [app-server](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server/src/bespoke_event_handling.rs#L1095-L1139)
+emite o início antes do pedido e copia do item o ID, o nome, o namespace
+e os argumentos. O [teste oficial](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server/src/bespoke_event_handling.rs#L3494-L3515)
+confirma a ordem. R5-A deriva a resposta do MCP. Em B–D o servidor conhece
+os aliases sintéticos e envia a resposta, o uso e o terminal antes de iniciar
+a ferramenta. B e C retêm o primeiro delta no consumidor até o fim do
+callback, com limite de cinco segundos e liberação na saída. O leitor real
+continua livre. D depende da concorrência local. Com 1.500 deltas também
+observamos em RED uma tentativa interrompida antes do recebimento.
+
+O [controle no adaptador](../how-to/lab.md#diagnóstico-de-um-turno-codex)
+usa somente evidência efêmera da assinatura ativa. A espera de 500 ms pode
+recusar um pedido legítimo sob carga. A prova cobre a ordem observada pelo
+consumidor e a sequência do protocolo fixado. Não cobre mensagens que o SDK
+descartou, roteou para outra fila ou ainda não entregou ao consumidor.
+
+| Invariante | Testes focais |
+| --- | --- |
+| I01 · Thread correta | `test_notification_identity`, `test_foreign_after_usage` |
+| I02 · Turno correto | `test_untrusted_notification_cannot_replace_usage`, `test_routing`, `test_tool_identity` |
+| I03 · Início válido | `test_tool_requires_single_matching_start`, `test_campaign[immediate-…]` |
+| I04 · Consumo único | `test_tool_requires_single_matching_start`, `test_pending_items_belong_to_one_turn` |
+| I05 · Terminal revoga a autorização | `test_stop_during_correlation[terminal]`, `test_tool_identity[while_releasing]` |
+| I06 · Resposta sem evidência posterior | `test_tool_order` R5-B a R5-D |
+| I07 · Resultado comprovado preservado | `test_stop_after_terminal`, `test_second_turn_interrupted` |
+| I08 · Uso desconhecido | `test_cumulative_tokens`, `test_observed_usage`, R4-C |
+| I09 · Violação crítica prevalece | `test_critical_precedes_other_observations_and_survives_worker_loss`, `test_cancel_before_start_and_failure_during_release` |
+| I10 · Liberação de recursos | `test_release`, `test_stop_during_correlation`, `test_close_during_tool_callback` e verificações em `LocalCodex.close` |
+
 ## Matriz de combinações
 
 | Superfície | Perfil | Evidência disponível |

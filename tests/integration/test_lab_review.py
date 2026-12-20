@@ -336,15 +336,19 @@ def simulate(monkeypatch, tmp_path, synthetic, case, agent):
 def inventory_answer(state):
     """Answer H02-AUTO through the adapter's real tool handler and the installed MCP."""
     handler = state.constructor.call_args.kwargs["approval_handler"]
-    request = dict(
-        threadId="thread", turnId="turn", tool="workspace_inventory", arguments={"observe": "auto"}
-    )
-    reply = handler("item/tool/call", request)
+    yield state.started
+    reply = handler("item/tool/call", state.request)
     data = json.loads(reply["contentItems"][0]["text"])
     text = ", ".join(p["alias"] for p in data["projects"])
-    yield NS(method="item/agentMessage/delta", payload=NS(delta=text))
+    yield NS(
+        method="item/agentMessage/delta",
+        payload=NS(thread_id="thread", turn_id="turn", item_id="answer", delta=text),
+    )
     usage = NS(total=NS(total_tokens=12))
-    yield NS(method="thread/tokenUsage/updated", payload=NS(token_usage=usage))
+    yield NS(
+        method="thread/tokenUsage/updated",
+        payload=NS(thread_id="thread", turn_id="turn", token_usage=usage),
+    )
     yield state.client.next_turn_notification.return_value
 
 

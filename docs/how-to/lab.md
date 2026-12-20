@@ -294,7 +294,7 @@ etapa desconhecida. O resumo e os insights mantêm as métricas comportamentais.
 | `thread_started` | O SDK devolveu a thread e o adaptador conferiu modelo, provedor e fontes de instruções. |
 | `turn_requested` | O adaptador iniciou a solicitação local. O recebimento remoto continua incerto. |
 | `turn_started` | A resposta de `turn_start` trouxe o ID do turno. |
-| `first_notification` | O adaptador leu ao menos uma notificação na assinatura desse turno. |
+| `first_notification` | O adaptador conferiu a identidade da primeira notificação relevante na assinatura desse turno. |
 | `turn_completed` | O adaptador observou o terminal com status `completed`. A avaliação do caso ainda depende das evidências. |
 | `turn_failed` | Chegou um terminal com outro status. A resposta não qualifica como conclusão válida. |
 
@@ -313,13 +313,33 @@ para solicitar interrupção quando o canal ainda permite. Se o início
 continuar sem resposta após uma espera limitada, fecha o canal. O encerramento
 local não comprova interrupção remota nem determina cobrança.
 
-Toda chamada `item/tool/call` exige os IDs explícitos da thread e do turno
-ativo. O mesmo leitor do SDK recebe o pedido de ferramenta e a resposta de
-início. Se o SDK já encaminhou essa resposta, o adaptador aguarda até meio
-segundo para a tarefa de início confirmar o ID. Sem confirmação nesse intervalo,
-com IDs ausentes ou divergentes, durante o cancelamento ou na liberação,
-o Lab recusa a chamada antes do MCP e registra `unapproved_effect`.
-A Bridge ainda confere as permissões da operação.
+O roteador do SDK seleciona a fila pelo turno. Antes de usar texto, consumo,
+erro, redirecionamento, início ou conclusão, o adaptador confere `threadId` e
+o identificador do turno. Em `turn/started` e `turn/completed` vale `turn.id`.
+Nos demais eventos considerados vale `turnId`. Os deltas também exigem
+`itemId` e os eventos de ciclo do item exigem `item.id`. Os IDs devem ser
+strings não vazias. Uma notificação relevante sem identidade comprovada
+encerra a campanha com `FAIL / identity_changed`. O Lab conserva os eventos e
+o uso legítimos já observados. Métodos desconhecidos não comprovam progresso.
+
+Para aceitar `item/tool/call`, o Lab precisa ter lido na fila desse turno
+um `item/started` de `dynamicToolCall` em estado `inProgress`. O pedido deve
+repetir a thread, o turno, o nome e os argumentos JSON do item, com
+`callId` igual a `item.id`. As ferramentas do Lab usam `namespace` nulo.
+Cada início vale uma vez. Itens pendentes podem ser atendidos em outra ordem.
+`item/completed` revoga o item e o terminal do turno revoga todos os inícios.
+A Bridge ainda confere ferramenta, operação, argumentos e escopo.
+
+O mesmo leitor do SDK encaminha as notificações e atende o callback. Durante
+o callback, o consumidor assíncrono pode processar a resposta de início e os
+itens já enfileirados. Eles compartilham uma espera máxima de 500 ms. Sem
+prova nesse intervalo, com divergência ou com o turno já encerrado, a chamada
+é recusada antes do MCP com `unapproved_effect`. Um atraso local pode recusar
+uma chamada legítima. Se uma parada ou falha de transporte interromper a
+espera, o Lab preserva a causa técnica e qualquer violação já comprovada.
+A ordem observável termina no terminal lido na assinatura. O adaptador não
+inspeciona a fila interna nem infere a hora de emissão no servidor. Consulte
+as [reproduções offline](../reference/lab-evidence.md#identidade-e-ordem-das-ferramentas-no-codex).
 
 ### Limites e recuperação
 

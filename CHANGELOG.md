@@ -7,7 +7,8 @@ de versão não implica publicação automática em um registry.
 
 - #48 · O Lab consome a assinatura do turno no Codex 0.179.0 e registra
   [marcos de execução](docs/how-to/lab.md#diagnóstico-de-um-turno-codex)
-  opcionais. Ferramentas exigem correlação com a thread e o turno ativo.
+  opcionais. O Lab valida a thread e o turno de cada notificação usada.
+  Cada chamada exige um início correspondente de uso único antes do terminal.
   O Lab preserva respostas concluídas quando o supervisor pede parada na
   liberação e mantém desconhecido o consumo sem base cumulativa confiável.
   A homologação comercial segue pendente.

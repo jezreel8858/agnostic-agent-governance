@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 import re
+from concurrent.futures import CancelledError as FutureCancelled
 from hashlib import sha256
 from pathlib import Path
 
@@ -78,6 +79,83 @@ def _failure(exc, stage):
     return stage
 
 
+def _identifier(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _belongs(message, thread, turn):
+    """Only typed, scoped payloads are evidence, even on the SDK's turn queue."""
+    payload = message.payload
+    thread_id = getattr(payload, "thread_id", None)
+    if not _identifier(thread_id) or thread_id != thread:
+        return False
+    if message.method in {"turn/started", "turn/completed"}:
+        turn_id = getattr(getattr(payload, "turn", None), "id", None)
+    else:
+        turn_id = getattr(payload, "turn_id", None)
+    if not _identifier(turn_id) or turn_id != turn:
+        return False
+    if message.method == "item/agentMessage/delta":
+        return _identifier(getattr(payload, "item_id", None))
+    if message.method in {"item/started", "item/completed"}:
+        item = getattr(getattr(payload, "item", None), "root", None)
+        return _identifier(getattr(item, "id", None))
+    return True
+
+
+class _ToolStarts:
+    """One ordered stream. A spent or closed item cannot be armed again."""
+
+    def __init__(self):
+        self.items = {}
+        self.changed = asyncio.Event()
+        self.closed = False
+        self.terminal = False
+
+    def observe(self, method, item):
+        if method == "item/completed":
+            self.items[item.id] = None
+        elif item.id in self.items:
+            return False
+        elif item.type == "dynamicToolCall" and item.status.value == "inProgress":
+            self.items[item.id] = item
+        else:
+            self.items[item.id] = None
+        self.changed.set()
+        return True
+
+    async def take(self, call_id):
+        while not self.closed and call_id not in self.items:
+            self.changed.clear()
+            await self.changed.wait()
+        if not self.closed:
+            item = self.items[call_id]
+            self.items[call_id] = None
+            return item
+
+    def close(self, *, terminal):
+        self.closed = True
+        self.terminal = terminal
+        self.items.clear()
+        self.changed.set()
+
+
+def _matches_call(item, params):
+    # Lab registers only unnamespaced tools. Compare JSON with its types
+    # intact (Python considers True and 1 equal), independent of key order.
+    return (
+        item is not None
+        and item.namespace is None
+        and "namespace" in params
+        and params["namespace"] is None
+        and _identifier(item.tool)
+        and item.tool == params.get("tool")
+        and "arguments" in params
+        and json.dumps(item.arguments, sort_keys=True)
+        == json.dumps(params["arguments"], sort_keys=True)
+    )
+
+
 class Codex:
     def __init__(self, root, *, private_profile=None):
         self.root = root
@@ -88,7 +166,7 @@ class Codex:
         self.client = self.thread = self.current = self.bridge = None
         self._total = None
         self._turn_ids = set()
-        self._active = self._start_task = self._tool = None
+        self._active = self._start_task = self._tool = self._starts = None
         self._closed = self._release_failed = False
 
     def _mark(self, **fields):
@@ -96,28 +174,43 @@ class Codex:
         if self.bridge.progress:
             self.bridge.progress()
 
+    def _authorized_turn(self, params, start):
+        return (
+            start is not None
+            and start is self._start_task
+            and start.done()
+            and not start.cancelled()
+            and start.exception() is None
+            and self.ready
+            and self._active is not None
+            and not self._active.cancelling()
+            and params.get("threadId") == self.thread
+            and self.current is not None
+            and params.get("turnId") == self.current
+        )
+
     async def _invoke(self, params, start):
-        # The sole reader can deliver a call just after routing the start reply,
-        # before turn_start returns on the executor. If the reply is still on
-        # the wire, the same reader needs our refusal to make progress.
-        if start is not None and start is self._start_task and not start.done():
-            await asyncio.wait({start}, timeout=0.5)
-        if (
-            start is None
-            or start is not self._start_task
-            or not start.done()
-            or start.cancelled()
-            or start.exception() is not None
-            or not self.ready
-            or self._active is None
-            or self._active.cancelling()
-            or params.get("threadId") != self.thread
-            or self.current is None
-            or params.get("turnId") != self.current
-        ):
+        # The SDK's sole reader is inside this callback. Only the start reply
+        # and item events already routed can arrive. Share one bounded wait.
+        call_id = params.get("callId")
+        if start is None or start is not self._start_task or not _identifier(call_id):
             self.bridge.violation = "unapproved_effect"
             return None
         if self.bridge.violation:
+            return None
+        starts = self._starts
+        try:
+            async with asyncio.timeout(0.5):
+                if not start.done():
+                    await starts.changed.wait()
+                item = await starts.take(call_id) if self._authorized_turn(params, start) else None
+        except TimeoutError:
+            item = None
+        # An interrupted wait is not evidence of a forbidden operation.
+        if self.bridge.violation or (starts.closed and not starts.terminal):
+            return None
+        if not self._authorized_turn(params, start) or not _matches_call(item, params):
+            self.bridge.violation = "unapproved_effect"
             return None
         self._tool = asyncio.current_task()
         try:
@@ -136,6 +229,9 @@ class Codex:
         )
         try:
             value = request.result(60)
+        except FutureCancelled:
+            # Release the reader so it can still deliver the interrupt reply.
+            value = None
         except TimeoutError:
             request.cancel()
             raise
@@ -310,8 +406,7 @@ class Codex:
         )
         self.thread = result.thread.id
         if (
-            not isinstance(self.thread, str)
-            or not self.thread.strip()
+            not _identifier(self.thread)
             or result.model != model
             or result.model_provider != "openai"
             or result.instruction_sources
@@ -345,7 +440,7 @@ class Codex:
             {"effort": self.effort} if self.effort else {},
         )
         turn_id = result.turn.id
-        if not isinstance(turn_id, str) or not turn_id.strip() or turn_id in self._turn_ids:
+        if not _identifier(turn_id) or turn_id in self._turn_ids:
             # The SDK has already subscribed. Never interrupt an untrusted ID.
             self._unsubscribe(turn_id)
             self.bridge.violation = "unapproved_effect"
@@ -366,12 +461,14 @@ class Codex:
         await self._require_isolation()
         # Cancellation of to_thread does not stop the RPC. Keep its result (and
         # the SDK's automatically registered subscription) until we can release it.
+        self._starts = _ToolStarts()
         self._start_task = pending = asyncio.create_task(self._start(prompt))
         interruptible = True
         response = None
         baseline, self._total = self._total, None
         try:
             await asyncio.shield(pending)
+            self._starts.changed.set()
             text = []
             tokens = usage = None
             regressed = False
@@ -381,11 +478,32 @@ class Codex:
                     asyncio.to_thread(self.client.next_turn_notification, self.current)
                 )
                 message = await asyncio.shield(pending)
+                if message.method not in {
+                    "turn/started",
+                    "turn/completed",
+                    "item/started",
+                    "item/completed",
+                    "item/agentMessage/delta",
+                    "thread/tokenUsage/updated",
+                    "model/rerouted",
+                    "error",
+                }:
+                    continue
+                if not _belongs(message, self.thread, self.current):
+                    self.bridge.violation = "identity_changed"
+                    raise ValueError("identity_changed")
                 if first:
                     self._mark(stage="first_notification")
                     first = False
                 payload = message.payload
-                if message.method == "thread/tokenUsage/updated":
+                if message.method == "turn/started" and payload.turn.status.value != "inProgress":
+                    self.bridge.violation = "sdk_error"
+                    raise ValueError("sdk_error")
+                if message.method in {"item/started", "item/completed"}:
+                    if not self._starts.observe(message.method, payload.item.root):
+                        self.bridge.violation = "unapproved_effect"
+                        raise ValueError("unapproved_effect")
+                elif message.method == "thread/tokenUsage/updated":
                     total = payload.token_usage.total.total_tokens
                     previous = usage if usage is not None else baseline
                     if (
@@ -406,8 +524,9 @@ class Codex:
                         "identity_changed" if message.method == "model/rerouted" else "sdk_error"
                     )
                     raise ValueError("sdk_error")
-                elif message.method == "turn/completed" and payload.turn.id == self.current:
+                elif message.method == "turn/completed":
                     interruptible = False
+                    self._starts.close(terminal=True)
                     completed = payload.turn.status.value == "completed"
                     self._mark(stage="turn_completed" if completed else "turn_failed")
                     if not completed:
@@ -423,6 +542,9 @@ class Codex:
             raise
         finally:
             self._start_task = None
+            if not self._starts.closed:
+                self._starts.close(terminal=False)
+            self._starts = None
             release = asyncio.create_task(self._finish(pending, interruptible))
             try:
                 await asyncio.shield(release)
