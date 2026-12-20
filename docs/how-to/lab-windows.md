@@ -10,8 +10,9 @@ Preserve `D:\AAG-HML` e mantenha o candidato fora do PATH global.
 
 1. Em [Actions](https://github.com/jezreel8858/agnostic-agent-governance/actions/workflows/ci.yml),
    abra a execução correspondente à revisão aprovada. Aguarde o **sucesso global**.
-   O artefato pode estar disponível assim que o job Windows com Python 3.13
-   terminar, mesmo com falhas no restante da matriz.
+   O job final só disponibiliza o candidato após conferir as provas da mesma
+   tentativa e o wheel do Windows com Python 3.13. Os arquivos `ci-wheel-*` e
+   `ci-proof-*` são intermediários e não servem para homologação.
 2. Em `Artifacts`, baixe `aag-0.4.0-lab-candidate-<run_id>-<run_attempt>`.
    Confira a execução e a tentativa que produziram o arquivo. A candidata
    0.4.0 é um build `development` de qualificação sem assinatura ou publicação
