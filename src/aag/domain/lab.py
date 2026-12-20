@@ -288,6 +288,7 @@ def row(
     latency_ms=0,
     batch=None,
     position=None,
+    turn_diagnostic=None,
     **usage,
 ):
     if verdict is None:
@@ -298,6 +299,7 @@ def row(
         id=case["id"],
         trial=1,
         **(dict(round=batch, position=position) if position is not None else {}),
+        **({"turn_diagnostic": turn_diagnostic} if turn_diagnostic is not None else {}),
         **combination,
         verdict=verdict,
         reason=reason,

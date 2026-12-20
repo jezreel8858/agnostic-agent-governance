@@ -67,7 +67,9 @@ class Bridge:
         self.session = "s1"
         self.scope = "A"
         self.complete = True
+        self.close_failed = False
         self.progress = None
+        self.turn_diagnostic = {}
 
     def record(self, signal):
         self.events.append(signal)

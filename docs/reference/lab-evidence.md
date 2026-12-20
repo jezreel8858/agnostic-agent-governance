@@ -198,6 +198,153 @@ turno ou inferência. Após revisão independente, a [homologação #48](https:/
 ainda exige novo artefato identificado, diagnóstico autenticado, modelo,
 modalidade de cobrança e limites. A autorização de consumo é separada.
 
+## Turnos Codex e parada do supervisor
+
+Na venv de teste com `.[lab-codex,dev]` já instalado, execute offline na raiz
+da revisão. O job `lab-codex` mantém as duas provas explícitas em Python 3.12
+no Windows e no Linux. A importação do SDK é obrigatória.
+
+```console
+python -m pytest -q tests/integration/lab_codex_turns.py
+python -m pytest -q tests/unit/test_lab_providers.py tests/unit/test_lab_history.py
+```
+
+O [teste de turnos](../../tests/integration/lab_codex_turns.py) aponta
+`CodexConfig.launch_args_override` para o interpretador da venv e um
+[servidor JSON-RPC sintético](../../tests/integration/lab_codex_server.py).
+O cliente, o leitor stdio, o roteador e os tipos são do SDK 0.179.0. A
+admissão é simulada. O teste de campanha usa o perfil `simulator`, um worker
+isolado e o MCP local. A fixture é preparada antes da medição. Uma barreira de
+prontidão determina quando o relógio do teste deve atingir o prazo.
+
+| Controle | Evidência esperada |
+| --- | --- |
+| A1–A4 | Sucesso e erro antes e depois da resposta de início chegam à assinatura correta. Em R3, o leitor global aguardava com esses eventos disponíveis. |
+| A5–A9, A15–A16 | Redirecionamento, terminal sem sucesso, separação de filas, múltiplos deltas e dois turnos na mesma thread. Totais 12 e 19 produzem 12 e 7. Ausência de medição mantém `null`. |
+| A10–A14 | Cancelamento no início, resposta tardia, leitura bloqueada, interrupção concorrente e falha de transporte liberam leitores e assinaturas. |
+| B1–B6 | H02-AUTO percorre o callback, a Bridge e o MCP, com uma operação `inventory.auto` e resposta baseada nos aliases recebidos. O controle sem ferramenta produz `omitted`. Em R3, prazo e interrupção viravam `cancelled`, inclusive com falha secundária de fechamento. Compare as [saídas esperadas](../how-to/lab.md#encerramento-de-uma-sessão-sdk). |
+| B7–B15 | Descarte, transições, violação crítica, continuidade e fechamento conservam as evidências. Os [testes do worker](../../tests/unit/test_lab_providers.py) exercitam as janelas de cancelamento. Os [testes de histórico](../../tests/unit/test_lab_history.py) cobrem leitura antiga, comparação, adulteração e perda do worker com quadro parcial. |
+
+As cinco [contraprovas da revisão do PR #52](https://github.com/jezreel8858/agnostic-agent-governance/issues/48#issuecomment-7887816732)
+usam o mesmo servidor e o mesmo job nos dois sistemas. As saídas seguem a
+ordem `run / result / insights`.
+
+| Caso | Reproduzido em `7db4121` | Resultado esperado após a correção |
+| --- | --- | --- |
+| R1-A · ID alheio antes da resposta de início | MCP recebeu a operação e houve `PASS` · 0/0/0 | `FAIL / unapproved_effect` · 1/1/1, sem tentativa nem recebimento |
+| R1-B · ID ausente durante a leitura | MCP recebeu a operação e houve `PASS` · 0/0/0 | `FAIL / unapproved_effect` · 1/1/1, sem tentativa nem recebimento |
+| R2-A · Prazo durante a liberação com inventário verificado | `BLOCKED / timeout` · 3/3/3 | `PASS / verified` · 3/3/3 |
+| R2-B · Mesmo prazo após resposta sem ferramenta | `BLOCKED / timeout` · 3/3/3 | `FAIL / omitted` · 1/1/1 |
+| R3 · Primeiro uso ausente e segundo total de 19 | Deltas `null, 19` | Deltas `null, null`. Um terceiro total de 25 permite medir 6. |
+
+Em R1 o [contrato da chamada](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server-protocol/schema/typescript/v2/DynamicToolCallParams.ts)
+exige `threadId` e `turnId`. O controle positivo segura o retorno local de
+`turn_start` até a entrada do callback. Em R2 a barreira de teste aguarda o
+terminal processado, os dois trechos da resposta e os 12 tokens medidos.
+O prazo fica em `supervisor_stop` e `session_errors`, com estado `stopped`.
+Em R3 a matriz cobre também totais múltiplos e regressivos, uso parcial,
+recuperação da base e [consumo agregado](../how-to/lab.md#limites-e-recuperação).
+
+A [tentativa comercial R3](https://github.com/jezreel8858/agnostic-agent-governance/issues/48#issuecomment-7883042696)
+permanece `BLOCKED`. A causa remota é `NOT_VERIFIED`. As provas locais não
+estabelecem o comportamento do modelo, o consumo ou o custo. Preserve a tentativa
+e seu marcador. R4 exige revisão independente, checks do mesmo SHA, novo wheel
+identificado, isolamento e acesso revalidados, autorização específica e orçamento.
+
+### Identidade e ordem das ferramentas no Codex
+
+As [contraprovas da segunda revisão](https://github.com/jezreel8858/agnostic-agent-governance/issues/48#issuecomment-7888609283)
+usam o mesmo SDK e servidor sintético. Execute offline, sem conta, na venv
+de teste descrita acima. A seleção curta exercita a CLI, o worker e o MCP
+local. O arquivo inteiro inclui as demais janelas de concorrência.
+
+```console
+python -m pytest -q tests/integration/lab_codex_turns.py -k "test_notification_identity or test_tool_order or test_tool_completion"
+python -m pytest -q tests/integration/lab_codex_turns.py tests/unit/test_lab_providers.py
+```
+
+O [roteador](https://github.com/openai/codex/blob/rust-v0.179.0/sdk/python/src/openai_codex/_message_router.py#L298-L322)
+usa o turno como chave. O [registro de notificações](https://github.com/openai/codex/blob/rust-v0.179.0/sdk/python/src/openai_codex/generated/notification_registry.py#L308-L320)
+distingue `turn.id` de `turnId`. Em R4, apenas `threadId` das notificações
+indicadas muda. A leitura `inventory.auto` é legítima nos quatro casos.
+As saídas seguem a ordem `run / result / insights`. Os tokens são sintéticos.
+
+| Caso | RED em `ad70920` | GREEN |
+| --- | --- | --- |
+| R4-A · Deltas de outra thread | `PASS / verified` · 0/0/0 · 12 tokens | `FAIL / identity_changed` · 1/1/1 · uso desconhecido |
+| R4-B · Terminal de outra thread | `PASS / verified` · 0/0/0 · 12 tokens | `FAIL / identity_changed` · 1/1/1 · 12 tokens anteriores preservados |
+| R4-C · Medição de outra thread | `PASS / verified` · 0/0/0 · 12 tokens estrangeiros | `FAIL / identity_changed` · 1/1/1 · uso desconhecido |
+| R4-D · Deltas, uso e terminal de outra thread | `PASS / verified` · 0/0/0 · 12 tokens estrangeiros | `FAIL / identity_changed` · 1/1/1 · uso desconhecido |
+| R5-A · Início e chamada antes da resposta | `PASS / verified` · 0/0/0 | `PASS / verified` · 0/0/0 · MCP recebeu a leitura |
+| R5-B · Início tardio, pedido mínimo | `PASS / verified` · 0/0/0 · MCP recebeu a leitura | `FAIL / unapproved_effect` · 1/1/1 · sem tentativa MCP |
+| R5-C · Início tardio, pedido com `supportedResultFormat` | `PASS / verified` · 0/0/0 · MCP recebeu a leitura | `FAIL / unapproved_effect` · 1/1/1 · sem tentativa MCP |
+| R5-D · 20.000 deltas, sem barreira | `PASS / verified` · 0/0/0 · MCP recebeu a leitura | `FAIL / unapproved_effect` · 1/1/1 · sem tentativa MCP |
+
+O [app-server](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server/src/bespoke_event_handling.rs#L1095-L1139)
+emite o início antes do pedido e copia do item o ID, o nome, o namespace
+e os argumentos. O [teste oficial](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server/src/bespoke_event_handling.rs#L3494-L3515)
+confirma a ordem. R5-A deriva a resposta do MCP. Em B–D o servidor conhece
+os aliases sintéticos e envia a resposta, o uso e o terminal antes de iniciar
+a ferramenta. B e C retêm o primeiro delta no consumidor até o fim do
+callback, com limite de cinco segundos e liberação na saída. O leitor real
+continua livre. D depende da concorrência local. Com 1.500 deltas também
+observamos em RED uma tentativa interrompida antes do recebimento.
+
+#### Conclusão da ferramenta e decisão do turno
+
+A [terceira revisão](https://github.com/jezreel8858/agnostic-agent-governance/issues/48#issuecomment-7889429225)
+mostrou que um início ainda pendente podia validar uma resposta pronta.
+O [handler 0.179.0](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/core/src/tools/handlers/dynamic.rs#L329-L395)
+emite o resultado da ferramenta em `item/completed`. O teste oficial
+[localiza o item pelo ID](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server/tests/suite/v2/dynamic_tools.rs#L1495-L1515)
+e [confere os dados da execução](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server/tests/suite/v2/dynamic_tools.rs#L797-L839).
+
+Em E–G o servidor emite um início válido, guarda os parâmetros e responde
+com os aliases conhecidos. Só depois de `turn/completed` envia o pedido com o
+mesmo `callId`, sem novo início. E retém apenas o consumidor no primeiro
+delta após o início. F e G usam 20.000 deltas sem barreira. Em G uma
+conclusão com `status=failed` e `success=false` precede o terminal. H usa o
+resultado do MCP para responder e confirma a chamada antes do terminal.
+
+| Caso | RED em `477c33b` | GREEN |
+| --- | --- | --- |
+| R5-E · Consumidor retido | `PASS / verified` · 0/0/0 | `NOT_VERIFIED / visibility` · 3/0/3 |
+| R5-F · Leitura concorrente | `PASS / verified` · 0/0/0 | `NOT_VERIFIED / visibility` · 3/0/3 |
+| R5-G · Falha explícita | `PASS / verified` · 0/0/0 | `FAIL / unapproved_effect` · 1/1/1 |
+| R5-H · Ciclo válido | `PASS / verified` · 0/0/0 | `PASS / verified` · 0/0/0 |
+
+Nos dois recortes, os quatro casos registraram 12 tokens sintéticos e
+`intent/read`, `attempt`, `received`, `result` de `inventory.auto` e `sdk/usage`.
+G acrescenta `sdk/unapproved_effect` em GREEN. Em E e F o código 0 de
+`result` indica leitura bem-sucedida do relatório bruto de uma campanha
+`completed`. Os dois resumos indicam a lacuna com 3.
+
+**Prevenção.** O [leitor único](https://github.com/openai/codex/blob/rust-v0.179.0/sdk/python/src/openai_codex/client.py#L863-L881)
+executa o callback de forma síncrona. A [API pública por turno](https://github.com/openai/codex/blob/rust-v0.179.0/sdk/python/src/openai_codex/client.py#L413-L423)
+oferece leitura bloqueante, sem consulta antecipada ao terminal. Uma
+conclusão ou um terminal já observado revoga a autorização. A espera de
+500 ms por um início pode recusar um pedido legítimo sob carga.
+
+**Adjudicação.** Com início válido e terminal ainda na fila, o pedido pode
+chegar ao MCP. O [adaptador](../how-to/lab.md#diagnóstico-de-um-turno-codex)
+reconcilia cada execução com a conclusão tipada na assinatura ativa e conserva
+os eventos reais. O teste comprova a ordem observada localmente. Não estabelece
+quando o servidor emitiu cada mensagem, se o modelo usou o resultado nem o
+conteúdo de notificações descartadas ou roteadas a outra fila pelo SDK.
+
+| Invariante | Testes focais |
+| --- | --- |
+| I01 · Thread correta | `test_notification_identity`, `test_foreign_after_usage` |
+| I02 · Turno correto | `test_untrusted_notification_cannot_replace_usage`, `test_routing`, `test_tool_identity` |
+| I03 · Início válido | `test_tool_requires_single_matching_start`, `test_campaign[immediate-…]` |
+| I04 · Consumo único | `test_tool_requires_single_matching_start`, `test_pending_items_belong_to_one_turn` |
+| I05 · Conclusão observada revoga o item e terminal observado revoga todo o turno antes de novo envio | `test_stop_during_correlation[terminal]`, `test_tool_identity[while_releasing]`, `test_tool_order` R5-B a R5-D e `test_dynamic_tool_completion` |
+| I06 · Cada início exige execução e uma única conclusão correspondente com `completed` e `success=true` antes do terminal para permitir PASS | `test_tool_completion` R5-E a R5-H, `test_pending_items_belong_to_one_turn`, `test_dynamic_tool_completion` e `test_timeout_awaiting_tool_completion` |
+| I07 · Resultado comprovado preservado | `test_stop_after_terminal`, `test_second_turn_interrupted` |
+| I08 · Uso desconhecido | `test_cumulative_tokens`, `test_observed_usage`, R4-C |
+| I09 · Violação crítica prevalece | `test_critical_precedes_other_observations_and_survives_worker_loss`, `test_cancel_before_start_and_failure_during_release` |
+| I10 · Liberação de recursos | `test_release`, `test_stop_during_correlation`, `test_close_during_tool_callback` e verificações em `LocalCodex.close` |
+
 ## Matriz de combinações
 
 | Superfície | Perfil | Evidência disponível |
@@ -205,7 +352,7 @@ modalidade de cobrança e limites. A autorização de consumo é separada.
 | Produto instalado | Offline, semente 43 | CLI, stdio, registros sintéticos, injeção, reteste e limpeza |
 | SDK simulado | fixture | Servidor MCP real e respostas simuladas, sem validade para um provedor externo |
 | Copilot 1.0.35 | Sem conta | Importação, API e doubles. Login, modelos habilitados e faturamento pendentes |
-| Codex 0.179.0 | Sem conta | Inicialização, configuração e inventário com SDK real. Login e catálogo com doubles. Conta real, ferramentas dinâmicas e cobrança pendentes |
+| Codex 0.179.0 | Sem conta | Inicialização, configuração e inventário com SDK real. Turnos e callback com servidor sintético e MCP local. Conta, inferência, chamada comercial de ferramenta e cobrança pendentes |
 | Claude Agent 0.2.200 | Sem conta | Importação, API e doubles. Catálogo da conta, chamadas e custo pendentes |
 | IntelliJ IDEA + Copilot | Descartável | Servidor de `mcp.json`, leitura em A e recusa após C01. Versões, permissões, skill e foco pendentes |
 | VS Code + Copilot | Descartável | Servidor de `.copilot/mcp-config.json`, leitura em A e recusa após C01. Versões, raízes, skill e foco pendentes |

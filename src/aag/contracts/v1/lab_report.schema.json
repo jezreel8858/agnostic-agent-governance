@@ -695,6 +695,8 @@
     "result": {
       "type": "object",
       "additionalProperties": false,
+      "if": {"required": ["turn_diagnostic"]},
+      "then": {"properties": {"layer": {"const": "sdk"}}},
       "required": [
         "id",
         "trial",
@@ -740,6 +742,26 @@
         "position": {
           "type": "integer",
           "minimum": 1
+        },
+        "turn_diagnostic": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["stage"],
+          "properties": {
+            "stage": {
+              "enum": [
+                "thread_started",
+                "turn_requested",
+                "turn_started",
+                "first_notification",
+                "turn_completed",
+                "turn_failed"
+              ]
+            },
+            "tool_requested": {"const": true},
+            "shutdown": {"const": true},
+            "supervisor_stop": {"enum": ["timeout", "cancelled", "interrupted"]}
+          }
         },
         "layer": {
           "enum": [

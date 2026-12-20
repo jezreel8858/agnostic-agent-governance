@@ -170,10 +170,14 @@ def populate(run, system, version):
         group("suite", [A, B], lab=[A])
 
 
-def test_exact_matrix_and_lab_required(run):
+@pytest.fixture
+def builds(run):
     for system, version in product(ci.SYSTEMS, ci.VERSIONS):
         populate(run, system, version)
-    builds = dict.fromkeys(ci.VERSIONS, A)
+    return dict.fromkeys(ci.VERSIONS, A)
+
+
+def test_exact_matrix_and_lab_required(run, builds):
     assert ci.verify(run, builds)
     lab = run / "ci-proof-321-2-Windows-3.13-quality/installed.json"
     valid = ci.read(lab)
@@ -195,6 +199,25 @@ def test_exact_matrix_and_lab_required(run):
     (run / "ci-proof-321-2-Windows-3.12-first/first.json").unlink()
     with pytest.raises(FileNotFoundError):
         ci.verify(run, builds)
+
+
+@pytest.mark.parametrize("system", ["Windows", "Linux"])
+@pytest.mark.parametrize("group", ["codex", "turns"])
+def test_both_codex_proofs_required_per_platform(run, builds, system, group):
+    path = run / f"ci-proof-321-2-{system}-3.12-codex/{group}.json"
+    valid = ci.read(path)
+    other = "turns" if group == "codex" else "codex"
+    for bad in ({"attempt": "1"}, {"tested": "a" * 40}, {"head": "b" * 40}, {"group": other}):
+        save(path, {**valid, **bad})
+        with pytest.raises(ValueError, match=f"Wrong {group} provenance"):
+            ci.verify(run, builds)
+    save(path, {**valid, "ids": []})
+    with pytest.raises(ValueError, match="empty selection"):
+        ci.verify(run, builds)
+    path.unlink()
+    with pytest.raises(FileNotFoundError) as missing:
+        ci.verify(run, builds)
+    assert Path(missing.value.filename) == path
 
 
 def test_workflow_contracts_and_required_job_names():
@@ -236,10 +259,23 @@ def test_workflow_contracts_and_required_job_names():
         (lab,) = [s for s in steps if "ci_tests installed" in s.get("run", "")]
         assert lab["env"] == {"AAG_LAB_WHEEL": "1"} and lab["if"] == "matrix.python == '3.13'"
         assert any(s.get("uses") == "./.github/actions/prove-distribution" for s in steps)
-    codex = str(JOBS["lab-codex"]["steps"])
-    assert "lab_codex_compatibility.py" in codex
-    if (ROOT / "tests/integration/lab_codex_turns.py").exists():
-        assert "lab_codex_turns.py" in codex
+
+
+def test_codex_upload_follows_both_wrapped_selections():
+    job = JOBS["lab-codex"]
+    assert job["timeout-minutes"] == "15"
+    assert job["strategy"]["matrix"]["os"] == ["ubuntu-latest", "windows-latest"]
+    assert (ROOT / "tests/integration/lab_codex_turns.py").is_file()
+    steps = job["steps"]
+    (upload,) = [s for s in steps if s.get("uses", "").startswith("actions/upload-artifact@")]
+    before = steps[: steps.index(upload)]
+    assert [s.get("run") for s in before[-2:]] == [
+        "python -m scripts.ci_tests codex -s tests/integration/lab_codex_compatibility.py",
+        "python -m scripts.ci_tests turns tests/integration/lab_codex_turns.py",
+    ]
+    assert all("if" not in s for s in [*before[-2:], upload])
+    assert upload["with"]["path"] == "${{ runner.temp }}/ci-results/*.json"
+    assert upload["with"]["if-no-files-found"] == "error"
 
 
 def test_timing_regression_is_informational_but_partial_attempt_is_fatal():

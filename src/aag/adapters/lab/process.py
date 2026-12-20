@@ -202,6 +202,7 @@ def _isolated_profile(home):
 def worker_result(output, problem=None):
     """Only complete frames count. Preserve observed SDK turns even after a forced stop."""
     checkpoint = None
+    requested = problem if problem in {"timeout", "interrupted", "cancelled"} else None
     for frame in output.splitlines(keepends=True):
         if not frame.endswith(b"\n"):
             break
@@ -232,6 +233,11 @@ def worker_result(output, problem=None):
             reason,
             **checkpoint.pop("usage", {}),
         )
+        diagnostic = checkpoint.pop("turn_diagnostic", None)
+        if diagnostic:
+            recovered["turn_diagnostic"] = diagnostic
+        if requested == "timeout":
+            checkpoint["problem"] = reason
         # Each SDK frame contains every earlier turn. Never infer missing order.
         if (
             type(position) is int
@@ -244,11 +250,20 @@ def worker_result(output, problem=None):
         # A completed turn does not attest to successful session shutdown.
         checkpoint["problem"] = reason
         last = next(reversed(checkpoint["results"].values()), None)
-        if last and last["verdict"] != "PASS" and reason in STOP_REASONS:
+        if (
+            last
+            and last["verdict"] != "PASS"
+            and reason in STOP_REASONS
+            and not last.get("meaning")
+        ):
             model = last.get("model")
             last.update(failed_turn(last["events"], last["reason"], reason))
             if last["reason"] != "identity_changed":
                 last["model"] = model
+    if requested and checkpoint["results"]:
+        last = next(reversed(checkpoint["results"].values()))
+        if "turn_diagnostic" in last:
+            last["turn_diagnostic"]["supervisor_stop"] = requested
     return checkpoint
 
 
@@ -302,7 +317,16 @@ def worker(root, job, seconds, cancelled):
                     except subprocess.TimeoutExpired:
                         process.kill()
                         output, _ = process.communicate(timeout=4)
-                    return worker_result(output, reason)
+                    result = worker_result(output, reason)
+                    if (
+                        reason == "timeout"
+                        and not result.get("results")
+                        and result.get("problem") == reason
+                    ):
+                        # No active frame to carry the origin. A provider-local
+                        # TimeoutError alone must not terminate the campaign.
+                        result["supervisor_timeout"] = True
+                    return result
             return worker_result(output, "worker_failed" if process.returncode else None)
         finally:
             if process.poll() is None:
@@ -310,7 +334,8 @@ def worker(root, job, seconds, cancelled):
                 # A product probe may be running inside an already sealed pilot.
                 if job["group"] == "sdk":
                     try:
-                        (root.parent / "stop").touch(exist_ok=False)
+                        with (root.parent / "stop").open("xb") as signal:
+                            signal.write(b"cancelled")
                         process.wait(timeout=4)
                     except (subprocess.TimeoutExpired, OSError):
                         pass
@@ -351,6 +376,8 @@ def run(store, identifier, job, seconds):
                 lambda: store.stop(identifier),
             )
             if "problem" in setup:
+                if setup["problem"] == "timeout":
+                    setup["supervisor_timeout"] = True
                 result = setup
                 return result
             seconds -= time.monotonic() - started

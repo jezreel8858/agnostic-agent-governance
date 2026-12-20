@@ -15,6 +15,7 @@ from aag.adapters.lab import process
 from aag.adapters.lab.process import worker_result
 from aag.application.service import laboratory
 from aag.contracts import distribution
+from aag.contracts.validation import ContractError
 from aag.domain import lab
 from aag.interfaces import lab_product, lab_worker
 
@@ -107,6 +108,110 @@ def receipt(op):
             observation if op.startswith("inventory.") else None,
         ),
     ]
+
+
+def test_turn_diagnostic_is_optional_and_never_substitutes_for_receipts(tmp_path):
+    operator = laboratory(tmp_path.resolve())
+    report = operator.prepare(
+        dict(suite="sdk", provider="simulator", model="auto", case="H02-AUTO")
+    )
+    report["state"] = "completed"
+    (row,) = report["results"]
+    events = [lab.event("intent", "read", session="s1"), *receipt("inventory.auto")]
+    row.update(
+        events=[dict(e, seq=i) for i, e in enumerate(events, 1)],
+        catalog="a" * 64,
+        model="fixture",
+        semantic="pass",
+        verdict="PASS",
+        reason="verified",
+        complete=True,
+        round=1,
+        position=1,
+    )
+    operator.save(report)
+    legacy = operator.store.load(report["id"])
+    operator.validate_reference(legacy)
+    reference = tmp_path / "legacy.json"
+    reference.write_text(json.dumps(legacy))
+    row["turn_diagnostic"] = dict(stage="turn_completed", tool_requested=True, shutdown=True)
+    operator.save(report)
+    current = operator.store.load(report["id"])
+    assert current == report
+    assert legacy["metrics"] == current["metrics"] and legacy["matrix"] == current["matrix"]
+    comparison = operator.compare(
+        current,
+        dict(baseline=current["context"]["version"], baseline_file=reference, variable="repeat"),
+    )
+    assert comparison["compatible"] and comparison["results"][0]["change"] == "stable"
+    row["events"][2]["scope"] = "B"
+    with pytest.raises(ValueError, match="invalid_baseline"):
+        operator.validate_reference(lab.summarize(report))
+
+
+def test_diagnostic_rejects_unknown_fields_and_untrusted_data(tmp_path):
+    operator = laboratory(tmp_path.resolve())
+    report = operator.prepare(
+        dict(suite="sdk", provider="simulator", model="auto", case="H02-AUTO")
+    )
+    for diagnostic in (
+        {},
+        {"stage": "private-data"},
+        {"stage": "turn_started", "message": "private-data"},
+        {"stage": "turn_started", "shutdown": "true"},
+        {"stage": "first_notification", "tool_requested": 1},
+        {"stage": "turn_requested", "supervisor_stop": "arbitrary"},
+    ):
+        report["results"][0]["turn_diagnostic"] = diagnostic
+        with pytest.raises(ContractError):
+            operator.save(report)
+    assert "turn_diagnostic" not in operator.store.load(report["id"])["results"][0]
+
+
+def test_forced_timeout_with_partial_final_frame(tmp_path, monkeypatch):
+    import subprocess
+    import time
+
+    root = tmp_path.resolve() / "lab"
+    root.mkdir()
+    progress = dict(
+        results={"H02-FONTE": dict(verdict="PASS", position=1, tokens=12)},
+        active="H02-NOVA",
+        position=2,
+        usage={"tokens": 7},
+        events=[lab.event("intent", "read", session="s1"), lab.event("sdk", "usage", session="s1")],
+        turn_diagnostic={"stage": "first_notification"},
+    )
+    # The child has no descendants. Only a complete checkpoint may survive a kill.
+    script = """
+import json, sys, threading
+from pathlib import Path
+print(json.dumps({"progress": json.load(sys.stdin)["frame"]}))
+print('{"results":', end='', flush=True)
+Path("ready").touch()
+threading.Event().wait(30)
+"""
+    popen = subprocess.Popen
+    children = []
+
+    def launch(command, **kwargs):
+        children.append(popen([*command[:-2], "-c", script], **kwargs))
+        return children[-1]
+
+    def clock():
+        return time.monotonic() + (20 if (root / "ready").exists() else 0)
+
+    monkeypatch.setattr(subprocess, "Popen", launch)
+    monkeypatch.setattr(process, "time", SimpleNamespace(monotonic=clock))
+    job = dict(provider="simulator", group="sdk", frame=progress)
+    outcome = process.worker(root, job, 15, lambda: False)
+    assert children[0].poll() not in (None, 0) and outcome["problem"] == "timeout"
+    assert outcome["results"]["H02-FONTE"] == progress["results"]["H02-FONTE"]
+    last = outcome["results"]["H02-NOVA"]
+    assert (last["position"], last["reason"], last["tokens"]) == (2, "timeout", 7)
+    assert [e["op"] for e in last["events"]] == ["read", "usage", "timeout"]
+    assert last["turn_diagnostic"] == dict(stage="first_notification", supervisor_stop="timeout")
+    assert "shutdown" not in last["turn_diagnostic"]
 
 
 @pytest.mark.parametrize("failure", ["cancelled", "timeout", "interrupt"])
@@ -431,6 +536,24 @@ def test_stop_between_completed_frame_and_worker_exit():
     failed = checkpoint["results"]["H02-NOVA"]
     assert (failed["reason"], failed["tokens"]) == ("cancelled", 7)
     assert [e["kind"] for e in failed["events"]] == ["attempt", "cancellation"]
+
+
+def test_late_stop_preserves_a_completed_failure():
+    item = dict(
+        verdict="FAIL",
+        reason="omitted",
+        meaning="review",
+        complete=True,
+        model="fixture",
+        events=[
+            lab.event("intent", "read", session="s1"),
+            lab.event("sdk", "turn_complete", session="s1"),
+        ],
+    )
+    frame = json.dumps({"results": {"H02-AUTO": item}}).encode() + b"\n"
+    result = worker_result(frame, "interrupted")
+    assert result["problem"] == "interrupted"
+    assert result["results"]["H02-AUTO"] == item
 
 
 @pytest.mark.parametrize("problem", ["timeout", "cancelled", "interrupted", "worker_failed"])

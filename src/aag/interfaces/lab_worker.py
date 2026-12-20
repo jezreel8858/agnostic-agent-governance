@@ -49,9 +49,11 @@ def _stop_reason(exc):
     return exc.args[0] if exc.args in (("timeout",), ("interrupted",)) else "cancelled"
 
 
-def _worker_problem(exc, provider):
+def _worker_problem(exc, provider, requested=None):
     while isinstance(exc, BaseExceptionGroup):
         exc = exc.exceptions[0]
+    if isinstance(exc, asyncio.CancelledError) and requested:
+        return requested
     if isinstance(exc, (asyncio.CancelledError, KeyboardInterrupt)):
         return _stop_reason(exc)
     reason = "timeout" if isinstance(exc, TimeoutError) else str(exc)
@@ -67,15 +69,60 @@ def _worker_problem(exc, provider):
     return "probe_failed" if provider == "product" else "provider_unavailable"
 
 
-async def _turn(agent, bridge, case, model):
+class _Stop:
+    """One worker, one session owner and at most one cancellable turn."""
+
+    def __init__(self, path=None):
+        self.path = path
+        self.owner = asyncio.current_task()
+        self.active = self.reason = None
+
+    def poll(self):
+        if self.path and not self.reason:
+            try:
+                value = self.path.read_bytes()
+            except FileNotFoundError:
+                return None
+            # The supervisor opens the file exclusively before writing the code.
+            if value:
+                self.reason = (
+                    value.decode() if value in {b"timeout", b"interrupted"} else "cancelled"
+                )
+        return self.reason
+
+    async def monitor(self):
+        while not self.reason:
+            if self.poll():
+                target = self.active or self.owner
+                if not target.done():
+                    target.cancel(self.reason)
+                return
+            await asyncio.sleep(0.2)
+
+    async def turn(self, agent, bridge, case, model):
+        self.active = asyncio.create_task(_turn(agent, bridge, case, model, self))
+        try:
+            return await self.active
+        except asyncio.CancelledError:
+            # A task cancelled before its coroutine first runs cannot classify itself.
+            if not self.reason:
+                raise
+            return rules.failed_turn(bridge.events, bridge.violation, self.reason, **bridge.usage)
+        finally:
+            self.active = None
+
+
+async def _turn(agent, bridge, case, model, stop=None):
     response = {}
     failure = None
     try:
+        if stop and stop.poll():
+            raise asyncio.CancelledError(stop.reason)
         response = await agent.turn(case["prompt"])
         if response.get("model") != model:
             failure = "identity_changed" if response.get("model") else "model_unverified"
     except (asyncio.CancelledError, KeyboardInterrupt) as exc:
-        failure = _stop_reason(exc)
+        failure = (stop and stop.reason) or _stop_reason(exc)
     except TimeoutError:
         failure = "timeout"
     except Exception as exc:
@@ -109,12 +156,16 @@ async def _turn(agent, bridge, case, model):
     )
 
 
-async def sdk(root, job, progress=None):
+async def sdk(root, job, progress=None, stop=None):
+    stop = stop or _Stop()
     provider = job["provider"]
     options = {"private_profile": job["private_profile"]} if "private_profile" in job else {}
     agent = lab_provider(provider, root, **options)
     outcome = {}
     try:
+        if stop.poll():
+            outcome["problem"] = stop.reason
+            return outcome
         access = await agent.diagnose()
         if job["group"] == "doctor":
             outcome = dict(
@@ -141,7 +192,11 @@ async def sdk(root, job, progress=None):
             return outcome
         ids = job["ids"]
         fixture = root.parent / "server"
+        if stop.poll():
+            return outcome
         async with lab_transport(fixture) as bridge:
+            if stop.poll():
+                return outcome
             bridge.restrict(cases[ids[0]])
             limits = dict(job["limits"])
             for key in rules.METERS:
@@ -150,6 +205,8 @@ async def sdk(root, job, progress=None):
             await agent.open(bridge, model, job["effort"], limits)
             results = {}
             for position, identifier in enumerate(ids, 1):
+                if stop.poll():
+                    break
                 case = cases[identifier]
                 bridge.allowed = case["allowed"]
                 bridge.facts = {}
@@ -165,13 +222,22 @@ async def sdk(root, job, progress=None):
                             "events": bridge.events,
                             "violation": bridge.violation,
                             "usage": bridge.usage,
+                            "turn_diagnostic": bridge.turn_diagnostic,
                         }
                     )
                     bridge.progress()
-                item = await _turn(agent, bridge, case, model)
+                item = await stop.turn(agent, bridge, case, model)
+                bridge.progress = None
+                if bridge.turn_diagnostic:
+                    item["turn_diagnostic"] = bridge.turn_diagnostic
+                    bridge.turn_diagnostic = {}
                 results[identifier] = dict(item, position=position)
+                outcome.update(results=results, catalog=bridge.catalog)
                 if progress:
                     progress({"results": results, "catalog": bridge.catalog})
+                if bridge.close_failed:
+                    outcome["close_failed"] = True
+                    break
                 if item["verdict"] != "PASS":
                     with contextlib.suppress(Exception, asyncio.CancelledError):
                         await agent.cancel()
@@ -181,10 +247,15 @@ async def sdk(root, job, progress=None):
                     for k in rules.METERS
                 ):
                     break
-            outcome = {"results": results, "catalog": bridge.catalog}
+            if results:
+                last = next(reversed(results.values()))
+                if "turn_diagnostic" in last:
+                    last["turn_diagnostic"]["shutdown"] = True
+                    if progress:
+                        progress(outcome)
         return outcome
     except BaseException as exc:
-        outcome["problem"] = _worker_problem(exc, provider)
+        outcome["problem"] = _worker_problem(exc, provider, stop.reason)
         with contextlib.suppress(Exception, asyncio.CancelledError):
             await agent.cancel()
         return outcome
@@ -192,14 +263,16 @@ async def sdk(root, job, progress=None):
         try:
             await agent.close()
         except (asyncio.CancelledError, KeyboardInterrupt) as exc:
-            stop = _stop_reason(exc)
-            outcome["problem"] = rules.shutdown_failure(outcome.get("problem"), stop)
+            signal = stop.reason or _stop_reason(exc)
+            outcome["problem"] = rules.shutdown_failure(outcome.get("problem"), signal)
         except Exception:
             if job["group"] == "sdk":
                 outcome["close_failed"] = True
             elif not outcome.get("problem"):
                 outcome.clear()
                 outcome["problem"] = "provider_close_failed"
+        if stop.poll():
+            outcome["problem"] = rules.shutdown_failure(outcome.get("problem"), stop.reason)
         diagnostic = getattr(agent, "diagnostic", None)
         if isinstance(diagnostic, dict) and diagnostic:
             outcome["diagnostic"] = diagnostic
@@ -208,21 +281,14 @@ async def sdk(root, job, progress=None):
 async def execute(job, progress=None):
     root = Path.cwd()
     if job["provider"] != "product":
-        running = asyncio.current_task()
-
-        async def monitor():
-            while not (root.parent / "stop").exists():
-                await asyncio.sleep(0.2)
-            reason = (root.parent / "stop").read_bytes()
-            running.cancel(
-                reason.decode() if reason in {b"timeout", b"interrupted"} else "cancelled"
-            )
-
-        guard = asyncio.create_task(monitor())
+        stop = _Stop(root.parent / "stop")
+        guard = asyncio.create_task(stop.monitor())
         try:
-            return await sdk(root, job, progress)
+            return await sdk(root, job, progress, stop)
         finally:
             guard.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await guard
     if job["group"] == "pilot":
         return product.prepare_pilot(root, job["host"])
     if job["group"] == "c01":

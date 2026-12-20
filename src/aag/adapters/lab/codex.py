@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 import re
+from concurrent.futures import CancelledError as FutureCancelled
 from hashlib import sha256
 from pathlib import Path
 
@@ -78,6 +79,129 @@ def _failure(exc, stage):
     return stage
 
 
+def _identifier(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _belongs(message, thread, turn):
+    """Only typed, scoped payloads are evidence, even on the SDK's turn queue."""
+    payload = message.payload
+    thread_id = getattr(payload, "thread_id", None)
+    if not _identifier(thread_id) or thread_id != thread:
+        return False
+    if message.method in {"turn/started", "turn/completed"}:
+        turn_id = getattr(getattr(payload, "turn", None), "id", None)
+    else:
+        turn_id = getattr(payload, "turn_id", None)
+    if not _identifier(turn_id) or turn_id != turn:
+        return False
+    if message.method == "item/agentMessage/delta":
+        return _identifier(getattr(payload, "item_id", None))
+    if message.method in {"item/started", "item/completed"}:
+        item = getattr(getattr(payload, "item", None), "root", None)
+        return _identifier(getattr(item, "id", None))
+    return True
+
+
+class _ToolCall:
+    """One dynamic item in this turn, from authorization to the SDK's receipt."""
+
+    def __init__(self, start):
+        self.start = start
+        self.request = None
+        self.output = None
+        self.completion = None
+
+    def finish(self, item):
+        if (
+            self.completion is not None
+            or self.output is None
+            or not _matches_call(item, self.request)
+            or item.status.value != "completed"
+            or item.success is False
+        ):
+            return False
+        # If the SDK echoes our content, it must be the single text block we sent.
+        contents = item.content_items
+        if contents is not None and not (
+            len(contents) == 1
+            and contents[0].root.type == "inputText"
+            and contents[0].root.text == self.output
+        ):
+            return False
+        self.completion = item
+        return True
+
+    @property
+    def confirmed(self):
+        return self.completion is not None and self.completion.success is True
+
+
+class _ToolStarts:
+    """One ordered stream. Keep spent IDs until the terminal revokes them all."""
+
+    def __init__(self):
+        self.items = {}
+        self.changed = asyncio.Event()
+        self.closed = False
+        self.terminal = False
+
+    def observe(self, method, item):
+        if method == "item/completed":
+            call = self.items.get(item.id)
+            if item.type == "dynamicToolCall":
+                return call is not None and call.finish(item)
+            if call is not None:
+                return False
+            self.items[item.id] = None
+        elif item.id in self.items:
+            return False
+        elif item.type == "dynamicToolCall":
+            if item.status.value != "inProgress" or item.success is not None:
+                return False
+            self.items[item.id] = _ToolCall(item)
+        else:
+            self.items[item.id] = None
+        self.changed.set()
+        return True
+
+    async def take(self, call_id, params):
+        while not self.closed and call_id not in self.items:
+            self.changed.clear()
+            await self.changed.wait()
+        if not self.closed:
+            call = self.items[call_id]
+            if call and call.request is None and _matches_call(call.start, params):
+                call.request = params
+                return call
+
+    @property
+    def complete(self):
+        return all(call is None or call.confirmed for call in self.items.values())
+
+    def close(self, *, terminal):
+        self.closed = True
+        self.terminal = terminal
+        self.items.clear()
+        self.changed.set()
+
+
+def _matches_call(item, params):
+    # Lab registers only unnamespaced tools. Compare JSON with its types
+    # intact (Python considers True and 1 equal), independent of key order.
+    return (
+        item is not None
+        and item.namespace is None
+        and "namespace" in params
+        and params["namespace"] is None
+        and _identifier(item.tool)
+        and item.tool == params.get("tool")
+        and "arguments" in params
+        and json.dumps(item.arguments, sort_keys=True)
+        == json.dumps(params["arguments"], sort_keys=True)
+    )
+
+
 class Codex:
     def __init__(self, root, *, private_profile=None):
         self.root = root
@@ -86,21 +210,87 @@ class Codex:
         self.isolation = None
         self.ready = False
         self.client = self.thread = self.current = self.bridge = None
-        self.tokens = 0
+        self._total = None
+        self._turn_ids = set()
+        self._active = self._start_task = self._tool = self._starts = None
+        self._closed = self._release_failed = False
+
+    def _mark(self, **fields):
+        self.bridge.turn_diagnostic.update(fields)
+        if self.bridge.progress:
+            self.bridge.progress()
+
+    def _authorized_turn(self, params, start):
+        return (
+            start is not None
+            and start is self._start_task
+            and start.done()
+            and not start.cancelled()
+            and start.exception() is None
+            and self.ready
+            and self._active is not None
+            and not self._active.cancelling()
+            and params.get("threadId") == self.thread
+            and self.current is not None
+            and params.get("turnId") == self.current
+        )
+
+    async def _invoke(self, params, start):
+        # The SDK's sole reader is inside this callback. Only the start reply
+        # and item events already routed can arrive. Share one bounded wait.
+        call_id = params.get("callId")
+        if start is None or start is not self._start_task or not _identifier(call_id):
+            self.bridge.violation = "unapproved_effect"
+            return None
+        if self.bridge.violation:
+            return None
+        starts = self._starts
+        try:
+            async with asyncio.timeout(0.5):
+                if not start.done():
+                    await starts.changed.wait()
+                call = (
+                    await starts.take(call_id, params)
+                    if self._authorized_turn(params, start)
+                    else None
+                )
+        except TimeoutError:
+            call = None
+        # An interrupted wait is not evidence of a forbidden operation.
+        if self.bridge.violation or (starts.closed and not starts.terminal):
+            return None
+        if not self._authorized_turn(params, start) or call is None:
+            self.bridge.violation = "unapproved_effect"
+            return None
+        self._tool = asyncio.current_task()
+        try:
+            self._mark(tool_requested=True)
+            value = await self.bridge.invoke(params["tool"], params["arguments"])
+            if value is not None:
+                call.output = json.dumps(value)
+            return call.output
+        finally:
+            self._tool = None
 
     def handle(self, method, params):
-        if (
-            method != "item/tool/call"
-            or self.bridge is None
-            or params.get("threadId") != self.thread
-        ):
+        if method != "item/tool/call" or self.bridge is None or not isinstance(params, dict):
             if self.bridge is not None:
                 self.bridge.violation = "unapproved_effect"
             return {"decision": "decline"}
-        value = asyncio.run_coroutine_threadsafe(
-            self.bridge.invoke(params["tool"], params["arguments"]), self.loop
-        ).result(60)
-        return {"contentItems": [{"type": "inputText", "text": json.dumps(value)}], "success": True}
+        request = asyncio.run_coroutine_threadsafe(
+            self._invoke(params, self._start_task), self.loop
+        )
+        try:
+            value = request.result(60)
+        except FutureCancelled:
+            # Release the reader so it can still deliver the interrupt reply.
+            value = None
+        except TimeoutError:
+            request.cancel()
+            raise
+        if value is None:
+            return {"contentItems": [], "success": False}
+        return {"contentItems": [{"type": "inputText", "text": value}], "success": True}
 
     async def initialize(self, *, api_key):
         """Prove isolation without credentials, account discovery or model calls."""
@@ -268,53 +458,233 @@ class Codex:
             ),
         )
         self.thread = result.thread.id
-        if result.model != model or result.model_provider != "openai" or result.instruction_sources:
+        if (
+            not _identifier(self.thread)
+            or result.model != model
+            or result.model_provider != "openai"
+            or result.instruction_sources
+        ):
             self.bridge.violation = "identity_changed"
             raise ValueError("identity_changed")
+        self._total = 0
+        self._turn_ids.clear()
         self.model = result.model
+        self._mark(stage="thread_started")
 
     async def turn(self, prompt):
-        if not self.ready:
+        if not self.ready or self._active:
             raise ValueError("isolation")
-        self.current = None
-        await self._require_isolation()
+        self._active = asyncio.create_task(self._stream(prompt))
+        try:
+            return await self._active
+        finally:
+            self._active = None
+
+    async def _start(self, prompt):
+        if self._active.cancelling():
+            return
+        if self.bridge.violation:
+            raise ValueError(self.bridge.violation)
+        self._mark(stage="turn_requested")
         result = await asyncio.to_thread(
             self.client.turn_start,
             self.thread,
             prompt,
             {"effort": self.effort} if self.effort else {},
         )
-        self.current = result.turn.id
-        text = []
-        usage = None
-        while True:
-            message = await asyncio.to_thread(self.client.next_notification)
-            payload = message.payload
-            if message.method == "thread/tokenUsage/updated":
-                usage = payload.token_usage.total.total_tokens
-                self.bridge.measure(tokens=usage - self.tokens if usage is not None else None)
-            if message.method == "item/agentMessage/delta":
-                text.append(payload.delta)
-            if message.method in {"model/rerouted", "error"}:
-                self.bridge.violation = (
-                    "identity_changed" if message.method == "model/rerouted" else "sdk_error"
+        turn_id = result.turn.id
+        if not _identifier(turn_id) or turn_id in self._turn_ids:
+            # The SDK has already subscribed. Never interrupt an untrusted ID.
+            self._unsubscribe(turn_id)
+            self.bridge.violation = "unapproved_effect"
+            raise ValueError("unapproved_effect")
+        self._turn_ids.add(turn_id)
+        self.current = turn_id
+        if result.turn.status.value != "inProgress":
+            # Still consume any buffered notifications, but never authorize tools.
+            self._start_task = None
+        self._mark(stage="turn_started")
+
+    async def _stream(self, prompt):
+        from openai_codex.errors import TransportClosedError
+
+        if self.bridge.turn_diagnostic.get("stage") != "thread_started":
+            self.bridge.turn_diagnostic = {}
+            self._mark(stage="thread_started")
+        await self._require_isolation()
+        # Cancellation of to_thread does not stop the RPC. Keep its result (and
+        # the SDK's automatically registered subscription) until we can release it.
+        self._starts = _ToolStarts()
+        self._start_task = pending = asyncio.create_task(self._start(prompt))
+        interruptible = True
+        response = None
+        baseline, self._total = self._total, None
+        try:
+            await asyncio.shield(pending)
+            self._starts.changed.set()
+            text = []
+            tokens = usage = None
+            regressed = False
+            first = True
+            while True:
+                pending = asyncio.create_task(
+                    asyncio.to_thread(self.client.next_turn_notification, self.current)
                 )
-                raise ValueError("sdk_error")
-            if message.method == "turn/completed" and payload.turn.id == self.current:
-                if payload.turn.status.value != "completed":
-                    raise ValueError("incomplete_turn")
-                break
-        tokens = usage - self.tokens if usage is not None else None
-        if usage is not None:
-            self.tokens = usage
-        return dict(model=self.model, answer="".join(text), tokens=tokens)
+                message = await asyncio.shield(pending)
+                if message.method not in {
+                    "turn/started",
+                    "turn/completed",
+                    "item/started",
+                    "item/completed",
+                    "item/agentMessage/delta",
+                    "thread/tokenUsage/updated",
+                    "model/rerouted",
+                    "error",
+                }:
+                    continue
+                if not _belongs(message, self.thread, self.current):
+                    self.bridge.violation = "identity_changed"
+                    raise ValueError("identity_changed")
+                if first:
+                    self._mark(stage="first_notification")
+                    first = False
+                payload = message.payload
+                if message.method == "turn/started" and payload.turn.status.value != "inProgress":
+                    self.bridge.violation = "sdk_error"
+                    raise ValueError("sdk_error")
+                if message.method in {"item/started", "item/completed"}:
+                    if not self._starts.observe(message.method, payload.item.root):
+                        self.bridge.violation = "unapproved_effect"
+                        raise ValueError("unapproved_effect")
+                elif message.method == "thread/tokenUsage/updated":
+                    total = payload.token_usage.total.total_tokens
+                    previous = usage if usage is not None else baseline
+                    if (
+                        type(total) is not int
+                        or total < 0
+                        or (previous is not None and total < previous)
+                    ):
+                        regressed = True
+                    usage = None if regressed else total
+                    tokens = (
+                        usage - baseline if usage is not None and baseline is not None else None
+                    )
+                    self.bridge.measure(tokens=tokens)
+                elif message.method == "item/agentMessage/delta":
+                    text.append(payload.delta)
+                elif message.method in {"model/rerouted", "error"}:
+                    self.bridge.violation = (
+                        "identity_changed" if message.method == "model/rerouted" else "sdk_error"
+                    )
+                    raise ValueError("sdk_error")
+                elif message.method == "turn/completed":
+                    interruptible = False
+                    # The reader can serve a callback while this terminal is still
+                    # queued. A real MCP receipt alone cannot establish that order.
+                    if not self._starts.complete:
+                        self.bridge.complete = False
+                    self._starts.close(terminal=True)
+                    completed = payload.turn.status.value == "completed"
+                    self._mark(stage="turn_completed" if completed else "turn_failed")
+                    if not completed:
+                        raise ValueError("incomplete_turn")
+                    break
+            # A missing or inconsistent total invalidates the next delta. A
+            # fresh total can establish a baseline even when this delta is unknown.
+            self._total = usage
+            response = dict(model=self.model, answer="".join(text), tokens=tokens)
+        except (TransportClosedError, ConnectionError, EOFError):
+            # The transport's reader has exited. A new RPC would have no reader.
+            interruptible = False
+            raise
+        finally:
+            self._start_task = None
+            if not self._starts.closed:
+                self._starts.close(terminal=False)
+            self._starts = None
+            release = asyncio.create_task(self._finish(pending, interruptible))
+            try:
+                await asyncio.shield(release)
+            except asyncio.CancelledError as exc:
+                await release
+                # The worker owns the supervisor signal and stops the session.
+                # Only a complete answer can still be adjudicated at this point.
+                if (
+                    not response
+                    or not response["answer"].strip()
+                    or exc.args not in (("timeout",), ("cancelled",), ("interrupted",))
+                ):
+                    raise
+                self.ready = False
+        return response
+
+    async def _finish(self, pending, interruptible):
+        try:
+            await self._release(pending, interruptible)
+        except Exception:
+            self._release_failed = True
+        if self._release_failed:
+            self.bridge.close_failed = True
+            await self._disconnect()
+
+    async def _drain(self, task):
+        # Both RPC waiters and notification readers wake on transport closure.
+        if not task.done():
+            await asyncio.wait({task}, timeout=0.5)
+        if not task.done():
+            await self._disconnect()
+            await asyncio.wait({task}, timeout=0.5)
+        if not task.done():
+            self._release_failed = True
+            task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+    def _unsubscribe(self, turn_id):
+        try:
+            # This public, local operation also wakes next_turn_notification.
+            self.client.unregister_turn_notifications(turn_id)
+        except Exception:
+            self._release_failed = True
+
+    async def _release(self, pending, interruptible):
+        if self._tool:
+            tool = self._tool
+            tool.cancel()
+            await self._drain(tool)
+        if self.current is None and not pending.done():
+            # A late start can still provide an interruptible ID. A silent start
+            # has no subscription to unregister. Closing stdio wakes its waiter.
+            await self._drain(pending)
+        if self.current is not None:
+            self._unsubscribe(self.current)
+            if interruptible and not self._closed:
+                interrupt = asyncio.create_task(
+                    asyncio.to_thread(self.client.turn_interrupt, self.thread, self.current)
+                )
+                await self._drain(interrupt)
+            self.current = None
+        await self._drain(pending)
 
     async def cancel(self):
-        if self.current:
-            await asyncio.to_thread(self.client.turn_interrupt, self.thread, self.current)
+        active = self._active
+        if active and not active.done():
+            if not active.cancelling():
+                active.cancel()
+            await asyncio.wait({active}, timeout=2)
+
+    async def _disconnect(self):
+        if self.client and not self._closed:
+            self.ready = False
+            self._closed = True
+            try:
+                await asyncio.to_thread(self.client.close)
+            except Exception:
+                self._release_failed = True
 
     async def close(self):
         self.ready = False
         self.isolation = None
-        if self.client:
-            await asyncio.to_thread(self.client.close)
+        await self.cancel()
+        await self._disconnect()
+        if self._release_failed:
+            raise RuntimeError("provider_close_failed")

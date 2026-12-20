@@ -88,6 +88,8 @@ def _session_errors(outcome):
     problem = outcome.get("problem")
     if outcome.get("close_failed"):
         errors.append("provider_close_failed")
+    elif outcome.get("supervisor_timeout"):
+        errors.append("timeout")
     elif outcome.get("results") and problem and problem not in lab.STOP_REASONS:
         errors.append(problem if problem in lab.PROVIDER_ERRORS | {"timeout"} else "worker_failed")
     if outcome.get("cleanup_failed"):

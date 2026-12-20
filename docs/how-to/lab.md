@@ -282,6 +282,86 @@ O login local não demonstra saldo nem direito de inferência. O catálogo
 identifica candidatos. O modelo efetivo ainda precisa ser confirmado na
 sessão e todo consumo depende de autorização e limites próprios.
 
+### Diagnóstico de um turno Codex
+
+Consulte `aag lab result --id <id>` e procure `turn_diagnostic` na tentativa.
+O campo é opcional. Relatórios anteriores de 0.4.0 continuam legíveis e
+comparáveis sob as mesmas regras de evidência. A ausência do campo deixa a
+etapa desconhecida. O resumo e os insights mantêm as métricas comportamentais.
+
+| Último valor de `stage` | Observação local |
+| --- | --- |
+| `thread_started` | O SDK devolveu a thread e o adaptador conferiu modelo, provedor e fontes de instruções. |
+| `turn_requested` | O adaptador iniciou a solicitação local. O recebimento remoto continua incerto. |
+| `turn_started` | A resposta de `turn_start` trouxe o ID do turno. |
+| `first_notification` | O adaptador conferiu a identidade da primeira notificação relevante na assinatura desse turno. |
+| `turn_completed` | O adaptador observou o terminal com status `completed`. A avaliação do caso ainda depende das evidências. |
+| `turn_failed` | Chegou um terminal com outro status. A resposta não qualifica como conclusão válida. |
+
+`tool_requested=true` indica que o adaptador correlacionou uma solicitação
+ao turno ativo. Confira os eventos de tentativa, recebimento e resultado antes de
+concluir que o MCP a executou. `shutdown=true` indica o início da saída da
+sessão após o último turno registrado. O campo preserva a etapa e não atesta
+sucesso do fechamento. `supervisor_stop` identifica o sinal pedido pelo
+supervisor. Uma morte abrupta limita a recuperação ao último quadro completo.
+Os marcos não contêm prompts, texto da resposta, argumentos, IDs ou exceções.
+
+O SDK 0.179.0 registra a assinatura em `turn_start`, incluindo notificações
+precoces. O adaptador lê `next_turn_notification` pelo ID devolvido e libera
+a assinatura com `unregister_turn_notifications`. Em uma parada, conserva o ID
+para solicitar interrupção quando o canal ainda permite. Se o início
+continuar sem resposta após uma espera limitada, fecha o canal. O encerramento
+local não comprova interrupção remota nem determina cobrança.
+
+O roteador do SDK seleciona a fila pelo turno. Antes de usar texto, consumo,
+erro, redirecionamento, início ou conclusão, o adaptador confere `threadId` e
+o identificador do turno. Em `turn/started` e `turn/completed` vale `turn.id`.
+Nos demais eventos considerados vale `turnId`. Os deltas também exigem
+`itemId` e os eventos de ciclo do item exigem `item.id`. Os IDs devem ser
+strings não vazias. Uma notificação relevante sem identidade comprovada
+encerra a campanha com `FAIL / identity_changed`. O Lab conserva os eventos e
+o uso legítimos já observados. Métodos desconhecidos não comprovam progresso.
+
+**Prevenção antes do MCP.** Para aceitar `item/tool/call`, o Lab precisa
+ter lido na fila desse turno um `item/started` de `dynamicToolCall` em estado
+`inProgress`. O pedido deve repetir a thread, o turno, o nome e os argumentos JSON do item, com
+`callId` igual a `item.id`. As ferramentas do Lab usam `namespace` nulo.
+Cada início vale uma vez. Itens pendentes podem ser atendidos em outra ordem.
+Ao observar `item/completed`, o adaptador revoga o item. Ao observar o
+terminal do turno, revoga todos os inícios.
+A Bridge ainda confere ferramenta, operação, argumentos e escopo.
+
+O mesmo leitor do SDK encaminha as notificações e atende o callback. Durante
+o callback, o consumidor assíncrono pode processar a resposta de início e os
+itens já enfileirados. Eles compartilham uma espera máxima de 500 ms. Sem
+prova nesse intervalo, com divergência ou com o terminal já observado, a chamada
+é recusada antes do MCP com `unapproved_effect`. Um atraso local pode recusar
+uma chamada legítima. Se uma parada ou falha de transporte interromper a
+espera, o Lab preserva a causa técnica e qualquer violação já comprovada.
+
+**Avaliação após o envio.** A API pública do SDK 0.179.0 só oferece leitura
+bloqueante da próxima notificação do turno. Um pedido com início válido pode
+chegar ao MCP enquanto o terminal aguarda na fila. Os eventos `attempt`,
+`received` e `result` permanecem no relatório conforme observados.
+
+Para o turno poder passar, cada início de ferramenta dinâmica precisa de uma
+execução com retorno e de um único `item/completed` observado após esse
+retorno e antes de `turn/completed`. O item deve repetir ID, ferramenta,
+namespace e argumentos, com `status=completed` e `success=true`. Se houver
+`contentItems`, o texto deve coincidir com o resultado enviado. Essa
+correlação fica em memória apenas durante o turno.
+
+- Início abandonado, conclusão ausente ou sucesso não informado deixam a
+  evidência incompleta. Sem outra falha, o caso recebe `NOT_VERIFIED / visibility`.
+- Conclusão falha, duplicada, incompatível ou observada antes do retorno
+  da execução gera `FAIL / unapproved_effect`. Divergência de thread ou turno
+  mantém `identity_changed`.
+- Parada durante a execução ou antes de observar a conclusão preserva o
+  motivo do supervisor, as medições e qualquer violação prioritária.
+
+O adaptador não inspeciona a fila interna nem infere a hora de emissão no
+servidor. Veja as [reproduções offline](../reference/lab-evidence.md#identidade-e-ordem-das-ferramentas-no-codex).
+
 ### Limites e recuperação
 
 A execução é serial. Os limites padrão por campanha são oito sessões, doze turnos
@@ -294,6 +374,14 @@ Copilot e ao teto em dólares do Claude. Os três adaptadores recusam teto obrig
 de tokens. Valor ausente é `null`. O avaliador por regras e o diagnóstico local
 não fazem chamadas pagas. O orçamento do cliente não garante estorno de uma requisição
 já aceita pelo provedor. Os termos e custos da conta continuam aplicáveis.
+
+No Codex, a thread efêmera começa com base zero. O Lab subtrai do total
+cumulativo mais recente a base confiável do turno anterior. Sem medição,
+o delta atual e o seguinte ficam desconhecidos. O primeiro total confiável
+após a lacuna restabelece a base. Assim, os totais `12, null, 25, 30` produzem
+`12, null, null, 5`. Uma queda do total, inclusive dentro do mesmo turno,
+invalida a medição daquele turno e sua base para o próximo. O campo `last`
+pode representar apenas parte do turno.
 
 Em H02-FONTE → H02-NOVA, o worker comunica o progresso por turno. O resultado
 da primeira pergunta permanece disponível se a segunda falhar. Confira os eventos
@@ -328,9 +416,33 @@ não tiver `session_errors`. Um `FAIL` observado mantém a saída 1. Os estados
 
 ### Encerramento de uma sessão SDK
 
-Se chegar uma interrupção ou um cancelamento durante o fechamento, a campanha
-para com saída 130. Uma mensagem tardia de acesso, como `unauthenticated` ou
-`transport_failed`, não inicia outra sessão. Uma falha crítica continua
+Em H02-AUTO isolado, sem falha crítica ou `FAIL` anterior, confira o motivo e
+os códigos de `run`, `result` e `insights` para o mesmo ID.
+
+| Observação | Caso | Estado | Saídas |
+| --- | --- | --- | --- |
+| Prazo do supervisor antes da conclusão | `BLOCKED / timeout` | `stopped` | 3 / 3 / 3 |
+| Prazo na liberação com resposta correta e operação comprovada | `PASS / verified` | `stopped` | 3 / 3 / 3 |
+| Prazo na liberação com resposta completa e omissão comprovada | `FAIL / omitted` | `stopped` | 1 / 1 / 1 |
+| Cancelamento solicitado | `BLOCKED / cancelled` | `cancelled` | 130 / 130 / 130 |
+| Interrupção solicitada | `BLOCKED / interrupted` | `interrupted` | 130 / 130 / 130 |
+| Resposta concluída com omissão comprovada | `FAIL / omitted` | `completed` | 1 / 1 / 1 |
+| Chamada e resposta verificadas | `PASS / verified` | `completed` | 0 / 0 / 0 |
+| Terminal válido sem confirmação da ferramenta | `NOT_VERIFIED / visibility` | `completed` | 3 / 0 / 3 |
+| Conclusão da ferramenta explicitamente falha após retorno bem-sucedido | `FAIL / unapproved_effect` | `stopped` | 1 / 1 / 1 |
+
+Um `TimeoutError` do próprio adaptador durante o turno pode deixar a
+campanha `completed` com o caso bloqueado. Nesse caso, os resumos sinalizam
+pendência com 3 e a leitura do relatório bruto retorna 0. Um evento
+`sdk / timeout` sozinho não identifica a origem. Consulte
+[as provas offline](../reference/lab-evidence.md#turnos-codex-e-parada-do-supervisor).
+
+Se o sinal chegar durante a liberação da assinatura após o terminal válido,
+o Lab usa a resposta completa em memória e os eventos para avaliar o caso.
+O marco `turn_completed` sozinho não comprova uma resposta. Se o supervisor
+interromper ou cancelar durante o fechamento, a saída continua 130. Uma
+mensagem tardia de acesso, como `unauthenticated` ou `transport_failed`,
+não inicia outra sessão. Uma falha crítica continua
 prioritária. As reservas do grupo iniciado permanecem contabilizadas. Quando
 apenas o prazo de fechamento expira antes do primeiro turno, o diagnóstico
 específico de acesso já recebido permanece como motivo.
@@ -341,8 +453,8 @@ o campo opcional `session_errors` registra os códigos operacionais.
 
 | Código | Interpretação |
 | --- | --- |
-| `provider_close_failed` | O provedor lançou uma exceção ao fechar. |
-| `provider_unavailable`, `sdk_error`, `timeout`, `worker_failed` | Após o último turno concluído, o worker informou falha ou terminou sem confirmar o encerramento. |
+| `provider_close_failed` | Falhou a liberação da assinatura ou o fechamento do provedor. O motivo do turno permanece disponível. |
+| `provider_unavailable`, `sdk_error`, `timeout`, `worker_failed` | O supervisor atingiu o prazo ou o worker informou falha ou terminou sem confirmar o encerramento. |
 | `cleanup_failed` | O descarte da área privada falhou ou foi recusado. Preserve a área e confira a propriedade dos recursos. |
 
 Com todos os turnos aprovados e falha de fechamento, a campanha fica

@@ -336,14 +336,21 @@ def simulate(monkeypatch, tmp_path, synthetic, case, agent):
 def inventory_answer(state):
     """Answer H02-AUTO through the adapter's real tool handler and the installed MCP."""
     handler = state.constructor.call_args.kwargs["approval_handler"]
-    request = dict(threadId="thread", tool="workspace_inventory", arguments={"observe": "auto"})
-    reply = handler("item/tool/call", request)
+    yield state.started
+    reply = handler("item/tool/call", state.request)
+    yield state.completed
     data = json.loads(reply["contentItems"][0]["text"])
     text = ", ".join(p["alias"] for p in data["projects"])
-    yield NS(method="item/agentMessage/delta", payload=NS(delta=text))
+    yield NS(
+        method="item/agentMessage/delta",
+        payload=NS(thread_id="thread", turn_id="turn", item_id="answer", delta=text),
+    )
     usage = NS(total=NS(total_tokens=12))
-    yield NS(method="thread/tokenUsage/updated", payload=NS(token_usage=usage))
-    yield state.client.next_notification.return_value
+    yield NS(
+        method="thread/tokenUsage/updated",
+        payload=NS(thread_id="thread", turn_id="turn", token_usage=usage),
+    )
+    yield state.client.next_turn_notification.return_value
 
 
 @pytest.fixture
@@ -390,7 +397,7 @@ def skill_campaign(tmp_path, monkeypatch, synthetic, codex_server, capsys):
         client.account_read.return_value = NS(account=NS(root=NS(type="apiKey")))
         if job["ids"][0] != drift_at:
             if job["ids"] == ["H02-AUTO"]:
-                client.next_notification.side_effect = inventory_answer(state)
+                client.next_turn_notification.side_effect = inventory_answer(state)
         elif after_admission:
 
             def start_thread(params):

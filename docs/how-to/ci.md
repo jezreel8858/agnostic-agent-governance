@@ -49,9 +49,6 @@ Na base, 68 skips do Lab somavam-se a dois casos POSIX no Windows ou
 11 casos Windows nos demais sistemas. Com `AAG_LAB_WHEEL=1` a seleção
 explícita em 3.13 incluía os 68 e mais dois estados de limpeza já testados.
 O verificador compara as identidades dessa seleção, sem congelar contagens.
-Provas Codex ficam fora da descoberta padrão. Ao integrar o PR #52, mantenha
-o timeout ampliado e execute também `python -m scripts.ci_tests turns
-tests/integration/lab_codex_turns.py` antes do envio da evidência Codex.
 
 Para reproduzir uma falha, use uma venv descartável com os extras `dev,mcp`
 e execute apenas o recorte afetado. Por exemplo, rode
@@ -59,6 +56,42 @@ e execute apenas o recorte afetado. Por exemplo, rode
 colete só o módulo suspeito com `python -m pytest --collect-only -q <módulo>`
 e compare `scripts.ci.node_hash(nodeid)` com a diferença indicada. Confira
 a versão, SO e parâmetros gerados. Deixe a suíte ampla para o Actions.
+
+## Provas Codex sem credenciais
+
+Em Linux e Windows, cada job `lab-codex` usa Python 3.12 e tem 15 minutos
+para executar as duas seleções explícitas, fora da descoberta padrão.
+O grupo `codex` verifica a inicialização do SDK 0.179.0 e o isolamento das
+skills. O grupo `turns` exercita o roteamento, o cancelamento e as ferramentas
+MCP locais com um servidor sintético. As [provas do Lab](../reference/lab-evidence.md)
+dispensam credenciais comerciais e inferência.
+
+Após o sucesso das duas seleções, o job envia `codex.json` e `turns.json`
+juntos em `ci-proof-<run_id>-<run_attempt>-<SO>-3.12-codex`. O job
+`candidate` exige os dois grupos em cada plataforma. Confere seleções
+não vazias, execução, tentativa, SHAs, sistema e versão do Python antes de
+disponibilizar o wheel Windows 3.13.
+
+Para reproduzir as duas seleções, use uma conta de teste limpa e uma venv
+descartável sem credenciais. No Windows, o SDK pode descobrir skills do
+perfil pessoal mesmo com `CODEX_HOME` temporário. Nesse perfil, siga apenas
+a [prova nativa](lab-windows.md#codex-no-windows).
+
+Fora do Actions, defina `RUNNER_TEMP` como um diretório temporário vazio e
+`GITHUB_STEP_SUMMARY` como um arquivo nele. Use `RUNNER_OS` igual a `Windows`
+ou `Linux`, IDs fictícios em `GITHUB_RUN_ID` e `GITHUB_RUN_ATTEMPT` e SHAs
+fictícios em `GITHUB_SHA` e `PR_HEAD_SHA`. Deixe `CI_WHEEL_SHA256` ausente.
+Na raiz do checkout, execute cada comando em um processo separado.
+
+```shell
+python -m pip install ".[lab-codex,dev]"
+python -m pip check
+python -m scripts.ci_tests codex -s tests/integration/lab_codex_compatibility.py
+python -m scripts.ci_tests turns tests/integration/lab_codex_turns.py
+```
+
+Os arquivos em `ci-results/` no diretório temporário servem apenas para
+diagnóstico local.
 
 ## Tempos e custo
 

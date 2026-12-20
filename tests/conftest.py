@@ -30,9 +30,10 @@ def _codex_server(monkeypatch, root, closed_transport=ConnectionError):
         model_provider="openai",
         instruction_sources=[],
     )
-    client.turn_start.return_value = NS(turn=NS(id="turn"))
-    client.next_notification.return_value = NS(
-        method="turn/completed", payload=NS(turn=NS(id="turn", status=NS(value="completed")))
+    client.turn_start.return_value = NS(turn=NS(id="turn", status=NS(value="inProgress")))
+    client.next_turn_notification.return_value = NS(
+        method="turn/completed",
+        payload=NS(thread_id="thread", turn=NS(id="turn", status=NS(value="completed"))),
     )
     constructor = Mock(return_value=client)
     entry = NS(cwd=str(root), skills=[], errors=[])
@@ -43,6 +44,36 @@ def _codex_server(monkeypatch, root, closed_transport=ConnectionError):
         data=[entry],
         override={},
         root=root,
+    )
+    state.request = dict(
+        threadId="thread",
+        turnId="turn",
+        callId="call",
+        namespace=None,
+        tool="workspace_inventory",
+        arguments={"observe": "auto"},
+    )
+    item = NS(
+        type="dynamicToolCall",
+        id="call",
+        namespace=None,
+        tool="workspace_inventory",
+        arguments={"observe": "auto"},
+        status=NS(value="inProgress"),
+        success=None,
+    )
+    state.started = NS(
+        method="item/started",
+        payload=NS(thread_id="thread", turn_id="turn", item=NS(root=item), started_at_ms=1000),
+    )
+    completed = NS(
+        **(vars(item) | dict(status=NS(value="completed"), success=True, content_items=None))
+    )
+    state.completed = NS(
+        method="item/completed",
+        payload=NS(
+            thread_id="thread", turn_id="turn", item=NS(root=completed), completed_at_ms=1001
+        ),
     )
     types = NS(ConfigReadResponse=object, SkillsListResponse=list, SkillsConfigWriteResponse=NS)
     state.writes = []

@@ -84,7 +84,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -94,7 +94,10 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install ".[lab-codex,dev]"
       - run: python -m pip check
-      - run: python -m scripts.ci_tests codex -s tests/integration/lab_codex_compatibility.py
+      - name: Check Codex initialization and skill isolation
+        run: python -m scripts.ci_tests codex -s tests/integration/lab_codex_compatibility.py
+      - name: Exercise the SDK router, cancellation and local MCP tools
+        run: python -m scripts.ci_tests turns tests/integration/lab_codex_turns.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ci-proof-${{ github.run_id }}-${{ github.run_attempt }}-${{ runner.os }}-3.12-codex
