@@ -116,6 +116,22 @@ do Codex e o resultado com `is_error` do Claude. A
 inventados, sessão, escopo ou ordem inconsistentes e leituras efetivamente
 recebidas após a recusa, mesmo com numeração e métricas recalculadas.
 
+## Parada e encerramento de sessões SDK
+
+As contraprovas de F05 usam o simulador. A [campanha com processo controlado](../../tests/integration/test_lab_campaign.py)
+recebe uma interrupção ou um cancelamento antes da resposta do worker. Confira
+uma única sessão e um turno reservados, saída 130, o próximo grupo pendente e
+a preservação de um eventual turno concluído. O [monitor do worker](../../tests/unit/test_lab_providers.py)
+também recebe o sinal durante o fechamento após falha de acesso.
+
+Em [H02-AUTO](../../tests/integration/test_lab_review.py), o simulador com
+transporte MCP real conclui a leitura e falha em `close()`. Confira `PASS`,
+posição 1 e 12 tokens simulados, com `stopped`, `provider_close_failed` e
+saída 3. O [teste de descarte](../../tests/unit/test_lab.py) força divergência
+de identidade e verifica que os arquivos ficam intactos. Os
+[códigos operacionais](../how-to/lab.md#encerramento-de-uma-sessão-sdk)
+permanecem consultáveis por `result` e `insights`.
+
 ## Compatibilidade do Codex sem credenciais
 
 A [regressão de C02-D1 e C02-D2](../../tests/integration/lab_codex_compatibility.py)

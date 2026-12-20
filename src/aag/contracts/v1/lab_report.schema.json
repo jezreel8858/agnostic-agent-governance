@@ -50,6 +50,22 @@
         "cleaned"
       ]
     },
+    "session_errors": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "provider_close_failed",
+          "provider_unavailable",
+          "sdk_error",
+          "timeout",
+          "worker_failed",
+          "cleanup_failed"
+        ]
+      }
+    },
     "context": {
       "type": "object",
       "additionalProperties": false,
@@ -409,6 +425,16 @@
         }
       },
       "minItems": 0
+    }
+  },
+  "if": {
+    "required": ["session_errors"]
+  },
+  "then": {
+    "properties": {
+      "state": {
+        "enum": ["stopped", "cancelled", "interrupted", "cleaned"]
+      }
     }
   },
   "$defs": {

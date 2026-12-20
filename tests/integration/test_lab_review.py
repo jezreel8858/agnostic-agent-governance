@@ -1,18 +1,20 @@
 """Installed MCP regressions for PR 45. All profiles and agents are synthetic."""
 
 import asyncio
+import io
 import json
 import os
 import sqlite3
 import subprocess
 import sys
-from contextlib import closing
+from contextlib import closing, redirect_stdout
 
 import pytest
 
 from aag.adapters.lab import process
 from aag.adapters.lab.simulator import Simulator
 from aag.application.service import laboratory
+from aag.domain.lab import Access
 from aag.interfaces import lab_product, lab_worker
 from aag.interfaces.cli import main
 from aag.interfaces.lab_fixtures import demand, window
@@ -326,6 +328,94 @@ def simulate(monkeypatch, tmp_path, synthetic, case, agent):
         dict(action="run", suite="sdk", provider="simulator", model="auto", case=case)
     )
     return operator.store.load(summary["id"])
+
+
+@pytest.mark.parametrize(
+    ("scenario", "verdict", "reason", "state", "code"),
+    [
+        ("normal", "PASS", "verified", "completed", 0),
+        ("pass", "PASS", "verified", "stopped", 3),
+        ("wrong", "FAIL", "wrong_action", "stopped", 1),
+        ("access", "BLOCKED", "unauthenticated", "stopped", 3),
+        ("exception", "BLOCKED", "provider_unavailable", "stopped", 3),
+        ("interrupt", "BLOCKED", "interrupted", "interrupted", 130),
+    ],
+)
+def test_session_close_after_turn(
+    monkeypatch, tmp_path, synthetic, capsys, scenario, verdict, reason, state, code
+):
+    closed = []
+
+    class Agent(Simulator):
+        async def diagnose(self):
+            if scenario == "access":
+                return Access(False, None, None, (), problem="unauthenticated")
+            if scenario == "exception":
+                raise RuntimeError("sk-private-marker")
+            return await super().diagnose()
+
+        async def turn(self, prompt):
+            if scenario == "wrong":
+                await self.bridge.invoke("workspace_inventory", {"observe": "force"})
+            if scenario == "interrupt":
+                raise KeyboardInterrupt
+            return await super().turn(prompt)
+
+        async def close(self):
+            closed.append(self.inferences)
+            await super().close()
+            if scenario != "normal":
+                raise RuntimeError(f"internal-close-error {tmp_path} sk-private-marker")
+
+    def worker(root, job, seconds, cancelled):
+        if job["group"] == "sdk_fixture":
+            return {"ready": True}
+        with monkeypatch.context() as patch, redirect_stdout(io.StringIO()) as frames:
+            patch.chdir(synthetic)
+            patch.setattr(sys, "stdin", io.StringIO(json.dumps(job)))
+            lab_worker.main()
+        return process.worker_result(frames.getvalue().encode())
+
+    monkeypatch.setenv("AAG_LAB_HOME", str(tmp_path.resolve()))
+    monkeypatch.setattr(process, "worker", worker)
+    monkeypatch.setattr(lab_worker, "lab_provider", lambda _, root: Agent(root))
+    run = ["lab", "run", "--suite", "sdk", "--provider", "simulator", "--model", "auto"]
+    actual = main([*run, "--case", "H02-AUTO"])
+    summary = json.loads(capsys.readouterr().out)
+    assert (summary["state"], actual) == (state, code)
+    assert len(closed) == 1
+    outputs = [summary]
+    for command in ("result", "insights"):
+        assert main(["lab", command, "--id", summary["id"]]) == code
+        outputs.append(json.loads(capsys.readouterr().out))
+    _, report, view = outputs
+    assert summary["exceptions"] == view["exceptions"]
+    assert summary["metrics"] == report["metrics"] == view["metrics"]
+    assert all(output["state"] == state for output in outputs)
+    (row,) = report["results"]
+    assert (row["verdict"], row["reason"]) == (verdict, reason)
+    if verdict == "PASS":
+        assert (row["round"], row["position"], row["model"]) == (1, 1, "fixture")
+        assert [e["kind"] for e in row["events"]] == ["intent", "attempt", "received", "result"]
+        assert report["metrics"]["passed"] == report["metrics"]["verified"] == 1
+        assert report["spent"]["tokens"] == report["metrics"]["tokens"] == row["tokens"] == 12
+    if scenario == "normal":
+        assert not summary["exceptions"] and "session_errors" not in report
+    else:
+        assert report["session_errors"] == ["provider_close_failed"]
+        expected = [] if verdict == "PASS" else [reason]
+        assert [e["reason"] for e in view["exceptions"]] == [*expected, "provider_close_failed"]
+        assert main(["lab", "resume", "--id", summary["id"]]) == 2
+        assert json.loads(capsys.readouterr().err) == {"error": "terminal_state"}
+        if scenario == "pass":
+            operator = laboratory(tmp_path.resolve())
+            operator.store.clean(report["id"])
+            cleaned = operator.store.load(report["id"])
+            assert cleaned["session_errors"] == report["session_errors"]
+            with pytest.raises(ValueError, match="invalid_baseline"):
+                operator.validate_reference(cleaned)
+    for sensitive in ("internal-close-error", tmp_path.name, "sk-private-marker"):
+        assert sensitive not in json.dumps(outputs)
 
 
 @pytest.mark.parametrize(

@@ -10,6 +10,9 @@ de versão não implica publicação automática em um registry.
   armazenamento em memória antes do login explícito. O diagnóstico preserva
   motivos sanitizados. A [prova sem credenciais](docs/reference/lab-evidence.md#compatibilidade-do-codex-sem-credenciais)
   mantém pendente a homologação comercial.
+- #48 · Uma resposta tardia de acesso respeita a parada da campanha SDK.
+  Falhas de fechamento ou descarte ficam separadas dos vereditos e do consumo
+  em [resultados e diagnósticos](docs/how-to/lab.md#encerramento-de-uma-sessão-sdk).
 - #42 · O pack e o MCP passam a distinguir seleção autorizada, fonte de
   observação, projeto aberto e demandas. O onboarding JetBrains aceita e
   verifica o destino Global confirmado. O assistente informa a preparação

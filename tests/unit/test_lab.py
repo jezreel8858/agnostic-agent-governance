@@ -286,6 +286,87 @@ def test_access_failure_precedes_shutdown_timeout():
         lab.Access(False, None, None, (), problem="private-sdk-text")
 
 
+@pytest.mark.parametrize("stop", ["interrupted", "cancelled", *sorted(lab.CRITICAL)])
+@pytest.mark.parametrize("access", ["unauthenticated", "transport_failed"])
+def test_stop_precedes_late_access_frame(stop, access):
+    frame = json.dumps({"problem": access}).encode() + b"\n"
+    assert process.worker_result(frame, stop) == {"problem": stop}
+
+
+def test_terminal_failure_after_completed_checkpoint(operator, monkeypatch):
+    row = dict(
+        verdict="PASS",
+        reason="verified",
+        tokens=12,
+        credits=1,
+        cost_usd=0.25,
+        model="fixture",
+        position=1,
+        events=[lab.event("intent", "read", session="s1")],
+    )
+    turns = {"H02-FONTE": row, "H02-NOVA": dict(row, position=2, tokens=7)}
+    snapshot = dict(results=turns, catalog="a" * 64)
+    output = json.dumps({"progress": snapshot}).encode() + b'\n{"problem":"provider_unavailable"}\n'
+    assert process.worker_result(output) == dict(snapshot, problem="provider_unavailable")
+    monkeypatch.setattr(process, "run", lambda *_: process.worker_result(output))
+    summary = operator.command(
+        dict(action="run", suite="sdk", provider="simulator", model="auto", case="H02-NOVA")
+    )
+    report = operator.store.load(summary["id"])
+    assert report["state"] == "stopped" and report["session_errors"] == ["provider_unavailable"]
+    assert [(r["id"], r["position"]) for r in report["results"]] == [
+        ("H02-FONTE", 1),
+        ("H02-NOVA", 2),
+    ]
+    assert summary["metrics"]["passed"] == 2
+    for meter, total in (("tokens", 19), ("credits", 2), ("cost_usd", 0.5)):
+        assert summary["metrics"][meter] == report["spent"][meter] == total
+
+
+def test_session_errors_require_closed_codes_and_a_stopped_campaign(operator):
+    report = operator.prepare(dict(suite="sdk", provider="simulator", model="auto"))
+    for errors in ([], ["internal-error"], ["cleanup_failed"] * 2):
+        with pytest.raises(ContractError):
+            operator.save(dict(report, state="stopped", session_errors=errors))
+    with pytest.raises(ContractError):
+        operator.save(dict(report, state="completed", session_errors=["provider_close_failed"]))
+
+
+@pytest.mark.parametrize("close_failed", [False, True])
+def test_sdk_discard_refusal_keeps_turn_and_unverified_files(operator, monkeypatch, close_failed):
+    store = operator.store
+    finish = store.finish
+    resources = []
+
+    def worker(root, job, seconds, cancelled):
+        if job["group"] == "sdk_fixture":
+            return {"ready": True}
+        resource = root / "unverified"
+        resource.write_text("unowned")
+        resources.append(resource)
+        result = dict(verdict="PASS", reason="verified", position=1, tokens=12, model="fixture")
+        return dict(results={"H02-AUTO": result}, close_failed=close_failed)
+
+    def refuse(identifier, target, identity, *, discard):
+        assert discard
+        finish(identifier, target, ["unverified", None], discard=True)
+
+    monkeypatch.setattr(process, "worker", worker)
+    monkeypatch.setattr(store, "finish", refuse)
+    summary = operator.command(dict(action="run", suite="sdk", provider="simulator", model="auto"))
+    report = store.load(summary["id"])
+    assert report["state"] == "stopped" and report["spent"]["sessions"] == 1
+    assert report["results"][0]["verdict"] == "PASS" and report["spent"]["tokens"] == 12
+    expected = ["provider_close_failed"] if close_failed else []
+    assert report["session_errors"] == [*expected, "cleanup_failed"]
+    assert [r["reason"] for r in summary["exceptions"] if r["reason"] != "planned"] == report[
+        "session_errors"
+    ]
+    with pytest.raises(ValueError, match="resource_changed"):
+        store.clean(summary["id"])
+    assert len(resources) == 1 and resources[0].read_text() == "unowned"
+
+
 @pytest.mark.parametrize("provider", ("copilot", "codex", "claude"))
 def test_removed_provider_does_not_block_core(operator, monkeypatch, provider):
     original = process.version

@@ -285,6 +285,32 @@ continuar os demais grupos e usar `retry --failed`. Eventos de consumo e
 medições já recebidas ficam na tentativa. A perda do processo inteiro pode
 impedir a recuperação do último sinal.
 
+### Encerramento de uma sessão SDK
+
+Se chegar uma interrupção ou um cancelamento durante o fechamento, a campanha
+para com saída 130. Uma mensagem tardia de acesso, como `unauthenticated` ou
+`transport_failed`, não inicia outra sessão. Uma falha crítica continua
+prioritária. As reservas do grupo iniciado permanecem contabilizadas. Quando
+apenas o prazo de fechamento expira antes do primeiro turno, o diagnóstico
+específico de acesso já recebido permanece como motivo.
+
+O último turno pode ter `PASS` mesmo quando a sessão falha ao encerrar.
+Confira o estado e as exceções de `aag lab insights`. Em `aag lab result`,
+o campo opcional `session_errors` registra os códigos operacionais.
+
+| Código | Interpretação |
+| --- | --- |
+| `provider_close_failed` | O provedor lançou uma exceção ao fechar. |
+| `provider_unavailable`, `sdk_error`, `timeout`, `worker_failed` | Após o último turno concluído, o worker informou falha ou terminou sem confirmar o encerramento. |
+| `cleanup_failed` | O descarte da área privada falhou ou foi recusado. Preserve a área e confira a propriedade dos recursos. |
+
+Com todos os turnos aprovados e falha de fechamento, a campanha fica
+`stopped` e a CLI retorna 3. Um `FAIL` observado mantém seu motivo e a saída 1.
+Uma interrupção ou um cancelamento mantém a saída 130. Os eventos, a ordem e
+as medições continuam disponíveis. Campanhas com `session_errors` não admitem
+`resume`, `retry` nem uso como referência, inclusive após `clean`. Resolva a
+falha antes de iniciar outra campanha.
+
 ## Pilotos nativos
 
 Conduza um host por vez, primeiro IntelliJ IDEA com GitHub Copilot e depois

@@ -458,6 +458,40 @@ def test_unknown_failure_and_cleanup_do_not_leak(monkeypatch, capsys):
     agent.close.assert_awaited_once()
 
 
+@pytest.mark.parametrize(
+    ("signal", "expected"),
+    [("interrupted", "interrupted"), ("cancelled", "cancelled"), ("timeout", "unauthenticated")],
+)
+def test_stop_during_close_after_access_failure(tmp_path, monkeypatch, capsys, signal, expected):
+    root = tmp_path / "lab"
+    root.mkdir()
+    monkeypatch.chdir(root)
+    agent = AsyncMock()
+    agent.diagnose.return_value = Access(False, None, None, (), problem="unauthenticated")
+
+    async def close():
+        (tmp_path / "stop").write_bytes(signal.encode())
+        await asyncio.sleep(2)  # The real worker monitor cancels this task.
+        pytest.fail("stop was not delivered")
+
+    agent.close.side_effect = close
+    monkeypatch.setattr(lab_worker, "lab_provider", lambda *args: agent)
+    job = dict(
+        group="sdk",
+        provider="simulator",
+        model="auto",
+        account="synthetic",
+        billing="simulation",
+        authorized=True,
+        limits=DEFAULTS,
+        spent={},
+    )
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(job)))
+    lab_worker.main()
+    assert json.loads(capsys.readouterr().out)["problem"] == expected
+    agent.close.assert_awaited_once()
+
+
 @pytest.mark.parametrize("changed", [True, False])
 def test_claude_api_only_and_no_inherited_tools(monkeypatch, tmp_path, changed):
     for key in (
