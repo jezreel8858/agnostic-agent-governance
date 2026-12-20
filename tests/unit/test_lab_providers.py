@@ -485,6 +485,95 @@ def test_tool_requires_single_matching_start(codex_double, tmp_path, problem, ch
     asyncio.run(asyncio.wait_for(check(), 5))
 
 
+@pytest.mark.parametrize(
+    ("problem", "changes"),
+    [
+        ("valid", {}),
+        ("missing", {}),
+        ("missing_success", {"success": None}),
+        ("failed", {"status": NS(value="failed"), "success": False}),
+        ("false_success", {"success": False}),
+        ("failed_status", {"status": NS(value="failed")}),
+        ("in_progress", {"status": NS(value="inProgress")}),
+        ("duplicate", {}),
+        ("reused", {}),
+        ("before_call", {}),
+        ("no_result", {}),
+        ("thread", {}),
+        ("turn", {}),
+        ("id", {"id": "other"}),
+        ("tool", {"tool": "work_context"}),
+        ("namespace", {"namespace": "apps"}),
+        ("arguments", {"arguments": {"observe": "off"}}),
+        ("other_type", {"type": "agentMessage"}),
+        ("wrong_text", {"content_items": [NS(root=NS(type="inputText", text="other"))]}),
+        ("wrong_format", {"content_items": [NS(root=NS(type="inputImage"))]}),
+        ("empty_content", {"content_items": []}),
+    ],
+)
+def test_dynamic_tool_completion(codex_double, tmp_path, problem, changes):
+    agent, client, channel = Codex(tmp_path), codex_double.client, bridge()
+    inventory = dict(
+        projects=[dict(alias="repo-01", context="private-context")],
+        observation=dict(source="inventory", available=True, coverage="complete", cached=False),
+    )
+    channel.client.call_tool.return_value = NS(structuredContent=inventory, isError=False)
+    completed = codex_double.completed
+    vars(completed.payload.item.root).update(changes)
+    if problem in {"thread", "turn"}:
+        setattr(completed.payload, f"{problem}_id", "other")
+    if problem == "no_result":
+        channel.invoke = AsyncMock(return_value=None)
+
+    def stream():
+        yield codex_double.started
+        if problem == "before_call":
+            yield completed
+        reply = agent.handle("item/tool/call", codex_double.request)
+        assert reply["success"] is (problem != "no_result")
+        if problem != "missing":
+            yield completed
+        if problem == "duplicate":
+            yield completed
+        if problem == "reused":
+            assert not agent.handle("item/tool/call", codex_double.request)["success"]
+        yield NS(
+            method="item/agentMessage/delta",
+            payload=NS(thread_id="thread", turn_id="turn", item_id="m", delta="repo-01"),
+        )
+        yield client.next_turn_notification.return_value
+
+    async def check():
+        await agent.diagnose()
+        await agent.open(channel, "from-catalog", None, DEFAULTS)
+        client.next_turn_notification.side_effect = stream()
+        result = await lab_worker._turn(
+            agent, channel, lab_worker.cases["H02-AUTO"], "from-catalog"
+        )
+        if problem == "valid":
+            expected = "PASS", "verified"
+        elif problem in {"missing", "missing_success"}:
+            expected = "NOT_VERIFIED", "visibility"
+            assert not result["complete"] and channel.violation is None
+        elif problem in {"thread", "turn"}:
+            expected = "FAIL", "identity_changed"
+        else:
+            expected = "FAIL", "unapproved_effect"
+        assert (result["verdict"], result["reason"]) == expected
+        calls = int(problem not in {"before_call", "no_result"})
+        assert channel.client.call_tool.await_count == calls
+        assert [e["kind"] for e in result["events"] if e["kind"] != "sdk"] == [
+            "attempt",
+            "received",
+            "result",
+        ] * calls
+        assert agent._starts is None and agent._tool is None
+        client.unregister_turn_notifications.assert_called_once_with("turn")
+        await agent.close()
+
+    asyncio.run(asyncio.wait_for(check(), 5))
+
+
 @pytest.mark.parametrize("failure", ["local_cancel", "release_error", "empty_timeout"])
 def test_terminal_release_boundaries(codex_double, tmp_path, failure):
     async def check():
@@ -1234,6 +1323,10 @@ def test_claude_api_only_and_no_inherited_tools(monkeypatch, tmp_path, changed):
 def test_provider_import_failures_are_local(provider, tmp_path, monkeypatch):
     from aag.application.service import lab_provider
 
+    # The real integration module may already have imported the submodule
+    # used by diagnose(). Mask it as well as the package for this test only.
+    if provider == "codex":
+        monkeypatch.setitem(sys.modules, "openai_codex.client", None)
     monkeypatch.setitem(
         sys.modules,
         {"copilot": "copilot", "codex": "openai_codex", "claude": "claude_agent_sdk"}[provider],

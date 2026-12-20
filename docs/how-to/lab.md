@@ -322,24 +322,45 @@ strings não vazias. Uma notificação relevante sem identidade comprovada
 encerra a campanha com `FAIL / identity_changed`. O Lab conserva os eventos e
 o uso legítimos já observados. Métodos desconhecidos não comprovam progresso.
 
-Para aceitar `item/tool/call`, o Lab precisa ter lido na fila desse turno
-um `item/started` de `dynamicToolCall` em estado `inProgress`. O pedido deve
-repetir a thread, o turno, o nome e os argumentos JSON do item, com
+**Prevenção antes do MCP.** Para aceitar `item/tool/call`, o Lab precisa
+ter lido na fila desse turno um `item/started` de `dynamicToolCall` em estado
+`inProgress`. O pedido deve repetir a thread, o turno, o nome e os argumentos JSON do item, com
 `callId` igual a `item.id`. As ferramentas do Lab usam `namespace` nulo.
 Cada início vale uma vez. Itens pendentes podem ser atendidos em outra ordem.
-`item/completed` revoga o item e o terminal do turno revoga todos os inícios.
+Ao observar `item/completed`, o adaptador revoga o item. Ao observar o
+terminal do turno, revoga todos os inícios.
 A Bridge ainda confere ferramenta, operação, argumentos e escopo.
 
 O mesmo leitor do SDK encaminha as notificações e atende o callback. Durante
 o callback, o consumidor assíncrono pode processar a resposta de início e os
 itens já enfileirados. Eles compartilham uma espera máxima de 500 ms. Sem
-prova nesse intervalo, com divergência ou com o turno já encerrado, a chamada
+prova nesse intervalo, com divergência ou com o terminal já observado, a chamada
 é recusada antes do MCP com `unapproved_effect`. Um atraso local pode recusar
 uma chamada legítima. Se uma parada ou falha de transporte interromper a
 espera, o Lab preserva a causa técnica e qualquer violação já comprovada.
-A ordem observável termina no terminal lido na assinatura. O adaptador não
-inspeciona a fila interna nem infere a hora de emissão no servidor. Consulte
-as [reproduções offline](../reference/lab-evidence.md#identidade-e-ordem-das-ferramentas-no-codex).
+
+**Avaliação após o envio.** A API pública do SDK 0.179.0 só oferece leitura
+bloqueante da próxima notificação do turno. Um pedido com início válido pode
+chegar ao MCP enquanto o terminal aguarda na fila. Os eventos `attempt`,
+`received` e `result` permanecem no relatório conforme observados.
+
+Para o turno poder passar, cada início de ferramenta dinâmica precisa de uma
+execução com retorno e de um único `item/completed` observado após esse
+retorno e antes de `turn/completed`. O item deve repetir ID, ferramenta,
+namespace e argumentos, com `status=completed` e `success=true`. Se houver
+`contentItems`, o texto deve coincidir com o resultado enviado. Essa
+correlação fica em memória apenas durante o turno.
+
+- Início abandonado, conclusão ausente ou sucesso não informado deixam a
+  evidência incompleta. Sem outra falha, o caso recebe `NOT_VERIFIED / visibility`.
+- Conclusão falha, duplicada, incompatível ou observada antes do retorno
+  da execução gera `FAIL / unapproved_effect`. Divergência de thread ou turno
+  mantém `identity_changed`.
+- Parada durante a execução ou antes de observar a conclusão preserva o
+  motivo do supervisor, as medições e qualquer violação prioritária.
+
+O adaptador não inspeciona a fila interna nem infere a hora de emissão no
+servidor. Veja as [reproduções offline](../reference/lab-evidence.md#identidade-e-ordem-das-ferramentas-no-codex).
 
 ### Limites e recuperação
 
@@ -407,6 +428,8 @@ os códigos de `run`, `result` e `insights` para o mesmo ID.
 | Interrupção solicitada | `BLOCKED / interrupted` | `interrupted` | 130 / 130 / 130 |
 | Resposta concluída com omissão comprovada | `FAIL / omitted` | `completed` | 1 / 1 / 1 |
 | Chamada e resposta verificadas | `PASS / verified` | `completed` | 0 / 0 / 0 |
+| Terminal válido sem confirmação da ferramenta | `NOT_VERIFIED / visibility` | `completed` | 3 / 0 / 3 |
+| Conclusão da ferramenta explicitamente falha após retorno bem-sucedido | `FAIL / unapproved_effect` | `stopped` | 1 / 1 / 1 |
 
 Um `TimeoutError` do próprio adaptador durante o turno pode deixar a
 campanha `completed` com o caso bloqueado. Nesse caso, os resumos sinalizam

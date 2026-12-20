@@ -258,7 +258,7 @@ de teste descrita acima. A seleção curta exercita a CLI, o worker e o MCP
 local. O arquivo inteiro inclui as demais janelas de concorrência.
 
 ```console
-python -m pytest -q tests/integration/lab_codex_turns.py -k "test_notification_identity or test_tool_order"
+python -m pytest -q tests/integration/lab_codex_turns.py -k "test_notification_identity or test_tool_order or test_tool_completion"
 python -m pytest -q tests/integration/lab_codex_turns.py tests/unit/test_lab_providers.py
 ```
 
@@ -289,11 +289,47 @@ callback, com limite de cinco segundos e liberação na saída. O leitor real
 continua livre. D depende da concorrência local. Com 1.500 deltas também
 observamos em RED uma tentativa interrompida antes do recebimento.
 
-O [controle no adaptador](../how-to/lab.md#diagnóstico-de-um-turno-codex)
-usa somente evidência efêmera da assinatura ativa. A espera de 500 ms pode
-recusar um pedido legítimo sob carga. A prova cobre a ordem observada pelo
-consumidor e a sequência do protocolo fixado. Não cobre mensagens que o SDK
-descartou, roteou para outra fila ou ainda não entregou ao consumidor.
+#### Conclusão da ferramenta e decisão do turno
+
+A [terceira revisão](https://github.com/jezreel8858/agnostic-agent-governance/issues/48#issuecomment-7889429225)
+mostrou que um início ainda pendente podia validar uma resposta pronta.
+O [handler 0.179.0](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/core/src/tools/handlers/dynamic.rs#L329-L395)
+emite o resultado da ferramenta em `item/completed`. O teste oficial
+[localiza o item pelo ID](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server/tests/suite/v2/dynamic_tools.rs#L1495-L1515)
+e [confere os dados da execução](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server/tests/suite/v2/dynamic_tools.rs#L797-L839).
+
+Em E–G o servidor emite um início válido, guarda os parâmetros e responde
+com os aliases conhecidos. Só depois de `turn/completed` envia o pedido com o
+mesmo `callId`, sem novo início. E retém apenas o consumidor no primeiro
+delta após o início. F e G usam 20.000 deltas sem barreira. Em G uma
+conclusão com `status=failed` e `success=false` precede o terminal. H usa o
+resultado do MCP para responder e confirma a chamada antes do terminal.
+
+| Caso | RED em `477c33b` | GREEN |
+| --- | --- | --- |
+| R5-E · Consumidor retido | `PASS / verified` · 0/0/0 | `NOT_VERIFIED / visibility` · 3/0/3 |
+| R5-F · Leitura concorrente | `PASS / verified` · 0/0/0 | `NOT_VERIFIED / visibility` · 3/0/3 |
+| R5-G · Falha explícita | `PASS / verified` · 0/0/0 | `FAIL / unapproved_effect` · 1/1/1 |
+| R5-H · Ciclo válido | `PASS / verified` · 0/0/0 | `PASS / verified` · 0/0/0 |
+
+Nos dois recortes, os quatro casos registraram 12 tokens sintéticos e
+`intent/read`, `attempt`, `received`, `result` de `inventory.auto` e `sdk/usage`.
+G acrescenta `sdk/unapproved_effect` em GREEN. Em E e F o código 0 de
+`result` indica leitura bem-sucedida do relatório bruto de uma campanha
+`completed`. Os dois resumos indicam a lacuna com 3.
+
+**Prevenção.** O [leitor único](https://github.com/openai/codex/blob/rust-v0.179.0/sdk/python/src/openai_codex/client.py#L863-L881)
+executa o callback de forma síncrona. A [API pública por turno](https://github.com/openai/codex/blob/rust-v0.179.0/sdk/python/src/openai_codex/client.py#L413-L423)
+oferece leitura bloqueante, sem consulta antecipada ao terminal. Uma
+conclusão ou um terminal já observado revoga a autorização. A espera de
+500 ms por um início pode recusar um pedido legítimo sob carga.
+
+**Adjudicação.** Com início válido e terminal ainda na fila, o pedido pode
+chegar ao MCP. O [adaptador](../how-to/lab.md#diagnóstico-de-um-turno-codex)
+reconcilia cada execução com a conclusão tipada na assinatura ativa e conserva
+os eventos reais. O teste comprova a ordem observada localmente. Não estabelece
+quando o servidor emitiu cada mensagem, se o modelo usou o resultado nem o
+conteúdo de notificações descartadas ou roteadas a outra fila pelo SDK.
 
 | Invariante | Testes focais |
 | --- | --- |
@@ -301,8 +337,8 @@ descartou, roteou para outra fila ou ainda não entregou ao consumidor.
 | I02 · Turno correto | `test_untrusted_notification_cannot_replace_usage`, `test_routing`, `test_tool_identity` |
 | I03 · Início válido | `test_tool_requires_single_matching_start`, `test_campaign[immediate-…]` |
 | I04 · Consumo único | `test_tool_requires_single_matching_start`, `test_pending_items_belong_to_one_turn` |
-| I05 · Terminal revoga a autorização | `test_stop_during_correlation[terminal]`, `test_tool_identity[while_releasing]` |
-| I06 · Resposta sem evidência posterior | `test_tool_order` R5-B a R5-D |
+| I05 · Conclusão observada revoga o item e terminal observado revoga todo o turno antes de novo envio | `test_stop_during_correlation[terminal]`, `test_tool_identity[while_releasing]`, `test_tool_order` R5-B a R5-D e `test_dynamic_tool_completion` |
+| I06 · Cada início exige execução e uma única conclusão correspondente com `completed` e `success=true` antes do terminal para permitir PASS | `test_tool_completion` R5-E a R5-H, `test_pending_items_belong_to_one_turn`, `test_dynamic_tool_completion` e `test_timeout_awaiting_tool_completion` |
 | I07 · Resultado comprovado preservado | `test_stop_after_terminal`, `test_second_turn_interrupted` |
 | I08 · Uso desconhecido | `test_cumulative_tokens`, `test_observed_usage`, R4-C |
 | I09 · Violação crítica prevalece | `test_critical_precedes_other_observations_and_survives_worker_loss`, `test_cancel_before_start_and_failure_during_release` |

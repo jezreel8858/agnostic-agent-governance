@@ -16,6 +16,7 @@ foreign = {
     "R4-D": {"item/agentMessage/delta", "turn/completed", "thread/tokenUsage/updated"},
 }
 late_tools = {"R5-B", "R5-C", "R5-D"}
+pending_tools = {"R5-E", "R5-F", "R5-G"}
 invalid_calls = {
     "missing": {},
     "inactive": {},
@@ -40,13 +41,17 @@ def respond(request, result):
     send(id=request["id"], result=result)
 
 
-def tool_start(turn_id, call_id="private-call", *, emit=True):
+def tool_start(turn_id, call_id="private-call", *, emit=True, tool="workspace_inventory"):
     item = dict(
         type="dynamicToolCall",
         id=call_id,
         namespace=None,
-        tool="workspace_inventory",
-        arguments={"observe": "auto"},
+        tool=tool,
+        arguments=(
+            {"request": {"schema_version": "1", "action": "list"}}
+            if tool == "work_context"
+            else {"observe": "auto"}
+        ),
         status="inProgress",
     )
     if emit:
@@ -61,17 +66,24 @@ def tool_start(turn_id, call_id="private-call", *, emit=True):
     )
 
 
-def inventory(turn_id, *, reading=False, overrides=None, params=None):
-    if reading:
-        # Wait for the adapter's first blocking read before asking for MCP.
-        assert json.loads(sys.stdin.readline())["method"] == "test/reading"
-    if params is None:
-        params = tool_start(turn_id)
+def tool_completed(params, success, contents):
+    item = dict(
+        type="dynamicToolCall",
+        id=params["callId"],
+        namespace=params["namespace"],
+        tool=params["tool"],
+        arguments=params["arguments"],
+        status="completed" if success else "failed",
+        success=success,
+        contentItems=contents,
+        durationMs=1,
+    )
+    notify("item/completed", turnId=params["turnId"], item=item, completedAtMs=1001)
+
+
+def call_tool(params):
     if scenario != "R5-B":
         params["supportedResultFormat"] = "structuredContent"
-    params.update(overrides or {})
-    if scenario == "missing":
-        del params["turnId"]
     send(id=params["callId"], method="item/tool/call", params=params)
     reply = json.loads(sys.stdin.readline())
     if reply.get("method") == "turn/interrupt":
@@ -81,9 +93,26 @@ def inventory(turn_id, *, reading=False, overrides=None, params=None):
     assert reply["id"] == params["callId"]
     if reply["result"].get("success") is not True:
         Path("declined").touch()
-        return "private-denied"
+        return None
     Path(f"forwarded-{turns}").touch()
-    (item,) = reply["result"]["contentItems"]
+    return reply["result"]["contentItems"]
+
+
+def inventory(turn_id, *, reading=False, overrides=None, params=None):
+    if reading:
+        # Wait for the adapter's first blocking read before asking for MCP.
+        assert json.loads(sys.stdin.readline())["method"] == "test/reading"
+    if params is None:
+        params = tool_start(turn_id)
+    params.update(overrides or {})
+    if scenario == "missing":
+        del params["turnId"]
+    contents = call_tool(params)
+    if contents is None:
+        return "private-denied"
+    if scenario not in pending_tools and scenario != "completion_timeout":
+        tool_completed(params, True, contents)
+    (item,) = contents
     assert item["type"] == "inputText"
     projects = json.loads(item["text"])["projects"]
     return ", ".join(p["alias"] for p in projects)
@@ -168,26 +197,26 @@ def events(turn, answer=None):
         second = tool_start(key, "private-second")
         for params in (second, first):
             answer = inventory(key, params=params)
-            item = dict(
-                type="dynamicToolCall",
-                id=params["callId"],
-                namespace=None,
-                tool=params["tool"],
-                arguments=params["arguments"],
-                status="completed",
-            )
-            notify("item/completed", turnId=key, item=item, completedAtMs=1001)
+    elif scenario in {"distinct_tools", "distinct_gap"}:
+        first = tool_start(key, tool="work_context")
+        second = tool_start(key, "private-second")
+        contents = call_tool(first)
+        answer = inventory(key, params=second)
+        if scenario == "distinct_tools":
+            tool_completed(first, True, contents)
     elif scenario == "unused" and turns == 1:
         tool_start(key)
         answer = "private-answer"
     elif scenario == "unused":
         answer = inventory(key, params=tool_start(key, emit=False))
-    elif scenario in foreign or scenario == "R5-A":
+    elif scenario in foreign or scenario in {"R5-A", "R5-H"}:
         answer = inventory(key, reading=True)
-    elif scenario in late_tools:
+    elif scenario in late_tools or scenario in pending_tools:
+        if scenario in pending_tools:
+            pending = tool_start(key)
         # No tool has run. Only this synthetic peer knows the fixture's aliases.
         answer = ", ".join(f"repo-{i:02d}" for i in range(11))
-        if scenario == "R5-D":
+        if scenario in {"R5-D", "R5-F", "R5-G"}:
             for _ in range(20000):
                 notify("item/agentMessage/delta", itemId="m", turnId=key, delta=" ")
     elif scenario in invalid_calls:
@@ -197,6 +226,7 @@ def events(turn, answer=None):
         "closing",
         "release_tool",
         "immediate",
+        "completion_timeout",
         "release_failure",
         "empty_answer",
     }:
@@ -218,12 +248,18 @@ def events(turn, answer=None):
             turnId=key,
             tokenUsage=dict(last=usage(12 if turns == 1 else 7), total=usage(total)),
         )
-    if scenario == "partial" or (scenario == "second_partial" and turns == 2):
+    if scenario in {"partial", "completion_timeout"} or (
+        scenario == "second_partial" and turns == 2
+    ):
         return
     status = "failed" if scenario == "failed" else "completed"
+    if scenario == "R5-G":
+        tool_completed(pending, False, [])
     notify("turn/completed", turn=dict(turn, status=status))
     if scenario in late_tools:
         inventory(key)
+    elif scenario in pending_tools:
+        inventory(key, params=pending)
 
 
 for line in sys.stdin:

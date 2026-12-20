@@ -64,6 +64,7 @@ class LocalCodex(codex.Codex):
         scenario = os.environ["SCENARIO"]
         if scenario.startswith(("R4-", "identity_")) or scenario in {
             "R5-A",
+            "R5-H",
             "tool",
             "missing",
             "pending",
@@ -83,7 +84,7 @@ class LocalCodex(codex.Codex):
                 return message
 
             self.client.next_turn_notification = first_read
-        if scenario in {"R5-B", "R5-C"}:
+        if scenario in {"R5-B", "R5-C", "R5-E"}:
             # Hold only the consumer. The real SDK reader continues routing
             # the terminal and running the synchronous approval handler.
             read = self.client.next_turn_notification
@@ -91,6 +92,8 @@ class LocalCodex(codex.Codex):
 
             def delayed(turn_id):
                 message = read(turn_id)
+                if scenario == "R5-E" and message.method == "item/started":
+                    return message
                 self.client.next_turn_notification = read
                 assert message.method == "item/agentMessage/delta"
                 assert self.resume.wait(5)
@@ -117,13 +120,19 @@ class LocalCodex(codex.Codex):
                 raise RuntimeError("private-unregister")
 
             self.client.unregister_turn_notifications = unregister_error
-        if scenario in {"release_tool", "release_omission", "partial", "second_partial"}:
+        if scenario in {
+            "release_tool",
+            "release_omission",
+            "partial",
+            "second_partial",
+            "completion_timeout",
+        }:
             read = self.client.next_turn_notification
             self.deltas = []
 
             def observe(turn_id):
                 if self.bridge.usage and (
-                    scenario == "partial"
+                    scenario in {"partial", "completion_timeout"}
                     or scenario == "second_partial"
                     and turn_id == "private-turn-2"
                 ):
@@ -190,6 +199,10 @@ class LocalCodex(codex.Codex):
                 assert not self.client._reader_thread.is_alive()
                 assert not self.client._stderr_thread.is_alive()
                 assert self.child.poll() is not None
+                # The fixture retains Popen for these checks. SDK 0.179.0
+                # closes stdin only, even after both readers have exited.
+                self.child.stdout.close()
+                self.child.stderr.close()
                 assert not self.client._router._turn_notifications
                 (self.root / "closed").touch()
         if os.environ["SCENARIO"] == "close_error":
@@ -440,7 +453,8 @@ def test_stop_during_correlation(tmp_path, action):
         asyncio.run(asyncio.wait_for(check(), 20))
 
 
-def test_close_during_tool_callback(tmp_path):
+@pytest.mark.parametrize("action", ["close", "cancelled", "interrupted"])
+def test_close_during_tool_callback(tmp_path, action):
     root = tmp_path.resolve()
     env = dict(process.environment(root, "product"), SCENARIO="tool")
 
@@ -459,10 +473,15 @@ def test_close_during_tool_callback(tmp_path):
             await agent.open(bridge, "fixture", None, {})
             task = asyncio.create_task(agent.turn("private-prompt"))
             await entered.wait()
-            await agent.close()
-            with pytest.raises(asyncio.CancelledError):
+            if action == "close":
+                await agent.close()
+            else:
+                task.cancel(action)
+            with pytest.raises(asyncio.CancelledError) as exc:
                 await task
-            assert not bridge.complete
+            if action != "close":
+                assert exc.value.args == (action,)
+            assert not bridge.complete and bridge.violation is None
             assert [e["kind"] for e in bridge.events] == ["attempt"]
             assert (root / "interrupted").exists() and (root / "declined").exists()
         finally:
@@ -482,7 +501,7 @@ def server(tmp_path_factory):
     return folder
 
 
-@pytest.mark.parametrize("scenario", ["two_tools", "unused"])
+@pytest.mark.parametrize("scenario", ["two_tools", "distinct_tools", "distinct_gap", "unused"])
 def test_pending_items_belong_to_one_turn(tmp_path, server, scenario):
     root = tmp_path.resolve()
     env = dict(process.environment(root, "product"), SCENARIO=scenario)
@@ -495,8 +514,14 @@ def test_pending_items_belong_to_one_turn(tmp_path, server, scenario):
                 await agent.open(bridge, "fixture", None, {})
                 result = await agent.turn("private-prompt")
                 assert result["tokens"] == 12
-                if scenario == "two_tools":
+                if scenario != "unused":
                     assert bridge.violation is None
+                    assert bridge.complete is (scenario != "distinct_gap")
+                    expected = "inventory.auto" if scenario == "two_tools" else "list"
+                    assert [e["op"] for e in bridge.events if e["kind"] == "result"] == [
+                        expected,
+                        "inventory.auto",
+                    ]
                     assert result["answer"] == ", ".join(bridge.facts["aliases"])
                     assert [e["kind"] for e in bridge.events] == [
                         "attempt",
@@ -504,6 +529,7 @@ def test_pending_items_belong_to_one_turn(tmp_path, server, scenario):
                         "result",
                     ] * 2 + ["sdk"]
                 else:
+                    assert not bridge.complete
                     assert (await agent.turn("next"))["tokens"] == 7
                     assert bridge.violation == "unapproved_effect"
                     assert [e["op"] for e in bridge.events] == [
@@ -645,6 +671,49 @@ def test_tool_order(tmp_path, monkeypatch, capsys, server, scenario):
         assert outcome["declined"] and report["state"] == "stopped"
         assert not any(e["kind"] == "attempt" for e in row["events"])
     assert row["tokens"] == report["spent"]["tokens"] == 12
+
+
+@pytest.mark.parametrize("scenario", ["R5-E", "R5-F", "R5-G", "R5-H"])
+def test_tool_completion(tmp_path, monkeypatch, capsys, server, scenario):
+    report, codes, outcome = campaign(tmp_path, monkeypatch, capsys, server, scenario, None)
+    (row,) = report["results"]
+    events = [(e["kind"], e["op"]) for e in row["events"]]
+    observed = (row["verdict"], row["reason"], codes, row["tokens"], outcome["forwarded"], events)
+    assert row["tokens"] == report["spent"]["tokens"] == 12
+    assert events[:4] == [
+        ("intent", "read"),
+        ("attempt", "inventory.auto"),
+        ("received", "inventory.auto"),
+        ("result", "inventory.auto"),
+    ]
+    assert outcome["forwarded"] and ("sdk", "usage") in events
+    if scenario == "R5-H":
+        assert observed[:3] == ("PASS", "verified", [0] * 3), observed
+    elif scenario == "R5-G":
+        assert observed[:3] == ("FAIL", "unapproved_effect", [1] * 3), observed
+        assert ("sdk", "unapproved_effect") in events
+    else:
+        assert observed[:3] == ("NOT_VERIFIED", "visibility", [3, 0, 3]), observed
+        assert not row["complete"]
+
+
+def test_timeout_awaiting_tool_completion(tmp_path, monkeypatch, capsys, server):
+    report, codes, _ = campaign(
+        tmp_path, monkeypatch, capsys, server, "completion_timeout", "timeout"
+    )
+    (row,) = report["results"]
+    assert (row["verdict"], row["reason"], codes) == ("BLOCKED", "timeout", [3] * 3)
+    assert row["tokens"] == report["spent"]["tokens"] == 12
+    assert [e["kind"] for e in row["events"]] == [
+        "intent",
+        "attempt",
+        "received",
+        "result",
+        "sdk",
+        "sdk",
+    ]
+    assert row["events"][-1]["op"] == "timeout"
+    assert row["turn_diagnostic"]["supervisor_stop"] == "timeout"
 
 
 @pytest.mark.parametrize("scenario", REFUSED, ids=["R1-A", "R1-B", *REFUSED[2:]])

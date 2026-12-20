@@ -103,8 +103,42 @@ def _belongs(message, thread, turn):
     return True
 
 
+class _ToolCall:
+    """One dynamic item in this turn, from authorization to the SDK's receipt."""
+
+    def __init__(self, start):
+        self.start = start
+        self.request = None
+        self.output = None
+        self.completion = None
+
+    def finish(self, item):
+        if (
+            self.completion is not None
+            or self.output is None
+            or not _matches_call(item, self.request)
+            or item.status.value != "completed"
+            or item.success is False
+        ):
+            return False
+        # If the SDK echoes our content, it must be the single text block we sent.
+        contents = item.content_items
+        if contents is not None and not (
+            len(contents) == 1
+            and contents[0].root.type == "inputText"
+            and contents[0].root.text == self.output
+        ):
+            return False
+        self.completion = item
+        return True
+
+    @property
+    def confirmed(self):
+        return self.completion is not None and self.completion.success is True
+
+
 class _ToolStarts:
-    """One ordered stream. A spent or closed item cannot be armed again."""
+    """One ordered stream. Keep spent IDs until the terminal revokes them all."""
 
     def __init__(self):
         self.items = {}
@@ -114,24 +148,36 @@ class _ToolStarts:
 
     def observe(self, method, item):
         if method == "item/completed":
+            call = self.items.get(item.id)
+            if item.type == "dynamicToolCall":
+                return call is not None and call.finish(item)
+            if call is not None:
+                return False
             self.items[item.id] = None
         elif item.id in self.items:
             return False
-        elif item.type == "dynamicToolCall" and item.status.value == "inProgress":
-            self.items[item.id] = item
+        elif item.type == "dynamicToolCall":
+            if item.status.value != "inProgress" or item.success is not None:
+                return False
+            self.items[item.id] = _ToolCall(item)
         else:
             self.items[item.id] = None
         self.changed.set()
         return True
 
-    async def take(self, call_id):
+    async def take(self, call_id, params):
         while not self.closed and call_id not in self.items:
             self.changed.clear()
             await self.changed.wait()
         if not self.closed:
-            item = self.items[call_id]
-            self.items[call_id] = None
-            return item
+            call = self.items[call_id]
+            if call and call.request is None and _matches_call(call.start, params):
+                call.request = params
+                return call
+
+    @property
+    def complete(self):
+        return all(call is None or call.confirmed for call in self.items.values())
 
     def close(self, *, terminal):
         self.closed = True
@@ -203,19 +249,26 @@ class Codex:
             async with asyncio.timeout(0.5):
                 if not start.done():
                     await starts.changed.wait()
-                item = await starts.take(call_id) if self._authorized_turn(params, start) else None
+                call = (
+                    await starts.take(call_id, params)
+                    if self._authorized_turn(params, start)
+                    else None
+                )
         except TimeoutError:
-            item = None
+            call = None
         # An interrupted wait is not evidence of a forbidden operation.
         if self.bridge.violation or (starts.closed and not starts.terminal):
             return None
-        if not self._authorized_turn(params, start) or not _matches_call(item, params):
+        if not self._authorized_turn(params, start) or call is None:
             self.bridge.violation = "unapproved_effect"
             return None
         self._tool = asyncio.current_task()
         try:
             self._mark(tool_requested=True)
-            return await self.bridge.invoke(params["tool"], params["arguments"])
+            value = await self.bridge.invoke(params["tool"], params["arguments"])
+            if value is not None:
+                call.output = json.dumps(value)
+            return call.output
         finally:
             self._tool = None
 
@@ -237,7 +290,7 @@ class Codex:
             raise
         if value is None:
             return {"contentItems": [], "success": False}
-        return {"contentItems": [{"type": "inputText", "text": json.dumps(value)}], "success": True}
+        return {"contentItems": [{"type": "inputText", "text": value}], "success": True}
 
     async def initialize(self, *, api_key):
         """Prove isolation without credentials, account discovery or model calls."""
@@ -526,6 +579,10 @@ class Codex:
                     raise ValueError("sdk_error")
                 elif message.method == "turn/completed":
                     interruptible = False
+                    # The reader can serve a callback while this terminal is still
+                    # queued. A real MCP receipt alone cannot establish that order.
+                    if not self._starts.complete:
+                        self.bridge.complete = False
                     self._starts.close(terminal=True)
                     completed = payload.turn.status.value == "completed"
                     self._mark(stage="turn_completed" if completed else "turn_failed")

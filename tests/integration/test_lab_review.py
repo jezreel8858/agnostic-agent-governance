@@ -338,6 +338,7 @@ def inventory_answer(state):
     handler = state.constructor.call_args.kwargs["approval_handler"]
     yield state.started
     reply = handler("item/tool/call", state.request)
+    yield state.completed
     data = json.loads(reply["contentItems"][0]["text"])
     text = ", ".join(p["alias"] for p in data["projects"])
     yield NS(

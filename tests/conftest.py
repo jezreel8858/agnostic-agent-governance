@@ -60,10 +60,20 @@ def _codex_server(monkeypatch, root, closed_transport=ConnectionError):
         tool="workspace_inventory",
         arguments={"observe": "auto"},
         status=NS(value="inProgress"),
+        success=None,
     )
     state.started = NS(
         method="item/started",
         payload=NS(thread_id="thread", turn_id="turn", item=NS(root=item), started_at_ms=1000),
+    )
+    completed = NS(
+        **(vars(item) | dict(status=NS(value="completed"), success=True, content_items=None))
+    )
+    state.completed = NS(
+        method="item/completed",
+        payload=NS(
+            thread_id="thread", turn_id="turn", item=NS(root=completed), completed_at_ms=1001
+        ),
     )
     types = NS(ConfigReadResponse=object, SkillsListResponse=list, SkillsConfigWriteResponse=NS)
     state.writes = []
