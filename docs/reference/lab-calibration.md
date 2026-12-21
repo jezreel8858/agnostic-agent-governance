@@ -112,6 +112,19 @@ reservas equivalentes. V08 já integra regressão e agora reprova.
 Os resultados da nova reserva não orientaram o ajuste. As medições não
 permitem estimar a precisão humana ou comercial. O juiz permanece desligado.
 
+### Revisões das medições
+
+| Matriz | Commit do wheel medido | Commit com a documentação e os mesmos fontes do pacote |
+| --- | --- | --- |
+| v1 após ajustes | `9e8506100a38baa8e6b37423d2c54136c1d3b87a` | `51746c3ca20ff50e51ce83b21ef2f538cdaa37d7` |
+| v2 | `a6a3c1dc15153103012c5cf74e1271d1b26724f0` | `31e81075e15dffe9ce06be8b38df0a7094750d0f` |
+
+A correção de alcance temporal e de estado do cache é posterior a essas
+medições. Para reproduzi-las, use os commits indicados. A versão da política
+continua em 2. O SHA e o digest do artefato distinguem a revisão do código.
+Os [novos controles dirigidos](../../tests/unit/test_lab_semantics.py)
+ficam fora da amostra e não reclassificam relatórios anteriores.
+
 ## Protocolo humano independente
 
 Antes de abrir a reserva, fixe a versão do pacote, o protocolo e os limites

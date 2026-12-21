@@ -704,9 +704,13 @@ também adulteram versão, veredito, motivo, recebimento, ordem, escopo e sessã
 As provas adicionais exercitam T50, discordância privada no segundo turno
 sem substituir a conclusão automática, importação parcial e interrupção
 com leitor ativo. O [teste do console](../../tests/integration/test_lab_review.py)
-usa o caminho nativo com teclado e tela simulados no Windows. Em Linux,
-cria um pseudoterminal de controle para o subprocesso instalado, envia
-Ctrl+C após a primeira decisão e confere restauração e saída pública.
+usa o caminho nativo com teclado e tela simulados no Windows. Em POSIX,
+o filho adquire o pseudoterminal de controle e lê os atributos de stdin
+antes e depois de `main`, com a sessão ainda ativa. A consulta no pai após
+a saída do filho [falhou no macOS](https://github.com/jezreel8858/agnostic-agent-governance/actions/runs/50919006641/job/157182703020#step:12:1)
+com `ENOTTY`. O pai envia Ctrl+C após a primeira decisão, exige saída 130
+e reimporta o JSON parcial. Outra execução suprime a restauração apenas
+no filho de teste e exige saída 86, sem texto auxiliar em stdout.
 A execução em uma plataforma não atesta a outra. Verifique o job de Lab
 instalado do SHA sob revisão.
 
@@ -717,8 +721,12 @@ Para repetir a seleção dirigida com o wheel instalado, defina
 python -I -B -m pytest -q tests/unit/test_lab_semantics.py tests/unit/test_lab_dimensions.py tests/unit/test_lab_calibration.py tests/integration/test_lab_review.py -k "test_r1_ or test_r2_ or test_r3_"
 ```
 
-A seleção atual inclui contraprovas além das 44 iniciais. A
-[divisão v2 e as medições das duas reservas](lab-calibration.md)
+Para conferir a origem do cache e os limites do recibo, execute também
+`test_cache_scope` e `test_cache_final_scope` nos mesmos módulos de semântica
+e integração. Esses controles dirigidos da família já exposta usam
+`inventory.auto` e `inventory.force`. No par H02 o comentário intermediário
+contradiz a ressalva da resposta final. Só a resposta selecionada decide
+a semântica. A [divisão v2 e as medições das duas reservas](lab-calibration.md)
 preservam a origem da evidência. R5 permanece inalterada e a revisão
 não inicia R6.
 

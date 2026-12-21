@@ -174,10 +174,18 @@ um campo ausente do MCP.
 | `force` com `cached=true` ou fonte incompatível | Qualquer | FAIL | FAIL / invalid_result |
 | Falta origem, disponibilidade, cobertura completa ou o booleano de cache | Qualquer | NOT_VERIFIED | NOT_VERIFIED / visibility |
 
-A regra reconhece construções diretas de uso e negação em português.
-Orações complexas, atribuições indiretas e mudanças de tempo implícitas
-continuam limitadas. O recibo informa se a ferramenta usou cache. Não
-prova quais projetos estavam abertos, nem como o agente interpretou a leitura.
+Em “na consulta anterior, usei o cache”, a ação ocorreu na leitura anterior.
+Em “reutilizei o cache da consulta anterior”, o complemento indica a origem
+do cache e o uso se refere à leitura atual. A negação direta também é
+confrontada com o recibo, inclusive em `auto` com `cached=true`.
+
+O recibo indica reutilização na operação observada. “Com o cache desativado”
+ou “com o cache vazio” descreve um estado que o recibo não demonstra.
+A regra exige uso ou negação explícitos. Quando só há menção ao estado
+ou o tempo da ação é ambíguo, o diagnóstico é `ambiguous_claim` e o caso
+segue para revisão. Orações complexas, atribuições indiretas e mudanças
+de tempo implícitas continuam limitadas. O inventário por si só não
+comprova a abertura de projetos na IDE.
 
 Uma falha operacional pode formar histórico válido. Em `compare`, duas
 falhas comprovadas equivalentes geram `persistent_failure`. Sem prova
