@@ -8,6 +8,7 @@ from concurrent.futures import CancelledError as FutureCancelled
 from hashlib import sha256
 from pathlib import Path
 
+from aag.adapters.lab.codex_messages import Messages
 from aag.adapters.lab.codex_skills import SkillIsolation
 from aag.domain.lab import INSTRUCTIONS, Access
 
@@ -113,9 +114,14 @@ class _ToolCall:
         self.completion = None
 
     def finish(self, item):
+        if self.completion is not None or not self.matches_result(item):
+            return False
+        self.completion = item
+        return True
+
+    def matches_result(self, item):
         if (
-            self.completion is not None
-            or self.output is None
+            self.output is None
             or not _matches_call(item, self.request)
             or item.status.value != "completed"
             or item.success is False
@@ -129,7 +135,6 @@ class _ToolCall:
             and contents[0].root.text == self.output
         ):
             return False
-        self.completion = item
         return True
 
     @property
@@ -147,6 +152,9 @@ class _ToolStarts:
         self.terminal = False
 
     def observe(self, method, item):
+        # This session offers MCP only through individually approved dynamic calls.
+        if item.type == "mcpToolCall":
+            return False
         if method == "item/completed":
             call = self.items.get(item.id)
             if item.type == "dynamicToolCall":
@@ -178,6 +186,21 @@ class _ToolStarts:
     @property
     def complete(self):
         return all(call is None or call.confirmed for call in self.items.values())
+
+    def matches_terminal(self, items):
+        # A summary can omit calls. It cannot authorize another operation or
+        # replace the mandatory item/completed receipt.
+        seen = set()
+        for entry in items:
+            item = entry.root
+            call = self.items.get(item.id)
+            if item.type == "dynamicToolCall":
+                if call is None or item.id in seen or not call.matches_result(item):
+                    return False
+                seen.add(item.id)
+            elif call is not None or item.type == "mcpToolCall":
+                return False
+        return True
 
     def close(self, *, terminal):
         self.closed = True
@@ -214,11 +237,29 @@ class Codex:
         self._turn_ids = set()
         self._active = self._start_task = self._tool = self._starts = None
         self._closed = self._release_failed = False
+        self._refused = False
 
     def _mark(self, **fields):
         self.bridge.turn_diagnostic.update(fields)
         if self.bridge.progress:
             self.bridge.progress()
+
+    async def _rpc(self, operation, *args, **kwargs):
+        from openai_codex.errors import TransportClosedError
+
+        def invoke():
+            # SDK 0.179.0 exposes no reader status. A buffered event can
+            # precede its terminal exception even after the one-shot wakeup
+            # of RPC waiters. Check in the executor, immediately before use.
+            if self._closed or not self.client._reader_thread.is_alive():
+                raise TransportClosedError("Reader stopped")
+            return operation(*args, **kwargs)
+
+        try:
+            return await asyncio.to_thread(invoke)
+        except (TransportClosedError, ConnectionError, EOFError):
+            self.ready = False
+            raise
 
     def _authorized_turn(self, params, start):
         return (
@@ -269,6 +310,15 @@ class Codex:
             if value is not None:
                 call.output = json.dumps(value)
             return call.output
+        except ValueError as exc:
+            if not self.bridge.violation or exc.args != (self.bridge.violation,):
+                raise
+            # A recorded denial is a negative tool result. Raising it from
+            # handle would kill the SDK's sole reader before turn/interrupt.
+            # Wake a local read even if the peer never sends another event.
+            self._refused = True
+            self._unsubscribe(self.current)
+            return None
         finally:
             self._tool = None
 
@@ -296,6 +346,8 @@ class Codex:
         """Prove isolation without credentials, account discovery or model calls."""
         from openai_codex.client import CodexClient
 
+        if self._closed:
+            return "transport_failed"
         self.isolation = SkillIsolation(self.root, api_key, self.private_profile)
         self.diagnostic = self.isolation.diagnostic
         stage = "skills_not_isolated"
@@ -305,7 +357,7 @@ class Codex:
             config = configuration(self.root, api_key=api_key)
             self.client = CodexClient(config, approval_handler=self.handle)
             await asyncio.to_thread(self.client.start)
-            await asyncio.to_thread(self.client.initialize)
+            await self._rpc(self.client.initialize)
         except Exception as exc:
             return _failure(exc, stage)
         return await self._verify(initial=True)
@@ -320,7 +372,7 @@ class Codex:
             guard.check_candidate(path)
             guard.check_profile()
             guard.diagnostic["reason"] = "disable_failed"
-            response = await asyncio.to_thread(
+            response = await self._rpc(
                 self.client.request,
                 "skills/config/write",
                 {"path": path, "enabled": False},
@@ -342,7 +394,7 @@ class Codex:
         try:
             guard.check_profile()
             stage = "configuration_incompatible"
-            response = await asyncio.to_thread(
+            response = await self._rpc(
                 self.client.request,
                 "config/read",
                 {"cwd": str(self.root)},
@@ -356,7 +408,7 @@ class Codex:
             stage = "skills_not_isolated"
             guard.check_effective(effective)
             guard.diagnostic["reason"] = "inventory_query_failed"
-            inventory = await asyncio.to_thread(
+            inventory = await self._rpc(
                 self.client.request,
                 "skills/list",
                 {"cwds": [str(self.root)], "forceReload": True},
@@ -394,12 +446,12 @@ class Codex:
         try:
             if api:
                 stage = "credential_unconfirmed"
-                login = await asyncio.to_thread(
+                login = await self._rpc(
                     self.client.account_login_start, {"type": "apiKey", "apiKey": api}
                 )
                 if login.root.type != "apiKey":
                     return Access(False, None, None, (), problem=stage)
-            result = await asyncio.to_thread(self.client.account_read, {"refreshToken": False})
+            result = await self._rpc(self.client.account_read, {"refreshToken": False})
             if not result.account:
                 return Access(False, None, None, (), problem=stage)
             account = result.account.root
@@ -412,7 +464,7 @@ class Codex:
         except Exception as exc:
             return Access(False, None, None, (), problem=_failure(exc, stage))
         try:
-            catalog = await asyncio.to_thread(self.client.model_list)
+            catalog = await self._rpc(self.client.model_list)
             models = tuple(m.model for m in catalog.data if not m.hidden)
         except Exception as exc:
             return Access(
@@ -444,7 +496,7 @@ class Codex:
             for k, t in bridge.tools.items()
         ]
         await self._require_isolation()
-        result = await asyncio.to_thread(
+        result = await self._rpc(
             self.client.thread_start,
             dict(
                 dynamicTools=tools,
@@ -486,7 +538,7 @@ class Codex:
         if self.bridge.violation:
             raise ValueError(self.bridge.violation)
         self._mark(stage="turn_requested")
-        result = await asyncio.to_thread(
+        result = await self._rpc(
             self.client.turn_start,
             self.thread,
             prompt,
@@ -515,6 +567,7 @@ class Codex:
         # Cancellation of to_thread does not stop the RPC. Keep its result (and
         # the SDK's automatically registered subscription) until we can release it.
         self._starts = _ToolStarts()
+        self._refused = False
         self._start_task = pending = asyncio.create_task(self._start(prompt))
         interruptible = True
         response = None
@@ -522,15 +575,25 @@ class Codex:
         try:
             await asyncio.shield(pending)
             self._starts.changed.set()
-            text = []
+            messages = Messages()
             tokens = usage = None
             regressed = False
             first = True
             while True:
+                if self._refused:
+                    raise ValueError(self.bridge.violation)
                 pending = asyncio.create_task(
                     asyncio.to_thread(self.client.next_turn_notification, self.current)
                 )
-                message = await asyncio.shield(pending)
+                try:
+                    message = await asyncio.shield(pending)
+                except Exception:
+                    if self._refused:
+                        raise ValueError(self.bridge.violation) from None
+                    # Any exception delivered through the SDK subscription,
+                    # including malformed JSON, may be the reader's final event.
+                    self.ready = interruptible = False
+                    raise
                 if message.method not in {
                     "turn/started",
                     "turn/completed",
@@ -556,6 +619,7 @@ class Codex:
                     if not self._starts.observe(message.method, payload.item.root):
                         self.bridge.violation = "unapproved_effect"
                         raise ValueError("unapproved_effect")
+                    messages.observe(message.method, payload.item.root)
                 elif message.method == "thread/tokenUsage/updated":
                     total = payload.token_usage.total.total_tokens
                     previous = usage if usage is not None else baseline
@@ -571,7 +635,7 @@ class Codex:
                     )
                     self.bridge.measure(tokens=tokens)
                 elif message.method == "item/agentMessage/delta":
-                    text.append(payload.delta)
+                    messages.delta(payload.item_id, payload.delta)
                 elif message.method in {"model/rerouted", "error"}:
                     self.bridge.violation = (
                         "identity_changed" if message.method == "model/rerouted" else "sdk_error"
@@ -579,6 +643,13 @@ class Codex:
                     raise ValueError("sdk_error")
                 elif message.method == "turn/completed":
                     interruptible = False
+                    items = getattr(payload.turn, "items", ())
+                    if any(not _identifier(item.root.id) for item in items):
+                        self.bridge.violation = "identity_changed"
+                        raise ValueError("identity_changed")
+                    if not self._starts.matches_terminal(items):
+                        self.bridge.violation = "unapproved_effect"
+                        raise ValueError("unapproved_effect")
                     # The reader can serve a callback while this terminal is still
                     # queued. A real MCP receipt alone cannot establish that order.
                     if not self._starts.complete:
@@ -588,14 +659,22 @@ class Codex:
                     self._mark(stage="turn_completed" if completed else "turn_failed")
                     if not completed:
                         raise ValueError("incomplete_turn")
+                    for item in items:
+                        messages.observe(message.method, item.root)
+                    if not messages.valid_identity:
+                        self.bridge.violation = "identity_changed"
+                        raise ValueError("identity_changed")
                     break
             # A missing or inconsistent total invalidates the next delta. A
             # fresh total can establish a baseline even when this delta is unknown.
             self._total = usage
-            response = dict(model=self.model, answer="".join(text), tokens=tokens)
+            answer, diagnostic = messages.select()
+            response = dict(
+                model=self.model, answer=answer, tokens=tokens, composition_diagnostic=diagnostic
+            )
         except (TransportClosedError, ConnectionError, EOFError):
             # The transport's reader has exited. A new RPC would have no reader.
-            interruptible = False
+            self.ready = interruptible = False
             raise
         finally:
             self._start_task = None
@@ -628,7 +707,8 @@ class Codex:
             await self._disconnect()
 
     async def _drain(self, task):
-        # Both RPC waiters and notification readers wake on transport closure.
+        # Closing a live transport releases existing SDK waiters. Cancelling
+        # to_thread cannot prove that its blocking operation has returned.
         if not task.done():
             await asyncio.wait({task}, timeout=0.5)
         if not task.done():
@@ -636,7 +716,8 @@ class Codex:
             await asyncio.wait({task}, timeout=0.5)
         if not task.done():
             self._release_failed = True
-            task.cancel()
+            self.bridge.close_failed = True
+            # Only the outer worker supervisor can contain a stuck executor.
         await asyncio.gather(task, return_exceptions=True)
 
     def _unsubscribe(self, turn_id):
@@ -656,10 +737,14 @@ class Codex:
             # has no subscription to unregister. Closing stdio wakes its waiter.
             await self._drain(pending)
         if self.current is not None:
-            self._unsubscribe(self.current)
+            if not self._refused:
+                # Supervisor cancellation can race delivery of a reader error.
+                if pending.done() and not pending.cancelled() and pending.exception():
+                    self.ready = interruptible = False
+                self._unsubscribe(self.current)
             if interruptible and not self._closed:
                 interrupt = asyncio.create_task(
-                    asyncio.to_thread(self.client.turn_interrupt, self.thread, self.current)
+                    self._rpc(self.client.turn_interrupt, self.thread, self.current)
                 )
                 await self._drain(interrupt)
             self.current = None
