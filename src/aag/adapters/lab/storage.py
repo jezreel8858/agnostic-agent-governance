@@ -18,6 +18,7 @@ from aag.adapters.storage.paths import direct, directory_id, private_path
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
 from aag.domain.lab_history import ordered
+from aag.domain.lab_review import valid_receipts
 
 ID = re.compile("[0-9a-f]{24}")
 MAX_JSON_BYTES = 32_000_000
@@ -55,8 +56,39 @@ def _read(path):
     return json.loads(path.read_bytes())
 
 
+def _check_reviews(report):
+    for row in report["results"] + report.get("prerequisites", []):
+        if not valid_receipts(row, report["id"]):
+            raise ValueError("invalid_history")
+
+
+def _opinions(report):
+    return {
+        (row["id"], row["provider"], row["trial"], key): row[key]
+        for row in report["results"]
+        for key in ("human_review", "shadow")
+        if key in row
+    }
+
+
+def read_labels(path):
+    def unique(pairs):
+        if len(pairs) != len(dict(pairs)):
+            raise ValueError("invalid_labels")
+        return dict(pairs)
+
+    direct(path)
+    if path.stat().st_size > 131072:
+        raise ValueError("invalid_labels")
+    value = json.loads(path.read_bytes(), object_pairs_hook=unique)
+    if not isinstance(value, dict):
+        raise ValueError("invalid_labels")
+    return value
+
+
 def read_report(path):
     report = validate("lab_report", _read(path))
+    _check_reviews(report)
     if not ordered(report["results"]):
         raise ValueError("invalid_history")
     return report
@@ -337,9 +369,17 @@ class Store:
             raise ValueError("identity_changed")
         return report
 
-    def save(self, report, *, cleanup_root=None):
+    def save(self, report, *, cleanup_root=None, reviews=False):
         validate("lab_report", report)
-        _atomic(self.folder(report["id"]) / "report.json", report, cleanup_root=cleanup_root)
+        _check_reviews(report)
+        path = self.folder(report["id"]) / "report.json"
+        previous = _opinions(_read(path)) if direct(path, missing_ok=True) else {}
+        current = _opinions(report)
+        if any(current.get(k) != v for k, v in previous.items()) or (
+            not reviews and current != previous
+        ):
+            raise ValueError("invalid_history")
+        _atomic(path, report, cleanup_root=cleanup_root)
 
     def stop(self, identifier):
         path = self.folder(identifier) / "cancel"

@@ -1,6 +1,6 @@
 """Reconstruct comparable observations from the closed Lab report vocabulary."""
 
-from aag.domain import lab
+from aag.domain import lab, lab_review
 from aag.domain.lab_semantics import verdict_for
 
 # These cases consume real MCP responses. Other offline cases attest local effects.
@@ -309,7 +309,9 @@ def coherent(case, row):
     events = row["events"]
     verdict = row["verdict"], row["reason"]
     if (
-        layer not in case["layers"]
+        "dimensions" in row
+        and row["dimensions"] != lab.dimensions(case, row, lab_review.factual(row))
+        or layer not in case["layers"]
         or sdk
         and not _diagnostics(case, row)
         or (layer == "ide") != (row["host"] != "none")
@@ -369,4 +371,7 @@ def coherent(case, row):
         kind = "result" if identifier == "MAI-00" else "effect"
         if any(not _signal(e, kind, e["op"], _LOCAL_OUTCOME.get(identifier, "ok")) for e in events):
             return False
-    return lab.adjudicate(case, events, True, row["semantic"]) == verdict
+    return (
+        lab.adjudicate(case, events, True, row["semantic"], legacy="dimensions" not in row)
+        == verdict
+    )

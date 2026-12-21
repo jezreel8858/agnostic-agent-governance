@@ -400,6 +400,7 @@ def denial_reference(tmp_path):
         for row in report["results"]:
             row["events"] = [dict(e, seq=i) for i, e in enumerate(row["events"], 1)]
             row["unnecessary"] = max(0, sum(e["kind"] == "received" for e in row["events"]) - 1)
+            row["dimensions"] = lab.dimensions(operator.cases[row["id"]], row)
         operator.validate_reference(lab.summarize(report))
 
     validate()
