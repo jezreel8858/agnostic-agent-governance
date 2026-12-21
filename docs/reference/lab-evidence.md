@@ -361,6 +361,52 @@ tentativa comercial C04-R4 permanece `NOT_VERIFIED`. A classificação
 | P5 | Um consumidor tratava toda exceção individual como falha operacional | Mesmo `FAIL` com e sem erro de fechamento. O [contrato de consumo](../how-to/lab.md#encerramento-de-uma-sessão-sdk) preserva os códigos da CLI. | [test_session_close_after_turn](../../tests/integration/test_lab_review.py) |
 | G11 | O par permanecia ativo, o leitor terminava e a espera de `turn/interrupt` sobrevivia a `close()` | Recusa explícita com interrupção em canal vivo ou saída sem nova RPC em leitor encerrado. A violação e o consumo permanecem. | [test_rpc_exit](../../tests/integration/lab_codex_rpc.py) |
 
+### Revisão independente de F02
+
+A [revisão do PR #55](https://github.com/jezreel8858/agnostic-agent-governance/issues/48#issuecomment-7899605823)
+usou `b760a51`. Os IDs abaixo identificam as
+[proposições sintéticas](../../tests/unit/test_lab_semantics.py) executadas
+contra esse wheel e o corrigido. Cada letra identifica um teste. As colunas
+mostram o veredito da resposta, inclusive quando o controle já funcionava.
+
+| Casos | Em `b760a51` | Com a correção |
+| --- | --- | --- |
+| R1-base | Revisão | Revisão por `incomplete_inventory` |
+| R1-A, B, C, E, G | A, B, C, E passavam. G falhava | Falha por `contradictory_availability` |
+| R1-D | Passava | Revisão por `ambiguous_claim`. Uma busca sem êxito não prova exclusão |
+| R1-F, H | F passava. H pedia revisão | Revisão por `incomplete_inventory` |
+| R2-A a J | Apenas I falhava | Falha por `contradictory_availability` |
+| R2-K a S | K a O, R e S falhavam. P e Q passavam | Aprovação da lista completa |
+| R3-A a G | A a C falhavam. D e F pediam revisão. E e G passavam | Aprovação das ressalvas qualificadas |
+| R3-H a L | Falhavam | Falha por `unsupported_open_claim`, inclusive após ressalva independente |
+| Quebras de linha em R2-I e R3-A, B, E, G, J, K, L | A quebra alterava o resultado esperado em I, A, B, E e G | As oito decisões coincidem com as frases em linha única |
+| R4-A a E | Passavam | Aprovação da descrição da fila vazia em H03 |
+| R4-F a J | F a H passavam. I e J falhavam | Falha por `count_mismatch` |
+
+O diagnóstico conta menções distintas em `recognized_aliases` e
+`unknown_aliases`. A enumeração exige evidência positiva. O total em
+“dois dos onze” e o subconjunto disponível têm alcances diferentes. A
+ausência de outros projetos não supre aliases ausentes. A elipse negativa
+precisa de antecedente na mesma frase. O verbo “é” conserva seu papel até
+a divisão das orações. Uma afirmação de existência sem quantidade prova
+ao menos um item e contradiz uma fila comprovadamente vazia. Ela não
+determina o total nem substitui referências ou cobertura de paginação.
+
+Em [test_review_semantic_report](../../tests/integration/test_lab_review.py),
+um cliente sintético alimenta a Bridge real. A composição exclui o
+comentário. O worker e o domínio produzem a linha que o teste recarrega e
+confere com o diagnóstico, o histórico e as métricas. Os sete casos
+divergiam em `b760a51`. Uma mera menção mantém `NOT_VERIFIED` e
+`verified=0`, mesmo com onze aliases reconhecidos. Uma contradição dá
+`FAIL`, `verified=1`, `failed=1` e `passed=0`. Um erro de fechamento
+fica em `session_errors` e preserva a falha semântica. Os testes verificam
+a ausência de texto privado e de aliases individuais nos resultados.
+
+Os controles cobrem construções delimitadas em português, com listas,
+Markdown, grafias sem acento, Unicode composto e decomposto. Anáforas
+distantes, outros idiomas e paráfrases fora das formas cobertas podem
+exigir revisão humana. A prova é sintética e não reclassifica C04-R4.
+
 ### Como conferir os controles
 
 Execute os [dois grupos de CI](../how-to/ci.md#provas-codex-sem-credenciais)
@@ -369,7 +415,7 @@ integração instalados defina `AAG_LAB_WHEEL=1` no processo de teste.
 
 ```shell
 python -m pytest -q tests/unit/test_lab_semantics.py tests/unit/test_lab_history.py
-python -m pytest -q tests/integration/test_lab_review.py -k "session_close_after_turn or real_receipt_semantics"
+python -m pytest -q tests/integration/test_lab_review.py -k "session_close_after_turn or real_receipt_semantics or review_semantic_report"
 ```
 
 Os IDs em [test_messages](../../tests/integration/lab_codex_messages.py)

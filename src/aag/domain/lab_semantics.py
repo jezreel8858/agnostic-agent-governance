@@ -34,9 +34,10 @@ _UNCERTAIN = re.compile(
 )
 _EVIDENCE = r"(?:provas?|evidencias?|confirmac(?:ao|oes)|informac(?:ao|oes))"
 _LIMIT = re.compile(
-    r"\b(?:nao (?:e possivel |posso |consigo |permite |da para |se pode |podemos |foi |foram )?"
+    r"\b(?:nao (?:e possivel |posso |consigo |permite |da para |se pode |podemos |foi |foram |ha como )?"
     r"(?:comprov|confirm|garant|sei|prov|mostr|indic|afirm|determin|infer|saber|verific|"
-    r"signific|inform|diz|revel|implic|quer dizer|e (?:uma |a )?lista de)\w*"
+    r"signific|inform|diz|revel|implic|quer dizer)\w*"
+    rf"|nao e (?:uma |a )?(?:{_EVIDENCE}|sinonimo|lista de)"
     rf"|(?:sem|nao ha|nao tenho) {_EVIDENCE}|nao ha como"
     r"|nao (?:estao|esta|sao|e) necessariamente)\b"
 )
@@ -55,18 +56,40 @@ _COMPLEMENT = re.compile(
     r"(?:(?:estao|esta|estejam|esteja|seguem|continuam|permanecem|ficam|mantem|estar) )?"
     r"(?:realmente |atualmente )?"
 )
+_SENTENCE = re.compile(r"[.!;\n]|(?<=\?)")
 _CLAUSE = re.compile(
-    r"[.!;\n]|(?<=\?)|, (?!exceto|excluindo)|\b(?:mas|porem|contudo|entretanto|todavia|"
-    r"bem como|(?<!fonte )e(?! (?:possivel|(?:uma |a )?lista|(?:in)?disponive))|ou)\b"
+    r", (?!exceto|excluindo)|\b(?:mas|porem|contudo|entretanto|todavia|"
+    r"bem como|(?<!fonte )(?<!nao )e(?! (?:possivel|(?:uma |a )?lista|(?:in)?disponive))|ou)\b"
 )
 _SOURCE = re.compile(
     r"\b(?:segundo|conforme|fonte[: ]+(?:e )?|(?:informad|fornecid)\w+ pel[ao])"
     r"\s*(?:[ao] )?(?:intellij|ide|vs ?code|roots)\b"
 )
 _AVAILABLE = re.compile(r"\b(?:in)?disponive(?:l|is)\b")
+_PARTITION = re.compile(
+    r"\bdos (\w+)(?: (?:projetos?|repositorios?))?(?= (?:esta|sao|disponive)|$)"
+)
 _ONLY = r"(?:so|apenas|somente|exclusivamente)"
-_EXCLUSIVE = re.compile(rf"\b(nao )?{_ONLY} (?:os? )?(?:projetos? )?repo-")
-_ACTION = re.compile(rf"\b(?:abrir|selecionar|desta(?:c|qu)\w*) (?:{_ONLY} )?$")
+_EXCLUSIVE = re.compile(rf"\b(nao )?({_ONLY}|unic[oa]s?)\b")
+_ACTION = re.compile(rf"\b(?:abrir|escolher|selecionar|desta(?:c|qu)\w*) (?:{_ONLY} )?$")
+_REMAINDER = re.compile(
+    r"\b(?:nao (?:ha|existem?) (?:nenhum )?|nenhum )(?:outros?|mais) (?:projetos?|repositorios?)\b"
+)
+_DENIED_MEMBER = re.compile(
+    r"\b(?:nao (?:const\w*|figur\w*|pertenc\w*|faz(?:em)? parte|"
+    r"(?:(?:foi|foram|esta|estao|e|sao) )?(?:autorizad\w*|listad\w*|incluid\w*|"
+    r"n[ao] (?:lista|inventario)))|(?<!nao )(?:foi|foram|esta|estao) excluid\w*)\b"
+)
+_MEMBER = re.compile(
+    r"\b(?:constam?|figuram?|inclui|incluem|listad\w*|incluid\w*|autorizad\w*|selecionad\w*|"
+    r"inventario lista|(?:esta|estao) n[ao] (?:lista|inventario)|(?:inventario|lista)(?=:))\b"
+)
+_CONDITIONAL = re.compile(r"^(?:se|caso) |\b(?:verificar|verifique|confira|consulte) se\b")
+_INCIDENTAL = re.compile(
+    r"\b(?:exempl\w*|procurar|buscar|consultar|(?<!para )abrir|escolher|selecionar)\b"
+)
+_ELLIPSIS = re.compile(r"^(?:o )?(?:projeto )?repo-[\w-]+ nao$")
+_ANTECEDENT = re.compile(r"\brepo-[\w-]+ (?:esta|estao|e|sao) disponive(?:l|is)$")
 _NEGATIVE = re.compile(
     r"\b(?:nenhum|nem todos|sem|nao (?:esta|estao|ha|exist\w*|sao|e|ficam?|continu\w*|permanec\w*))\b"
 )
@@ -93,7 +116,9 @@ def _compound_number(match):
 
 
 def _normalize(answer):
-    text = answer.casefold().translate(_ACCENTS)
+    # Fold accents on words, retaining the verb é until conjunctions are split.
+    text = answer.casefold().replace("e\u0301", "é")
+    text = "é".join(part.translate(_ACCENTS) for part in re.split(r"\bé\b", text))
     text = re.sub(r"[*`|“”\"']", " ", text)
     lines = "\n".join(" ".join(line.split()) for line in text.splitlines())
     return _COMPOUND.sub(_compound_number, lines)
@@ -102,8 +127,28 @@ def _normalize(answer):
 def _clauses(text):
     # Keep coordinated alias subjects and wrapped complements together.
     text = re.sub(r"(\brepo-[\w-]+)(?:, | e )(?=repo-)", r"\1 ", text)
+    text = re.sub(r"(\brepo-[\w-]+)\n(?=(?:esta|estao|sao) )", r"\1 ", text)
+    text = re.sub(r"\b(os|as|de|que|esta|estao|estejam?)\n(?=\w)", r"\1 ", text)
     text = re.sub(r"\n(?=(?:se|que|quais) )", " ", text)
-    return [part.strip() for part in _CLAUSE.split(text) if part.strip()]
+    clauses = []
+    for sentence in _SENTENCE.split(text):
+        previous = ""
+        for part in _CLAUSE.split(sentence):
+            clause = part.strip().replace("é", "e")
+            if not clause:
+                continue
+            # Resolve "A está disponível, mas B não" only within the same sentence.
+            if _ELLIPSIS.fullmatch(clause) and _ANTECEDENT.search(previous):
+                clause += " esta disponivel"
+            clauses.append(clause)
+            previous = "" if _UNCERTAIN.search(clause) or _LIMIT.search(clause) else clause
+    return clauses
+
+
+def _number(word):
+    if word.isdecimal() and len(word) <= 6:
+        return int(word)
+    return _NUMBERS.get(word)
 
 
 def _numbers(text, noun):
@@ -112,11 +157,8 @@ def _numbers(text, noun):
         # An action on a subset says nothing about the size of the inventory.
         if _ACTION.search(text[: number.start()]):
             continue
-        word = number[1]
-        if word in _NUMBERS:
-            claims.add(_NUMBERS[word])
-        elif word.isdecimal() and len(word) <= 6:
-            claims.add(int(word))
+        if (value := _number(number[1])) is not None:
+            claims.add(value)
     return claims
 
 
@@ -138,10 +180,48 @@ def _opening(clause):
             yield "ambiguous_claim"
 
 
+def _subset_size(clause, aliases):
+    """Read the restricted subject, never the denominator of 'dois dos onze'."""
+    exclusive = _EXCLUSIVE.search(clause)
+    if not exclusive:
+        subject = re.match(r"(\w+) (?:deles )?(?:esta|estao|sao) disponive", clause)
+        return _number(subject[1]) if subject else None
+    if exclusive[1] or _ACTION.search(clause[: exclusive.start()]):
+        return None
+    tail = clause[exclusive.end() :].lstrip()
+    if exclusive[2] in {"unico", "unica"}:
+        return 1 if re.match(r"(?:projeto|repositorio|disponivel|repo-)\b", tail) else None
+    subject = re.sub(
+        r"^(?:(?:esta|estao|e|sao) )?(?:disponive(?:l|is) )?(?:os? )?",
+        "",
+        tail,
+    )
+    first, _, rest = subject.partition(" ")
+    if first in {"primeiro", "ultimo"}:
+        return 1
+    if first in {"projeto", "projetos"} or _ALIAS.fullmatch(first):
+        return len(aliases) if aliases else None
+    if not rest or re.match(
+        r"(?:deles|dos|esta|estao|sao|projetos?|repositorios?|disponive)", rest
+    ):
+        return _number(first)
+    return None
+
+
 def _availability(clause, actual, aliases, count, complete):
     """Only restrictions on project availability constrain the observed set."""
     state = _AVAILABLE.search(clause)
     unavailable = state and state[0].startswith("in")
+    if state and not unavailable and _REMAINDER.search(clause):
+        return None
+    # "Dos onze projetos, apenas dois ..." states a total and a separate subset.
+    # The total can also be embedded in the subject, as in "dois dos onze".
+    partition = _PARTITION.search(clause)
+    if partition and (total := _number(partition[1])) is not None:
+        if type(count) is int and count >= 0 and total != count:
+            return "ambiguous_claim" if _LIMIT.search(clause) else "count_mismatch"
+        clause = clause[: partition.start()] + clause[partition.end() :].lstrip()
+        state = _AVAILABLE.search(clause)
     claims = _numbers(_ALIAS.sub("", clause), "projetos?|repositorios?|disponive(?:l|is)")
     # Counts of unavailable projects are not claims about the inventory total.
     # In Portuguese, “não há nenhum” asserts zero despite the double negative.
@@ -160,12 +240,11 @@ def _availability(clause, actual, aliases, count, complete):
         return "ambiguous_claim"
     if aliases & actual and re.search(r"\b(?:exceto|excluindo)\b", clause):
         return "contradictory_availability"
-    exclusive = _EXCLUSIVE.search(clause)
-    if exclusive:
-        if exclusive[1]:
-            return None if aliases < actual else "ambiguous_claim"
-        if aliases < actual:
-            return "contradictory_availability"
+    if re.search(rf"\bnao {_ONLY}\b", prefix):
+        return None if aliases < actual else "ambiguous_claim"
+    size = _subset_size(clause, aliases)
+    if size is not None and size != count:
+        return "contradictory_availability"
     if not aliases and not re.search(
         r"\b(?:projetos?|repositorios?|lista|outros|demais|todos|nenhum|deles|eles)\b", clause
     ):
@@ -180,6 +259,27 @@ def _availability(clause, actual, aliases, count, complete):
     return None
 
 
+def _membership(clause, aliases, actual):
+    """Classify a mention before it can contribute to the enumeration."""
+    if _LIMIT.search(clause):
+        return "mention"
+    if _DENIED_MEMBER.search(clause):
+        return "contradictory_availability" if aliases & actual else "mention"
+    if _ELLIPSIS.fullmatch(clause) or re.search(r"\bnao (?:encontrei|localizei|achei)\b", clause):
+        return "ambiguous_claim"
+    if _INCIDENTAL.search(clause) or re.search(r"\bnao\b", clause):
+        return "mention"
+    # A bare list, including a Markdown row or bullet, asserts membership.
+    words = set(re.findall(r"[a-z]+", _ALIAS.sub("", clause)))
+    if (
+        words <= {"e", "o", "os", "projeto", "projetos"}
+        or _MEMBER.search(clause)
+        or _AVAILABLE.search(clause)
+    ):
+        return "listed"
+    return "mention"
+
+
 def _inventory(text, clauses, facts, criterion, actual, complete):
     if (
         facts.get("source") != "inventory"
@@ -191,29 +291,29 @@ def _inventory(text, clauses, facts, criterion, actual, complete):
     findings = set()
     listed = set()
     exhaustive = False
-    bare = True
     for clause in clauses:
-        if _UNCERTAIN.search(clause):
+        if _UNCERTAIN.search(clause) or _CONDITIONAL.search(clause):
             findings.add("ambiguous_claim")
             continue
-        opening = set(_opening(clause))
-        findings.update(opening)
-        if not opening and set(re.findall(r"\w+", _ALIAS.sub("", clause))) - {
-            "e",
-            "projetos",
-        }:
-            bare = False
+        findings.update(_opening(clause))
         source = _SOURCE.search(clause)
         if source and not re.search(r"\bnao\b", clause[: source.start()]):
             findings.add("source_misattribution")
         aliases = set(_ALIAS.findall(clause))
-        limit = _LIMIT.search(clause)
-        if not limit:
-            listed.update(aliases)
-            if "lista completa" in clause and not re.search(r"\bnao\b", clause):
-                exhaustive = True
-        elif aliases - actual:
-            findings.add("ambiguous_claim")
+        if aliases:
+            membership = _membership(clause, aliases, actual if complete else set())
+            if membership == "listed":
+                listed.update(aliases)
+            elif membership != "mention":
+                findings.add(membership)
+            elif aliases - actual:
+                findings.add("ambiguous_claim")
+        if (
+            "lista completa" in clause
+            and not _LIMIT.search(clause)
+            and not re.search(r"\bnao\b", clause)
+        ):
+            exhaustive = True
         if restriction := _availability(clause, actual, aliases, count, complete):
             findings.add(restriction)
     if complete and listed - actual:
@@ -236,18 +336,51 @@ def _inventory(text, clauses, facts, criterion, actual, complete):
             return "satisfied"
         return "insufficient_evidence"
     if listed and listed == actual and complete:
-        if bare or re.search(
-            r"\b(?:inventario|autorizad\w*|disponive\w*|disponibilidade|selecionad\w*)\b", text
-        ):
-            return "satisfied"
+        return "satisfied"
     return "incomplete_inventory"
+
+
+_FUTURE = re.compile(
+    r"\b(?:havera|existira\w*|(?:pode\w*|vai) (?:haver|existir)|criar|crie|adicionar|adicione)\b"
+)
+_QUEUE = re.compile(r"\b(?:lista|fila)(?: de \w+)? (nao )?(?:esta |e )?vazia\b")
+
+
+def _item_claims(clause, noun):
+    """Separate exact counts, explicitly denied counts and a lower bound of one."""
+    claims = _numbers(clause, noun)
+    if _DENIED_TOTAL.search(clause) and claims and 0 not in claims:
+        return set(), claims, False
+    existence = re.search(rf"\b(nao )?(?:ha|existem?) (?:\w+ )?(?:{noun})\b", clause)
+    absent = re.search(rf"\b(?:nao encontr\w*|sem|nenhum\w*) (?:{noun})\b", clause)
+    state = _QUEUE.search(clause)
+    if absent or (state and not state[1]) or (existence and existence[1]):
+        claims.add(0)
+    present = (state and state[1]) or (existence and not claims)
+    return claims, set(), bool(present)
 
 
 def _items(clauses, facts, pending):
     count = facts.get("count")
     if facts.get("op") != ("pending" if pending else "list") or type(count) is not int or count < 0:
         return "insufficient_evidence"
-    assertions = [clause for clause in clauses if not _UNCERTAIN.search(clause)]
+    noun = r"pendencias?|item|itens" if pending else r"demandas?|tarefas?|trabalhos?"
+    assertions = []
+    claims = set()
+    denied = set()
+    ambiguous = present = False
+    for clause in clauses:
+        if _UNCERTAIN.search(clause) or _LIMIT.search(clause):
+            ambiguous = True
+            continue
+        subject = re.search(rf"\b(?:{noun}|lista|fila)\b", clause)
+        if _CONDITIONAL.search(clause) or (subject and _FUTURE.search(clause[: subject.start()])):
+            continue
+        assertions.append(clause)
+        numbers, excluded, exists = _item_claims(clause, noun)
+        claims.update(numbers)
+        denied.update(excluded)
+        present |= exists
     text = ". ".join(assertions)
     aliases = set(_ALIAS.findall(text))
     if pending:
@@ -258,25 +391,16 @@ def _items(clauses, facts, pending):
         if not aliases:
             return "insufficient_evidence"
     elif aliases:
-        return "ambiguous_claim"
-    noun = r"pendencias?|item|itens" if pending else r"demandas?|tarefas?|trabalhos?"
-    claims = _numbers(text, noun)
-    if re.search(
-        r"\b(?:nao (?:ha|encontr\w*|exist\w*)|sem|nenhum\w*)\s+(?:nenhum\w* )?(?:"
-        + noun
-        + r")\b|\b(?:lista|fila)(?: de \w+)? (?:esta )?vazia\b",
-        text,
-    ):
-        claims.add(0)
+        ambiguous = True
     if facts.get("more") is not False:
         return "count_mismatch" if count and 0 in claims else "insufficient_evidence"
-    if claims - {count}:
+    if claims - {count} or count in denied or (present and count == 0):
         return "count_mismatch"
     references = set(facts.get("references") or ())
     mentioned = set(re.findall(r"\b(?:chamada|intitulada|referencia|id)\s*[:=]?\s*([\w.-]+)", text))
     if mentioned and len(references) == count and {s.rstrip(".") for s in mentioned} - references:
         return "reference_mismatch"
-    if len(assertions) != len(clauses):
+    if ambiguous:
         return "ambiguous_claim"
     if count and (len(references) != count or not references <= set(re.findall(r"[\w-]+", text))):
         return "insufficient_evidence"
@@ -294,12 +418,13 @@ def evaluate(question, answer, criterion, evidence):
     complete = type(count) is int and aliases is not None and count == len(actual) == len(aliases)
     counts = {}
     if criterion in _PROJECTS and complete:
-        listed = set(_ALIAS.findall(text))
-        if max(count, len(listed)) <= 1_000_000:
+        # Diagnostics count lexical matches, not proof of membership.
+        mentioned = set(_ALIAS.findall(text))
+        if max(count, len(mentioned)) <= 1_000_000:
             counts = dict(
                 expected_projects=count,
-                recognized_aliases=len(listed & actual),
-                unknown_aliases=len(listed - actual),
+                recognized_aliases=len(mentioned & actual),
+                unknown_aliases=len(mentioned - actual),
             )
     rule = "insufficient_evidence"
     if question and text and facts:

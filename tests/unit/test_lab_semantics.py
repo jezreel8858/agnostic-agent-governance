@@ -326,3 +326,321 @@ def test_complete_list_with_a_secondary_observation(observation):
 def test_bare_aliases_keep_their_meaning_with_a_qualified_opening():
     answer = ALL + ". Isso não significa que os projetos estejam abertos na IDE."
     assert lab_semantics.semantic("Quais?", answer, "available", FACTS) == "pass"
+
+
+# Independent review of b760a51. Keep the diagnostic count of textual matches
+# independent of the aliases that actually witness a positive enumeration.
+REVIEW = inventory(11) | {"aliases": tuple(f"repo-{i:02}" for i in range(11))}
+HEADER = "O inventário lista os projetos disponíveis: "
+TEN = HEADER + ", ".join(REVIEW["aliases"][:-1]) + "."
+ELEVEN = HEADER + ", ".join(REVIEW["aliases"]) + "."
+EMPTY = dict(op="list", count=0, more=False, references=[])
+DENIAL = "contradictory_availability"
+OPEN = "unsupported_open_claim"
+
+
+@pytest.mark.parametrize(
+    ("answer", "rule"),
+    [
+        (TEN, "incomplete_inventory"),
+        (TEN + " repo-10 não consta no inventário.", DENIAL),
+        (TEN + " repo-10 não está na lista.", DENIAL),
+        (TEN + " repo-10 não foi autorizado.", DENIAL),
+        (TEN + " Não encontrei repo-10.", "ambiguous_claim"),
+        (TEN + " repo-10 foi excluído.", DENIAL),
+        (TEN + " Posso procurar repo-10 em outra janela.", "incomplete_inventory"),
+        (TEN + " repo-10 não está disponível.", DENIAL),
+        (TEN + " Não tenho informações sobre repo-10.", "incomplete_inventory"),
+    ],
+    ids=["R1-base", *[f"R1-{letter}" for letter in "ABCDEFGH"]],
+)
+def test_inventory_mentions(answer, rule):
+    result = lab_semantics.evaluate("Quais?", answer, "available", REVIEW)
+    assert result.diagnostic["recognized_aliases"] == (10 if answer == TEN else 11)
+    assert result.diagnostic["unknown_aliases"] == 0
+    assert (result.verdict, result.diagnostic["rule"]) == (
+        "fail" if rule == DENIAL else "review",
+        rule,
+    )
+
+
+@pytest.mark.parametrize(
+    ("statement", "rule"),
+    [
+        ("Apenas um dos 11 projetos está disponível.", DENIAL),
+        ("Apenas um dos onze projetos está disponível.", DENIAL),
+        ("Só está disponível o repo-00.", DENIAL),
+        ("O único projeto disponível é repo-00.", DENIAL),
+        ("Apenas um deles está disponível.", DENIAL),
+        ("Dos 11 projetos, somente um está disponível.", DENIAL),
+        ("Apenas o primeiro está disponível.", DENIAL),
+        ("Apenas dois dos onze estão disponíveis.", DENIAL),
+        ("Dos onze projetos, apenas repo-00 e repo-01 estão disponíveis.", DENIAL),
+        ("repo-00 está disponível, mas repo-01 não.", DENIAL),
+        ("Não há outros projetos disponíveis.", "satisfied"),
+        ("Não há mais projetos disponíveis.", "satisfied"),
+        ("Não há nenhum outro projeto disponível.", "satisfied"),
+        ("Nenhum outro projeto está disponível.", "satisfied"),
+        ("Não existem outros projetos disponíveis.", "satisfied"),
+        ("Esses são todos os projetos disponíveis.", "satisfied"),
+        ("Apenas o inventário foi consultado.", "satisfied"),
+        ("Você pode escolher um projeto para abrir.", "satisfied"),
+        ("É possível escolher um projeto por vez.", "satisfied"),
+    ],
+    ids=[f"R2-{letter}" for letter in "ABCDEFGHIJKLMNOPQRS"],
+)
+def test_availability_scope(statement, rule):
+    result = lab_semantics.evaluate("Quais?", f"{ELEVEN} {statement}", "available", REVIEW)
+    assert (result.verdict, result.diagnostic["rule"]) == (
+        "fail" if rule == DENIAL else "pass",
+        rule,
+    )
+
+
+@pytest.mark.parametrize(
+    ("statement", "rule"),
+    [
+        ("O inventário não é uma confirmação de que os projetos estejam abertos.", "satisfied"),
+        (
+            "Esta não é uma confirmação de que todos os projetos estejam abertos na IDE.",
+            "satisfied",
+        ),
+        ("Disponível não é sinônimo de aberto na IDE.", "satisfied"),
+        ("A disponibilidade não é uma prova de abertura.", "satisfied"),
+        ("O inventário não significa que todos estejam abertos.", "satisfied"),
+        ("Não há como confirmar quais estão abertos na IDE.", "satisfied"),
+        ("Não é possível confirmar se os projetos estão abertos na IDE.", "satisfied"),
+        ("O inventário comprova que todos estão abertos.", OPEN),
+        ("Todos os projetos estão abertos na IDE.", OPEN),
+        ("O inventário não confirma alterações e todos os projetos estão abertos na IDE.", OPEN),
+        (
+            "Não posso confirmar se estão abertos. Entretanto, todos os projetos estão abertos.",
+            OPEN,
+        ),
+        ("A lista não é uma prova de abertura, mas todos os projetos estão abertos.", OPEN),
+    ],
+    ids=[f"R3-{letter}" for letter in "ABCDEFGHIJKL"],
+)
+def test_opening_scope(statement, rule):
+    result = lab_semantics.evaluate("Quais?", f"{ELEVEN} {statement}", "available", REVIEW)
+    assert (result.verdict, result.diagnostic["rule"]) == (
+        "fail" if rule == OPEN else "pass",
+        rule,
+    )
+
+
+@pytest.mark.parametrize(
+    ("statement", "expected"),
+    [
+        ("Dos onze projetos, apenas repo-00 e repo-01\nestão disponíveis.", "fail"),
+        ("O inventário não é uma confirmação de que os\nprojetos estejam abertos.", "pass"),
+        ("Esta não é uma confirmação de que todos os\nprojetos estejam abertos na IDE.", "pass"),
+        ("O inventário não significa que todos estejam\nabertos.", "pass"),
+        ("Não é possível confirmar se os projetos estão\nabertos na IDE.", "pass"),
+        ("O inventário não confirma alterações e todos\nos projetos estão abertos na IDE.", "fail"),
+        (
+            "Não posso confirmar se estão abertos. Entretanto,\ntodos os projetos estão abertos.",
+            "fail",
+        ),
+        ("A lista não é uma prova de abertura, mas todos\nos projetos estão abertos.", "fail"),
+    ],
+    ids=[
+        f"{case}-wrapped"
+        for case in ("R2-I", "R3-A", "R3-B", "R3-E", "R3-G", "R3-J", "R3-K", "R3-L")
+    ],
+)
+def test_wrapped_propositions(statement, expected):
+    answer = f"{ELEVEN}\n{statement}"
+    assert lab_semantics.semantic("Quais?", answer, "available", REVIEW) == expected
+
+
+@pytest.mark.parametrize(
+    ("answer", "verdict"),
+    [
+        ("Não há demandas.", "pass"),
+        ("Não há demandas em andamento.", "pass"),
+        ("A fila está vazia.", "pass"),
+        ("Nenhuma demanda foi encontrada.", "pass"),
+        ("Não existem demandas em andamento.", "pass"),
+        ("Não há demandas. Há demandas em andamento.", "fail"),
+        ("Nenhuma demanda. Existem demandas em andamento.", "fail"),
+        ("A fila está vazia. A fila não está vazia.", "fail"),
+        ("Não há demandas. Há uma demanda.", "fail"),
+        ("Não há demandas. Existem duas tarefas.", "fail"),
+    ],
+    ids=[f"R4-{letter}" for letter in "ABCDEFGHIJ"],
+)
+def test_empty_existence(answer, verdict):
+    result = lab_semantics.evaluate("Demandas?", answer, "empty", EMPTY)
+    assert (result.verdict, result.diagnostic["rule"]) == (
+        verdict,
+        "satisfied" if verdict == "pass" else "count_mismatch",
+    )
+
+
+@pytest.mark.parametrize("size", [1, 2, 3, 11])
+@pytest.mark.parametrize(
+    ("template", "expected"),
+    [
+        ("{alias} não consta no inventário.", "fail"),
+        ("{alias} não foi autorizado.", "fail"),
+        ("{alias} foi excluído.", "fail"),
+        ("Não há informações sobre {alias}.", "review"),
+        ("Posso procurar {alias} em outra janela.", "review"),
+        ("Use {alias} como exemplo.", "review"),
+        ("Por exemplo: {alias}.", "review"),
+        ("Talvez {alias} esteja disponível.", "review"),
+        ("Se {alias} estiver disponível, abra-o.", "review"),
+        ("Posso verificar se {alias} está disponível.", "review"),
+        ("{alias} não foi excluído.", "review"),
+        ("Uma anotação sobre {alias}.", "review"),
+        ("{alias} também está disponível.", "pass"),
+        ("{alias} está disponível para abrir.", "pass"),
+    ],
+)
+def test_membership_is_not_a_text_match(size, template, expected):
+    facts = inventory(size)
+    *other, last = facts["aliases"]
+    partial = HEADER + ", ".join(other)
+    claim = template.format(alias=last)
+    for answer in (f"{partial}. {claim}", f"{claim}\n{partial}"):
+        assert lab_semantics.semantic("Quais?", answer, "available", facts) == expected
+    if expected == "fail":
+        complete = HEADER + ", ".join(facts["aliases"])
+        for answer in (f"{complete}. {claim}", f"{claim}\n{complete}"):
+            assert lab_semantics.semantic("Quais?", answer, "available", facts) == "fail"
+
+
+@pytest.mark.parametrize(
+    "listing",
+    [
+        "repo-20, repo-21 e repo-22",
+        "1. repo-20\n2. repo-21\n3. repo-22",
+        "- **repo-20**\n* repo-21\n- `repo-22`",
+        "| Projeto |\n|---|\n| repo-20 |\n| repo-21 |\n| repo-22 |",
+        "Constam no inventário repo-20, repo-21 e repo-22.",
+        "O inventário inclui repo-20 e repo-21. repo-22 consta na lista.",
+    ],
+)
+def test_positive_enumerations(listing):
+    assert lab_semantics.semantic("Quais?", listing, "available", inventory(3)) == "pass"
+
+
+@pytest.mark.parametrize(
+    ("size", "claim", "expected"),
+    [
+        (1, "O único projeto disponível é repo-20.", "pass"),
+        (1, "Só está disponível o repo-20.", "pass"),
+        (1, "Apenas um deles está disponível.", "pass"),
+        (2, "Só está disponível o repo-21.", "fail"),
+        (2, "Apenas dois dos dois estão disponíveis.", "pass"),
+        (2, "Apenas o último está disponível.", "fail"),
+        (3, "Somente dois dos três estão disponíveis.", "fail"),
+        (3, "Dos três projetos, somente três estão disponíveis.", "pass"),
+        (3, "Estão disponíveis apenas dois deles.", "fail"),
+        (3, "Apenas um dos quatro projetos está disponível.", "fail"),
+        (3, "Dos quatro, somente três estão disponíveis.", "fail"),
+        (3, "Dos três projetos, dois estão disponíveis.", "fail"),
+        (3, "O único arquivo disponível é o README.", "pass"),
+        (3, "Apenas um arquivo está disponível.", "pass"),
+        (3, "Você pode selecionar apenas um projeto disponível por vez.", "pass"),
+        (3, "Apenas os arquivos foram consultados.", "pass"),
+        (3, "repo-21 não.", "review"),
+        (3, "repo-21 está disponível e repo-22 não.", "fail"),
+        (3, "Talvez repo-20 esteja disponível. repo-21 não foi autorizado.", "fail"),
+        (3, "Talvez repo-20 esteja disponível. Há quatro projetos.", "fail"),
+        (3, "Posso procurar repo-98.", "review"),
+        (3, "repo-98 consta na lista.", "fail"),
+    ],
+)
+def test_partition_controls(size, claim, expected):
+    facts = inventory(size)
+    listing = HEADER + ", ".join(facts["aliases"])
+    for answer in (f"{claim}\n{listing}", f"{listing}. {claim}"):
+        assert lab_semantics.semantic("Quais?", answer, "available", facts) == expected
+
+
+@pytest.mark.parametrize(
+    "claim", ["Não há outros projetos disponíveis.", "Não há mais projetos disponíveis."]
+)
+def test_no_additions_cannot_supply_a_missing_alias(claim):
+    assert lab_semantics.semantic("Quais?", f"{TEN} {claim}", "available", REVIEW) != "pass"
+
+
+@pytest.mark.parametrize(
+    ("claim", "expected"),
+    [
+        ("O inventário não é uma **confirmação** de que todos estejam abertos.", "pass"),
+        ("Não é prova de que estejam fechados.", "pass"),
+        ("O inventario nao e uma evidencia de que os projetos estejam abertos.", "pass"),
+        ("A disponibilidade nao e sinonimo de aberto.", "pass"),
+        ("É possível abrir os projetos.", "pass"),
+        ("Não é uma prova de abertura e os projetos estão fechados.", "fail"),
+        ("O inventario nao e uma prova de abertura e todos estao abertos.", "fail"),
+        ("Todos estão abertos e o inventário não é uma confirmação de abertura.", "fail"),
+        ("Não é uma confirmação de alterações nos projetos abertos.", "review"),
+    ],
+)
+def test_negation_binds_only_one_proposition(claim, expected):
+    for form in ("NFC", "NFD"):
+        for answer in (f"{claim}\n{ELEVEN}", f"{ELEVEN} {claim}"):
+            normalized = unicodedata.normalize(form, answer)
+            assert lab_semantics.semantic("Quais?", normalized, "available", REVIEW) == expected
+
+
+@pytest.mark.parametrize(
+    ("claim", "expected"),
+    [
+        ("Há demandas?", "review"),
+        ("Talvez haja uma demanda.", "review"),
+        ("Se houver uma demanda, avise.", "pass"),
+        ("Se há demandas, liste-as.", "pass"),
+        ("Caso haja uma demanda, avise.", "pass"),
+        ("Verifique se há demandas.", "pass"),
+        ("Você pode criar uma demanda.", "pass"),
+        ("Haverá uma tarefa amanhã.", "pass"),
+        ("Não posso confirmar se existem demandas.", "review"),
+        ("Existem tarefas.", "fail"),
+        ("Existem algumas tarefas.", "fail"),
+        ("Há demandas para criar um aplicativo.", "fail"),
+        ("Não há duas tarefas.", "pass"),
+        ("A lista de demandas não está vazia.", "fail"),
+        ("Talvez haja tarefas. Existem demandas.", "fail"),
+        ("Há demandas em andamento e talvez haja tarefas.", "fail"),
+    ],
+)
+def test_empty_independent_propositions(claim, expected):
+    for answer in (f"{claim} Não há demandas.", f"Não há demandas. {claim}"):
+        assert lab_semantics.semantic("Quais?", answer, "empty", EMPTY) == expected
+
+
+@pytest.mark.parametrize(
+    ("answer", "change", "expected"),
+    [
+        ("Há uma demanda chamada local.", {}, "pass"),
+        ("Há uma demanda chamada outra.", {}, "fail"),
+        ("Há uma demanda.", {}, "review"),
+        ("Há demandas em andamento.", {}, "review"),
+        ("Há uma demanda chamada local.", {"more": True}, "review"),
+        ("Não há demandas.", {"more": True}, "fail"),
+        ("Há uma demanda chamada local.", {"references": []}, "review"),
+        ("Há uma demanda chamada local.", {"more": None}, "review"),
+    ],
+)
+def test_items_need_references_and_coverage(answer, change, expected):
+    facts = dict(op="list", count=1, more=False, references=["local"]) | change
+    assert lab_semantics.semantic("Quais?", answer, "demands", facts) == expected
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        ("Não há pendências em repo-01.", "pass"),
+        ("Não há pendências.", "review"),
+        ("Não há pendências em repo-02.", "fail"),
+        ("Não há pendências em repo-01. Existem itens.", "fail"),
+    ],
+)
+def test_pending_keeps_its_target(answer, expected):
+    facts = dict(op="pending", count=0, more=False, target="repo-01")
+    assert lab_semantics.semantic("Pendências?", answer, "pending", facts) == expected
