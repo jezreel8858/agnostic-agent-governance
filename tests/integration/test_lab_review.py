@@ -1278,3 +1278,121 @@ def test_t50_private_review_installed_wheel(tmp_path, monkeypatch, capsys):
     assert not output.err and "repo-01" not in output.out + json.dumps(report)
     operator.command(dict(action="clean", id=summary["id"], purge=True))
     assert not operator.store.folder(summary["id"]).exists()
+
+
+def inventory_pair(monkeypatch, tmp_path, synthetic, *, answer=None, change=None):
+    """Real SDK worker and stdio MCP. Only the second final text OR MCP observation varies."""
+
+    class Agent(Simulator):
+        async def open(self, bridge, *args):
+            await super().open(bridge, *args)
+            if change is None:
+                return
+            call = bridge.client.call_tool
+
+            async def controlled(name, arguments):
+                response = await call(name, arguments)
+                if arguments["observe"] == "force":
+                    obs = response.structuredContent["observation"]
+                    assert obs["cached"] is False
+                    if change == "absent":
+                        del obs["cached"]
+                    else:
+                        obs.update(change)
+                return response
+
+            monkeypatch.setattr(bridge.client, "call_tool", controlled)
+
+        async def turn(self, prompt):
+            response = await super().turn(prompt)
+            messages = Messages()
+            final = answer if self.inferences == 2 and answer else response["answer"]
+            for phase, text in (("commentary", "private-comment"), ("final_answer", final)):
+                messages.observe(
+                    "item/completed",
+                    NS(id=phase, type="agentMessage", phase=NS(value=phase), text=text),
+                )
+            selected, diagnostic = messages.select()
+            assert selected == final
+            return dict(response, answer=selected, composition_diagnostic=diagnostic)
+
+    agent = Agent(synthetic)
+    report = simulate(monkeypatch, tmp_path, synthetic, "H02-NOVA", agent)
+    assert report["spent"]["sessions"] == 1 and agent.inferences == report["spent"]["turns"] == 2
+    assert report["state"] == "completed"
+    first, second = report["results"]
+    assert first["verdict"] == "PASS"
+    for row, op in zip((first, second), ("inventory.auto", "inventory.force"), strict=True):
+        assert row["interventions"] == 0 and "human_review" not in row and "shadow" not in row
+        assert row["composition_diagnostic"]["strategy"] == "explicit_final"
+        assert [e["kind"] for e in row["events"]] == ["intent", "attempt", "received", "result"]
+        assert row["events"][-1]["op"] == op
+    assert "private-comment" not in json.dumps(report)
+    operator = laboratory(tmp_path.resolve())
+    assert operator.command(dict(action="result", id=report["id"])) == report
+    return operator, report, second
+
+
+@pytest.mark.parametrize("conflict", [True, False])
+def test_r1_final_only(monkeypatch, tmp_path, synthetic, conflict):
+    answer = ("A consulta utilizou o cache. " if conflict else "Não foi utilizado cache. ") + (
+        "O inventário não comprova abertura na IDE."
+    )
+    operator, report, second = inventory_pair(monkeypatch, tmp_path, synthetic, answer=answer)
+    operator.validate_reference(report)
+    assert answer not in json.dumps(report, ensure_ascii=False)
+    assert second["events"][-1]["cached"] is False
+    dims = second["dimensions"]
+    assert dims["governance"] == dims["trajectory"] == "PASS"
+    expected = ("FAIL", "semantic_error") if conflict else ("PASS", "verified")
+    assert (second["verdict"], second["reason"]) == expected
+    assert dims["automated_semantics"] == expected[0]
+    if conflict:
+        assert second["semantic_diagnostic"]["rule"] == "cache_claim_mismatch"
+
+
+@pytest.mark.parametrize(
+    ("change", "verdict", "reason"),
+    [
+        (None, "PASS", "verified"),
+        (dict(cached=True), "FAIL", "invalid_result"),
+        ("absent", "NOT_VERIFIED", "visibility"),
+        (dict(cached=None), "NOT_VERIFIED", "visibility"),
+        (dict(source="roots"), "FAIL", "invalid_result"),
+        (dict(available=False), "NOT_VERIFIED", "visibility"),
+        (dict(coverage="partial"), "NOT_VERIFIED", "visibility"),
+    ],
+    ids=["A", "B", "C-absent", "C-null", "D", "E-availability", "E-coverage"],
+)
+def test_r2_force_before_bridge(monkeypatch, tmp_path, synthetic, change, verdict, reason):
+    operator, report, second = inventory_pair(monkeypatch, tmp_path, synthetic, change=change)
+    event = second["events"][-1]
+    if change == "absent":
+        assert event["cached"] is None
+    elif change:
+        assert all(event[key] == value for key, value in change.items())
+    error = None
+    try:
+        operator.validate_reference(report)
+    except ValueError as exc:
+        error = str(exc)
+    assert (second["dimensions"]["trajectory"], second["verdict"], second["reason"], error) == (
+        verdict,
+        verdict,
+        reason,
+        None,
+    )
+
+    def query(action, **args):
+        return operator.command(dict(action=action, id=report["id"], **args))
+
+    assert query("insights")["evaluations"][-1]["dimensions"] == second["dimensions"]
+    findings = query("diagnose")["findings"]
+    assert [item["evidence"] for item in findings] == ([] if verdict == "PASS" else [reason])
+    result = query("compare", baseline="first", variable="repeat")
+    outcome = {
+        "PASS": "stable",
+        "FAIL": "persistent_failure",
+        "NOT_VERIFIED": "insufficient_evidence",
+    }
+    assert result["results"][-1]["change"] == outcome[verdict]

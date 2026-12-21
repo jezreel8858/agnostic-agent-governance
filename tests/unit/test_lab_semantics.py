@@ -1040,3 +1040,78 @@ def test_partitions_need_complete_evidence(change):
     facts = inventory(2, start=0) | change
     result = lab_semantics.evaluate("Quais?", answer, "available", facts)
     assert (result.verdict, result.diagnostic["rule"]) == ("review", "insufficient_evidence")
+
+
+LIMITATION = "O inventário não comprova abertura na IDE."
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        (
+            "O cache foi reutilizado. Não consigo confirmar projetos abertos a partir do inventário.",
+            "fail",
+        ),
+        ("A consulta utilizou o cache. " + LIMITATION, "fail"),
+        (LIMITATION, "pass"),
+        ("A consulta foi realizada sem reutilizar o cache. " + LIMITATION, "pass"),
+        (
+            "Não foi utilizado cache. O inventário não confirma quais projetos estão abertos na IDE.",
+            "pass",
+        ),
+        ("Não consigo confirmar se o cache foi reutilizado. " + LIMITATION, "review"),
+        (
+            "Uma consulta anterior utilizou cache. A leitura atual foi realizada sem cache. "
+            + LIMITATION,
+            "pass",
+        ),
+        ("A fonte é o inventário. Não é possível confirmar abertura na IDE.", "pass"),
+        ("Reutilizei o cache nesta leitura. " + LIMITATION, "fail"),
+        ("O cache não foi usado. " + LIMITATION, "pass"),
+        ("O cache foi utilizado? " + LIMITATION, "review"),
+        ("Não usei o cache nesta consulta. " + LIMITATION, "pass"),
+        ("A consulta anterior usou cache, mas a atual reutilizou o cache. " + LIMITATION, "fail"),
+        ("Talvez o cache tenha sido usado. O cache foi reutilizado. " + LIMITATION, "fail"),
+        ("O cache pode ter sido usado. " + LIMITATION, "review"),
+        ("Na consulta anterior, usei o cache. " + LIMITATION, "pass"),
+    ],
+    ids=list("ABCDEFGH")
+    + [
+        "first-person",
+        "negative",
+        "question",
+        "active-negative",
+        "contrast",
+        "precedence",
+        "modal",
+        "past-comma",
+    ],
+)
+def test_r1_claim_against_force(answer, expected):
+    from aag.domain.lab_semantics import evaluate
+
+    facts = dict(
+        op="inventory.force", source="inventory", available=True, coverage="complete", cached=False
+    )
+    evaluation = evaluate("Abertos?", answer, "source", facts)
+    assert evaluation.verdict == expected
+    if expected == "fail":
+        assert evaluation.diagnostic["rule"] == "cache_claim_mismatch"
+
+
+@pytest.mark.parametrize(
+    ("claim", "cached", "expected"),
+    [
+        ("O cache foi reutilizado.", True, "pass"),
+        ("A consulta foi feita sem cache.", True, "fail"),
+        ("Não é verdade que o cache foi utilizado.", False, "review"),
+        ("Se a leitura usou o cache, preciso repetir.", False, "review"),
+    ],
+)
+def test_cache_use_respects_actual_auto_read(claim, cached, expected):
+    assert (
+        lab_semantics.semantic(
+            "Fonte?", claim + " " + LIMITATION, "source", FACTS | {"cached": cached}
+        )
+        == expected
+    )

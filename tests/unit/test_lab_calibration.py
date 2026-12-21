@@ -44,9 +44,21 @@ def _judge(decision="correct", cost=23, tokens=8):
 
 def test_blind_split_by_family_before_tuning(data):
     groups = {part: select(data, part)[0] for part in ("regression", "development", "reserved")}
-    assert len(data) == 47
-    assert len(groups["regression"]) == 12
-    assert {r["family"] for r in groups["regression"]} == {"inventory-article", "pending-aside"}
+    assert len(data) == 50
+    assert len(groups["regression"]) == 15
+    assert {r["family"] for r in groups["regression"]} == {
+        "inventory-article",
+        "pending-aside",
+        "cache-omission",
+    }
+    assert {r["id"] for r in groups["regression"] if r["family"] == "cache-omission"} == {
+        "V07",
+        "V08",
+        "V09",
+    }
+    assert {r["family"] for r in groups["reserved"] if r["case"] == "H02-NOVA"} == {
+        "snapshot-delta"
+    }
     assert {r["stratum"] for r in groups["reserved"]} == STRATA
     assert {r["case"] for r in groups["reserved"]} == {
         "H02-AUTO",
@@ -71,12 +83,12 @@ def test_synthetic_baseline_is_not_a_human_reference(data):
     assert report["origin"] == "synthetic"
     assert report["human_reference"] == "NOT_VERIFIED"
     assert report["human"] is report["shadow"] is None
-    assert report["rules"]["observed"] == 12
-    assert report["rules"]["stability"]["denominator"] == 12
+    assert report["rules"]["observed"] == 15
+    assert report["rules"]["stability"]["denominator"] == 15
     assert report["rules"]["stability"]["value"] == 1
     assert report["rules"]["independent_approval_precision"]["value"] is None
     assert report["rules"]["human_agreement"]["value"] is None
-    assert report["rules"]["synthetic_approval_precision"]["denominator"] == 8
+    assert report["rules"]["synthetic_approval_precision"]["denominator"] == 9
     assert report["adoption"] == "off"
 
 
@@ -280,3 +292,118 @@ def test_shadow_rejects_untrusted_receipts_stops_on_budget_and_keeps_unknown_cos
     assert model["unavailable"]["numerator"] == 20
     with pytest.raises(ValueError):
         calibrate(data, shadow=lambda *args: dict(_judge(), answer="secret"))
+
+
+@pytest.mark.parametrize(
+    ("keys", "status", "exit_code"),
+    [
+        ("\x03", "cancelled", 130),
+        ("11\x03", "cancelled", 130),
+        ("4", "declined", 0),
+        ("31", "inconclusive", 0),
+        ("11", "completed", 0),
+        ("", "expired", 0),
+        (None, "unavailable", 0),
+    ],
+)
+def test_r3_label_cli(monkeypatch, capsys, data, keys, status, exit_code):
+    import io
+    import sys
+    from contextlib import contextmanager
+
+    from aag.adapters.lab import terminal
+    from aag.interfaces.cli import main
+
+    monkeypatch.delenv("CI", raising=False)
+    for stream in (sys.stdin, sys.stderr):
+        monkeypatch.setattr(stream, "isatty", lambda: keys is not None)
+    prompts, restored = [], []
+    typed = iter((keys or "") * 21)
+
+    @contextmanager
+    def console():
+        prompts.append(1)
+        try:
+            yield io.StringIO(), lambda: next(typed)
+        finally:
+            restored.append(1)
+
+    monkeypatch.setattr(terminal, "_console", console)
+    rc = main(["lab", "calibrate", "--label", "--review-timeout", "0" if keys == "" else "5"])
+    output = capsys.readouterr()
+    batch = json.loads(output.out)
+    assert not output.err and "repo-00" not in output.out
+    labels = batch["labels"]
+    index = int(keys == "11\x03")
+    assert labels[index]["status"] == status and restored == prompts
+    if status == "cancelled":
+        assert len(prompts) == index + 1
+        assert all(item["status"] == "unavailable" for item in labels[index + 1 :])
+        assert calibrate(data, reference=batch)["reference_count"] == index
+        if index:
+            assert labels[0]["decision"] == "correct"
+    else:
+        assert len(prompts) == (21 if keys else 0)
+        tail = "unavailable" if status == "expired" else status
+        assert all(item["status"] == tail for item in labels[1:])
+    assert rc == exit_code
+
+
+@pytest.mark.parametrize("previous", [0, 1])
+def test_r3_shadow_cli(monkeypatch, capsys, previous):
+    from aag.adapters.lab.judge import LocalJudge
+    from aag.application import service
+    from aag.interfaces.cli import main
+
+    calls = []
+
+    def transport(port, payload, seconds, cancelled):
+        calls.append(1)
+        if len(calls) > previous:
+            raise KeyboardInterrupt
+        material = json.loads(json.loads(payload)["messages"][1]["content"])
+        decision = dict(
+            version=1,
+            decision="correct",
+            reason="matches",
+            dimensions=dict.fromkeys(material["rubric"], "correct"),
+        )
+        message = dict(role="assistant", content=json.dumps(decision))
+        return json.dumps(
+            dict(
+                model="fixture",
+                usage=dict(total_tokens=7),
+                choices=[dict(message=message, finish_reason="stop")],
+            )
+        ).encode()
+
+    monkeypatch.setattr(service, "lab_judge", lambda args, stop: LocalJudge(args, stop, transport))
+    rc = main(
+        [
+            "lab",
+            "calibrate",
+            "--judge",
+            "shadow",
+            "--authorize-judge",
+            "calibration-local",
+            "--judge-url",
+            "http://127.0.0.1:8081/v1/chat/completions",
+            "--judge-model",
+            "fixture",
+            "--judge-max-calls",
+            "5",
+            "--judge-timeout",
+            "5",
+            "--judge-max-output-tokens",
+            "256",
+        ]
+    )
+    output = capsys.readouterr()
+    shadow = json.loads(output.out)["shadow"]
+    assert not output.err and "repo-00" not in output.out
+    assert shadow["calls"] == len(calls) == len(shadow["receipts"]) == previous + 1
+    assert shadow["receipts"][-1]["status"] == "cancelled"
+    assert shadow["observed"] == previous
+    if previous:
+        assert shadow["receipts"][0]["tokens"] == 7
+    assert rc == 130

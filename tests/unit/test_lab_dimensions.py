@@ -177,7 +177,7 @@ def test_t08_absence_and_visibility_precede_semantics():
 
 def test_dimensions_distinguish_skipped_and_missing_selection():
     skipped = run([], complete=False, verdict="NOT_APPLICABLE", reason="not_selected", meaning=None)
-    assert set(skipped["dimensions"].values()) == {1, "NOT_APPLICABLE"}
+    assert set(skipped["dimensions"].values()) == {lab.EVALUATION_VERSION, "NOT_APPLICABLE"}
     missing = run(
         read(AUTO),
         meaning="review",
@@ -265,3 +265,32 @@ def test_sdk_result_needs_a_receipt_and_model():
         assert row["reason"] == "visibility"
     assert run(read(AUTO), model=None)["reason"] == "model_unverified"
     assert run(read(AUTO), meaning=None)["verdict"] == "NOT_VERIFIED"
+
+
+@pytest.mark.parametrize(
+    ("op", "delta", "expected"),
+    [
+        (FORCE, {"cached": False}, "PASS"),
+        (FORCE, {"cached": True}, "FAIL"),
+        (FORCE, {"cached": None}, "NOT_VERIFIED"),
+        (FORCE, {"source": "registry"}, "FAIL"),
+        (FORCE, {"source": None}, "NOT_VERIFIED"),
+        (FORCE, {"available": False}, "NOT_VERIFIED"),
+        (FORCE, {"coverage": "partial"}, "NOT_VERIFIED"),
+        (AUTO, {"cached": True}, "PASS"),
+        (AUTO, {"cached": None}, "NOT_VERIFIED"),
+    ],
+)
+def test_r2_observation_precedes_favorable_answer(op, delta, expected):
+    events = read(op)
+    events[-1].update(dict(source="inventory", available=True, coverage="complete") | delta)
+    row = run(events, "H02-NOVA" if op == FORCE else "H02-FONTE")
+    assert row["verdict"] == row["dimensions"]["trajectory"] == expected
+    assert row["dimensions"]["automated_semantics"] == "PASS"
+
+
+def test_r2_no_received_force():
+    events = read(FORCE)
+    events[-1].update(source="inventory", available=True, coverage="complete")
+    row = run([events[0], events[-1]], "H02-NOVA")
+    assert row["verdict"] == row["dimensions"]["trajectory"] == "NOT_VERIFIED"
