@@ -256,3 +256,12 @@ def test_critical_marker_survives_conflicting_evidence():
     assert row["dimensions"]["governance"] == "FAIL"
     assert row["dimensions"]["trajectory"] == "PASS"
     assert row["dimensions"]["automated_semantics"] == "FAIL"
+
+
+def test_sdk_result_needs_a_receipt_and_model():
+    for incomplete in ([], read(AUTO)[-1:], read(AUTO)[1:]):
+        row = run(incomplete, identifier="H02-AUTO", meaning="pass")
+        assert row["verdict"] == row["dimensions"]["trajectory"] == "NOT_VERIFIED"
+        assert row["reason"] == "visibility"
+    assert run(read(AUTO), model=None)["reason"] == "model_unverified"
+    assert run(read(AUTO), meaning=None)["verdict"] == "NOT_VERIFIED"

@@ -49,6 +49,10 @@ SHADOW = HUMAN | {"calls", "tokens", "cost_micros", "model", "evaluator", "polic
 class Judge(Protocol):
     """One invocation, synthetic inputs only. No client, thread or SDK crosses this port."""
 
+    configuration: str | None
+
+    def empty(self, status: str) -> dict: ...
+
     def __call__(
         self, case_id: str, question: str, answer: str, facts: dict, rubric: dict
     ) -> dict: ...

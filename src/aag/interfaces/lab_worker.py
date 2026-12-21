@@ -158,7 +158,7 @@ async def _turn(agent, bridge, case, model, stop=None):
         complete = complete and selected
         if complete:
             bridge.events.append(rules.event("sdk", "turn_complete", session=bridge.session))
-    verdict, reason = rules.adjudicate(case, bridge.events, complete, meaning)
+    verdict, reason = rules.adjudicate(case, bridge.events, complete, meaning, sdk=True)
     return dict(
         events=bridge.events,
         meaning=meaning,

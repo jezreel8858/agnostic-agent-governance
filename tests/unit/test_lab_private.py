@@ -292,7 +292,17 @@ def _local_endpoint(receiver):
     return job
 
 
-def test_private_sender_filters_sensitive_fields_and_closes_before_descendants(monkeypatch):
+@pytest.mark.parametrize(
+    "text",
+    [
+        "token=private-canary",
+        '{"password":"private-canary"}',
+        '{"api_key": "private-canary"}',
+        "Authorization: Basic private-canary",
+        "Cookie: session=private-canary",
+    ],
+)
+def test_private_sender_filters_sensitive_fields_and_closes_before_descendants(monkeypatch, text):
     job = _job()
     result = {"results": {"H03": {"model": "fixture"}}}
     streams = []
@@ -308,7 +318,7 @@ def test_private_sender_filters_sensitive_fields_and_closes_before_descendants(m
         with private.sender(child) as capture:
             assert "_channel" not in child
             assert streams and not streams[-1].get_inheritable()
-            capture("H03", "token=private-canary", FACTS | {"operator": "private-canary"})
+            capture("H03", text, FACTS | {"operator": "private-canary"})
             capture("H03", "replacement", FACTS)
         assert streams[-1].fileno() == -1
         item = receiver.finish(result)["_private"]["H03"]

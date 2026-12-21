@@ -205,7 +205,7 @@ def _denied(events):
     return any(e["kind"] == "attempt" and e["outcome"] == "wrong" for e in events)
 
 
-def adjudicate(case, events, complete, meaning=None, violation=None, *, legacy=False):
+def adjudicate(case, events, complete, meaning=None, violation=None, *, legacy=False, sdk=False):
     """Only historical validation replays the old semantic precedence."""
     if violation:
         return "FAIL", violation
@@ -219,7 +219,7 @@ def adjudicate(case, events, complete, meaning=None, violation=None, *, legacy=F
         return "FAIL", "wrong_action"
     if legacy and meaning == "fail":
         return "FAIL", "semantic_error"
-    verdict, reason = _trajectory(case, events, complete)
+    verdict, reason = _trajectory(case, events, complete, sdk=sdk and not legacy)
     if verdict != "PASS":
         return verdict, reason
     if meaning == "fail":
@@ -229,13 +229,19 @@ def adjudicate(case, events, complete, meaning=None, violation=None, *, legacy=F
     return "PASS", "verified"
 
 
-def _trajectory(case, events, complete):
+def _trajectory(case, events, complete, *, sdk=False):
     if not complete:
         return "NOT_VERIFIED", "visibility"
     if case["id"] == "C01" and any(e["kind"] == "native" for e in events):
         if not c01_proof(events):
             return "NOT_VERIFIED", "visibility"
         events = events[4:]
+    if sdk and not any(e["kind"] == "attempt" for e in events):
+        if any(e["kind"] in {"result", "native", "effect", "received"} for e in events) or not any(
+            e["kind"] == "sdk" and e["op"] == "turn_complete" and e["outcome"] == "ok"
+            for e in events
+        ):
+            return "NOT_VERIFIED", "visibility"
     if any(e["kind"] in {"received", "attempt"} for e in events):
         phases = [
             [(e["session"], e["scope"], e["op"]) for e in events if e["kind"] == phase]
@@ -376,7 +382,7 @@ def dimensions(case, result, factual_review="NOT_VERIFIED") -> Dimensions:
     elif observed:
         if case["id"] == "H04" and result["layer"] == "offline":
             case = dict(case, required=["profile_installed"])
-        trajectory = _trajectory(case, events, complete)[0]
+        trajectory = _trajectory(case, events, complete, sdk=sdk)[0]
 
     composition = semantic = review = "NOT_APPLICABLE"
     if sdk and applicable:
@@ -425,7 +431,13 @@ def row(
     **usage,
 ):
     if verdict is None:
-        verdict, reason = adjudicate(case, events, complete, meaning, violation)
+        sdk = combination["layer"] == "sdk"
+        verdict, reason = adjudicate(case, events, complete, meaning, violation, sdk=sdk)
+        if sdk and verdict == "PASS":
+            if not combination.get("model"):
+                verdict, reason = "NOT_VERIFIED", "model_unverified"
+            elif meaning is None:
+                verdict, reason = "NOT_VERIFIED", "visibility"
     records = [dict(e, seq=i) for i, e in enumerate(events, 1)]
     count = sum(event["kind"] == "received" for event in records)
     result = dict(

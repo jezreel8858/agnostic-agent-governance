@@ -12,7 +12,8 @@ _ALIASES = {f"repo-{i:02}" for i in range(11)}
 # Defense in depth only. The source must still be a synthetic Lab fixture.
 _PRIVATE = re.compile(
     r"(?i)@|(?:[/\\](?:users|home)[/\\])|(?:bearer\s+)|(?:sk-|gh[pousr]_|github_pat_)"
-    r"|(?:token|password|senha|secret|api[_-]?key)\s*[:=]|-----BEGIN [A-Z ]*PRIVATE KEY"
+    r"""|(?:authorization|cookie|token|password|senha|secret|api[_-]?key)["']?\s*[:=]"""
+    r"|-----BEGIN [A-Z ]*PRIVATE KEY"
 )
 
 
