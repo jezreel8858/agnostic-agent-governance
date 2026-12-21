@@ -6,7 +6,7 @@ import json
 import sys
 from pathlib import Path
 
-from aag.application.service import lab_inputs, lab_provider, lab_transport
+from aag.application.service import lab_channel, lab_inputs, lab_provider, lab_transport
 from aag.interfaces import lab_product as product
 from aag.interfaces.lab_fixtures import window
 from aag.interfaces.lab_reads import isolation, read_control
@@ -72,7 +72,8 @@ def _worker_problem(exc, provider, requested=None):
 class _Stop:
     """One worker, one session owner and at most one cancellable turn."""
 
-    def __init__(self, path=None):
+    def __init__(self, path=None, capture=None):
+        self.capture = capture
         self.path = path
         self.owner = asyncio.current_task()
         self.active = self.reason = None
@@ -147,6 +148,9 @@ async def _turn(agent, bridge, case, model, stop=None):
     evaluation = rules.evaluate(
         case["prompt"], answer if selected else None, case["criteria"], bridge.facts
     )
+    if selected and stop and stop.capture:
+        with contextlib.suppress(Exception):
+            stop.capture(case["id"], answer, bridge.facts)
     meaning = evaluation.verdict
     complete = bridge.complete
     if not any(e["kind"] == "attempt" for e in bridge.events):
@@ -290,10 +294,10 @@ async def sdk(root, job, progress=None, stop=None):
             outcome["diagnostic"] = diagnostic
 
 
-async def execute(job, progress=None):
+async def execute(job, progress=None, capture=None):
     root = Path.cwd()
     if job["provider"] != "product":
-        stop = _Stop(root.parent / "stop")
+        stop = _Stop(root.parent / "stop", capture)
         guard = asyncio.create_task(stop.monitor())
         try:
             return await sdk(root, job, progress, stop)
@@ -334,12 +338,13 @@ def main():
     def progress(snapshot):
         print(json.dumps({"progress": snapshot}, allow_nan=False), file=output, flush=True)
 
-    with contextlib.redirect_stdout(sys.stderr):
-        try:
-            data = asyncio.run(execute(job, progress))
-        except BaseException as exc:
-            data = {"problem": _worker_problem(exc, job["provider"])}
-    print(json.dumps(data, allow_nan=False))
+    with lab_channel().sender(job) as capture:
+        with contextlib.redirect_stdout(sys.stderr):
+            try:
+                data = asyncio.run(execute(job, progress, capture))
+            except BaseException as exc:
+                data = {"problem": _worker_problem(exc, job["provider"])}
+        print(json.dumps(data, allow_nan=False), flush=True)
 
 
 if __name__ == "__main__":

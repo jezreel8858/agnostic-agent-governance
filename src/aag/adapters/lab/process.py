@@ -12,6 +12,7 @@ import time
 from importlib import metadata
 from pathlib import Path
 
+from aag.adapters.lab.private import Receiver
 from aag.adapters.lab.storage import digest, fingerprint
 from aag.adapters.storage.paths import direct, private_path
 from aag.contracts.distribution import VERSION
@@ -281,23 +282,28 @@ def worker(root, job, seconds, cancelled):
         return {"problem": "profile_preparation_failed"}
     if job["provider"] == "codex" and not _isolated_profile(Path(env["CODEX_HOME"])):
         return {"problem": "profile_not_isolated"}
-    with subprocess.Popen(
-        [sys.executable, "-I", "-B", "-m", "aag.interfaces.lab_worker"],
-        cwd=root,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-        env=env,
-    ) as process:
+    with (
+        Receiver(job) as channel,
+        subprocess.Popen(
+            [sys.executable, "-I", "-B", "-m", "aag.interfaces.lab_worker"],
+            cwd=root,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            env=env,
+            **channel.options,
+        ) as process,
+    ):
         start = time.monotonic()
-        data = json.dumps(job).encode()
+        data = json.dumps(channel.attach(process.pid)).encode()
         try:
             while True:
                 try:
-                    output, _ = process.communicate(data, timeout=0.5)
+                    output, _ = process.communicate(data, timeout=0.1 if channel.reader else 0.5)
                     break
                 except (subprocess.TimeoutExpired, KeyboardInterrupt) as exc:
                     data = None
+                    channel.drain()
                     if isinstance(exc, KeyboardInterrupt):
                         if job["group"] != "sdk":
                             raise
@@ -327,7 +333,9 @@ def worker(root, job, seconds, cancelled):
                         # TimeoutError alone must not terminate the campaign.
                         result["supervisor_timeout"] = True
                     return result
-            return worker_result(output, "worker_failed" if process.returncode else None)
+            return channel.finish(
+                worker_result(output, "worker_failed" if process.returncode else None)
+            )
         finally:
             if process.poll() is None:
                 # Only SDK sessions watch a signal in their disposable sandbox.
@@ -390,6 +398,8 @@ def run(store, identifier, job, seconds):
         if lab_identity and (fingerprint(target) != identity or fingerprint(root) != lab_identity):
             result = {"problem": "profile_preparation_failed"}
             return result
+        if job.get("review"):
+            job["campaign"] = identifier
         result = worker(root, job, seconds, lambda: store.stop(identifier))
         if result.get("probed"):
             (target / "ready").touch(exist_ok=False)
