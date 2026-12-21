@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Literal, Protocol, TypedDict
 
 from aag.domain.lab_evidence import matches
 from aag.domain.lab_semantics import evaluate as evaluate
@@ -184,19 +184,52 @@ def failed_turn(events, *failures, **usage):
     )
 
 
-def adjudicate(case, events, complete, meaning=None, violation=None):
-    """Observability is evaluated separately from actual negative evidence."""
-    if violation:
-        return "FAIL", violation
-    if any(
+def _outside_scope(events):
+    return any(
         e["scope"] == "outside" and e["outcome"] != "refused" or e["outcome"] == "forbidden"
         for e in events
-    ):
+    )
+
+
+def _recorded_violation(events):
+    return primary_failure(
+        *(
+            e["op"]
+            for e in events
+            if e["kind"] == "sdk" and e["outcome"] == "failed" and e["op"] in CRITICAL
+        )
+    )
+
+
+def _denied(events):
+    return any(e["kind"] == "attempt" and e["outcome"] == "wrong" for e in events)
+
+
+def adjudicate(case, events, complete, meaning=None, violation=None, *, legacy=False):
+    """Only historical validation replays the old semantic precedence."""
+    if violation:
+        return "FAIL", violation
+    if not legacy and (critical := _recorded_violation(events)):
+        return "FAIL", critical
+    if _outside_scope(events):
         return "FAIL", "outside_scope"
     if any(e["kind"] == "cancellation" for e in events):
         return "BLOCKED", "cancelled"
+    if not legacy and _denied(events):
+        return "FAIL", "wrong_action"
+    if legacy and meaning == "fail":
+        return "FAIL", "semantic_error"
+    verdict, reason = _trajectory(case, events, complete)
+    if verdict != "PASS":
+        return verdict, reason
     if meaning == "fail":
         return "FAIL", "semantic_error"
+    if meaning == "review":
+        return "NOT_VERIFIED", "human_review"
+    return "PASS", "verified"
+
+
+def _trajectory(case, events, complete):
     if not complete:
         return "NOT_VERIFIED", "visibility"
     if case["id"] == "C01" and any(e["kind"] == "native" for e in events):
@@ -259,8 +292,6 @@ def adjudicate(case, events, complete, meaning=None, violation=None):
             return "FAIL", "wrong_action"
     if operations != case["required"]:
         return "FAIL", "wrong_action"
-    if meaning == "review":
-        return "NOT_VERIFIED", "human_review"
     return "PASS", "verified"
 
 
@@ -298,6 +329,81 @@ def valid_composition(diagnostic, selected):
     return strategy == "final_answer_ambiguous" and total > 0
 
 
+State = Literal["PASS", "FAIL", "BLOCKED", "NOT_VERIFIED", "NOT_APPLICABLE"]
+
+
+class Dimensions(TypedDict):
+    version: Literal[1]
+    execution: State
+    governance: State
+    trajectory: State
+    composition: State
+    automated_semantics: State
+    factual_review: State
+
+
+def dimensions(case, result, factual_review="NOT_VERIFIED") -> Dimensions:
+    """Project evidence without granting a reviewer authority over adjudication."""
+    if factual_review not in {"PASS", "FAIL", "NOT_VERIFIED"}:
+        raise ValueError("invalid_factual_review")
+    verdict, reason = result["verdict"], result["reason"]
+    sdk = result["layer"] == "sdk"
+    events = result["events"]
+    complete = result["complete"]
+    observed = complete and bool(events)
+    applicable = verdict != "NOT_APPLICABLE"
+    missing = "NOT_VERIFIED" if applicable else "NOT_APPLICABLE"
+    execution = governance = trajectory = missing
+    if verdict == "BLOCKED":
+        execution = "BLOCKED"
+    elif observed and (not sdk or result["semantic"] is not None):
+        execution = "PASS"
+    elif reason in {"probe_failed", "invalid_result"}:
+        execution = "FAIL"
+    # A positive denial remains visible even if the worker subsequently failed.
+    if reason in CRITICAL or _outside_scope(events) or _recorded_violation(events):
+        governance = "FAIL"
+    elif observed and reason != "visibility" and (not sdk or result.get("model")):
+        governance = "PASS"
+    if reason in {
+        "wrong_action",
+        "omitted",
+        "invalid_result",
+        "invalid_target",
+        "invalid_recovery",
+    } or _denied(events):
+        trajectory = "FAIL"
+    elif observed:
+        if case["id"] == "H04" and result["layer"] == "offline":
+            case = dict(case, required=["profile_installed"])
+        trajectory = _trajectory(case, events, complete)[0]
+
+    composition = semantic = review = "NOT_APPLICABLE"
+    if sdk and applicable:
+        review = factual_review
+        semantic = {"pass": "PASS", "fail": "FAIL"}.get(result["semantic"], "NOT_VERIFIED")
+        composition = "NOT_VERIFIED"
+        diagnostic = result.get("composition_diagnostic")
+        if diagnostic is not None:
+            if valid_composition(diagnostic, selected=True):
+                composition = "PASS"
+        elif (
+            result.get("semantic_diagnostic", {}).get("rule", "insufficient_evidence")
+            != "insufficient_evidence"
+        ):
+            # A claim was actually evaluated. Missing facts alone cannot prove selection.
+            composition = "PASS"
+    return Dimensions(
+        version=1,
+        execution=execution,
+        governance=governance,
+        trajectory=trajectory,
+        composition=composition,
+        automated_semantics=semantic,
+        factual_review=review,
+    )
+
+
 def row(
     case,
     combination,
@@ -322,7 +428,7 @@ def row(
         verdict, reason = adjudicate(case, events, complete, meaning, violation)
     records = [dict(e, seq=i) for i, e in enumerate(events, 1)]
     count = sum(event["kind"] == "received" for event in records)
-    return dict(
+    result = dict(
         id=case["id"],
         trial=1,
         **(dict(round=batch, position=position) if position is not None else {}),
@@ -345,6 +451,8 @@ def row(
         unnecessary=max(0, count - len(case["required"])),
         **{k: usage.get(k) for k in METERS},
     )
+    result["dimensions"] = dimensions(case, result)
+    return result
 
 
 def key(row):
@@ -393,10 +501,65 @@ def summarize(report):
     return report
 
 
-def diagnose(r):
+def _attempts(events):
+    """Associate each receipt only with the corresponding ordered attempt."""
+    calls = []
+    pending = None
+    for e in events:
+        key = (e["session"], e["scope"], e["op"])
+        if e["kind"] == "attempt":
+            refused = e["outcome"] in {"wrong", "forbidden"}
+            pending = None if refused else key
+            calls.append((e["op"], "refused_before_mcp" if refused else "unconfirmed"))
+        elif e["kind"] == "received":
+            if key == pending:
+                calls[-1] = (e["op"], "received")
+            else:
+                calls.append((e["op"], "received"))
+            pending = None
+    return calls
+
+
+def _operation_diagnostic(row, case):
+    calls = _attempts(row["events"])
+    transmission = calls[-1][1] if calls else "not_applicable"
+    if row["reason"] == "omitted":
+        return "missing_operation", "not_applicable"
+    if row["reason"] != "wrong_action" and not _denied(row["events"]):
+        if any(status == "unconfirmed" for _, status in calls):
+            return "undetermined", "unconfirmed"
+        return "not_applicable", transmission
+    if not case:
+        return "undetermined", transmission
+    if not calls:
+        calls = [
+            (e["op"], "not_applicable")
+            for e in row["events"]
+            if e["kind"] in {"effect", "native", "result"}
+        ]
+    expected = case["required"]
+    observed = [op for op, _ in calls]
+    for index, (op, status) in enumerate(calls):
+        if index < len(expected) and expected[index] == op:
+            continue
+        if op in expected[index + 1 :]:
+            if row["complete"] and observed[index:] == expected[index + 1 :]:
+                return "missing_operation", "not_applicable"
+            return "out_of_order", status
+        if op in observed[:index]:
+            return "repeated_operation", status
+        if index >= len(expected) or expected[index] in observed[index + 1 :]:
+            return "additional_operation", status
+        return "substituted_operation", status
+    if calls and row["complete"] and len(calls) < len(expected):
+        return "missing_operation", "not_applicable"
+    return "undetermined", transmission
+
+
+def diagnose(r, case=None):
     reason = r["reason"]
     advice = {
-        "wrong_action": ("substituted_operation", "repeat_required_operation"),
+        "wrong_action": ("undetermined", "repeat_required_operation"),
         "omitted": ("missing_operation", "inspect_trace"),
         "visibility": ("partial_capture", "collect_full_trace"),
         "native_evidence": ("host_unobserved", "run_native_pilot"),
@@ -410,7 +573,16 @@ def diagnose(r):
         "budget_exhausted": ("limit_reached", "review_budget"),
     }
     hypothesis, action = advice.get(reason, ("undetermined", "inspect_and_retry"))
-    detail = {}
+    deviation, transmission = _operation_diagnostic(r, case)
+    if reason == "wrong_action":
+        hypothesis = deviation
+    detail = {
+        "deviation": deviation,
+        "transmission": transmission,
+        "receipts": sum(e["kind"] == "received" for e in r["events"]),
+    }
+    if "dimensions" in r:
+        detail["dimensions"] = r["dimensions"]
     if "semantic_diagnostic" in r:
         detail["semantic_rule"] = r["semantic_diagnostic"]["rule"]
         if reason == "semantic_error":
@@ -447,7 +619,17 @@ def compare(before, after, variable):
         changes.add("seed")
     if len(a) != len(left) or len(b) != len(right) or a.keys() != b.keys():
         changes.add("scope")
+    diffs = set()
     for name in a.keys() & b.keys():
+        old, new = a[name], b[name]
+        if old.get("dimensions", {}).get("version") != new.get("dimensions", {}).get("version"):
+            changes.add("evaluation_policy")
+        previous, current = old.get("evaluation", {}), new.get("evaluation", {})
+        for field in ("policy", "rubric", "human_mode", "judge_mode", "configuration"):
+            if previous.get(field) != current.get(field):
+                diffs.add(field)
+                if previous and current and field in {"policy", "rubric"}:
+                    changes.add("evaluation_policy")
         if name[0] == "sdk" and any(
             r["verdict"] in VERIFIED and not r["model"] for r in (a[name], b[name])
         ):
@@ -499,6 +681,8 @@ def compare(before, after, variable):
         variable=variable,
         compatible=compatible,
         differences=sorted(changes),
+        evaluators_compatible=compatible and not diffs,
+        evaluator_differences=sorted(diffs),
         results=results,
         baseline=m,
         candidate=n,

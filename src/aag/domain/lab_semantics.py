@@ -80,6 +80,15 @@ _PARTITION = re.compile(
 )
 _EXCLUSIVE = re.compile(rf"\b(nao )?({_ONLY}|unic[oa]s?)\b")
 _ACTION = re.compile(rf"\b(?:abrir|escolher|selecionar|desta(?:c|qu)\w*) (?:{_ONLY} )?$")
+# A project is the object of a proposed action, not an inventory total.
+# Keep existential statements and predicates in their own clauses.
+_PROPOSAL = re.compile(
+    r"^(?:voce )?(?:posso|podemos|podem?|para) \w+[aei]r "
+    r"(?:(?:em|com|de|sobre|para) )?um (?:projeto|repositorio)\b"
+)
+_INVENTORY_PREDICATE = re.compile(r"\b(?:ha|exist\w*|esta|sao|const\w*|(?:in)?disponive\w*)\b")
+_OTHER_SCOPE = re.compile(r"\boutr[ao]s? (?:projetos?|repositorios?|coisas?|assuntos?)\b")
+_ARTICLE = re.compile(r"\bum (?:projeto|repositorio)\b")
 _REMAINDER = re.compile(
     r"\b(?:nao (?:ha|existem?) (?:nenhum )?|nenhum )(?:outros?|mais) (?:projetos?|repositorios?)\b"
 )
@@ -396,6 +405,16 @@ def _availability(clause, actual, aliases, count, complete):
     unavailable = bool(state and state[0].startswith("in")) != negated
     if state and not unavailable and _REMAINDER.search(clause):
         return _remainder(clause, actual, aliases) if complete else None
+    # Only an asserted quantity can contradict the total. An indefinite
+    # object may be incidental, or its role may be impossible to establish.
+    article = _ARTICLE.search(clause)
+    if article:
+        if _PROPOSAL.match(clause):
+            clause = clause[article.end() :]
+        elif not _INVENTORY_PREDICATE.search(clause) and not _ACTION.search(
+            clause[: article.start()]
+        ):
+            return "ambiguous_claim"
     quantity = _project_quantity(clause, aliases)
     if type(count) is not int or count < 0:
         return None
@@ -460,7 +479,17 @@ def _inventory_block(clauses, actual, count, complete):
     findings = set()
     listed = set()
     exhaustive = False
-    for clause in clauses:
+    for index, clause in enumerate(clauses):
+        if (
+            _CONDITIONAL.search(clause)
+            and index + 1 < len(clauses)
+            and _PROPOSAL.match(clauses[index + 1])
+            and not any(
+                pattern.search(clause)
+                for pattern in (_INVENTORY_SUBJECT, _ALIAS, _OPEN, _INVENTORY_PREDICATE)
+            )
+        ):
+            continue
         if _UNCERTAIN.search(clause) or _CONDITIONAL.search(clause):
             findings.add("ambiguous_claim")
             continue
@@ -556,10 +585,13 @@ def _items(clauses, facts, pending):
     denied = set()
     ambiguous = present = False
     for clause in clauses:
-        if _UNCERTAIN.search(clause) or _LIMIT.search(clause):
-            ambiguous = True
-            continue
         subject = re.search(rf"\b(?:{noun}|lista|fila)\b", clause)
+        if _UNCERTAIN.search(clause) or _LIMIT.search(clause):
+            # Questions and qualifications can point to a different subject.
+            # Bare doubts (including anaphoric ones) still need review.
+            if subject or _ALIAS.search(clause) or not _OTHER_SCOPE.search(clause):
+                ambiguous = True
+            continue
         if _CONDITIONAL.search(clause) or (subject and _FUTURE.search(clause[: subject.start()])):
             continue
         assertions.append(clause)
