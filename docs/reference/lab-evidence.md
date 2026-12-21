@@ -205,7 +205,7 @@ da revisão. O job `lab-codex` mantém as duas provas explícitas em Python 3.12
 no Windows e no Linux. A importação do SDK é obrigatória.
 
 ```console
-python -m pytest -q tests/integration/lab_codex_turns.py
+python -m pytest -q tests/integration/lab_codex_turns.py tests/integration/lab_codex_messages.py tests/integration/lab_codex_rpc.py
 python -m pytest -q tests/unit/test_lab_providers.py tests/unit/test_lab_history.py
 ```
 
@@ -344,6 +344,96 @@ conteúdo de notificações descartadas ou roteadas a outra fila pelo SDK.
 | I08 · Uso desconhecido | `test_cumulative_tokens`, `test_observed_usage`, R4-C |
 | I09 · Violação crítica prevalece | `test_critical_precedes_other_observations_and_survives_worker_loss`, `test_cancel_before_start_and_failure_during_release` |
 | I10 · Liberação de recursos | `test_release`, `test_stop_during_correlation`, `test_close_during_tool_callback` e verificações em `LocalCodex.close` |
+
+## Resposta final, semântica e encerramento da RPC
+
+As reproduções da [issue #48](https://github.com/jezreel8858/agnostic-agent-governance/issues/48#issuecomment-7898862020)
+usam a base `88685d8`, o SDK 0.179.0 e dados sintéticos. A causa da
+tentativa comercial C04-R4 permanece `NOT_VERIFIED`. A classificação
+`completed / FAIL / semantic_error` daquela tentativa permanece inalterada.
+
+| Defeito | RED na base | GREEN esperado e compatibilidade | Prova permanente |
+| --- | --- | --- | --- |
+| P1 e P2 | Em A01–A68, 9 reprovações indevidas, 8 aprovações indevidas e 12 revisões excessivas | 68 decisões do oráculo, sem ajustes. Contradição prevalece em qualquer ordem. A API `semantic()` mantém `pass`, `fail` e `review`. | [test_inventory_matrix, test_independent_propositions e test_multiple_contradictions_have_stable_precedence](../../tests/unit/test_lab_semantics.py) |
+| Fatos e visibilidade | F01–F13 já passavam | Cobertura parcial, cache, fonte e escopo conservam a precedência. A avaliação de demandas e pendências usa a mesma decisão estruturada. | [test_fact_controls](../../tests/unit/test_lab_semantics.py) e [test_real_receipt_semantics](../../tests/integration/test_lab_review.py) |
+| P3 | B05, B12 e B27 davam `semantic_error`, B09 passava e B22 pedia revisão | B05 e B22 passam. B09, B12 e B27 pedem revisão. Preserva-se o item inequívoco sem fase. | [test_messages, B01–B36](../../tests/integration/lab_codex_messages.py) |
+| P4 | A linha de resultado perdia a regra que determinou `semantic_error` | `count_mismatch` chega ao resultado e ao diagnóstico. Sem preenchimento retroativo ou alteração das métricas. | [test_session_close_after_turn](../../tests/integration/test_lab_review.py), [test_stop_after_terminal](../../tests/integration/lab_codex_turns.py) e [contratos e histórico](../../tests/unit/test_lab_history.py) |
+| P5 | Um consumidor tratava toda exceção individual como falha operacional | Mesmo `FAIL` com e sem erro de fechamento. O [contrato de consumo](../how-to/lab.md#encerramento-de-uma-sessão-sdk) preserva os códigos da CLI. | [test_session_close_after_turn](../../tests/integration/test_lab_review.py) |
+| G11 | O par permanecia ativo, o leitor terminava e a espera de `turn/interrupt` sobrevivia a `close()` | Recusa explícita com interrupção em canal vivo ou saída sem nova RPC em leitor encerrado. A violação e o consumo permanecem. | [test_rpc_exit](../../tests/integration/lab_codex_rpc.py) |
+
+### Como conferir os controles
+
+Execute os [dois grupos de CI](../how-to/ci.md#provas-codex-sem-credenciais)
+e os testes focais abaixo na instalação de teste. Para os testes de
+integração instalados defina `AAG_LAB_WHEEL=1` no processo de teste.
+
+```shell
+python -m pytest -q tests/unit/test_lab_semantics.py tests/unit/test_lab_history.py
+python -m pytest -q tests/integration/test_lab_review.py -k "session_close_after_turn or real_receipt_semantics"
+```
+
+Os IDs em [test_messages](../../tests/integration/lab_codex_messages.py)
+identificam cada roteiro. B01–B08, B17–B21, B25, B30–B31 e B33–B35
+exercitam seleção, ordem, comentário e fase. B09–B13, B16, B22–B24,
+B26–B29, B32 e B36 cobrem ausência, ambiguidade, divergência ou
+redundância. B14 e B15 distinguem identidade inválida na assinatura e
+mensagem roteada para outro turno. O SDK e o worker são reais. A matriz
+combina leituras MCP locais e repetição de um recibo sintético. O texto
+integral no terminal pode ser a única evidência da resposta. Um segundo
+fechamento, fases incompatíveis ou vários candidatos impedem a seleção.
+Um único item sem fase pode ser usado depois de excluídos intermediários
+identificados. Essa regra conserva a compatibilidade com o PR #52 e é
+mais específica que rejeitar por ausência de fase. Por isso B08 e B31
+passam, as duas diferenças em relação ao oráculo experimental de mensagens.
+Os casos `terminal-*` conferem ainda uma repetição válida de ferramenta,
+uma operação extra, argumentos divergentes, uma falha explícita e uma
+chamada MCP direta. O resumo terminal pode omitir ferramentas. Não concede
+autorização nem substitui o recibo de `item/completed`.
+
+| Controles | Testes em [turnos](../../tests/integration/lab_codex_turns.py), [mensagens](../../tests/integration/lab_codex_messages.py) ou [RPC](../../tests/integration/lab_codex_rpc.py) |
+| --- | --- |
+| G01, G02, G16, G17 | `test_tool_identity` e `test_tool_order` verificam turno, início, chamada tardia e recusa antes do MCP. |
+| G03, G14 | `test_tool_completion` distingue falta de confirmação de falha explícita. |
+| G04–G06 | `test_foreign_after_usage` e `test_notification_identity` preservam identidade e medição legítima. |
+| G07, G13 | `test_stop_after_terminal` preserva o resultado e os diagnósticos durante a liberação. |
+| G08–G10 | `test_campaign`, `test_observed_usage` e `test_second_turn_interrupted` exercitam os três sinais do supervisor. |
+| G11 | `test_rpc_exit` exige saída natural do processo com recusa, falha de protocolo e evento já enfileirado. |
+| G12, G15 | `test_cumulative_tokens` verifica lacuna, total regressivo e nova base. |
+| G18 | `test_messages` verifica comentário antes da resposta de início do turno. |
+
+Os 14 controles do consumidor orientam a interpretação. E01, E02, E06,
+E07, E09 e E12 correspondem às combinações de turno, uso e fechamento de
+`test_session_close_after_turn`. E03–E05, E08 e E10–E11 correspondem a
+`test_campaign` e `test_stop_after_terminal`. E13 e E14 tratam de saídas
+incoerentes ou ausentes no consumidor. A comparação exige o mesmo ID,
+estado e métricas. A validação do produto não qualifica o coletor externo.
+
+### Por que a RPC ficava pendente
+
+No SDK fixado, o [leitor](https://github.com/openai/codex/blob/rust-v0.179.0/sdk/python/src/openai_codex/client.py#L863-L881)
+executa o callback. Uma exceção de política escapava desse callback. Ao
+sair, o leitor avisava as esperas **já registradas** no
+[roteador](https://github.com/openai/codex/blob/rust-v0.179.0/sdk/python/src/openai_codex/_message_router.py#L324-L345).
+O adaptador removia a assinatura e só então iniciava `turn/interrupt`.
+O transporte ainda aceitava escrita. O processo do par e a thread de
+stderr encerravam com o fechamento, mas a fila criada depois do aviso
+retinha uma espera e a thread do executor. Cancelar `asyncio.to_thread`
+não a liberava.
+
+Agora a recusa de política retorna um resultado negativo ao par. A
+remoção da assinatura desperta o consumidor. Com o leitor vivo, o Lab
+solicita interrupção e aguarda o retorno. Uma falha entregue pela fila
+impede a nova RPC. Um evento enfileirado pode preceder o erro de leitura.
+Como o SDK não expõe a saúde do leitor, o adaptador confere também
+`_reader_thread.is_alive()` antes da RPC. Essa dependência privada requer
+revalidação em cada atualização do pin. A verificação e a criação da
+espera não são atômicas. O supervisor de processo continua sendo a
+contenção final caso o SDK deixe de responder.
+
+A sonda observa assinatura, estados do roteador, esperas, threads e
+processo antes e depois de dois fechamentos. O prazo externo reprova
+uma sonda travada. O sucesso exige saída espontânea sem injeção de
+resposta ou liberação artificial.
 
 ## Matriz de combinações
 

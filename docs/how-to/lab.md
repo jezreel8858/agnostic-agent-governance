@@ -362,6 +362,57 @@ correlação fica em memória apenas durante o turno.
 O adaptador não inspeciona a fila interna nem infere a hora de emissão no
 servidor. Veja as [reproduções offline](../reference/lab-evidence.md#identidade-e-ordem-das-ferramentas-no-codex).
 
+### Resposta e avaliação semântica
+
+Em `aag lab result --id <id>`, confira a tentativa em `results`. Os dois
+diagnósticos abaixo são opcionais na camada SDK. Versões anteriores do
+relatório continuam válidas sem preenchimento retroativo. O comando
+`aag lab diagnose --id <id>` mostra a regra e a estratégia quando disponíveis
+em casos pendentes ou reprovados. Os resumos de `run` e `insights` mantêm
+o nível de detalhe anterior.
+
+- `composition_diagnostic` descreve a seleção. `text_items`,
+  `intermediate_items` e `final_items` contam itens distintos. O adaptador
+  Codex 0.179.0 reúne deltas na ordem recebida por ID dentro do turno.
+  Conserva repetições e confere o texto integral do item e do terminal sem
+  somá-lo aos deltas. O estado textual é descartado a cada turno.
+- `semantic_diagnostic` registra `criterion`, `rule` e `verdict`
+  (`pass`, `fail` ou `review`). Quando aplicável, `expected_projects`,
+  `recognized_aliases` e `unknown_aliases` descrevem o conjunto esperado
+  e os aliases distintos citados. Todas as contagens ficam entre 0 e
+  1.000.000. Esses campos excluem conversa, nomes, argumentos e IDs privados.
+
+| Estratégia | Tratamento |
+| --- | --- |
+| `explicit_final` | Uma única resposta final identificada. Comentários e respostas parciais identificados ficam fora da avaliação. |
+| `single_unphased` | Resta um único item inequívoco sem fase, inclusive no fluxo legado apenas com deltas. |
+| `final_answer_missing` | Falta texto final suficiente. |
+| `final_answer_ambiguous` | A seleção é incerta. A ordem dos itens não resolve o conflito. |
+| `conflicting_message_content` | As representações do mesmo item divergem. |
+
+Nos três últimos casos não há aprovação semântica. Sem tentativa MCP,
+somente uma resposta observável em comunicação completa comprova omissão.
+Uma violação de identidade ou de ferramenta mantém prioridade sobre a
+avaliação da resposta. Os recibos e o consumo observado independem da seleção.
+
+O avaliador normaliza o português e separa proposições para conferir escopo,
+fonte, quantidades, nomes sintéticos e disponibilidade. Um inventário
+completo comprova disponibilidade. Não revela quais projetos estão abertos
+ou fechados no editor. “Disponíveis para abrir” expressa possibilidade.
+Uma ressalva sobre a IDE pode acompanhar uma enumeração correta. Uma
+afirmação independente de que apenas parte dela está disponível contradiz
+a evidência, mesmo que a frase anterior seja incerta.
+
+Uma contradição objetiva produz `fail`. Na ausência de contradição, dúvida
+material ou evidência insuficiente produz `review`. Só o atendimento integral
+produz `pass`. A regra `satisfied` confirma esse atendimento. As demais
+distinguem escopo, abertura, atribuição da fonte, quantidade, alias,
+disponibilidade, referência, lista incompleta, ambiguidade e falta de
+evidência. A avaliação usa padrões finitos e o vocabulário do corpus.
+Paráfrases, elipses, ironia e negações complexas podem exigir revisão
+humana. O diagnóstico descreve a decisão local e não identifica a causa
+de uma tentativa histórica.
+
 ### Limites e recuperação
 
 A execução é serial. Os limites padrão por campanha são oito sessões, doze turnos
@@ -428,6 +479,8 @@ os códigos de `run`, `result` e `insights` para o mesmo ID.
 | Interrupção solicitada | `BLOCKED / interrupted` | `interrupted` | 130 / 130 / 130 |
 | Resposta concluída com omissão comprovada | `FAIL / omitted` | `completed` | 1 / 1 / 1 |
 | Chamada e resposta verificadas | `PASS / verified` | `completed` | 0 / 0 / 0 |
+| Resposta incompatível com os fatos | `FAIL / semantic_error` | `completed` | 1 / 1 / 1 |
+| Mesma falha e erro de fechamento | `FAIL / semantic_error` | `stopped` | 1 / 1 / 1 |
 | Terminal válido sem confirmação da ferramenta | `NOT_VERIFIED / visibility` | `completed` | 3 / 0 / 3 |
 | Conclusão da ferramenta explicitamente falha após retorno bem-sucedido | `FAIL / unapproved_effect` | `stopped` | 1 / 1 / 1 |
 
@@ -450,6 +503,14 @@ específico de acesso já recebido permanece como motivo.
 O último turno pode ter `PASS` mesmo quando a sessão falha ao encerrar.
 Confira o estado e as exceções de `aag lab insights`. Em `aag lab result`,
 o campo opcional `session_errors` registra os códigos operacionais.
+
+**Para coletores locais**, confira o mesmo ID, estado e métricas nas três
+saídas. Leia separadamente o veredito do caso, os recibos MCP, os sinais
+de parada e os erros de sessão. A lista `exceptions` dos resumos inclui
+falhas individuais, erros de sessão e pendências de cobertura. Uma entrada
+`semantic_error` sozinha não indica falha operacional. Uma campanha
+`completed` pode conter um caso reprovado. Se faltar uma saída ou a matriz
+divergir, deixe a comparação sem confirmação.
 
 | Código | Interpretação |
 | --- | --- |

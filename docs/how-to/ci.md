@@ -62,8 +62,9 @@ a versão, SO e parâmetros gerados. Deixe a suíte ampla para o Actions.
 Em Linux e Windows, cada job `lab-codex` usa Python 3.12 e tem 15 minutos
 para executar as duas seleções explícitas, fora da descoberta padrão.
 O grupo `codex` verifica a inicialização do SDK 0.179.0 e o isolamento das
-skills. O grupo `turns` exercita o roteamento, o cancelamento e as ferramentas
-MCP locais com um servidor sintético. As [provas do Lab](../reference/lab-evidence.md)
+skills. O grupo `turns` exercita o roteamento, a seleção da resposta, o
+cancelamento, a saída das RPCs e as ferramentas MCP locais com um servidor
+sintético. As [provas do Lab](../reference/lab-evidence.md)
 dispensam credenciais comerciais e inferência.
 
 Após o sucesso das duas seleções, o job envia `codex.json` e `turns.json`
@@ -87,7 +88,7 @@ Na raiz do checkout, execute cada comando em um processo separado.
 python -m pip install ".[lab-codex,dev]"
 python -m pip check
 python -m scripts.ci_tests codex -s tests/integration/lab_codex_compatibility.py
-python -m scripts.ci_tests turns tests/integration/lab_codex_turns.py
+python -m scripts.ci_tests turns tests/integration/lab_codex_turns.py tests/integration/lab_codex_messages.py tests/integration/lab_codex_rpc.py
 ```
 
 Os arquivos em `ci-results/` no diretório temporário servem apenas para
