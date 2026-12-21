@@ -5,7 +5,7 @@ import os
 import sys
 from pathlib import Path
 
-from aag.application.service import laboratory
+from aag.application.service import lab_calibrate, laboratory
 
 
 def positive(text):
@@ -20,6 +20,7 @@ def add_commands(commands):
         "lab", help="Run an isolated qualification campaign"
     ).add_subparsers(dest="action", required=True)
     for name in (
+        "calibrate",
         "doctor",
         "prepare",
         "run",
@@ -36,6 +37,24 @@ def add_commands(commands):
     ):
         p = actions.add_parser(name)
         p.add_argument("--format", choices=("json", "human"), default="json")
+        if name in ("run", "resume", "retry", "calibrate"):
+            p.add_argument("--review-timeout", type=positive, default=120)
+            p.add_argument("--judge", choices=("off", "shadow"), default="off")
+            p.add_argument("--judge-url")
+            p.add_argument("--judge-model")
+            p.add_argument("--judge-max-calls", type=positive)
+            p.add_argument("--judge-max-output-tokens", type=positive)
+            p.add_argument("--judge-timeout", type=positive)
+            p.add_argument("--authorize-judge", choices=("synthetic-local", "calibration-local"))
+        if name == "calibrate":
+            p.add_argument(
+                "--split", choices=("regression", "development", "reserved"), default="reserved"
+            )
+            p.add_argument("--label", action="store_true")
+            p.add_argument("--repeats", type=positive, default=1)
+            for key in ("reference", "second", "resolution", "candidate"):
+                p.add_argument("--" + key, type=Path)
+            continue
         if name in ("doctor", "prepare", "run"):
             p.add_argument("--provider", choices=("copilot", "codex", "claude", "simulator"))
         if name in ("prepare", "run"):
@@ -63,6 +82,7 @@ def add_commands(commands):
         if name in ("prepare", "run", "retry", "pilot"):
             p.add_argument("--host", choices=("intellij", "vscode"))
         if name in ("run", "resume", "retry"):
+            p.add_argument("--human-review", choices=("off", "ambiguous", "all"), default="off")
             p.add_argument("--authorize-spend", action="store_true")
             p.add_argument("--account")
             p.add_argument("--billing", choices=("copilot", "api", "chatgpt", "apiKey"))
@@ -92,7 +112,7 @@ def run_lab(args):
         runtime = args.runtime_dir or (
             Path(os.environ["AAG_LAB_HOME"]) if os.getenv("AAG_LAB_HOME") else None
         )
-        operator = laboratory(runtime)
+        operator = laboratory(runtime) if args.action != "calibrate" else None
         if getattr(args, "select_models", False):
             if not args.provider or not sys.stdin.isatty():
                 raise ValueError("interactive_model_required")
@@ -106,7 +126,12 @@ def run_lab(args):
             if not 1 <= choice <= len(models):
                 return 130
             args.model = models[choice - 1]
-        if args.action == "pilot":
+        if args.action == "calibrate":
+            try:
+                result = lab_calibrate(vars(args))
+            except (ValueError, KeyError, TypeError, OSError):
+                raise ValueError("invalid_calibration") from None
+        elif args.action == "pilot":
             from aag.interfaces.lab_pilot import collect, guide
 
             result = operator.pilot(vars(args), guide, collect)
@@ -119,6 +144,18 @@ def run_lab(args):
             print(
                 f"{result['id']} · {result['state']} · {metrics['verified']}/{metrics['applicable']} verificados"
             )
+            for item in result["evaluations"]:
+                dims = item["dimensions"]
+                print(
+                    item["id"],
+                    item["provider"],
+                    item["host"],
+                    "·",
+                    " ".join(f"{k}={v}" for k, v in dims.items() if k != "version"),
+                )
+                for k in ("human_review", "shadow"):
+                    if k in item:
+                        print(" ", k, item[k]["status"], item[k]["decision"] or "-")
             actions = {
                 "repeat_required_operation": "Repita a operação obrigatória.",
                 "inspect_and_retry": "Confira a evidência e repita o caso.",
@@ -166,6 +203,7 @@ def run_lab(args):
         allowed = {
             "resource_changed",
             "identity_changed",
+            "invalid_calibration",
             "invalid_campaign",
             "context_changed",
             "no_campaign",

@@ -1230,3 +1230,51 @@ def test_continuity_keeps_first_turn(monkeypatch, tmp_path, synthetic, failure, 
         comparison = operator.compare(history, dict(baseline="first", variable="repeat"))
         assert not comparison["compatible"]
         assert all(r["change"] != "fixed_failure" for r in comparison["results"])
+
+
+def test_t50_private_review_installed_wheel(tmp_path, monkeypatch, capsys):
+    """One real simulator worker, ephemeral console double and installed MCP server."""
+    from aag.adapters.lab import terminal
+
+    root = tmp_path.resolve()
+    answers = []
+
+    def opinion(case, question, answer, facts, rubric, **kwargs):
+        answers.append((case, answer, facts))
+        return dict(status="completed", decision="correct", reason="matches", duration_ms=9)
+
+    monkeypatch.setattr(terminal, "review", opinion)
+    monkeypatch.setenv("AAG_LAB_HOME", str(root))
+    assert (
+        main(
+            [
+                "lab",
+                "run",
+                "--suite",
+                "sdk",
+                "--case",
+                "MCP-PENDING",
+                "--provider",
+                "simulator",
+                "--model",
+                "auto",
+                "--human-review",
+                "all",
+            ]
+        )
+        == 0
+    )
+    output = capsys.readouterr()
+    summary = json.loads(output.out)
+    operator = laboratory(root)
+    report = operator.store.load(summary["id"])
+    operator.validate_reference(report)
+    (row,) = report["results"]
+    assert row["human_review"]["decision"] == "correct" and row["verdict"] == "PASS"
+    assert report["spent"]["turns"] == report["spent"]["sessions"] == 1
+    assert sum(e["kind"] == "received" for e in row["events"]) == 2
+    ((case, answer, facts),) = answers
+    assert case == "MCP-PENDING" and "repo-01" in answer and facts["count"] == 0
+    assert not output.err and "repo-01" not in output.out + json.dumps(report)
+    operator.command(dict(action="clean", id=summary["id"], purge=True))
+    assert not operator.store.folder(summary["id"]).exists()

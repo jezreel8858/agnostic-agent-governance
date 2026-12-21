@@ -1078,11 +1078,56 @@ def lab_provider(provider, root, *, private_profile=None):
     raise ValueError("provider_required")
 
 
+def lab_channel():
+    from aag.adapters.lab import private
+
+    return private
+
+
+def lab_judge(args, cancelled):
+    if args.get("judge") == "shadow":
+        from aag.adapters.lab.judge import LocalJudge
+
+        return LocalJudge(args, cancelled)
+    return None
+
+
+def lab_calibrate(args):
+    from functools import partial
+
+    from aag.adapters.lab.storage import read_labels
+    from aag.adapters.lab.terminal import review
+    from aag.application.lab_calibration import calibrate
+    from aag.packs.lab_calibration import samples
+
+    batches = {
+        k: read_labels(args[k].absolute()) if args.get(k) else None
+        for k in ("reference", "second", "resolution", "candidate")
+    }
+    return calibrate(
+        samples(),
+        split=args["split"],
+        repeats=args["repeats"],
+        human=partial(review, timeout=args["review_timeout"]) if args.get("label") else None,
+        shadow=lab_judge(args, lambda: False),
+        **batches,
+    )
+
+
 def laboratory(runtime_dir):
     from aag.adapters.lab import process, storage
+    from aag.adapters.lab.terminal import review
     from aag.adapters.storage.paths import runtime_paths
     from aag.application.lab import Laboratory
     from aag.packs.lab import corpus, skill
 
     paths = runtime_paths(runtime_dir, Path(), None, {}, config_selected=False)
-    return Laboratory(storage.Store(paths.state), corpus(), process, storage.read_report, skill)
+    return Laboratory(
+        storage.Store(paths.state),
+        corpus(),
+        process,
+        storage.read_report,
+        skill,
+        reviewer=review,
+        judge_factory=lab_judge,
+    )
