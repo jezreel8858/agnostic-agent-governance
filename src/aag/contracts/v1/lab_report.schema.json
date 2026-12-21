@@ -692,10 +692,17 @@
         }
       }
     },
+    "diagnostic_count": {"type": "integer", "minimum": 0, "maximum": 1000000},
     "result": {
       "type": "object",
       "additionalProperties": false,
-      "if": {"required": ["turn_diagnostic"]},
+      "if": {
+        "anyOf": [
+          {"required": ["turn_diagnostic"]},
+          {"required": ["semantic_diagnostic"]},
+          {"required": ["composition_diagnostic"]}
+        ]
+      },
       "then": {"properties": {"layer": {"const": "sdk"}}},
       "required": [
         "id",
@@ -742,6 +749,48 @@
         "position": {
           "type": "integer",
           "minimum": 1
+        },
+        "composition_diagnostic": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["strategy", "text_items", "intermediate_items", "final_items"],
+          "properties": {
+            "strategy": {
+              "enum": [
+                "explicit_final", "single_unphased", "final_answer_missing",
+                "final_answer_ambiguous", "conflicting_message_content"
+              ]
+            },
+            "text_items": {"$ref": "#/$defs/diagnostic_count"},
+            "intermediate_items": {"$ref": "#/$defs/diagnostic_count"},
+            "final_items": {"$ref": "#/$defs/diagnostic_count"}
+          }
+        },
+        "semantic_diagnostic": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["criterion", "rule", "verdict"],
+          "dependentRequired": {
+            "expected_projects": ["recognized_aliases", "unknown_aliases"],
+            "recognized_aliases": ["expected_projects"],
+            "unknown_aliases": ["expected_projects"]
+          },
+          "properties": {
+            "criterion": {
+              "enum": ["available", "inventory", "source", "empty", "demands", "pending", "unknown"]
+            },
+            "rule": {
+              "enum": [
+                "satisfied", "scope_mismatch", "unsupported_open_claim", "source_misattribution",
+                "count_mismatch", "unknown_alias", "contradictory_availability", "reference_mismatch",
+                "incomplete_inventory", "ambiguous_claim", "insufficient_evidence"
+              ]
+            },
+            "verdict": {"enum": ["pass", "fail", "review"]},
+            "expected_projects": {"$ref": "#/$defs/diagnostic_count"},
+            "recognized_aliases": {"$ref": "#/$defs/diagnostic_count"},
+            "unknown_aliases": {"$ref": "#/$defs/diagnostic_count"}
+          }
         },
         "turn_diagnostic": {
           "type": "object",

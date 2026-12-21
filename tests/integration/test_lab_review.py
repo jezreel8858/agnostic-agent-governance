@@ -524,6 +524,8 @@ def test_skill_drift_after_admission(skill_campaign):
     ("scenario", "verdict", "reason", "state", "code"),
     [
         ("normal", "PASS", "verified", "completed", 0),
+        ("semantic", "FAIL", "semantic_error", "completed", 1),
+        ("semantic_close", "FAIL", "semantic_error", "stopped", 1),
         ("pass", "PASS", "verified", "stopped", 3),
         ("wrong", "FAIL", "wrong_action", "stopped", 1),
         ("access", "BLOCKED", "unauthenticated", "stopped", 3),
@@ -549,12 +551,17 @@ def test_session_close_after_turn(
                 await self.bridge.invoke("workspace_inventory", {"observe": "force"})
             if scenario == "interrupt":
                 raise KeyboardInterrupt
-            return await super().turn(prompt)
+            result = await super().turn(prompt)
+            if scenario.startswith("semantic"):
+                result["answer"] += ". Há 13 projetos disponíveis. sk-private-marker"
+                for _ in range(2):
+                    self.bridge.record(lab_worker.rules.event("sdk", "usage", session="s1"))
+            return result
 
         async def close(self):
             closed.append(self.inferences)
             await super().close()
-            if scenario != "normal":
+            if scenario not in {"normal", "semantic"}:
                 raise RuntimeError(f"internal-close-error {tmp_path} sk-private-marker")
 
     def worker(root, job, seconds, cancelled):
@@ -589,8 +596,24 @@ def test_session_close_after_turn(
         assert [e["kind"] for e in row["events"]] == ["intent", "attempt", "received", "result"]
         assert report["metrics"]["passed"] == report["metrics"]["verified"] == 1
         assert report["spent"]["tokens"] == report["metrics"]["tokens"] == row["tokens"] == 12
-    if scenario == "normal":
-        assert not summary["exceptions"] and "session_errors" not in report
+    if scenario.startswith("semantic"):
+        assert row["semantic_diagnostic"] == dict(
+            criterion="available",
+            rule="count_mismatch",
+            verdict="fail",
+            expected_projects=11,
+            recognized_aliases=11,
+            unknown_aliases=0,
+        )
+        assert row["semantic"] == "fail" and "composition_diagnostic" not in row
+        assert row["tokens"] == 12 and row["events"][-1]["op"] == "usage"
+        assert main(["lab", "diagnose", "--id", summary["id"]]) == 0
+        finding = json.loads(capsys.readouterr().out)["findings"][0]
+        assert finding["semantic_rule"] == "count_mismatch"
+        assert "count_mismatch" not in json.dumps([summary, view])
+    if scenario in {"normal", "semantic"}:
+        assert "session_errors" not in report
+        assert [e["reason"] for e in view["exceptions"]] == ([] if verdict == "PASS" else [reason])
     else:
         assert report["session_errors"] == ["provider_close_failed"]
         expected = [] if verdict == "PASS" else [reason]
