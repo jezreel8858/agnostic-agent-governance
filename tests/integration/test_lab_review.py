@@ -1478,7 +1478,10 @@ def test_cache_final_scope(
             operator.validate_reference(summarize(forged))
 
 
-def test_r3_native_control_c_restores_console(monkeypatch, capsys):
+_RESTORE_FAILED = 86
+
+
+def test_r3_native_control_c_restores_console(monkeypatch, capsys, tmp_path):
     if os.name == "nt":
         import msvcrt
 
@@ -1505,31 +1508,56 @@ def test_r3_native_control_c_restores_console(monkeypatch, capsys):
         assert len(screens) == 2 and all(screen.closed for screen in screens)
     else:
         code, raw = interrupt_pty()
-    assert code == 130 and "repo-00" not in raw
+    assert code == 130
+    check_partial_labels(raw)
+    reference = tmp_path / "partial.json"
+    reference.write_text(raw, encoding="utf8")
+    assert main(["lab", "calibrate", "--reference", str(reference)]) == 0
+    assert json.loads(capsys.readouterr().out)["reference_count"] == 1
+
+    if os.name != "nt":
+        failed, partial = interrupt_pty(suppress_restore=True)
+        assert failed == _RESTORE_FAILED
+        check_partial_labels(partial)
+
+
+def check_partial_labels(raw):
+    assert "repo-00" not in raw and "Resposta final" not in raw
     labels = json.loads(raw)["labels"]
     assert labels[0]["decision"] == "correct"
     assert labels[1]["status"] == "cancelled"
     assert all(label["status"] == "unavailable" for label in labels[2:])
 
 
-def interrupt_pty():
+def interrupt_pty(*, suppress_restore=False):
     """Give only the child a controlling terminal. Public JSON goes to a separate pipe."""
     import pty
     import select
-    import termios
     import time
 
+    # After the session leader exits macOS can revoke the slave. Check it in the child.
+    probe = f"""
+import fcntl
+import sys
+import termios
+from aag.interfaces.cli import main
+
+fd = sys.stdin.fileno()
+fcntl.ioctl(fd, termios.TIOCSCTTY, 0)
+original = termios.tcgetattr(fd)
+if {suppress_restore!r}:
+    set_attributes = termios.tcsetattr
+    def skip_restoration(target, when, attributes):
+        if target != fd or attributes != original:
+            set_attributes(target, when, attributes)
+    termios.tcsetattr = skip_restoration
+
+code = main(["lab", "calibrate", "--label"])
+raise SystemExit(code if termios.tcgetattr(fd) == original else {_RESTORE_FAILED})
+"""
     master, slave = pty.openpty()
     try:
-        original = termios.tcgetattr(slave)
-        command = [
-            sys.executable,
-            "-I",
-            "-B",
-            "-c",
-            "import fcntl, os, sys, termios; fcntl.ioctl(0, termios.TIOCSCTTY, 0); "
-            "os.execv(sys.executable, [sys.executable, '-I', '-B', '-m', 'aag', 'lab', 'calibrate', '--label'])",
-        ]
+        command = [sys.executable, "-I", "-B", "-c", probe]
         env = {k: v for k, v in os.environ.items() if k != "CI"}
         with subprocess.Popen(
             command,
@@ -1558,7 +1586,6 @@ def interrupt_pty():
                 if child.poll() is None:
                     child.kill()
                     child.wait(timeout=5)
-        assert termios.tcgetattr(slave) == original
         return child.returncode, raw.decode()
     finally:
         os.close(master)
