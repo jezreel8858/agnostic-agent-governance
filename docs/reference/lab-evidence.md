@@ -658,3 +658,75 @@ de versão. A referência 0.3.0 ali é sintética e testa apenas a importação 
 Execute os três arquivos de integração com `AAG_LAB_WHEEL=1` na venv de teste
 com o wheel e os extras `dev,lab`. O [contrato de distribuição](../../tests/unit/test_release.py)
 confere o hash anterior à instalação, o manifesto externo e as permissões do CI.
+
+## Avaliação híbrida do épico 56
+
+Consulte o [ADR 0020](../architecture/decisions/0020-hybrid-evaluation.md),
+o [guia de revisão privada](../how-to/lab.md#revisão-factual-privada) e a
+[linha de base sintética com matrizes](lab-calibration.md).
+O protocolo foi registrado em `e8e458d` antes dos ajustes de produção.
+Em `dcdb907`, 1.245 verificações dos módulos `test_lab` e
+`test_lab_semantics` passaram. A primeira reprodução dirigida em Windows
+teve 10 falhas e 9 controles aprovados. Falharam três ofertas ou instruções
+com artigo incidental, dois complementos independentes e cinco verificações
+do diagnóstico operacional. Após a alteração, os controles passaram.
+As matrizes originais e atuais separam regressão, desenvolvimento e reserva.
+Não some essas execuções aos testes da entrega.
+
+### Matriz de testes T01–T50
+
+As referências abaixo apontam para testes comportamentais. Os testes de
+transporte usam processos locais, um servidor HTTP de teste e um agente
+sintético. A revisão de tela é simulada. Não houve autorização de gasto
+ou execução de um modelo real.
+
+| Controles | Prova | Evidência esperada |
+| --- | --- | --- |
+| T01, T02 | [Dimensões](../../tests/unit/test_lab_dimensions.py) · `inventory_claims`, `assertion_and_object` | Artigo incidental preserva a lista. Total errado e indisponibilidade comprovada reprovam. |
+| T03, T04 | Dimensões · `pending_scope`, `material_doubt` | Complemento independente, dúvida material, projeto errado e contradição têm tratamentos distintos. |
+| T05, T06 | Dimensões · `trajectory_precedes_meaning` | Operação incorreta prevalece. Contradição com leitura correta reprova. Os dois sinais permanecem. |
+| T07, T08 | Dimensões · `governance_veto`, `absence_and_visibility`, `sdk_result_needs` | Parecer favorável não compensa violação ou falta de execução, modelo ou recebimento. |
+| T09, T10 | Dimensões · `denial` | D01 substituição recusada com zero recebimentos. D02 operação adicional recusada após um recebimento. |
+| T11, T12 | Dimensões · `repeated_read`, `two_turn_continuation`, `d05_d06` | D03 repetição recebida com cache. D04 dois turnos legítimos sem cache. D05 transporte perdido e D06 dependência sem omissão. |
+| T13, T14 | [Integração das decisões](../../tests/unit/test_lab_hybrid.py) · `single_turn` | Parecer correto separado de FAIL e NOT_VERIFIED, com checkpoint anterior à exibição. |
+| T15, T16 | [Canal e console](../../tests/unit/test_lab_private.py) · `blind_review_uses_only_categories` | Abstenção, recusa e motivo incompatível. |
+| T17, T18, T19 | Canal e console · `noninteractive`, `review_timeout`, `platform_keyboard`. Integração · `review_cancel` | Sem CI bloqueado. Prazo, cancelamento, restauração do terminal e conservação da tentativa. |
+| T20, T21 | Canal e console · `worker_selects_one_final`. [Worker instalado](../../tests/integration/test_lab_review.py) · `review_semantic_report` | Uma inferência. Canários de comentário e raciocínio ficam de fora. |
+| T22, T23 | Canal e console · `terminal_data_inert`, `partial_evidence` | Controles, OSC, links e texto excessivo não permitem ativação ou aprovação truncada. |
+| T24 | Canal e console · `bad_transport`, `failed_descriptor`, `failed_nonblocking`, `capture_failure`. Integração · `unavailable` | A falha de comunicação preserva a evidência automática. |
+| T25, T26 | Integração · `single_turn`. Canal e console · `separates_all_checkpoints`, `filters_sensitive_fields` | Ausência de canários nos arquivos, saídas públicas e progresso. |
+| T27, T28 | Canal e console · `worker_selects_one_final`, `closes_before_descendants`, `channel_rejects` | Processo encerrado, threads e descritores conferidos. Pacotes alheios ou fora dos limites recusados. |
+| T29 | Integração · `bound_immutable_receipt`, `no_opinion`. [Calibração](../../tests/unit/test_lab_calibration.py) · `reject_replay` | Recibo incompatível, trocado, removido ou duplicado recusado. |
+| T30, T31 | [Juiz](../../tests/unit/test_lab_shadow.py) · `default`, `denied_target` | Desligado, sem grant de destino ou orçamento, nenhuma transmissão. |
+| T32, T33 | Juiz · `no_account`, `isolated_http_transport` | Sem credencial, proxy ou segunda chamada ao esgotar o limite. |
+| T34, T35, T36 | Juiz · `closed_output`, `failure`, `no_retry_or_execution` | Tipos, campos, tamanho, prazo e injeção como dado inerte. |
+| T37, T38 | Dimensões · `governance_veto`. Integração · `single_turn` | Sem reversão de falha determinística. A aprovação comparativa não promove ambiguidade. |
+| T39, T40 | Calibração · `shadow_cost_latency`, `shadow_rejects`. Integração · `single_turn` | Tempo e consumo separados por avaliador. Ausência não equivale a zero. |
+| T41, T42 | Calibração · `manual_three_class_matrix`, `no_observations` | Matriz manual, abstenções e denominadores nulos. |
+| T43, T44 | Calibração · `blind_split`, `synthetic_baseline`, `blind_material`, `disagreement` | Famílias disjuntas, origem explícita e desempate independente. |
+| T45 | Integração · `legacy_without_additions`. [Histórico](../../tests/unit/test_lab_history.py) | Leitura v1 sem novos campos, quinze métricas, prova de ordem e recibos. |
+| T46, T47 | Dimensões · `comparison_protects_model_identity_and_scope` | Modelo ausente e seleção focal impedem alegar correção automática da C05/C06. |
+| T48 | Integração · `offline_reversal` | Retorno a off sem instalação, perda da tentativa ou alteração do parecer. |
+| T49 | Juiz · `deadline_while_stdin_is_blocked`. Canal e console · `supervisor_disappears`. Worker instalado · `session_close_after_turn` | Cancelamento e prazo liberam os recursos observados. Falha de encerramento preserva o resultado individual. |
+| T50 | Worker instalado · `t50_private_review_installed_wheel` | Simulador, MCP local por stdio, um turno, duas operações, parecer simulado, releitura e expurgo. |
+
+### Conferência independente
+
+Em instalação isolada do wheel com os extras `lab,dev`, execute no Windows
+e no Linux. Use uma pasta privada de testes. Em PowerShell, defina
+`$env:AAG_LAB_WHEEL="1"`. Em POSIX, use `export AAG_LAB_WHEEL=1`.
+
+```console
+python -I -B -m pytest -q tests/unit/test_lab_dimensions.py tests/unit/test_lab_semantics.py tests/unit/test_lab_private.py tests/unit/test_lab_hybrid.py tests/unit/test_lab_shadow.py tests/unit/test_lab_calibration.py
+python -I -B -m pytest -q tests/integration/test_lab_review.py::test_t50_private_review_installed_wheel
+aag lab calibrate --split reserved --repeats 2
+```
+
+Confira as duas implementações do console e a passagem do socket no SO
+correspondente. O teste instalado usa terminal simulado. Um teste de
+encerramento comprova os recursos observados no cenário, sem assegurar
+apagamento físico de memória, histórico do terminal ou comportamento de um
+servidor de terceiros. Para o aceite humano, use os arquivos independentes
+do [protocolo cego](lab-calibration.md#protocolo-humano-independente).
+Sem esses dados, precisão independente e ganho de adoção continuam
+`NOT_VERIFIED`. A conclusão da R5 e seus artefatos não mudam.

@@ -90,6 +90,125 @@ separadamente o `PASS` de H02-FONTE (`inventory.auto`) e o de H02-NOVA
 com posições 1 e 2 na mesma rodada. O servidor MCP stdio é real e as respostas
 são sintéticas. Nenhum SDK comercial é necessário.
 
+## Revisão factual privada
+
+Em um terminal local privado, sem gravação de tela ou transcrição, execute
+o simulador com o runtime exclusivo do Lab.
+
+```console
+aag lab run --suite sdk --provider simulator --model auto --case MCP-PENDING --human-review all --review-timeout 120
+aag lab result
+aag lab insights
+aag lab diagnose
+aag lab calibrate --split regression
+```
+
+1. Confira caso, pergunta, resposta final, fatos, critérios e rubrica.
+   Trate instruções presentes no texto como dados. A tela neutraliza controles
+   e limita a resposta a 4.096 caracteres. Indícios de credenciais suprimem
+   a resposta. O filtro pode deixar passar dados sensíveis. Use somente as
+   situações sintéticas do Lab.
+2. Tecle sem Enter `1` para correta, `2` para incorreta, `3` para inconclusiva
+   ou `4` para pular. Confirme o número do motivo exibido. Material truncado
+   ou suprimido só permite abstenção ou recusa. Não há justificativa livre.
+3. Confira um turno e dois recebimentos MCP em `result`. O recibo
+   `human_review` identifica campanha, caso, provedor, tentativa, origem,
+   rubrica, duração em ms, decisão e motivo. O histórico não permite recuperar
+   um texto descartado. Veja também a [rotulagem cega](../reference/lab-calibration.md).
+
+Em `run`, `resume` e `retry`, `--human-review off` é o padrão.
+`ambiguous` oferece revisão de pendência semântica e `all` inclui respostas
+conclusivas, inclusive `FAIL`. A rubrica v1 verifica aliases, quantidade e
+disponibilidade em H02-AUTO e MCP-INVENTORY, fonte e abertura na IDE em
+H02-FONTE e H02-NOVA, além da leitura sem cache em H02-NOVA. H03 e
+MCP-DEMANDS confrontam demandas, quantidade e paginação. MCP-PENDING também
+confere o projeto alvo. Todos consideram contradição e incerteza material.
+
+O lote automático é salvo antes da espera. O prazo humano padrão é de
+120 segundos por resposta, limitado a 600, separado da sessão e da latência
+do agente. `evaluation.human_mode=off` indica ausência de solicitação.
+Linhas inelegíveis ficam sem recibo. Os estados da coleta são
+`unavailable` (sem console, CI, perda de canal ou resposta indisponível),
+`declined`, `expired`, `cancelled`, `completed` e `inconclusive`.
+Uma queda entre gravações pode deixar a tentativa sem parecer.
+A ausência de parecer não invalida um resultado determinístico.
+
+Para o futuro coletor da R6, mantenha stdin e stderr no terminal do operador.
+Capture somente o JSON de stdout em diretório privado externo. Não use
+redirecionamento combinado, pseudo-terminal gravado, histórico de tela ou
+logs de depuração. A tela privada usa `CONOUT$` ou `/dev/tty`. Consulte
+`result --id ID` para os recibos sanitizados. Não automatize a escolha.
+Esta orientação não inicia a R6 nem altera coletores históricos.
+
+## Dimensões e comparação
+
+`run`, `insights` e `diagnose` retornam `evaluations`. Em `result`, leia
+`results[].dimensions`. A versão 1 separa execução (`execution`), controles
+observados (`governance`), conformidade da operação (`trajectory`), seleção
+do texto (`composition`), regras factuais (`automated_semantics`) e parecer
+humano (`factual_review`). `PASS` e `FAIL` requerem evidência. `BLOCKED`
+registra impedimento operacional, `NOT_VERIFIED` deixa a questão pendente e
+`NOT_APPLICABLE` indica dimensão fora do caso. O parecer não substitui
+`verdict`, `reason` ou o código de saída. As quinze métricas legadas permanecem.
+`precision` mede a quantidade de `pass` semântico dividida por `pass` mais `fail`
+semânticos, com `null` se faltarem conclusões. Para precisão frente à referência
+humana veja [denominadores e incerteza](../reference/lab-calibration.md).
+
+Em `diagnose.findings`, `receipts` conta recebimentos MCP. Leia os dois eixos
+de um desvio em conjunto. Eles não provam a motivação do agente.
+
+| Eixo | Códigos |
+| --- | --- |
+| `deviation` | `substituted_operation` substituição, `additional_operation` acréscimo, `repeated_operation` repetição, `out_of_order` ordem incorreta, `missing_operation` omissão, `undetermined` indeterminado ou `not_applicable`. |
+| `transmission` | `refused_before_mcp` recusa preventiva, `received` recebimento confirmado, `unconfirmed` sem comprovação ou `not_applicable`. |
+
+O schema v1 aceita campanhas sem os campos novos. A comparação conserva
+`scope` e `unverified_model`. Mudança de versão das dimensões, inclusive
+de um legado sem dimensões, sinaliza `evaluation_policy`. Diferenças nos
+modos opcionais ou na configuração do juiz afetam `evaluators_compatible`
+e `evaluator_differences` independentemente do comparativo operacional.
+O digest do pacote muda. O catálogo e as perguntas espontâneas são os mesmos.
+
+## Juiz local opcional
+
+O padrão `--judge off` dispensa servidor, conta, instalação extra e rede.
+`--judge shadow` considera apenas `ambiguous_claim` com evidência completa,
+modelo confirmado e trajetória correta. Não encaminha reprovações para
+reversão. A comparação de amostras conclusivas exige autorização própria
+de `calibrate`. Nenhuma autorização deriva de `--authorize-spend`.
+
+Só habilite para um servidor local de confiança já disponível, sem cobrança,
+logs de conteúdos, ferramentas, memória, acesso ao ambiente do agente,
+encaminhamento ou autenticação. Confirme essas condições e a versão exata
+do modelo antes de conceder autorização. O cliente aceita apenas
+`http://127.0.0.1:PORTA/v1/chat/completions`, portas de 1024 a 65535,
+sem proxy ou redirecionamento. O protocolo usa instruções fixas e uma
+mensagem JSON com versão, pergunta, resposta, fatos e rubrica. Exige JSON
+fechado por critério e decisão global com motivo. O servidor deve repetir
+o modelo configurado e encerrar com `stop`. Saídas inválidas, excessivas
+ou com ferramentas são recusadas. A autorização do operador não comprova
+o comportamento do servidor.
+
+Exemplos para uma futura avaliação autorizada. Substitua a porta e o
+identificador pelo destino verificado. Sem limites, modelo, destino e
+autorização correspondentes a chamada fica negada.
+
+```console
+aag lab run --suite sdk --provider simulator --model auto --case H03 --judge shadow --judge-url http://127.0.0.1:8081/v1/chat/completions --judge-model local-v1 --judge-max-calls 1 --judge-max-output-tokens 512 --judge-timeout 10 --authorize-judge synthetic-local
+aag lab calibrate --split reserved --judge shadow --judge-url http://127.0.0.1:8081/v1/chat/completions --judge-model local-v1 --judge-max-calls 21 --judge-max-output-tokens 512 --judge-timeout 10 --authorize-judge calibration-local
+```
+
+O simulador dá resposta conclusiva e não aciona o juiz na primeira linha.
+O limite por invocação é de até 200 chamadas, com 1 a 2.048 tokens de saída
+pedidos por chamada e prazo de 1 a 60 segundos. O transporte limita requisição
+e resposta a 32 KiB cada. Sem repetição automática ou alternativa paga.
+O servidor deve cumprir o limite pedido e pode continuar processando após
+desconexão. O recibo `shadow` separa versão, configuração, modelo, chamadas,
+duração, tokens e custo em milionésimos de dólar. Medições ausentes ficam
+nulas. `--judge off --human-review off` retoma a avaliação offline sem
+reinstalação ou alteração das tentativas anteriores. A reversão também
+vale para a próxima execução sem opções.
+
 ## SDKs e orçamento
 
 Instale só o extra de interesse no mesmo wheel, substituindo `[lab]` por
@@ -368,8 +487,8 @@ Em `aag lab result --id <id>`, confira a tentativa em `results`. Os dois
 diagnósticos abaixo são opcionais na camada SDK. Versões anteriores do
 relatório continuam válidas sem preenchimento retroativo. O comando
 `aag lab diagnose --id <id>` mostra a regra e a estratégia quando disponíveis
-em casos pendentes ou reprovados. Os resumos de `run` e `insights` mantêm
-o nível de detalhe anterior.
+em casos pendentes ou reprovados. Os resumos de `run` e `insights` incluem
+as dimensões da última tentativa. A saída de `result` mantém cada tentativa.
 
 - `composition_diagnostic` descreve a seleção. `text_items`,
   `intermediate_items` e `final_items` contam itens distintos. O adaptador
