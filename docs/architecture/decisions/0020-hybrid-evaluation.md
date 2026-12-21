@@ -48,6 +48,30 @@ sessões, completam recibos ausentes ou substituem o resultado. A homologação
    O Lab não verifica internamente o servidor. Destinos remotos ou pagos
    não são suportados nesta política.
 
+## Revisão da regra determinística
+
+A política de avaliação v2 identifica novas tentativas por
+`dimensions.version=2`. O domínio confere tentativa, recebimento e resultado
+na ordem, operação, sessão e escopo esperados. A [regra compartilhada](../../../src/aag/domain/lab_observation.py)
+avalia os fatos obrigatórios do inventário. Uma fonte incompatível ou
+`cached=true` em `force` comprova desvio. A falta de prova de origem,
+disponibilidade, cobertura ou cache deixa a trajetória inconclusiva.
+A observação nativa da IDE continua separada desses recibos MCP.
+
+O texto só participa da avaliação factual. Uma afirmação inequívoca de
+reutilização em uma leitura comprovadamente nova gera
+`cache_claim_mismatch`. A ausência dessa afirmação não cria uma exigência
+de mencionar o cache. Uma atribuição incerta conserva a revisão.
+Falha comprovada e evidência insuficiente são resultados representáveis.
+O histórico reconstitui os dois e recusa aprovação incompatível, mesmo com
+métricas recalculadas. Comparações exigem versões equivalentes e dois
+vereditos conclusivos por caso para classificar uma mudança.
+
+A [divisão experimental v2](../../reference/lab-calibration.md) preserva as
+medições v1 e retira a família exposta da reserva. A revisão das regras
+não muda a rubrica, a política do juiz ou o formato de rótulos. A CLI
+publica os recibos parciais antes de sinalizar interrupção com saída 130.
+
 ## Consequências
 
 O schema v1 cresce por campos opcionais. O histórico preserva a precedência
@@ -58,7 +82,7 @@ O corpus, o catálogo e as perguntas permanecem iguais. A descrição de
 explícita com `force`. Não há indicação de que mudar a pergunta resolveria a
 causa histórica. O conteúdo do pacote muda e seu digest também.
 
-A [calibração v1](../../reference/lab-calibration.md) mantém a política
+A [linha de base v1](../../reference/lab-calibration.md) mantém a política
 de promoção registrada antes dos ajustes. A reserva sintética revelou uma
 falsa aprovação crítica. O juiz fica **desligado por padrão**. Faltam rótulos
 humanos independentes e evidência de benefício. Não há promoção automática.

@@ -140,10 +140,14 @@ logs de depuração. A tela privada usa `CONOUT$` ou `/dev/tty`. Consulte
 `result --id ID` para os recibos sanitizados. Não automatize a escolha.
 Esta orientação não inicia a R6 nem altera coletores históricos.
 
+Em `lab calibrate --label` e `lab calibrate --judge shadow`, Ctrl+C
+preserva os recibos e devolve 130 após o JSON. Veja como
+[ler e importar uma rodada parcial](../reference/lab-calibration.md#interrupção-e-importação-parcial).
+
 ## Dimensões e comparação
 
 `run`, `insights` e `diagnose` retornam `evaluations`. Em `result`, leia
-`results[].dimensions`. A versão 1 separa execução (`execution`), controles
+`results[].dimensions`. A versão 2 mantém os seis eixos de execução (`execution`), controles
 observados (`governance`), conformidade da operação (`trajectory`), seleção
 do texto (`composition`), regras factuais (`automated_semantics`) e parecer
 humano (`factual_review`). `PASS` e `FAIL` requerem evidência. `BLOCKED`
@@ -153,6 +157,36 @@ registra impedimento operacional, `NOT_VERIFIED` deixa a questão pendente e
 `precision` mede a quantidade de `pass` semântico dividida por `pass` mais `fail`
 semânticos, com `null` se faltarem conclusões. Para precisão frente à referência
 humana veja [denominadores e incerteza](../reference/lab-calibration.md).
+
+### Leitura do inventário e afirmação sobre cache
+
+Em H02-FONTE → H02-NOVA, confira `events` na mesma sessão. Cada tentativa
+precisa do recebimento e do resultado da operação no escopo A. A semântica
+avalia a resposta final selecionada. A declaração do agente nunca completa
+um campo ausente do MCP.
+
+| Evidência do MCP | Afirmação sobre a leitura atual | Trajetória | Resultado quando os demais critérios passam |
+| --- | --- | --- | --- |
+| `auto` completo com `cached=true` | Compatível ou ausente | PASS | PASS |
+| `force` completo com `cached=false` | Ausente, uso negado ou menção só à consulta anterior | PASS | PASS |
+| Mesmo `force` | Uso ou reutilização inequívoca | PASS | FAIL / semantic_error, `automated_semantics=FAIL` e `cache_claim_mismatch` |
+| Mesmo `force` | Dúvida material sobre uso | PASS | NOT_VERIFIED / human_review |
+| `force` com `cached=true` ou fonte incompatível | Qualquer | FAIL | FAIL / invalid_result |
+| Falta origem, disponibilidade, cobertura completa ou o booleano de cache | Qualquer | NOT_VERIFIED | NOT_VERIFIED / visibility |
+
+A regra reconhece construções diretas de uso e negação em português.
+Orações complexas, atribuições indiretas e mudanças de tempo implícitas
+continuam limitadas. O recibo informa se a ferramenta usou cache. Não
+prova quais projetos estavam abertos, nem como o agente interpretou a leitura.
+
+Uma falha operacional pode formar histórico válido. Em `compare`, duas
+falhas comprovadas equivalentes geram `persistent_failure`. Sem prova
+suficiente, o caso recebe `insufficient_evidence`, mesmo se os eixos
+da comparação forem compatíveis. Um PASS incompatível com a observação,
+uma troca de sessão ou uma dependência invertida gera `invalid_baseline`.
+A leitura de um relatório antigo conserva o resultado gravado.
+
+### Diagnóstico e comparação
 
 Em `diagnose.findings`, `receipts` conta recebimentos MCP. Leia os dois eixos
 de um desvio em conjunto. Eles não provam a motivação do agente.

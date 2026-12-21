@@ -90,6 +90,28 @@ e a precisão sintética de aprovação é 6/7. Nenhuma dessas observações
 mede a opinião humana. Não houve inferência externa. Manter o juiz desligado.
 A reserva não foi usada para ajustar as regras.
 
+## Medição sintética v2
+
+Nesta revisão `rules_version=2` identifica o avaliador no resumo de
+`calibrate`. O campo `policy` continua identificando a política do juiz.
+O [conjunto v2](../../src/aag/packs/lab/calibration.json) tem 50 exemplos.
+O wheel instalado no Windows produziu as seguintes matrizes em duas
+observações por exemplo, com a mesma ordem das linhas e colunas da v1.
+
+| Partição | Matriz v2 | Cobertura conclusiva | Precisão sintética de aprovação |
+| --- | --- | --- | --- |
+| Regressão | 9 0 0 / 0 4 1 / 0 0 1 | 13/15 | 9/9 |
+| Desenvolvimento | 3 0 1 / 0 2 4 / 0 0 4 | 5/14 | 3/3 |
+| Reserva | 6 0 1 / 1 1 7 / 0 0 5 | 8/21 | 6/7 |
+
+A reserva v2 tem digest
+`26318556cbbeb32e07eeaff82812f8702646bd73e3581cb4920110fdf8d27e81`.
+Houve 13 abstenções, uma falsa aprovação crítica e nenhuma falsa reprovação.
+A estabilidade foi 21/21. A coincidência dos totais com a v1 não torna as
+reservas equivalentes. V08 já integra regressão e agora reprova.
+Os resultados da nova reserva não orientaram o ajuste. As medições não
+permitem estimar a precisão humana ou comercial. O juiz permanece desligado.
+
 ## Protocolo humano independente
 
 Antes de abrir a reserva, fixe a versão do pacote, o protocolo e os limites
@@ -139,6 +161,24 @@ de arquivo humano seleciona a referência sintética. Uma rodada humana
 vazia não é preenchida com rótulos sintéticos. A origem humana permanece
 declarada, sujeita a validação independente. Nesta entrega, a concordância
 humana, o ganho comparativo e o aceite empírico ficam `NOT_VERIFIED`.
+
+### Interrupção e importação parcial
+
+Com `--label`, Ctrl+C encerra as perguntas, conserva decisões anteriores
+e grava `cancelled` no item interrompido. Para manter o contrato fechado,
+os itens seguintes ficam `unavailable`. O JSON continua importável. Confira
+`reference_count` e `adjudication.missing` ao usar uma referência parcial.
+Importar esse arquivo em outra invocação não cancela a nova medição.
+
+Em `shadow`, a interrupção conserva as observações e medições disponíveis
+até o recibo `cancelled`. Não inicia outra chamada ou repetição. Nos dois
+modos a CLI emite o JSON parcial e sai com código **130**. Trate o arquivo
+como parcial mesmo quando a lista de rótulos tem o tamanho da amostra.
+Pular (`declined`) e responder `inconclusive` permitem a próxima pergunta.
+Prazo esgotado (`expired`) e terminal ausente (`unavailable`) encerram as
+perguntas sem cancelamento. Esses quatro estados opcionais preservam a
+saída 0 quando a operação termina sem erro. Nenhum recibo contém texto da
+resposta ou identidade pessoal.
 
 ## Leitura das métricas
 

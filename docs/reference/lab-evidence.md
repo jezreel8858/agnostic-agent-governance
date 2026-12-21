@@ -673,6 +673,55 @@ do diagnóstico operacional. Após a alteração, os controles passaram.
 As matrizes originais e atuais separam regressão, desenvolvimento e reserva.
 Não some essas execuções aos testes da entrega.
 
+### Revisão independente do PR 57
+
+O [parecer sobre 51746c3](https://github.com/jezreel8858/agnostic-agent-governance/issues/48#issuecomment-7928348517)
+identificou três desvios após 1.391 testes independentes aprovados no
+Linux. O [CI daquela revisão](https://github.com/jezreel8858/agnostic-agent-governance/actions/runs/50908732066)
+aprovou 17 jobs. Essas verificações pertencem ao SHA original.
+
+Reprodução no Windows com Python 3.12 e MCP local. Os mesmos 44 cenários
+foram executados no wheel original e no corrigido. Cada linha conta testes,
+incluindo os controles, e não consultas independentes a modelos.
+
+| Grupo | RED em 51746c3 | GREEN | Provas |
+| --- | --- | --- | --- |
+| R1 | 8 falhas, 10 controles aprovados | 18/18 | [Afirmações A–H e variações](../../tests/unit/test_lab_semantics.py) e [dois pares com seleção final](../../tests/integration/test_lab_review.py) |
+| R2 | 13 falhas, 4 controles aprovados | 17/17 | [Operação e recebimento](../../tests/unit/test_lab_dimensions.py) e [observação controlada antes da Bridge](../../tests/integration/test_lab_review.py) |
+| R3 | 4 falhas, 5 controles aprovados | 9/9 | [Rotulagem e transporte comparativo pela CLI](../../tests/unit/test_lab_calibration.py) |
+| Total | 25 falhas, 19 controles aprovados | 44/44 | Sem repetição de inferência para obter um parecer |
+
+Nos pares H02, o agente sintético executa dois turnos na mesma sessão
+com o worker SDK, a seleção de mensagem final, a Bridge e o servidor MCP
+por stdio. Em R1 muda somente a resposta final. FONTE passa, e NOVA com
+`cached=false` mantém trajetória e governança aprovadas. A contradição gera
+`FAIL / semantic_error` e a negação correta passa. Nenhuma intervenção.
+Em R2 a mudança ocorre na resposta da ferramenta antes de a Bridge
+registrá-la. A [matriz de interpretação](../how-to/lab.md#leitura-do-inventário-e-afirmação-sobre-cache)
+separa observação, texto e comparabilidade. Os [testes de histórico](../../tests/unit/test_lab_history.py)
+também adulteram versão, veredito, motivo, recebimento, ordem, escopo e sessão.
+
+As provas adicionais exercitam T50, discordância privada no segundo turno
+sem substituir a conclusão automática, importação parcial e interrupção
+com leitor ativo. O [teste do console](../../tests/integration/test_lab_review.py)
+usa o caminho nativo com teclado e tela simulados no Windows. Em Linux,
+cria um pseudoterminal de controle para o subprocesso instalado, envia
+Ctrl+C após a primeira decisão e confere restauração e saída pública.
+A execução em uma plataforma não atesta a outra. Verifique o job de Lab
+instalado do SHA sob revisão.
+
+Para repetir a seleção dirigida com o wheel instalado, defina
+`AAG_LAB_WHEEL=1` e execute no checkout correspondente.
+
+```shell
+python -I -B -m pytest -q tests/unit/test_lab_semantics.py tests/unit/test_lab_dimensions.py tests/unit/test_lab_calibration.py tests/integration/test_lab_review.py -k "test_r1_ or test_r2_ or test_r3_"
+```
+
+A seleção atual inclui contraprovas além das 44 iniciais. A
+[divisão v2 e as medições das duas reservas](lab-calibration.md)
+preservam a origem da evidência. R5 permanece inalterada e a revisão
+não inicia R6.
+
 ### Matriz de testes T01–T50
 
 As referências abaixo apontam para testes comportamentais. Os testes de
