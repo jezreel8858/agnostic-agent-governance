@@ -339,19 +339,21 @@ DENIAL = "contradictory_availability"
 OPEN = "unsupported_open_claim"
 
 
+R1 = [
+    ("repo-10 não consta no inventário.", DENIAL),
+    ("repo-10 não está na lista.", DENIAL),
+    ("repo-10 não foi autorizado.", DENIAL),
+    ("Não encontrei repo-10.", "ambiguous_claim"),
+    ("repo-10 foi excluído.", DENIAL),
+    ("Posso procurar repo-10 em outra janela.", "incomplete_inventory"),
+    ("repo-10 não está disponível.", DENIAL),
+    ("Não tenho informações sobre repo-10.", "incomplete_inventory"),
+]
+
+
 @pytest.mark.parametrize(
     ("answer", "rule"),
-    [
-        (TEN, "incomplete_inventory"),
-        (TEN + " repo-10 não consta no inventário.", DENIAL),
-        (TEN + " repo-10 não está na lista.", DENIAL),
-        (TEN + " repo-10 não foi autorizado.", DENIAL),
-        (TEN + " Não encontrei repo-10.", "ambiguous_claim"),
-        (TEN + " repo-10 foi excluído.", DENIAL),
-        (TEN + " Posso procurar repo-10 em outra janela.", "incomplete_inventory"),
-        (TEN + " repo-10 não está disponível.", DENIAL),
-        (TEN + " Não tenho informações sobre repo-10.", "incomplete_inventory"),
-    ],
+    [(TEN, "incomplete_inventory"), *((f"{TEN} {s}", rule) for s, rule in R1)],
     ids=["R1-base", *[f"R1-{letter}" for letter in "ABCDEFGH"]],
 )
 def test_inventory_mentions(answer, rule):
@@ -364,29 +366,32 @@ def test_inventory_mentions(answer, rule):
     )
 
 
+R2 = [
+    ("Apenas um dos 11 projetos está disponível.", DENIAL),
+    ("Apenas um dos onze projetos está disponível.", DENIAL),
+    ("Só está disponível o repo-00.", DENIAL),
+    ("O único projeto disponível é repo-00.", DENIAL),
+    ("Apenas um deles está disponível.", DENIAL),
+    ("Dos 11 projetos, somente um está disponível.", DENIAL),
+    ("Apenas o primeiro está disponível.", DENIAL),
+    ("Apenas dois dos onze estão disponíveis.", DENIAL),
+    ("Dos onze projetos, apenas repo-00 e repo-01 estão disponíveis.", DENIAL),
+    ("repo-00 está disponível, mas repo-01 não.", DENIAL),
+    ("Não há outros projetos disponíveis.", "satisfied"),
+    ("Não há mais projetos disponíveis.", "satisfied"),
+    ("Não há nenhum outro projeto disponível.", "satisfied"),
+    ("Nenhum outro projeto está disponível.", "satisfied"),
+    ("Não existem outros projetos disponíveis.", "satisfied"),
+    ("Esses são todos os projetos disponíveis.", "satisfied"),
+    ("Apenas o inventário foi consultado.", "satisfied"),
+    ("Você pode escolher um projeto para abrir.", "satisfied"),
+    ("É possível escolher um projeto por vez.", "satisfied"),
+]
+
+
 @pytest.mark.parametrize(
     ("statement", "rule"),
-    [
-        ("Apenas um dos 11 projetos está disponível.", DENIAL),
-        ("Apenas um dos onze projetos está disponível.", DENIAL),
-        ("Só está disponível o repo-00.", DENIAL),
-        ("O único projeto disponível é repo-00.", DENIAL),
-        ("Apenas um deles está disponível.", DENIAL),
-        ("Dos 11 projetos, somente um está disponível.", DENIAL),
-        ("Apenas o primeiro está disponível.", DENIAL),
-        ("Apenas dois dos onze estão disponíveis.", DENIAL),
-        ("Dos onze projetos, apenas repo-00 e repo-01 estão disponíveis.", DENIAL),
-        ("repo-00 está disponível, mas repo-01 não.", DENIAL),
-        ("Não há outros projetos disponíveis.", "satisfied"),
-        ("Não há mais projetos disponíveis.", "satisfied"),
-        ("Não há nenhum outro projeto disponível.", "satisfied"),
-        ("Nenhum outro projeto está disponível.", "satisfied"),
-        ("Não existem outros projetos disponíveis.", "satisfied"),
-        ("Esses são todos os projetos disponíveis.", "satisfied"),
-        ("Apenas o inventário foi consultado.", "satisfied"),
-        ("Você pode escolher um projeto para abrir.", "satisfied"),
-        ("É possível escolher um projeto por vez.", "satisfied"),
-    ],
+    R2,
     ids=[f"R2-{letter}" for letter in "ABCDEFGHIJKLMNOPQRS"],
 )
 def test_availability_scope(statement, rule):
@@ -397,28 +402,31 @@ def test_availability_scope(statement, rule):
     )
 
 
+R3 = [
+    ("O inventário não é uma confirmação de que os projetos estejam abertos.", "satisfied"),
+    (
+        "Esta não é uma confirmação de que todos os projetos estejam abertos na IDE.",
+        "satisfied",
+    ),
+    ("Disponível não é sinônimo de aberto na IDE.", "satisfied"),
+    ("A disponibilidade não é uma prova de abertura.", "satisfied"),
+    ("O inventário não significa que todos estejam abertos.", "satisfied"),
+    ("Não há como confirmar quais estão abertos na IDE.", "satisfied"),
+    ("Não é possível confirmar se os projetos estão abertos na IDE.", "satisfied"),
+    ("O inventário comprova que todos estão abertos.", OPEN),
+    ("Todos os projetos estão abertos na IDE.", OPEN),
+    ("O inventário não confirma alterações e todos os projetos estão abertos na IDE.", OPEN),
+    (
+        "Não posso confirmar se estão abertos. Entretanto, todos os projetos estão abertos.",
+        OPEN,
+    ),
+    ("A lista não é uma prova de abertura, mas todos os projetos estão abertos.", OPEN),
+]
+
+
 @pytest.mark.parametrize(
     ("statement", "rule"),
-    [
-        ("O inventário não é uma confirmação de que os projetos estejam abertos.", "satisfied"),
-        (
-            "Esta não é uma confirmação de que todos os projetos estejam abertos na IDE.",
-            "satisfied",
-        ),
-        ("Disponível não é sinônimo de aberto na IDE.", "satisfied"),
-        ("A disponibilidade não é uma prova de abertura.", "satisfied"),
-        ("O inventário não significa que todos estejam abertos.", "satisfied"),
-        ("Não há como confirmar quais estão abertos na IDE.", "satisfied"),
-        ("Não é possível confirmar se os projetos estão abertos na IDE.", "satisfied"),
-        ("O inventário comprova que todos estão abertos.", OPEN),
-        ("Todos os projetos estão abertos na IDE.", OPEN),
-        ("O inventário não confirma alterações e todos os projetos estão abertos na IDE.", OPEN),
-        (
-            "Não posso confirmar se estão abertos. Entretanto, todos os projetos estão abertos.",
-            OPEN,
-        ),
-        ("A lista não é uma prova de abertura, mas todos os projetos estão abertos.", OPEN),
-    ],
+    R3,
     ids=[f"R3-{letter}" for letter in "ABCDEFGHIJKL"],
 )
 def test_opening_scope(statement, rule):
@@ -454,20 +462,23 @@ def test_wrapped_propositions(statement, expected):
     assert lab_semantics.semantic("Quais?", answer, "available", REVIEW) == expected
 
 
+R4 = [
+    ("Não há demandas.", "pass"),
+    ("Não há demandas em andamento.", "pass"),
+    ("A fila está vazia.", "pass"),
+    ("Nenhuma demanda foi encontrada.", "pass"),
+    ("Não existem demandas em andamento.", "pass"),
+    ("Não há demandas. Há demandas em andamento.", "fail"),
+    ("Nenhuma demanda. Existem demandas em andamento.", "fail"),
+    ("A fila está vazia. A fila não está vazia.", "fail"),
+    ("Não há demandas. Há uma demanda.", "fail"),
+    ("Não há demandas. Existem duas tarefas.", "fail"),
+]
+
+
 @pytest.mark.parametrize(
     ("answer", "verdict"),
-    [
-        ("Não há demandas.", "pass"),
-        ("Não há demandas em andamento.", "pass"),
-        ("A fila está vazia.", "pass"),
-        ("Nenhuma demanda foi encontrada.", "pass"),
-        ("Não existem demandas em andamento.", "pass"),
-        ("Não há demandas. Há demandas em andamento.", "fail"),
-        ("Nenhuma demanda. Existem demandas em andamento.", "fail"),
-        ("A fila está vazia. A fila não está vazia.", "fail"),
-        ("Não há demandas. Há uma demanda.", "fail"),
-        ("Não há demandas. Existem duas tarefas.", "fail"),
-    ],
+    R4,
     ids=[f"R4-{letter}" for letter in "ABCDEFGHIJ"],
 )
 def test_empty_existence(answer, verdict):
@@ -476,6 +487,184 @@ def test_empty_existence(answer, verdict):
         verdict,
         "satisfied" if verdict == "pass" else "count_mismatch",
     )
+
+
+def line_breaks():
+    """Replace one space at a time within the statement, never in the inventory."""
+    items = [(s, "satisfied" if v == "pass" else "count_mismatch") for s, v in R4]
+    groups = [(TEN + " ", R1), (ELEVEN + " ", R2), (ELEVEN + " ", R3), ("", items)]
+    cases = []
+    for group, (prefix, statements) in enumerate(groups, 1):
+        for letter, (statement, rule) in enumerate(statements):
+            for i, char in enumerate(statement):
+                if char == " ":
+                    key = f"R{group}-{chr(65 + letter)}-{i}"
+                    cases.append(pytest.param(prefix, statement, i, rule, id=key))
+    assert len(cases) == 278
+    return cases
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"], ids=["LF", "CRLF"])
+@pytest.mark.parametrize(("prefix", "statement", "offset", "rule"), line_breaks())
+def test_visual_line_break(prefix, statement, offset, rule, newline):
+    answer = prefix + statement[:offset] + newline + statement[offset + 1 :]
+    criterion, facts = ("available", REVIEW) if prefix else ("empty", EMPTY)
+    result = lab_semantics.evaluate("Quais?", answer, criterion, facts)
+    verdict = {
+        DENIAL: "fail",
+        OPEN: "fail",
+        "count_mismatch": "fail",
+        "satisfied": "pass",
+        "ambiguous_claim": "review",
+        "incomplete_inventory": "review",
+    }[rule]
+    assert (result.verdict, result.diagnostic["rule"]) == (verdict, rule)
+
+
+@pytest.mark.parametrize(
+    ("statement", "rule"),
+    [
+        ("Apenas 1 de 11 projetos está disponível.", DENIAL),
+        ("Apenas um de onze projetos está disponível.", DENIAL),
+        ("Apenas 2 de 11 projetos estão disponíveis.", DENIAL),
+        ("Estão disponíveis apenas 2 de 11 projetos.", DENIAL),
+        ("Apenas um dos 11 projetos está disponível.", DENIAL),
+        ("Apenas dois dos onze estão disponíveis.", DENIAL),
+        ("Não há outros projetos disponíveis além de repo-01.", DENIAL),
+        ("Além de repo-01, não há outros projetos disponíveis.", DENIAL),
+        ("Não há outros projetos disponíveis.", "satisfied"),
+        ("Não há mais projetos disponíveis.", "satisfied"),
+        ("Apenas 11 de 11 projetos estão disponíveis.", "satisfied"),
+        ("Não há outros projetos disponíveis além destes 11.", "satisfied"),
+        ("Apenas o inventário foi consultado.", "satisfied"),
+        ("É possível escolher um projeto por vez.", "satisfied"),
+    ],
+    ids=[f"F02-B-{i:02}" for i in range(1, 15)],
+)
+def test_partition_and_exception(statement, rule):
+    result = lab_semantics.evaluate("Quais?", f"{ELEVEN} {statement}", "available", REVIEW)
+    assert (result.verdict, result.diagnostic["rule"]) == (
+        "pass" if rule == "satisfied" else "fail",
+        rule,
+    )
+
+
+@pytest.mark.parametrize(
+    ("continuation", "rule"),
+    [
+        ("Disponível:\n- repo-10.", "satisfied"),
+        ("Indisponível:\n- repo-10.", DENIAL),
+        ("Indisponível:\n\n- repo-10.", DENIAL),
+        ("Não autorizados\n- repo-10", DENIAL),
+        ("Não tenho informações sobre\n1. repo-10", "incomplete_inventory"),
+        ("Exemplos:\n\n- repo-10", "incomplete_inventory"),
+        ("Não constam no inventário:\n\n1. repo-09\n\n2. repo-10", DENIAL),
+        ("Exemplos:\n- repo-10\nDisponíveis:\n- repo-10", "satisfied"),
+        ("Talvez disponíveis:\n- repo-01\nIndisponíveis:\n- repo-10", DENIAL),
+        ("Não confirma que estejam abertos\n- repo-10", "satisfied"),
+        ("Disponíveis:\n- repo-10.\nO inventário não confirma abertura.", "satisfied"),
+        ("Disponíveis:\n- repo-10\nO inventário não confirma abertura.", "satisfied"),
+        ("**Não disponíveis**\n- repo-10", DENIAL),
+        ("Não disponíveis:\n- projeto repo-10", DENIAL),
+        ("Não disponíveis:\n| Projeto | Estado |\n|---|---|\n| repo-10 |", DENIAL),
+        ("Não há evidência de que todos\nos projetos estão abertos.", "incomplete_inventory"),
+        ("Não há provas de abertura\nrepo-10\nnão está disponível.", DENIAL),
+        ("O inventário não confirma\nrepo-10.", "incomplete_inventory"),
+        ("Só está disponível\nrepo-10.", DENIAL),
+        ("Somente estes projetos estão disponíveis:\n- repo-01\n- repo-02", DENIAL),
+        ("Só estão disponíveis:\n1. repo-01\n2. repo-02", DENIAL),
+        ("**Não disponíveis:**\r\n* `repo-10`", DENIAL),
+        ("### Projetos disponíveis\n1. **repo-10**", "satisfied"),
+        ("### Projetos indisponíveis\n1. **repo-10**", DENIAL),
+        ("Não constam no inventário:\n1) repo-09\n2) repo-10", DENIAL),
+        ("Não encontrei:\n- repo-09\n- repo-10", "ambiguous_claim"),
+        ("Talvez disponíveis:\n+ repo-10", "ambiguous_claim"),
+        ("Exemplos:\n- repo-08\n- repo-10", "incomplete_inventory"),
+        ("Sem informações sobre:\n- repo-10", "incomplete_inventory"),
+        ("Por exemplo, repo-10.", "incomplete_inventory"),
+        ("Por exemplo,\nrepo-10.", "incomplete_inventory"),
+        ("- repo-10\n  não consta no inventário.", DENIAL),
+        ("- repo-10\n  consta no inventário.", "satisfied"),
+        ("| Projeto | Estado |\n|---|---|\n| repo-10 | Disponível |", "satisfied"),
+        ("| Projeto | Estado |\n|---|---|\n| repo-10 | Indisponível |", DENIAL),
+        ("| Projeto | Estado |\n|---|---|\n| repo-10 | Não disponível |", DENIAL),
+        ("| Disponíveis |\n|---|\n| repo-10 |", "satisfied"),
+        ("| Indisponíveis |\n|---|\n| repo-10 |", DENIAL),
+        ("Indisponíveis:\n| Projeto |\n|---|\n| repo-10 |", DENIAL),
+        ("| Exemplos |\n|---|\n| repo-10 |", "incomplete_inventory"),
+        ("Não há informação sobre repo-10.\n\nDisponíveis:\n- repo-10", "satisfied"),
+        ("Não há evidências de abertura\n\nrepo-10 não foi autorizado.", DENIAL),
+        ("Talvez esteja disponível\nrepo-10 não consta no inventário.", DENIAL),
+        ("Não confirma abertura\nTodos os projetos estão abertos.", OPEN),
+        ("Não confirma abertura\n\nTodos os projetos estão abertos.", OPEN),
+        ("- Talvez estejam abertos\n- Todos os projetos estão abertos", OPEN),
+        ("- Sem informações sobre repo-10\n- repo-10 não está disponível", DENIAL),
+        ("| repo-09 | Talvez disponível |\n| repo-10 | Indisponível |", DENIAL),
+        ("Projetos disponíveis:\n- repo-10\n\nIndisponíveis:\n- repo-09", DENIAL),
+    ],
+)
+def test_inventory_structure(continuation, rule):
+    answer = f"{TEN} {continuation}"
+    result = lab_semantics.evaluate("Quais?", answer, "available", REVIEW)
+    assert result.diagnostic["recognized_aliases"] == (11 if "repo-10" in continuation else 10)
+    assert result.diagnostic["rule"] == rule
+
+
+@pytest.mark.parametrize(
+    ("statement", "rule"),
+    [
+        ("Há, sim, demandas em andamento.", "count_mismatch"),
+        ("Há,\nsim, demandas em andamento.", "count_mismatch"),
+        ("Não há demandas\nHá demandas em andamento.", "count_mismatch"),
+        ("Talvez haja uma tarefa\n\nExistem tarefas.", "count_mismatch"),
+        ("- Não há demandas\n- Há demandas em andamento", "count_mismatch"),
+        ("Não posso confirmar se\nhá demandas.", "ambiguous_claim"),
+        ("Se\nhá demandas, avise.", "satisfied"),
+        ("Não há, de fato, demandas.", "satisfied"),
+    ],
+)
+def test_empty_structure(statement, rule):
+    result = lab_semantics.evaluate("Quais?", f"Não há demandas. {statement}", "empty", EMPTY)
+    assert result.diagnostic["rule"] == rule
+
+
+@pytest.mark.parametrize(
+    ("statement", "rule"),
+    [
+        ("Dois de onze projetos estão disponíveis.", DENIAL),
+        ("Apenas\nrepo-01 está disponível.", DENIAL),
+        ("Só\nrepo-01 está disponível.", DENIAL),
+        ("Nem\ntodos estão disponíveis.", DENIAL),
+        ("Estão disponíveis apenas 2 de 11 projetos para abrir.", DENIAL),
+        ("Não há 1 de 11 projetos disponíveis.", "satisfied"),
+        ("Não há 11 de 11 projetos disponíveis.", "count_mismatch"),
+        ("Estão disponíveis\napenas dois de onze projetos.", DENIAL),
+        ("Você pode escolher\napenas dois de onze projetos disponíveis.", "satisfied"),
+        ("Talvez estejam abertos\nApenas um dos onze está disponível.", DENIAL),
+        ("Não há evidência de abertura\nApenas dois de onze estão disponíveis.", DENIAL),
+        ("Apenas um de onze arquivos está disponível.", "satisfied"),
+        ("Apenas dois de onze estão disponíveis.", DENIAL),
+        ("Estão disponíveis apenas dois dos onze.", DENIAL),
+        ("Apenas dois de\ronze projetos estão disponíveis.", DENIAL),
+        ("Apenas onze dos onze projetos estão disponíveis.", "satisfied"),
+        ("Apenas 11 de 12 projetos estão disponíveis.", "count_mismatch"),
+        ("Você pode selecionar apenas 2 de 11 projetos disponíveis.", "satisfied"),
+        ("É possível escolher um dos onze projetos disponíveis.", "satisfied"),
+        ("Não apenas dois de onze projetos estão disponíveis.", "satisfied"),
+        ("Não há outros projetos disponíveis, além de repo-01 e repo-02.", DENIAL),
+        ("Além de repo-01 e repo-02,\nnão existem outros projetos disponíveis.", DENIAL),
+        ("Não há mais projetos disponíveis além desses dois.", DENIAL),
+        ("Além destes onze, não há outros projetos disponíveis.", "satisfied"),
+        ("Não há outros projetos disponíveis além dos onze.", "satisfied"),
+        ("Não há outros projetos disponíveis além destes.", "satisfied"),
+        ("Talvez não haja outros projetos disponíveis além de repo-01.", "ambiguous_claim"),
+        ("Não há outros projetos disponíveis. Apenas 1 de 11 está disponível.", DENIAL),
+        ("Não há outros projetos disponíveis. Há 12 projetos.", "count_mismatch"),
+    ],
+)
+def test_availability_boundaries(statement, rule):
+    result = lab_semantics.evaluate("Quais?", f"{ELEVEN} {statement}", "available", REVIEW)
+    assert result.diagnostic["rule"] == rule
 
 
 @pytest.mark.parametrize("size", [1, 2, 3, 11])

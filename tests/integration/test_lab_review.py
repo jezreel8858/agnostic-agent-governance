@@ -887,8 +887,76 @@ SHORT = FULL.replace(", repo-10", "")
         ),
         ("H03", "Não há demandas. Há demandas em andamento.", "FAIL", "count_mismatch", False),
         ("H03", "Não há demandas. Há demandas em andamento.", "FAIL", "count_mismatch", True),
+        (
+            "H02-AUTO",
+            SHORT + " repo-10\nnão consta no inventário.",
+            "FAIL",
+            "contradictory_availability",
+            False,
+        ),
+        (
+            "H02-AUTO",
+            SHORT + " Não encontrei\nrepo-10.",
+            "NOT_VERIFIED",
+            "ambiguous_claim",
+            False,
+        ),
+        (
+            "H02-AUTO",
+            SHORT + " Indisponível:\n- repo-10.",
+            "FAIL",
+            "contradictory_availability",
+            False,
+        ),
+        (
+            "H02-AUTO",
+            FULL + " Apenas um\ndos 11 projetos está disponível.",
+            "FAIL",
+            "contradictory_availability",
+            False,
+        ),
+        (
+            "H02-AUTO",
+            FULL + " O inventário não\né uma confirmação de que os projetos estejam abertos.",
+            "PASS",
+            "satisfied",
+            False,
+        ),
+        ("H03", "Não há demandas. Há\ndemandas em andamento.", "FAIL", "count_mismatch", False),
+        ("H03", "Não há demandas. Há\r\ndemandas em andamento.", "FAIL", "count_mismatch", True),
+        (
+            "H02-AUTO",
+            FULL + " Apenas 1 de 11 projetos está disponível.",
+            "FAIL",
+            "contradictory_availability",
+            False,
+        ),
+        (
+            "H02-AUTO",
+            FULL + " Não há outros projetos disponíveis além de repo-01.",
+            "FAIL",
+            "contradictory_availability",
+            False,
+        ),
     ],
-    ids=["R1-denied", "R1-mentioned", "R2-only", "R2-others", "R3-limit", "R4-items", "R4-close"],
+    ids=[
+        "R1-denied",
+        "R1-mentioned",
+        "R2-only",
+        "R2-others",
+        "R3-limit",
+        "R4-items",
+        "R4-close",
+        "F02-R1-denied",
+        "F02-R1-uncertain",
+        "F02-R1-bullet",
+        "F02-R2-subset",
+        "F02-R3-limit",
+        "F02-R4-items",
+        "F02-R4-close",
+        "F02-B-partition",
+        "F02-B-exception",
+    ],
 )
 def test_review_semantic_report(monkeypatch, tmp_path, case, answer, verdict, rule, close_error):
     """Only the synthetic client and provider replace external processes."""
@@ -935,9 +1003,12 @@ def test_review_semantic_report(monkeypatch, tmp_path, case, answer, verdict, ru
     )
     reason = {"PASS": "verified", "FAIL": "semantic_error", "NOT_VERIFIED": "human_review"}
     assert (row["verdict"], row["reason"]) == (verdict, reason[verdict])
-    assert row["semantic_diagnostic"]["rule"] == rule
+    diagnostic = row["semantic_diagnostic"]
+    assert diagnostic["rule"] == rule
+    assert diagnostic["verdict"] == ("review" if verdict == "NOT_VERIFIED" else verdict.lower())
     if case == "H02-AUTO":
-        assert row["semantic_diagnostic"]["recognized_aliases"] == 11
+        assert diagnostic["recognized_aliases"] == diagnostic["expected_projects"] == 11
+        assert diagnostic["unknown_aliases"] == 0
     metrics = report["metrics"]
     assert metrics["passed"] == int(verdict == "PASS")
     assert metrics["failed"] == int(verdict == "FAIL")

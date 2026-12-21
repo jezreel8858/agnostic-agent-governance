@@ -407,6 +407,60 @@ Markdown, grafias sem acento, Unicode composto e decomposto. Anáforas
 distantes, outros idiomas e paráfrases fora das formas cobertas podem
 exigir revisão humana. A prova é sintética e não reclassifica C04-R4.
 
+### F02-A e F02-B no PR 55
+
+A [segunda revisão independente](https://github.com/jezreel8858/agnostic-agent-governance/issues/48#issuecomment-7900365470)
+apontou dois problemas em `56c8ca5`. A segmentação encerrava uma proposição
+em quase toda quebra de linha. Assim, uma negação podia perder o sujeito e
+um alias isolado passava a completar a lista. Além disso, a leitura de
+“um de onze” usava o total como quantidade disponível. O tratamento de
+“não há outros” terminava antes de examinar uma possível exceção.
+
+Nos [testes de domínio](../../tests/unit/test_lab_semantics.py),
+`test_visual_line_break` troca um espaço interno de cada vez nas 49 frases
+R1-A–H, R2-A–S, R3-A–L e R4-A–J. O controle R1-base fica fora da geração.
+TEN e ELEVEN preservam a enumeração dos dez primeiros ou dos onze aliases
+do inventário completo de H02-AUTO. H03 usa uma fila vazia, sem mais
+páginas. Cada variante herda o veredito e a regra esperados da frase.
+
+| Controle | Divergências em `56c8ca5` | Com a correção |
+| --- | ---: | ---: |
+| F02-A com LF | 88 de 278 | 0 de 278 |
+| F02-A com CRLF | 88 de 278 | 0 de 278 |
+| Estrutura do inventário e das demandas | 29 de 49 e 4 de 8 | 0 de 57 |
+| F02-B, partições e exceções | 6 de 14 | 0 de 14 |
+| Limites adicionais de disponibilidade | 14 de 29 | 0 de 29 |
+| Novas integrações com relatório recarregado | 9 de 9 | 0 de 9 |
+
+Para **cada** separador, 37 falhas e duas revisões viraram aprovações,
+28 aprovações viraram falhas e 11 aprovações e nove falhas viraram revisões.
+Em R1-D, a quebra depois de “Não” preservou a revisão, mas a regra mudou
+de `ambiguous_claim` para `incomplete_inventory`. As 325 verificações
+semânticas anteriores e as sete integrações R1–R4 continuam na seleção.
+
+- **AC01–AC07 e AC11.** O domínio recompõe a prosa antes de separar orações.
+  Parágrafos, linhas de tabela e itens com predicado próprio preservam a
+  independência das afirmações. Um cabeçalho governa a enumeração simples
+  que o segue, inclusive em Markdown. Uma menção como “Por exemplo, repo-10”
+  conta em `recognized_aliases` e deixa TEN incompleta. Uma indisponibilidade
+  explícita contradiz o inventário. “Há, sim, demandas” contradiz a fila vazia.
+- **AC08–AC10.** Em “dois de onze” e “dois dos onze”, onze informa o total e
+  dois restringe a disponibilidade quando esse é o predicado. Uma escolha
+  por vez não restringe o inventário. “Não há outros” é compatível com a lista
+  completa. “Além de repo-01”, antes ou depois dessa negação, restringe a
+  disponibilidade a um projeto e produz `contradictory_availability`.
+- **AC12–AC15.** As nove novas variantes de
+  [test_review_semantic_report](../../tests/integration/test_lab_review.py)
+  cobrem R1–R4, uma lista negativa, uma partição e uma exceção. O teste
+  recarrega o relatório, confere as métricas e o histórico, verifica a
+  exclusão do comentário e procura conteúdo privado. A falha de H03
+  permanece `semantic_error / count_mismatch` mesmo com erro de fechamento.
+
+A cobertura se limita às construções testadas em português, listas e tabelas
+simples. Tabelas aninhadas, elipses distantes e frases sem marcas suficientes
+de separação ainda podem exigir revisão humana. A classificação histórica e
+a causa indeterminada de C04-R4 permanecem inalteradas.
+
 ### Como conferir os controles
 
 Execute os [dois grupos de CI](../how-to/ci.md#provas-codex-sem-credenciais)

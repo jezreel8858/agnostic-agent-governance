@@ -25,6 +25,7 @@ _NUMBERS = {
 _NUMBERS.update(uma=1, duas=2, nenhuma=0, nenhum=0, catorze=14, cem=100)
 _TENS = "vinte trinta quarenta cinquenta sessenta setenta oitenta noventa".split()
 _NUMBERS.update({word: n * 10 for n, word in enumerate(_TENS, 2)})
+_CARDINAL = r"(?:\d+|" + "|".join(_NUMBERS) + r")"
 _COMPOUND = re.compile(r"\b(" + "|".join(_TENS) + r") e (\w+)\b")
 _ACCENTS = str.maketrans("áàâãéêíóôõúüç", "aaaaeeiooouuc", "\u0300\u0301\u0302\u0303\u0327")
 _ALIAS = re.compile(r"\brepo-[\w-]+\b")
@@ -51,14 +52,21 @@ _ASSERTION = re.compile(
 # An arbitrary noun phrase between the two is not evidence of that link.
 _COMPLEMENT = re.compile(
     r"(?:(?:de|da|sobre) )?(?:(?:que|se|quais|qual) )?(?:todos )?(?:os? |as? )?(?:sua |real )?"
-    r"(?:(?:\d+|" + "|".join(_NUMBERS) + r") )?"
+    rf"(?:{_CARDINAL} )?"
     r"(?:(?:projetos?|repositorios?|eles|elas|ide|repo-[\w-]+) )?"
     r"(?:(?:estao|esta|estejam|esteja|seguem|continuam|permanecem|ficam|mantem|estar) )?"
     r"(?:realmente |atualmente )?"
 )
+_BULLET = re.compile(r"^(?:[-+*•]|\d+[.)])\s+")
+_ONLY = r"(?:so|apenas|somente|exclusivamente)"
+_CONTINUATION = re.compile(rf"(?:,|\b(?:se|que|caso|nao|nem|e|ou|todos|talvez|{_ONLY}))$")
+_STATEMENT = re.compile(
+    r"^(?:o inventario|(?:nao )?(?:ha|existem?)|(?:todos (?:os projetos )?|os projetos |repo-[\w-]+ |"
+    r"a (?:fila|lista) )(?:nao )?(?:estao?|sao|constam?|foi|foram|permanecem))\b"
+)
 _SENTENCE = re.compile(r"[.!;\n]|(?<=\?)")
 _CLAUSE = re.compile(
-    r", (?!exceto|excluindo)|\b(?:mas|porem|contudo|entretanto|todavia|"
+    r"(?<!por exemplo), (?!exceto|excluindo|alem )|\b(?:mas|porem|contudo|entretanto|todavia|"
     r"bem como|(?<!fonte )(?<!nao )e(?! (?:possivel|(?:uma |a )?lista|(?:in)?disponive))|ou)\b"
 )
 _SOURCE = re.compile(
@@ -67,14 +75,15 @@ _SOURCE = re.compile(
 )
 _AVAILABLE = re.compile(r"\b(?:in)?disponive(?:l|is)\b")
 _PARTITION = re.compile(
-    r"\bdos (\w+)(?: (?:projetos?|repositorios?))?(?= (?:esta|sao|disponive)|$)"
+    rf"\b(?:({_CARDINAL}) (?:de|dos)|^dos) ({_CARDINAL})\b"
+    r"(?: (?:projetos?|repositorios?)\b|(?= (?:esta|sao|disponive)|$))"
 )
-_ONLY = r"(?:so|apenas|somente|exclusivamente)"
 _EXCLUSIVE = re.compile(rf"\b(nao )?({_ONLY}|unic[oa]s?)\b")
 _ACTION = re.compile(rf"\b(?:abrir|escolher|selecionar|desta(?:c|qu)\w*) (?:{_ONLY} )?$")
 _REMAINDER = re.compile(
     r"\b(?:nao (?:ha|existem?) (?:nenhum )?|nenhum )(?:outros?|mais) (?:projetos?|repositorios?)\b"
 )
+_EXCEPTION = re.compile(r"\balem (de|dos?|destes|desses|daqueles)\b(?: (\w+))?")
 _DENIED_MEMBER = re.compile(
     r"\b(?:nao (?:const\w*|figur\w*|pertenc\w*|faz(?:em)? parte|"
     r"(?:(?:foi|foram|esta|estao|e|sao) )?(?:autorizad\w*|listad\w*|incluid\w*|"
@@ -91,7 +100,8 @@ _INCIDENTAL = re.compile(
 _ELLIPSIS = re.compile(r"^(?:o )?(?:projeto )?repo-[\w-]+ nao$")
 _ANTECEDENT = re.compile(r"\brepo-[\w-]+ (?:esta|estao|e|sao) disponive(?:l|is)$")
 _NEGATIVE = re.compile(
-    r"\b(?:nenhum|nem todos|sem|nao (?:esta|estao|ha|exist\w*|sao|e|ficam?|continu\w*|permanec\w*))\b"
+    r"\b(?:nenhum|nem todos|sem|nao$|nao (?:esta|estao|ha|exist\w*|sao|e|"
+    r"ficam?|continu\w*|permanec\w*))\b"
 )
 _DENIED_TOTAL = re.compile(r"\bnao (?:ha|existem?|sao)\b")
 
@@ -115,21 +125,97 @@ def _compound_number(match):
     return str(_NUMBERS[tens] + n) if 0 < n < 10 else match[0]
 
 
+def _bare_enumeration(text):
+    words = set(re.findall(r"[a-z]+", _ALIAS.sub("", text)))
+    return words <= {"e", "o", "os", "projeto", "projetos"}
+
+
+def _is_header(line, row):
+    title = line.rsplit(". ", 1)[-1]
+    if title.endswith(":"):
+        return True
+    if title.endswith((".", "!", "?", ";")) or _ALIAS.search(title):
+        return False
+    return bool(
+        row
+        or title.endswith(" sobre")
+        or _DENIED_MEMBER.search(title)
+        or _AVAILABLE.fullmatch(title.removeprefix("nao "))
+    )
+
+
+def _new_statement(previous, line):
+    if _CONTINUATION.search(previous):
+        return False
+    if _STATEMENT.match(line):
+        return True
+    if not (_LIMIT.search(previous) or _UNCERTAIN.search(previous)):
+        return False
+    # A new subject after a qualified state can itself wrap before the verb.
+    return bool(
+        _EXCLUSIVE.match(line)
+        or (
+            _ALIAS.fullmatch(line)
+            and (_OPEN.search(previous) or "abertura" in previous or _AVAILABLE.search(previous))
+        )
+    )
+
+
+def _blocks(text):
+    """Reflow prose, preserving paragraphs, list items and table rows."""
+    block = []
+    header = table = gap = False
+    for raw in text.splitlines():
+        raw = raw.strip()
+        row = "|" in raw
+        bullet = _BULLET.match(raw)
+        heading = raw.startswith("#")
+        content = raw[bullet.end() :] if bullet else raw
+        line = " ".join(re.sub(r"[*`|#“”\"']", " ", content).split())
+        if row and (
+            not line.strip("-: ")
+            or set(line.split()) <= {"projeto", "repositorio", "alias", "estado", "status"}
+        ):
+            continue
+        if not line:
+            gap = True
+            continue
+        # A heading and its bare aliases form one assertion. A row with its
+        # own predicate starts a new one, as does an independent prose claim.
+        listed = header and _ALIAS.search(line) and _bare_enumeration(line.partition(". ")[0])
+        if listed:
+            block[-1] = block[-1].rstrip(".,")
+        elif block and (
+            gap
+            or bullet
+            or heading
+            or row
+            or table
+            or (header and line.endswith(":"))
+            or _new_statement(block[-1], line)
+        ):
+            yield " ".join(block)
+            block = []
+        block.append(line)
+        header = listed or heading or _is_header(line, row)
+        table = row
+        gap = False
+    if block:
+        yield " ".join(block)
+
+
 def _normalize(answer):
     # Fold accents on words, retaining the verb é until conjunctions are split.
     text = answer.casefold().replace("e\u0301", "é")
     text = "é".join(part.translate(_ACCENTS) for part in re.split(r"\bé\b", text))
-    text = re.sub(r"[*`|“”\"']", " ", text)
-    lines = "\n".join(" ".join(line.split()) for line in text.splitlines())
+    lines = "\n".join(_blocks(text))
     return _COMPOUND.sub(_compound_number, lines)
 
 
 def _clauses(text):
-    # Keep coordinated alias subjects and wrapped complements together.
+    # Coordinated aliases and parenthetical affirmations share a predicate.
     text = re.sub(r"(\brepo-[\w-]+)(?:, | e )(?=repo-)", r"\1 ", text)
-    text = re.sub(r"(\brepo-[\w-]+)\n(?=(?:esta|estao|sao) )", r"\1 ", text)
-    text = re.sub(r"\b(os|as|de|que|esta|estao|estejam?)\n(?=\w)", r"\1 ", text)
-    text = re.sub(r"\n(?=(?:se|que|quais) )", " ", text)
+    text = re.sub(r", (?:sim|de fato|realmente), ", " ", text)
     clauses = []
     for sentence in _SENTENCE.split(text):
         previous = ""
@@ -137,6 +223,9 @@ def _clauses(text):
             clause = part.strip().replace("é", "e")
             if not clause:
                 continue
+            # A fronted exception modifies the following denial of additions.
+            if _EXCEPTION.match(previous) and _REMAINDER.search(clause):
+                clause = f"{clauses.pop()} {clause}"
             # Resolve "A está disponível, mas B não" only within the same sentence.
             if _ELLIPSIS.fullmatch(clause) and _ANTECEDENT.search(previous):
                 clause += " esta disponivel"
@@ -189,6 +278,9 @@ def _subset_size(clause, aliases):
     if exclusive[1] or _ACTION.search(clause[: exclusive.start()]):
         return None
     tail = clause[exclusive.end() :].lstrip()
+    heading, colon, entries = tail.partition(":")
+    if colon and aliases and _AVAILABLE.search(heading) and _bare_enumeration(entries):
+        return len(aliases)
     if exclusive[2] in {"unico", "unica"}:
         return 1 if re.match(r"(?:projeto|repositorio|disponivel|repo-)\b", tail) else None
     subject = re.sub(
@@ -208,21 +300,43 @@ def _subset_size(clause, aliases):
     return None
 
 
+def _remainder(clause, actual, aliases):
+    """No additional projects is consistent unless the exception limits the set."""
+    exception = _EXCEPTION.search(clause)
+    if not exception:
+        return None
+    if _LIMIT.search(clause):
+        return "ambiguous_claim"
+    if aliases:
+        if aliases - actual:
+            return "unknown_alias"
+        return "contradictory_availability" if aliases != actual else None
+    if exception[2] and (size := _number(exception[2])) is not None:
+        return "contradictory_availability" if size != len(actual) else None
+    return None if exception[1] in {"destes", "desses", "daqueles"} else "ambiguous_claim"
+
+
 def _availability(clause, actual, aliases, count, complete):
     """Only restrictions on project availability constrain the observed set."""
     state = _AVAILABLE.search(clause)
     unavailable = state and state[0].startswith("in")
     if state and not unavailable and _REMAINDER.search(clause):
-        return None
-    # "Dos onze projetos, apenas dois ..." states a total and a separate subset.
-    # The total can also be embedded in the subject, as in "dois dos onze".
+        return _remainder(clause, actual, aliases) if complete else None
+    # Remove the entire partitive before looking for ordinary totals. Only
+    # the numerator can describe availability, and a choice is not a claim.
+    size = None
     partition = _PARTITION.search(clause)
-    if partition and (total := _number(partition[1])) is not None:
+    if partition and (total := _number(partition[2])) is not None:
         if type(count) is int and count >= 0 and total != count:
             return "ambiguous_claim" if _LIMIT.search(clause) else "count_mismatch"
-        clause = clause[: partition.start()] + clause[partition.end() :].lstrip()
+        before = clause[: partition.start()]
+        if partition[1] and not _ACTION.search(before):
+            size = _number(partition[1])
+        clause = before + clause[partition.end() :].lstrip()
         state = _AVAILABLE.search(clause)
     claims = _numbers(_ALIAS.sub("", clause), "projetos?|repositorios?|disponive(?:l|is)")
+    if size is not None and _DENIED_TOTAL.search(clause):
+        claims.add(size)
     # Counts of unavailable projects are not claims about the inventory total.
     # In Portuguese, “não há nenhum” asserts zero despite the double negative.
     if not unavailable and claims and type(count) is int and count >= 0:
@@ -242,14 +356,15 @@ def _availability(clause, actual, aliases, count, complete):
         return "contradictory_availability"
     if re.search(rf"\bnao {_ONLY}\b", prefix):
         return None if aliases < actual else "ambiguous_claim"
-    size = _subset_size(clause, aliases)
+    if size is None:
+        size = _subset_size(clause, aliases)
     if size is not None and size != count:
         return "contradictory_availability"
     if not aliases and not re.search(
         r"\b(?:projetos?|repositorios?|lista|outros|demais|todos|nenhum|deles|eles)\b", clause
     ):
         return None
-    negative = _NEGATIVE.search(prefix)
+    negative = _NEGATIVE.search(prefix.rstrip())
     if (negative and unavailable) or (not negative and re.search(r"\bnao\b", prefix)):
         if unavailable and ("nenhum" in prefix or _DENIED_TOTAL.search(prefix)):
             return None
@@ -267,15 +382,10 @@ def _membership(clause, aliases, actual):
         return "contradictory_availability" if aliases & actual else "mention"
     if _ELLIPSIS.fullmatch(clause) or re.search(r"\bnao (?:encontrei|localizei|achei)\b", clause):
         return "ambiguous_claim"
-    if _INCIDENTAL.search(clause) or re.search(r"\bnao\b", clause):
+    if _INCIDENTAL.search(clause) or re.search(r"\b(?:nao|indisponive\w*)\b", clause):
         return "mention"
     # A bare list, including a Markdown row or bullet, asserts membership.
-    words = set(re.findall(r"[a-z]+", _ALIAS.sub("", clause)))
-    if (
-        words <= {"e", "o", "os", "projeto", "projetos"}
-        or _MEMBER.search(clause)
-        or _AVAILABLE.search(clause)
-    ):
+    if _bare_enumeration(clause) or _MEMBER.search(clause) or _AVAILABLE.search(clause):
         return "listed"
     return "mention"
 
