@@ -1396,3 +1396,154 @@ def test_r2_force_before_bridge(monkeypatch, tmp_path, synthetic, change, verdic
         "NOT_VERIFIED": "insufficient_evidence",
     }
     assert result["results"][-1]["change"] == outcome[verdict]
+
+
+def test_r3_native_control_c_restores_console(monkeypatch, capsys):
+    if os.name == "nt":
+        import msvcrt
+
+        from aag.adapters.lab import terminal
+
+        monkeypatch.delenv("CI", raising=False)
+        for stream in (sys.stdin, sys.stderr):
+            monkeypatch.setattr(stream, "isatty", lambda: True)
+        screens = []
+        keys = iter("11\x03")
+
+        def display(name, *args, **kwargs):
+            assert name == "CONOUT$"
+            screens.append(io.StringIO())
+            return screens[-1]
+
+        monkeypatch.setattr(terminal, "open", display, raising=False)
+        monkeypatch.setattr(msvcrt, "kbhit", lambda: True)
+        monkeypatch.setattr(msvcrt, "getwch", lambda: next(keys))
+        code = main(["lab", "calibrate", "--label"])
+        output = capsys.readouterr()
+        assert not output.err
+        raw = output.out
+        assert len(screens) == 2 and all(screen.closed for screen in screens)
+    else:
+        code, raw = interrupt_pty()
+    assert code == 130 and "repo-00" not in raw
+    labels = json.loads(raw)["labels"]
+    assert labels[0]["decision"] == "correct"
+    assert labels[1]["status"] == "cancelled"
+    assert all(label["status"] == "unavailable" for label in labels[2:])
+
+
+def interrupt_pty():
+    """Give only the child a controlling terminal. Public JSON goes to a separate pipe."""
+    import pty
+    import select
+    import termios
+    import time
+
+    master, slave = pty.openpty()
+    try:
+        original = termios.tcgetattr(slave)
+        command = [
+            sys.executable,
+            "-I",
+            "-B",
+            "-c",
+            "import fcntl, os, sys, termios; fcntl.ioctl(0, termios.TIOCSCTTY, 0); "
+            "os.execv(sys.executable, [sys.executable, '-I', '-B', '-m', 'aag', 'lab', 'calibrate', '--label'])",
+        ]
+        env = {k: v for k, v in os.environ.items() if k != "CI"}
+        with subprocess.Popen(
+            command,
+            stdin=slave,
+            stderr=slave,
+            stdout=subprocess.PIPE,
+            start_new_session=True,
+            env=env,
+        ) as child:
+            try:
+                for prompt, key in (
+                    (b"4 pular.", b"1"),
+                    (b"Motivo |", b"1"),
+                    (b"4 pular.", b"\x03"),
+                ):
+                    deadline = time.monotonic() + 30
+                    buffer = b""
+                    while prompt not in buffer:
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0 or not select.select([master], [], [], remaining)[0]:
+                            pytest.fail("Private terminal did not reach the expected step")
+                        buffer = (buffer + os.read(master, 4096))[-8192:]
+                    os.write(master, key)
+                raw, _ = child.communicate(timeout=15)
+            finally:
+                if child.poll() is None:
+                    child.kill()
+                    child.wait(timeout=5)
+        assert termios.tcgetattr(slave) == original
+        return child.returncode, raw.decode()
+    finally:
+        os.close(master)
+        os.close(slave)
+
+
+def test_two_turn_human_disagreement(tmp_path, monkeypatch, capsys):
+    from aag.adapters.lab import terminal
+
+    root = tmp_path.resolve()
+    seen = []
+
+    def review(case, question, answer, facts, rubric, **kwargs):
+        seen.append((case, facts["op"], answer))
+        if case == "H02-NOVA":
+            return dict(
+                status="completed", decision="incorrect", reason="contradiction", duration_ms=5
+            )
+        return dict(status="completed", decision="correct", reason="matches", duration_ms=5)
+
+    monkeypatch.setattr(terminal, "review", review)
+    monkeypatch.setenv("AAG_LAB_HOME", str(root))
+    assert (
+        main(
+            [
+                "lab",
+                "run",
+                "--suite",
+                "sdk",
+                "--case",
+                "H02-NOVA",
+                "--provider",
+                "simulator",
+                "--model",
+                "auto",
+                "--human-review",
+                "all",
+            ]
+        )
+        == 0
+    )
+    output = capsys.readouterr()
+    operator = laboratory(root)
+    report = operator.store.load(json.loads(output.out)["id"])
+    operator.validate_reference(report)
+    assert not output.err
+    assert [(case, op) for case, op, _ in seen] == [
+        ("H02-FONTE", "inventory.auto"),
+        ("H02-NOVA", "inventory.force"),
+    ]
+    assert report["spent"]["sessions"] == 1 and report["spent"]["turns"] == 2
+    first, second = report["results"]
+    assert first["dimensions"]["factual_review"] == "PASS"
+    assert second["dimensions"]["factual_review"] == "FAIL"
+    assert second["human_review"]["decision"] == "incorrect"
+    for row in (first, second):
+        assert row["verdict"] == row["dimensions"]["automated_semantics"] == "PASS"
+        assert row["semantic_diagnostic"]["rule"] == "satisfied"
+        assert row["dimensions"]["trajectory"] == "PASS"
+    for _, _, answer in seen:
+        for raw in (answer, json.dumps(answer)[1:-1]):
+            assert raw not in output.out
+            assert all(
+                raw.encode() not in p.read_bytes()
+                for p in operator.store.folder(report["id"]).rglob("*")
+                if p.is_file()
+            )
+    operator.command(dict(action="clean", id=report["id"], purge=True))

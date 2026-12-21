@@ -407,3 +407,78 @@ def test_r3_shadow_cli(monkeypatch, capsys, previous):
     if previous:
         assert shadow["receipts"][0]["tokens"] == 7
     assert rc == 130
+
+
+def test_r3_import_partial_labels_does_not_cancel_new_invocation(tmp_path, monkeypatch, capsys):
+    from aag.adapters.lab import terminal
+    from aag.interfaces.cli import main
+
+    calls = []
+
+    def review(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 1:
+            return _vote("incorrect")
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(terminal, "review", review)
+    assert main(["lab", "calibrate", "--label"]) == 130
+    output = capsys.readouterr().out
+    assert len(calls) == 2
+    reference = tmp_path / "labels.json"
+    reference.write_text(output, encoding="utf8")
+    assert main(["lab", "calibrate", "--reference", str(reference)]) == 0
+    summary = json.loads(capsys.readouterr().out)
+    assert summary["reference_count"] == 1 and summary["adjudication"]["missing"] == 20
+    assert len(calls) == 2
+
+
+def test_r3_interrupt_while_shadow_reader_waits(monkeypatch, capsys):
+    import subprocess
+    import sys
+    import threading
+    from concurrent.futures import Future
+
+    from aag.interfaces.cli import main
+
+    children = []
+    start = subprocess.Popen
+
+    def blocked(command, **kwargs):
+        child = start([sys.executable, "-I", "-c", "import time; time.sleep(30)"], **kwargs)
+        children.append(child)
+        return child
+
+    def interrupt(self, timeout=None):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(subprocess, "Popen", blocked)
+    monkeypatch.setattr(Future, "result", interrupt)
+    assert (
+        main(
+            [
+                "lab",
+                "calibrate",
+                "--judge",
+                "shadow",
+                "--authorize-judge",
+                "calibration-local",
+                "--judge-url",
+                "http://127.0.0.1:8081/v1/chat/completions",
+                "--judge-model",
+                "fixture",
+                "--judge-max-calls",
+                "5",
+                "--judge-timeout",
+                "5",
+                "--judge-max-output-tokens",
+                "256",
+            ]
+        )
+        == 130
+    )
+    output = capsys.readouterr()
+    (receipt,) = json.loads(output.out)["shadow"]["receipts"]
+    assert not output.err and receipt["status"] == "cancelled"
+    assert len(children) == 1 and children[0].poll() is not None
+    assert not any(thread.name.startswith("lab-judge") for thread in threading.enumerate())

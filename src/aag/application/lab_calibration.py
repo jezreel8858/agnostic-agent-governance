@@ -23,7 +23,10 @@ def _label(rows, header, human):
         if stop:
             result = dict(status="unavailable", decision=None, reason=None, duration_ms=0)
         else:
-            result = _ask(human, row)
+            try:
+                result = _ask(human, row)
+            except KeyboardInterrupt:
+                result = dict(status="cancelled", decision=None, reason=None, duration_ms=0)
             if not valid_human(result):
                 raise ValueError("Invalid human response")
             stop = result["status"] in ("cancelled", "expired", "unavailable")
@@ -36,7 +39,10 @@ def _compare_shadow(rows, repeats, shadow):
     for row in rows:
         decisions[row["id"]] = []
         for n in range(repeats):
-            result = _ask(shadow, row)
+            try:
+                result = _ask(shadow, row)
+            except KeyboardInterrupt:
+                result = shadow.empty("cancelled")
             if not valid_shadow(result):
                 raise ValueError("Invalid shadow receipt")
             receipts.append(dict(id=row["id"], observation=n + 1, **result))

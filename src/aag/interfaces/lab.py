@@ -183,6 +183,12 @@ def run_lab(args):
                     indent=2 if args.format == "human" else None,
                 )
             )
+        if args.action == "calibrate":
+            # Emit the complete import shape first. Only receipts from this invocation
+            # carry its stop signal, never a cancelled reference supplied as input.
+            receipts = result.get("labels", ()) or (result.get("shadow") or {}).get("receipts", ())
+            if any(item["status"] == "cancelled" for item in receipts):
+                return 130
         if result.get("state") in {"cancelled", "interrupted"}:
             return 130
         if result.get("metrics", {}).get("failed"):
