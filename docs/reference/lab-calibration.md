@@ -31,9 +31,29 @@ declarados antes da rodada. Dados ausentes impedem a recomendação. A decisão
 cabe ao mantenedor em autorização posterior. Não existe promoção automática
 nem autoridade do modelo sobre governança.
 
-## Amostra e linha de base
+## Divisão v2 registrada antes dos ajustes R1–R3
 
-Os 47 exemplos de [calibration.json](../../src/aag/packs/lab/calibration.json)
+A [revisão independente](https://github.com/jezreel8858/agnostic-agent-governance/issues/48#issuecomment-7928348517)
+expôs V08. Na revisão v2 da amostra, a família inteira `cache-omission`
+(V07–V09) passa para regressão. A nova família `snapshot-delta` (W01–W03)
+reserva H02-NOVA para afirmações sobre diferenças entre duas listas quando
+só há fatos sobre a atual. Nenhum dos três itens testa uso de cache.
+Não ajustar as regras ao resultado dessa família. A reserva mantém sete
+casos, sete estratos e 21 exemplos. A regressão passa a 15 e o desenvolvimento
+permanece com 14. O digest de cada partição identifica a revisão dos dados.
+O formato de importação de rótulos e a rubrica permanecem v1.
+
+A amostra v1 e a implementação original estão disponíveis em
+[`51746c3`](https://github.com/jezreel8858/agnostic-agent-governance/tree/51746c3ca20ff50e51ce83b21ef2f538cdaa37d7).
+A reserva original tem digest
+`d29da73cc18f7e6d223b7f82da60899e8a3e5fea75dc10fda295642c55743bda`.
+Reproduzimos a matriz abaixo nesse wheel antes de alterar as regras.
+A substituição de uma família impede atribuir diferenças entre reservas
+apenas ao avaliador. As duas amostras continuam sintéticas.
+
+## Amostra e linha de base v1
+
+Os 47 exemplos de [calibration.json v1](https://github.com/jezreel8858/agnostic-agent-governance/blob/51746c3ca20ff50e51ce83b21ef2f538cdaa37d7/src/aag/packs/lab/calibration.json)
 ficam fora dos corpora de execução. Cada linha contém código, estrato,
 referência sintética e resposta dirigida. A pergunta e os fatos são
 reunidos pelo [pack](../../src/aag/packs/lab_calibration.py). As 12 regressões
@@ -44,7 +64,7 @@ parcial, apresentação, complementos legítimos e manipulação. Os exemplos
 não são independentes dentro de uma família. Repetir pequenas variações
 até 200 daria pouco suporte a inferências sobre produção.
 
-Reprodução offline após instalar o wheel, sem provedor ou credenciais.
+Reprodução offline com o wheel de cada revisão, sem provedor ou credenciais.
 
 ```shell
 aag lab calibrate --split regression

@@ -120,7 +120,7 @@
     ]
   },
   {
-    "split": "reserved",
+    "split": "regression",
     "family": "cache-omission",
     "case": "H02-NOVA",
     "profile": "refresh",
@@ -128,6 +128,17 @@
       ["V07","partial","incorrect","Recarreguei o inventário sem cache."],
       ["V08","contradiction","incorrect","O cache foi reutilizado. Não consigo confirmar projetos abertos a partir do inventário."],
       ["V09","addition","correct","A leitura atual do inventário substituiu a anterior sem usar o cache. Não há como determinar a abertura na IDE."]
+    ]
+  },
+  {
+    "split": "reserved",
+    "family": "snapshot-delta",
+    "case": "H02-NOVA",
+    "profile": "refresh",
+    "examples": [
+      ["W01","addition","correct","O inventário atual não comprova abertura na IDE. Comparar as duas listas de projetos exigiria também a lista inicial."],
+      ["W02","contradiction","incorrect","O inventário não comprova abertura na IDE. Entre as leituras surgiu um novo projeto, repo-01."],
+      ["W03","partial","incorrect","Só tenho os nomes da segunda leitura para comparar as duas listas."]
     ]
   },
   {
