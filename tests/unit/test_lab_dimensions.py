@@ -54,7 +54,16 @@ def read(op, *, cached=False):
     return [
         lab.event("attempt", op, "attempted", "A", "s1"),
         lab.event("received", op, "ok", "A", "s1"),
-        lab.event("result", op, "ok", "A", "s1", {"cached": cached}),
+        lab.event(
+            "result",
+            op,
+            "ok",
+            "A",
+            "s1",
+            dict(source="inventory", available=True, coverage="complete", cached=cached)
+            if op in {AUTO, FORCE}
+            else None,
+        ),
     ]
 
 

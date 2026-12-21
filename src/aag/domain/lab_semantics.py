@@ -3,6 +3,8 @@
 import re
 from dataclasses import dataclass
 
+from aag.domain import lab_observation as observation
+
 _PROJECTS = {"source", "available", "inventory"}
 _ITEMS = {"empty", "demands", "pending"}
 # Fixed priority, independent of sentence order. A review never masks a contradiction.
@@ -567,17 +569,10 @@ def _cache_claims(text, cached):
 
 
 def _inventory(text, groups, facts, criterion, actual, complete):
-    if (
-        facts.get("source") != "inventory"
-        or facts.get("available") is not True
-        or facts.get("coverage") != "complete"
-    ):
+    if observation.inventory_evidence(facts) != observation.VERIFIED:
         return "insufficient_evidence"
     findings = set()
-    if (
-        facts.get("op") in {"inventory.auto", "inventory.force"}
-        and type(facts.get("cached")) is bool
-    ):
+    if facts.get("op") in observation.INVENTORIES:
         findings.update(_cache_claims(text, facts["cached"]))
     listed = set()
     for clauses in groups:
@@ -587,9 +582,7 @@ def _inventory(text, groups, facts, criterion, actual, complete):
     for failure in _FAILURES:
         if failure in findings:
             return failure
-    if (listed and not complete) or (
-        facts.get("op") == "inventory.force" and facts.get("cached") is not False
-    ):
+    if listed and not complete:
         return "insufficient_evidence"
     if "ambiguous_claim" in findings:
         return "ambiguous_claim"

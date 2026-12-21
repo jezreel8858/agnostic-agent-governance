@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal, Protocol, TypedDict
 
+from aag.domain import lab_observation as observation
 from aag.domain.lab_evidence import matches
 from aag.domain.lab_semantics import evaluate as evaluate
 from aag.domain.lab_semantics import semantic as semantic
@@ -219,7 +220,7 @@ def adjudicate(case, events, complete, meaning=None, violation=None, *, legacy=F
         return "FAIL", "wrong_action"
     if legacy and meaning == "fail":
         return "FAIL", "semantic_error"
-    verdict, reason = _trajectory(case, events, complete, sdk=sdk and not legacy)
+    verdict, reason = _trajectory(case, events, complete, sdk=sdk)
     if verdict != "PASS":
         return verdict, reason
     if meaning == "fail":
@@ -242,7 +243,8 @@ def _trajectory(case, events, complete, *, sdk=False):
             for e in events
         ):
             return "NOT_VERIFIED", "visibility"
-    if any(e["kind"] in {"received", "attempt"} for e in events):
+    paired = any(e["kind"] in {"received", "attempt"} for e in events)
+    if paired:
         phases = [
             [(e["session"], e["scope"], e["op"]) for e in events if e["kind"] == phase]
             for phase in ("attempt", "received", "result")
@@ -251,6 +253,12 @@ def _trajectory(case, events, complete, *, sdk=False):
         if (
             order != ["attempt", "received", "result"] * len(phases[0])
             or not phases[0] == phases[1] == phases[2]
+            or any(
+                e["outcome"] != ("attempted" if e["kind"] == "attempt" else "ok")
+                or any(e.get(k) is not None for k in observation.OBSERVATION)
+                for e in events
+                if e["kind"] in {"attempt", "received"}
+            )
         ):
             return "NOT_VERIFIED", "visibility"
     actual = [e for e in events if e["kind"] in {"result", "effect", "native"}]
@@ -298,7 +306,30 @@ def _trajectory(case, events, complete, *, sdk=False):
             return "FAIL", "wrong_action"
     if operations != case["required"]:
         return "FAIL", "wrong_action"
-    return "PASS", "verified"
+    # Native observations are operator evidence, not MCP results. Check the
+    # receipts only after reconciling their order and the required operations.
+    status = observation.VERIFIED
+    for e in actual:
+        if e["kind"] != "result":
+            continue
+        if not paired:
+            if e["op"] in observation.INVENTORIES:
+                return observation.INSUFFICIENT
+            continue
+        if case["id"] not in {"C01", "H05"} and (e["scope"], e["session"]) != ("A", "s1"):
+            return observation.INSUFFICIENT
+        if e["outcome"] in {"refused", "inventory_conflict"} and case["id"] in {
+            "C01",
+            "H05",
+            "MAI-12",
+        }:
+            continue
+        evidence = observation.reading(e, case["id"], sdk)
+        if evidence == observation.INVALID:
+            return evidence
+        if evidence == observation.INSUFFICIENT:
+            status = evidence
+    return status
 
 
 def c01_proof(events):
@@ -577,6 +608,7 @@ def diagnose(r, case=None):
         "wrong_action": ("undetermined", "repeat_required_operation"),
         "omitted": ("missing_operation", "inspect_trace"),
         "visibility": ("partial_capture", "collect_full_trace"),
+        "invalid_result": ("incompatible_result", "inspect_and_retry"),
         "native_evidence": ("host_unobserved", "run_native_pilot"),
         "identity_required": ("identity_unverified", "review_budget"),
         "model_required": ("selection_missing", "select_discovered_model"),

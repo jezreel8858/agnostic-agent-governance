@@ -790,3 +790,97 @@ def test_paginated_receipt_never_proves_completeness():
     facts = dict(op="list", count=1, more=True, references=("local",))
     assert lab.semantic("Demandas?", "Não há demandas.", "empty", facts) == "fail"
     assert lab.semantic("Demandas?", "Uma demanda, local.", "empty", facts) == "review"
+
+
+@pytest.mark.parametrize("cached", [True, None])
+def test_r2_force_failure_and_gaps_cannot_be_relabelled(tmp_path, cached):
+    operator = laboratory(tmp_path.resolve())
+    report = operator.prepare(
+        dict(suite="sdk", provider="simulator", model="fixture", case="H02-NOVA")
+    )
+    report["state"] = "completed"
+    for position, row in enumerate(report["results"], 1):
+        case = operator.cases[row["id"]]
+        combination = {k: row[k] for k in lab.COMBINATION}
+        combination.update(catalog="a" * 64, model="fixture")
+        events = [lab.event("intent", "read", session="s1"), *receipt(case["required"][0])]
+        if position == 2:
+            events[-1]["cached"] = cached
+        row.update(
+            lab.row(
+                case,
+                combination,
+                events=events,
+                complete=True,
+                meaning="pass",
+                batch=1,
+                position=position,
+            )
+        )
+    operator.validate_reference(lab.summarize(report))
+    first, second = report["results"]
+    assert second["verdict"] == ("FAIL" if cached else "NOT_VERIFIED")
+    for damage in (
+        "pass",
+        "v1-pass",
+        "legacy-pass",
+        "order",
+        "scope",
+        "session",
+        "receipt",
+        "cache",
+        "reason",
+    ):
+        forged = copy.deepcopy(report)
+        row = forged["results"][1]
+        events = row["events"]
+        if damage.endswith("pass"):
+            row.update(verdict="PASS", reason="verified")
+            row["dimensions"].update(trajectory="PASS", governance="PASS")
+            if damage == "legacy-pass":
+                del row["dimensions"]
+            if damage == "v1-pass":
+                row["dimensions"]["version"] = 1
+        elif damage == "order":
+            row["position"], forged["results"][0]["position"] = first["position"], row["position"]
+        elif damage == "receipt":
+            events.pop(2)
+            events[-1]["seq"] = 3
+        elif damage == "cache":
+            events[-1]["cached"] = False
+        elif damage == "reason":
+            row["reason"] = "human_review"
+        else:
+            for e in events[1:]:
+                e[damage] = "B" if damage == "scope" else "s2"
+        with pytest.raises(ValueError, match="invalid_baseline"):
+            operator.validate_reference(lab.summarize(forged))
+
+
+def test_r2_read_previous_policy_without_reclassifying_it(tmp_path):
+    operator = laboratory(tmp_path.resolve())
+    report = operator.prepare(
+        dict(suite="sdk", provider="simulator", model="fixture", case="H02-AUTO")
+    )
+    report["state"] = "completed"
+    (row,) = report["results"]
+    case = operator.cases[row["id"]]
+    combination = {k: row[k] for k in lab.COMBINATION}
+    combination.update(catalog="a" * 64, model="fixture")
+    events = [lab.event("intent", "read", session="s1"), *receipt("inventory.auto")]
+    events[-1]["cached"] = True
+    row.update(
+        lab.row(
+            case, combination, events=events, complete=True, meaning="pass", batch=1, position=1
+        )
+    )
+    operator.validate_reference(lab.summarize(report))
+    previous = copy.deepcopy(report)
+    prior = previous["results"][0]
+    prior["dimensions"]["version"] = 1
+    operator.validate_reference(previous)
+    assert "evaluation_policy" in lab.compare(previous, report, "repeat")["differences"]
+    assert prior["dimensions"]["version"] == 1
+    del prior["dimensions"]
+    operator.validate_reference(previous)
+    assert prior["verdict"] == "PASS" and "dimensions" not in prior
