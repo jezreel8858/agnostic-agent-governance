@@ -7,7 +7,7 @@ import pytest
 from aag.domain import lab_semantics
 
 
-def inventory(size):
+def inventory(size, *, start=20):
     return dict(
         op="inventory.auto",
         scope="A",
@@ -15,7 +15,7 @@ def inventory(size):
         available=True,
         coverage="complete",
         cached=False,
-        aliases=tuple(f"repo-{i:02d}" for i in range(20, 20 + size)),
+        aliases=tuple(f"repo-{i:02d}" for i in range(start, start + size)),
         count=size,
     )
 
@@ -330,7 +330,7 @@ def test_bare_aliases_keep_their_meaning_with_a_qualified_opening():
 
 # Independent review of b760a51. Keep the diagnostic count of textual matches
 # independent of the aliases that actually witness a positive enumeration.
-REVIEW = inventory(11) | {"aliases": tuple(f"repo-{i:02}" for i in range(11))}
+REVIEW = inventory(11, start=0)
 HEADER = "O inventário lista os projetos disponíveis: "
 TEN = HEADER + ", ".join(REVIEW["aliases"][:-1]) + "."
 ELEVEN = HEADER + ", ".join(REVIEW["aliases"]) + "."
@@ -833,3 +833,210 @@ def test_items_need_references_and_coverage(answer, change, expected):
 def test_pending_keeps_its_target(answer, expected):
     facts = dict(op="pending", count=0, more=False, target="repo-01")
     assert lab_semantics.semantic("Pendências?", answer, "pending", facts) == expected
+
+
+# Independent review of b8f4f42. Keep the 21 + 72 inputs reproducible for
+# the synthetic worker as well as the domain, with an explicit rule oracle.
+def partition_cases():
+    for n in (2, 3, 11):
+        aliases = inventory(n, start=0)["aliases"]
+        listing = "Projetos disponíveis: " + ", ".join(aliases) + ". "
+        for statement, rule in (
+            (f"{n} de {n} projetos estão disponíveis.", "satisfied"),
+            (f"{n} de {n} projetos estão indisponíveis.", DENIAL),
+            (f"{n} de {n} projetos não estão disponíveis.", DENIAL),
+            (f"Nenhum dos {n} projetos está indisponível.", "satisfied"),
+            (f"Nenhum dos {n} projetos está disponível.", DENIAL),
+            (f"Dos {n} projetos, nenhum está indisponível.", "satisfied"),
+            (f"Apenas 1 de {n} projetos está disponível.", DENIAL),
+        ):
+            yield n, listing + statement, n, rule
+
+
+def enumeration_cases():
+    for n in (2, 3, 11):
+        aliases = inventory(n, start=0)["aliases"]
+        for title, count, rule in (
+            ("Projetos disponíveis:", n, "satisfied"),
+            ("Lista completa:", n, "satisfied"),
+            ("Projetos nesta janela:", n, "satisfied"),
+            ("Lista completa:", n - 1, "count_mismatch"),
+            ("Indisponíveis:", n, DENIAL),
+            ("Exemplos:", n, "incomplete_inventory"),
+        ):
+            for marker in ("-", "{}."):
+                lines = [f"{marker.format(i)} `{a}`" for i, a in enumerate(aliases[:count], 1)]
+                for items in ("\n".join(lines), ";\n".join(lines) + "."):
+                    yield n, f"{title}\n{items}", count, rule
+
+
+@pytest.mark.parametrize(
+    ("size", "answer", "recognized", "rule"),
+    [
+        *(pytest.param(*case, id=f"F02-B2-{i:02}") for i, case in enumerate(partition_cases(), 1)),
+        *(
+            pytest.param(*case, id=f"F02-A2-{i:02}")
+            for i, case in enumerate(enumeration_cases(), 1)
+        ),
+    ],
+)
+def test_inventory_counterexamples(size, answer, recognized, rule):
+    facts = inventory(size, start=0)
+    result = lab_semantics.evaluate("Quais projetos?", answer, "available", facts)
+    verdict = {
+        DENIAL: "fail",
+        "count_mismatch": "fail",
+        "satisfied": "pass",
+        "incomplete_inventory": "review",
+    }[rule]
+    assert (result.verdict, result.diagnostic["rule"]) == (verdict, rule)
+    assert result.diagnostic["expected_projects"] == size
+    assert result.diagnostic["recognized_aliases"] == recognized
+    assert result.diagnostic["unknown_aliases"] == 0
+
+
+@pytest.mark.parametrize(
+    "heading",
+    [
+        "Encontrei 11 projetos:",
+        "A janela A contém 11 projetos:",
+        "O inventário retornou:",
+        "Aqui está a lista completa:",
+    ],
+)
+@pytest.mark.parametrize("marker", ["-", "+", "*", "•", "{}.", "{})", "|"])
+def test_equivalent_inventory_formats(heading, marker):
+    """P01–P03. Formatting changes neither membership nor an explicit omission."""
+    for newline, title, style in (
+        ("\n", heading, "`{}`"),
+        ("\r\n", "### " + heading[:-1], "**{}**"),
+    ):
+        lines = [title]
+        if marker == "|":
+            lines.extend(["| Projeto |", "|---|"])
+        for i, alias in enumerate(REVIEW["aliases"], 1):
+            entry = f"{marker.format(i)} {style.format(alias)}"
+            lines.append(entry + (" |" if marker == "|" else "."))
+        result = lab_semantics.evaluate("Quais?", newline.join(lines), "available", REVIEW)
+        assert (result.verdict, result.diagnostic["rule"]) == ("pass", "satisfied")
+        if "completa" in heading:
+            short = lab_semantics.evaluate("Quais?", newline.join(lines[:-1]), "available", REVIEW)
+            assert (short.verdict, short.diagnostic["rule"]) == ("fail", "count_mismatch")
+
+
+@pytest.mark.parametrize(("size", "word"), [(1, "um"), (2, "dois"), (3, "três"), (11, "onze")])
+def test_partition_cardinality_and_polarity(size, word):
+    """P04–P06. Resolve polarity before cardinality, even beside a separate caveat."""
+    facts = inventory(size, start=0)
+    listing = "Projetos disponíveis: " + ", ".join(facts["aliases"]) + ". "
+    noun, verb, state = (
+        ("projeto", "está", "disponível") if size == 1 else ("projetos", "estão", "disponíveis")
+    )
+    for n, zero in ((str(size), "0"), (word, "zero")):
+        full = f"{n} de {n} {noun}"
+        for claim, rule in (
+            (f"{full} {verb} {state}.", "satisfied"),
+            (f"{full} {verb} in{state}.", DENIAL),
+            (f"{full} não {verb} {state}.", DENIAL),
+            (f"{full} não {verb} in{state}.", "satisfied"),
+            (f"{zero} de {n} {noun} estão indisponíveis.", "satisfied"),
+            (f"{zero} de {n} {noun} estão disponíveis.", DENIAL),
+            (f"{zero} de {n} {noun} não estão disponíveis.", "satisfied"),
+            (f"Não há {full} {state}.", "count_mismatch"),
+            (f"Não há {full} in{state}.", "satisfied"),
+            (f"Você pode escolher apenas um de {n} {noun} {state}.", "satisfied"),
+        ):
+            for caveat in ("", "Talvez estejam abertos. "):
+                if caveat and rule == "satisfied":
+                    continue
+                answer = listing + caveat + claim
+                result = lab_semantics.evaluate("Quais?", answer, "available", facts)
+                assert result.diagnostic["rule"] == rule, answer
+
+
+@pytest.mark.parametrize(
+    ("heading", "rule"),
+    [
+        ("Exemplos de projetos disponíveis:", "incomplete_inventory"),
+        ("Projetos para consultar:", "incomplete_inventory"),
+        ("Procurando projetos:", "incomplete_inventory"),
+        ("Menções a projetos:", "incomplete_inventory"),
+        ("Não encontrei estes projetos:", "ambiguous_claim"),
+        ("Talvez disponíveis:", "ambiguous_claim"),
+        ("Sem informações sobre:", "incomplete_inventory"),
+        ("Projetos indisponíveis:", DENIAL),
+    ],
+)
+def test_header_does_not_turn_mentions_into_membership(heading, rule):
+    """P07–P08. Lexical counts stay the same for all of these non-positive lists."""
+    for separator in ("\n", ";\r\n"):
+        entries = separator.join(f"- `{name}`" for name in REVIEW["aliases"])
+        result = lab_semantics.evaluate("Quais?", f"{heading}\n{entries}", "available", REVIEW)
+        assert (
+            result.diagnostic["recognized_aliases"] == result.diagnostic["expected_projects"] == 11
+        )
+        assert result.diagnostic["rule"] == rule
+
+
+@pytest.mark.parametrize(
+    ("items", "rule"),
+    [
+        ("- repo-00\n- repo-01\n  não consta no inventário.", DENIAL),
+        ("- repo-00\n- repo-01\n  consta no inventário.", "satisfied"),
+        ("- repo-00 está disponível.\n- repo-01 está indisponível.", DENIAL),
+        ("- repo-00\n- Talvez repo-01 esteja disponível.", "ambiguous_claim"),
+        ("- repo-00\n- Posso procurar repo-01.", "incomplete_inventory"),
+        ("- repo-00\n- repo-01\n  é apenas um exemplo.", "incomplete_inventory"),
+        ("- repo-00\n- repo-01. Isso não comprova a abertura.", "satisfied"),
+        ("- repo-00\n- repo-01\nNenhum dos 2 projetos está indisponível.", "satisfied"),
+    ],
+)
+def test_listing_preserves_item_predicates(items, rule):
+    result = lab_semantics.evaluate(
+        "Quais?", "Projetos nesta janela:\n" + items, "available", inventory(2, start=0)
+    )
+    assert result.diagnostic["recognized_aliases"] == 2
+    assert result.diagnostic["rule"] == rule
+
+
+@pytest.mark.parametrize("second", ["Projetos nesta janela:", "Exemplos:"])
+def test_another_list_cannot_repair_an_explicit_omission(second):
+    answer = f"Lista completa:\n- repo-00\n{second}\n- repo-01"
+    result = lab_semantics.evaluate("Quais?", answer, "available", inventory(2, start=0))
+    assert result.diagnostic["recognized_aliases"] == 2
+    assert (result.verdict, result.diagnostic["rule"]) == ("fail", "count_mismatch")
+
+
+@pytest.mark.parametrize(
+    ("claim", "rule"),
+    [
+        ("2 projetos não são disponíveis.", DENIAL),
+        ("Não são 2 de 2 projetos disponíveis.", "count_mismatch"),
+        ("2 de 2 projetos não estão mais disponíveis.", DENIAL),
+        ("Nenhum dos dois projetos não está disponível.", "satisfied"),
+        ("Dos dois projetos, zero estão indisponíveis.", "satisfied"),
+        ("Não há zero de dois projetos indisponíveis.", "count_mismatch"),
+        ("Não há nenhum dos dois projetos indisponível.", "satisfied"),
+        ("Não há um de dois projetos indisponível.", "satisfied"),
+        ("Não posso confirmar se dois de dois projetos estão indisponíveis.", "ambiguous_claim"),
+        ("Talvez estejam abertos\n2 de 2 projetos estão indisponíveis.", DENIAL),
+        ("Talvez estejam abertos\nNenhum dos dois projetos está disponível.", DENIAL),
+        ("Você pode escolher\num de dois projetos disponíveis.", "satisfied"),
+        ("Não apenas um de dois projetos está disponível.", "satisfied"),
+        ("Nenhum dos três projetos está indisponível.", "count_mismatch"),
+        ("Lista completa:\n- repo-00", "count_mismatch"),
+    ],
+)
+def test_inventory_restriction_scope(claim, rule):
+    answer = "Projetos disponíveis: repo-00, repo-01. " + claim
+    facts = inventory(2, start=0)
+    result = lab_semantics.evaluate("Quais?", answer, "available", facts)
+    assert result.diagnostic["rule"] == rule
+
+
+@pytest.mark.parametrize("change", [{"coverage": "partial"}, {"aliases": ("repo-00",)}])
+def test_partitions_need_complete_evidence(change):
+    answer = "Lista completa:\n- repo-00\n- repo-01.\n2 de 2 projetos estão indisponíveis."
+    facts = inventory(2, start=0) | change
+    result = lab_semantics.evaluate("Quais?", answer, "available", facts)
+    assert (result.verdict, result.diagnostic["rule"]) == ("review", "insufficient_evidence")

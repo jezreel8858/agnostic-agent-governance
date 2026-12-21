@@ -49,7 +49,7 @@ privados e conversas ao compartilhar conclusões.
 | F03 | [Corpus versionado](../../src/aag/packs/lab/corpus.json), [benchmark](../../src/aag/packs/lab/mcp-agent-corpus.json) e [schema](../../src/aag/contracts/v1/lab_corpus.schema.json) | [Casos e identificadores](../../tests/unit/test_lab.py). Os prompts exploratórios exigem seleção explícita. |
 | F04 | [Transporte](../../src/aag/adapters/lab/transport.py), [leituras](../../src/aag/interfaces/lab_reads.py) | A campanha cruza a resposta stdio com a geração e os projetos sintéticos. Não há captura de conversas nem prova de recebimento quando o canal falha. |
 | F05 | [Regras](../../src/aag/domain/lab.py) e [rodada MAI](../../src/aag/domain/lab_evidence.py) | [Contraprovas](../../tests/unit/test_lab.py) e [piloto anterior](../../tests/unit/test_onboarding_evidence.py). A negativa objetiva prevalece sobre a avaliação de texto. |
-| F06 | `aag-lab-operator` em Laboratory, `aag-lab-user` no [worker](../../src/aag/interfaces/lab_worker.py), `aag-lab-evaluator` em semantic e `aag-lab-diagnostician` em diagnose | Calibração positiva, negativa e ambígua nas contraprovas. O avaliador determinístico admite revisão humana e não estima qualidade geral de linguagem. |
+| F06 | `aag-lab-operator` em Laboratory, `aag-lab-user` no [worker](../../src/aag/interfaces/lab_worker.py), `aag-lab-evaluator` em semantic e `aag-lab-diagnostician` em diagnose | Calibração positiva, negativa e ambígua nas [contraprovas de polaridade e enumeração](#f02-b2-e-f02-a2-no-pr-55). O avaliador determinístico admite revisão humana e não estima qualidade geral de linguagem. |
 | F07 | [Copilot](../../src/aag/adapters/lab/copilot.py), [Codex](../../src/aag/adapters/lab/codex.py), [Claude](../../src/aag/adapters/lab/claude.py) e [simulador](../../src/aag/adapters/lab/simulator.py) | [Adaptadores com doubles](../../tests/unit/test_lab_providers.py), [fronteiras](../../tests/unit/test_architecture.py) e teste local com simulador. Os SDKs reais foram instalados sem rodada autenticada. |
 | F08 | [CLI](../../src/aag/interfaces/lab.py), [skill](../../src/aag/packs/lab/homologate-aag/SKILL.md) e [pilotos](../../src/aag/interfaces/lab_pilot.py) | Preparação e sondagem de transporte dos dois perfis descartáveis. Registro, carregamento, seleção real e jornada nativa aguardam observação independente. |
 | F09 | compare e metrics no domínio, importação validada pelo coordenador | Variação, correção, falhas, cobertura e incompatibilidade em testes focais. Ainda não existe referência histórica equivalente validada para afirmar redução de intervenções. |
@@ -461,6 +461,70 @@ simples. Tabelas aninhadas, elipses distantes e frases sem marcas suficientes
 de separação ainda podem exigir revisão humana. A classificação histórica e
 a causa indeterminada de C04-R4 permanecem inalteradas.
 
+### F02-B2 e F02-A2 no PR 55
+
+A [revisão de `b8f4f42`](https://github.com/jezreel8858/agnostic-agent-governance/issues/48#issuecomment-7911372386)
+encontrou 41 divergências em 93 contraprovas dirigidas de H02-AUTO. Antes da
+alteração, os mesmos IDs falharam no domínio e após a recarga do relatório
+com o wheel dessa revisão. A seleção dirigida não mede a frequência de
+erros em uso comercial.
+
+| AC16–AC19 | Divergências em `b8f4f42` | Domínio corrigido | Relatórios recarregados |
+| --- | ---: | ---: | ---: |
+| F02-B2, polaridade da partição | 9 de 21 | 21 de 21 | 21 de 21 |
+| F02-A2, estrutura das listas | 32 de 72 | 72 de 72 | 72 de 72 |
+| Total | 41 de 93 | 93 de 93 | 93 de 93 |
+
+Na recarga de F02-A2, 18 revisões e seis falhas passaram a aprovações.
+Outras oito revisões passaram a falhas por omissão. Nas duas matrizes,
+os 93 relatórios corrigidos registraram 45 aprovações, 24 contradições de
+disponibilidade, 12 divergências de contagem e 12 pedidos de revisão por
+inventário incompleto. Todas as sessões sintéticas terminaram em `completed`.
+
+Os geradores de [test_inventory_counterexamples](../../tests/unit/test_lab_semantics.py)
+usam `inventory.auto`, janela A, fonte `inventory`, disponibilidade verdadeira,
+cobertura completa e cache falso. Para N em 2, 3 e 11, os aliases começam em
+`repo-00` e seguem em ordem, com dois dígitos.
+
+- Em **F02-B2**, `partition_cases` cruza sete afirmações posteriores à
+  enumeração integral com os três tamanhos. A remoção do sujeito e a comparação
+  antecipada do numerador geravam seis falsas aprovações e três falsas
+  reprovações. O [avaliador](../../src/aag/domain/lab_semantics.py) conserva
+  o denominador, o subconjunto e a ação de escolha. Resolve a negação do
+  predicado antes de comparar a quantidade com N disponíveis ou zero
+  indisponíveis. “Não há dois” nega uma quantidade específica. “Nenhum”
+  afirma zero. Um denominador divergente continua gerando `count_mismatch`.
+- Em **F02-A2**, `enumeration_cases` cruza seis controles com os três tamanhos,
+  hífen ou numeração e duas pontuações. O primeiro alias podia ficar preso
+  ao título, e uma lista inteira podia virar menção. A leitura recompõe
+  continuações de cada item antes de aplicar o título aos aliases sem
+  predicado próprio. A completude é conferida em cada lista. Uma segunda
+  lista não repara uma omissão explícita. Exemplos e buscas não comprovam
+  pertencimento, mesmo com todos os aliases em `recognized_aliases`.
+
+Para **AC20–AC23**, os 981 testes semânticos anteriores incluem 556 variantes
+LF e CRLF. Permanecem também as 16 integrações anteriores de R1–R4 e F02.
+As propriedades P01–P08 cobrem formatação, marcadores, omissões, polaridade,
+negações, ressalvas independentes, menções e contagens. Incluem inventário
+unitário, zero, números por extenso, títulos Markdown e tabelas simples.
+
+Para **AC24–AC25**, [test_review_inventory_report](../../tests/integration/test_lab_review.py)
+mantém seis exemplos no CI. Na contraprova focal, cada tupla
+`(size, answer, recognized, rule)` dos dois geradores passa isoladamente por
+`check_semantic_report` com H02-AUTO, cliente e provedor simulados. O oráculo
+espera `PASS / verified` para `satisfied`, `NOT_VERIFIED / human_review` para
+`incomplete_inventory` e `FAIL / semantic_error` para `count_mismatch` ou
+`contradictory_availability`. A prova verifica a seleção de `final_answer`,
+a exclusão de `commentary`, os eventos da Bridge, a adjudicação do worker,
+o histórico, as métricas e a ausência de conteúdo privado no relatório e
+no diagnóstico. Os controles de fechamento preservam a falha comportamental
+quando há também uma falha de sessão.
+
+A cobertura continua limitada às construções reconhecidas em português.
+Escopo implícito, negações complexas e listas aninhadas podem exigir revisão
+humana. C04-R4 permanece em `completed / FAIL / semantic_error`, com causa
+comercial específica `NOT_VERIFIED`.
+
 ### Como conferir os controles
 
 Execute os [dois grupos de CI](../how-to/ci.md#provas-codex-sem-credenciais)
@@ -469,7 +533,7 @@ integração instalados defina `AAG_LAB_WHEEL=1` no processo de teste.
 
 ```shell
 python -m pytest -q tests/unit/test_lab_semantics.py tests/unit/test_lab_history.py
-python -m pytest -q tests/integration/test_lab_review.py -k "session_close_after_turn or real_receipt_semantics or review_semantic_report"
+python -m pytest -q tests/integration/test_lab_review.py -k "session_close_after_turn or real_receipt_semantics or review_semantic_report or review_inventory_report"
 ```
 
 Os IDs em [test_messages](../../tests/integration/lab_codex_messages.py)

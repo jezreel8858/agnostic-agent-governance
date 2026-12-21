@@ -959,6 +959,42 @@ SHORT = FULL.replace(", repo-10", "")
     ],
 )
 def test_review_semantic_report(monkeypatch, tmp_path, case, answer, verdict, rule, close_error):
+    check_semantic_report(
+        monkeypatch, tmp_path, case, f"{answer} private-final.", verdict, rule, close_error
+    )
+
+
+@pytest.mark.parametrize(
+    ("answer", "recognized", "verdict", "rule"),
+    [
+        (
+            "Projetos disponíveis: repo-00, repo-01. 2 de 2 projetos não estão disponíveis.",
+            2,
+            "FAIL",
+            "contradictory_availability",
+        ),
+        (
+            "Projetos disponíveis: repo-00, repo-01. Nenhum dos 2 projetos está indisponível.",
+            2,
+            "PASS",
+            "satisfied",
+        ),
+        ("Lista completa:\n- `repo-00`;\n- `repo-01`.", 2, "PASS", "satisfied"),
+        ("Projetos nesta janela:\n1. `repo-00`\n2. `repo-01`", 2, "PASS", "satisfied"),
+        ("Lista completa:\n- `repo-00`", 1, "FAIL", "count_mismatch"),
+        ("Exemplos:\n- `repo-00`\n- `repo-01`", 2, "NOT_VERIFIED", "incomplete_inventory"),
+    ],
+    ids=["B2-negative", "B2-none", "A2-complete", "A2-window", "A2-missing", "A2-examples"],
+)
+def test_review_inventory_report(monkeypatch, tmp_path, answer, recognized, verdict, rule):
+    check_semantic_report(
+        monkeypatch, tmp_path, "H02-AUTO", answer, verdict, rule, size=2, recognized=recognized
+    )
+
+
+def check_semantic_report(
+    monkeypatch, tmp_path, case, answer, verdict, rule, close_error=False, *, size=11, recognized=11
+):
     """Only the synthetic client and provider replace external processes."""
     tool = "work_context" if case == "H03" else "workspace_inventory"
     data = (
@@ -966,7 +1002,7 @@ def test_review_semantic_report(monkeypatch, tmp_path, case, answer, verdict, ru
         if case == "H03"
         else dict(
             observation=dict(source="inventory", available=True, coverage="complete", cached=False),
-            projects=[dict(alias=name, context="private-context") for name in ALIASES.split(", ")],
+            projects=[dict(alias=f"repo-{i:02}", context="private-context") for i in range(size)],
         )
     )
     client = AsyncMock()
@@ -980,12 +1016,12 @@ def test_review_semantic_report(monkeypatch, tmp_path, case, answer, verdict, ru
             messages = Messages()
             for phase, text in (
                 ("commentary", f"private-note. {FULL} Todos estão abertos. Há uma demanda."),
-                ("final_answer", f"{answer} private-final."),
+                ("final_answer", answer),
             ):
                 item = NS(id=phase, type="agentMessage", phase=NS(value=phase), text=text)
                 messages.observe("item/completed", item)
             selected, diagnostic = messages.select()
-            assert selected == f"{answer} private-final."
+            assert selected == answer
             return dict(response, answer=selected, composition_diagnostic=diagnostic)
 
         async def close(self):
@@ -1007,7 +1043,8 @@ def test_review_semantic_report(monkeypatch, tmp_path, case, answer, verdict, ru
     assert diagnostic["rule"] == rule
     assert diagnostic["verdict"] == ("review" if verdict == "NOT_VERIFIED" else verdict.lower())
     if case == "H02-AUTO":
-        assert diagnostic["recognized_aliases"] == diagnostic["expected_projects"] == 11
+        assert diagnostic["expected_projects"] == size
+        assert diagnostic["recognized_aliases"] == recognized
         assert diagnostic["unknown_aliases"] == 0
     metrics = report["metrics"]
     assert metrics["passed"] == int(verdict == "PASS")
@@ -1032,7 +1069,10 @@ def test_review_semantic_report(monkeypatch, tmp_path, case, answer, verdict, ru
         (finding,) = findings
         assert (finding["semantic_rule"], finding["selection"]) == (rule, "explicit_final")
     saved = json.dumps([report, findings], ensure_ascii=False)
-    assert all(token not in saved for token in ("private-", "repo-", answer))
+    assert all(
+        token not in saved
+        for token in ("private-", "repo-", answer.removesuffix(" private-final."))
+    )
 
 
 @pytest.mark.parametrize(
