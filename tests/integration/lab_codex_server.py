@@ -41,7 +41,9 @@ def respond(request, result):
     send(id=request["id"], result=result)
 
 
-def tool_start(turn_id, call_id="private-call", *, emit=True, tool="workspace_inventory"):
+def tool_start(
+    turn_id, call_id="private-call", *, emit=True, tool="workspace_inventory", observe="auto"
+):
     item = dict(
         type="dynamicToolCall",
         id=call_id,
@@ -50,7 +52,7 @@ def tool_start(turn_id, call_id="private-call", *, emit=True, tool="workspace_in
         arguments=(
             {"request": {"schema_version": "1", "action": "list"}}
             if tool == "work_context"
-            else {"observe": "auto"}
+            else {"observe": observe}
         ),
         status="inProgress",
     )
@@ -128,8 +130,34 @@ def usage(n):
     )
 
 
+def messages(turn, script):
+    key = turn["id"]
+    for method, data in script["before"]:
+        notify(method, **{"turnId": key, **data})
+    if script["read"]:
+        inventory(key)
+    for method, data in script["after"]:
+        notify(method, **{"turnId": key, **data})
+    for total in (7, 12):
+        notify(
+            "thread/tokenUsage/updated",
+            turnId=key,
+            tokenUsage=dict(last=usage(total), total=usage(total)),
+        )
+    terminal = dict(
+        turn,
+        status="completed",
+        items=script["terminal"],
+        itemsView="summary" if script["terminal"] else "notLoaded",
+    )
+    notify("turn/completed", turn=terminal)
+
+
 def events(turn, answer=None):
     key = turn["id"]
+    if scenario.startswith("messages="):
+        messages(turn, json.loads(scenario.removeprefix("messages=")))
+        return
     if scenario.startswith("identity_"):
         assert json.loads(sys.stdin.readline())["method"] == "test/reading"
         notify(
@@ -209,6 +237,8 @@ def events(turn, answer=None):
         answer = "private-answer"
     elif scenario == "unused":
         answer = inventory(key, params=tool_start(key, emit=False))
+    elif scenario.startswith("rpc-"):
+        answer = inventory(key)
     elif scenario in foreign or scenario in {"R5-A", "R5-H"}:
         answer = inventory(key, reading=True)
     elif scenario in late_tools or scenario in pending_tools:
@@ -248,6 +278,24 @@ def events(turn, answer=None):
             turnId=key,
             tokenUsage=dict(last=usage(12 if turns == 1 else 7), total=usage(total)),
         )
+    if scenario in {"rpc-wrong", "rpc-forbidden"}:
+        op = "force" if scenario == "rpc-wrong" else "unknown"
+        assert call_tool(tool_start(key, "private-second", observe=op)) is None
+        # No terminal. The adapter must still stop this live turn.
+        return
+    if scenario in {"rpc-malformed", "rpc-buffered"}:
+        if scenario == "rpc-buffered":
+            notify(
+                "model/rerouted",
+                turnId=key,
+                fromModel="fixture",
+                toModel="other",
+                reason="highRiskCyberActivity",
+            )
+        # Break the SDK reader, keeping the peer's stdin open for a possible
+        # (now impossible to complete) interrupt request.
+        print("{", flush=True)
+        return
     if scenario in {"partial", "completion_timeout"} or (
         scenario == "second_partial" and turns == 2
     ):
@@ -318,6 +366,10 @@ for line in sys.stdin:
         early = scenario.endswith("early")
         if early:
             events(turn)
+        if scenario.startswith("messages="):
+            notify("turn/started", turn=turn)
+            for method, data in json.loads(scenario.removeprefix("messages="))["early"]:
+                notify(method, turnId=turn["id"], **data)
         answer = None
         if scenario in {"before_start", "matching_before"}:
             answer = inventory("private-other" if scenario == "before_start" else turn["id"])

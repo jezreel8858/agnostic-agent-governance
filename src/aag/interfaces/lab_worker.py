@@ -136,18 +136,30 @@ async def _turn(agent, bridge, case, model, stop=None):
         if response.get("model") == model and result["reason"] != "identity_changed":
             result["model"] = model
         return result
-    meaning = rules.semantic(case["prompt"], response.get("answer"), case["criteria"], bridge.facts)
+    answer = response.get("answer")
+    selected = isinstance(answer, str) and bool(answer.strip())
+    diagnostics = {}
+    if "composition_diagnostic" in response:
+        composition = response["composition_diagnostic"]
+        if not rules.valid_composition(composition, selected):
+            return rules.failed_turn(bridge.events, "sdk_error", **usage)
+        diagnostics["composition_diagnostic"] = composition
+    evaluation = rules.evaluate(
+        case["prompt"], answer if selected else None, case["criteria"], bridge.facts
+    )
+    meaning = evaluation.verdict
     complete = bridge.complete
     if not any(e["kind"] == "attempt" for e in bridge.events):
         # A normal answer without a call needs a positive end-of-turn witness.
-        answer = response.get("answer")
-        complete = complete and isinstance(answer, str) and bool(answer.strip())
+        complete = complete and selected
         if complete:
             bridge.events.append(rules.event("sdk", "turn_complete", session=bridge.session))
     verdict, reason = rules.adjudicate(case, bridge.events, complete, meaning)
     return dict(
         events=bridge.events,
         meaning=meaning,
+        semantic_diagnostic=evaluation.diagnostic,
+        **diagnostics,
         model=model,
         complete=complete,
         verdict=verdict,

@@ -1,6 +1,7 @@
 """Reconstruct comparable observations from the closed Lab report vocabulary."""
 
 from aag.domain import lab
+from aag.domain.lab_semantics import verdict_for
 
 # These cases consume real MCP responses. Other offline cases attest local effects.
 _READS = {
@@ -263,6 +264,44 @@ def _native(case, row):
     return (row["verdict"], row["reason"]) == (("FAIL", failure) if wrong else ("PASS", "verified"))
 
 
+def _diagnostics(case, row):
+    """Reject inconsistent summaries without treating them as evidence of a call."""
+    if "semantic_diagnostic" in row:
+        semantic = row["semantic_diagnostic"]
+        if not (
+            semantic["criterion"] == case["criteria"]
+            and semantic["verdict"] == row["semantic"] == verdict_for(semantic["rule"])
+        ):
+            return False
+        if "expected_projects" in semantic:
+            expected = semantic["expected_projects"]
+            recognized = semantic["recognized_aliases"]
+            if recognized > expected or case["criteria"] not in {
+                "source",
+                "available",
+                "inventory",
+            }:
+                return False
+            if row["semantic"] == "pass":
+                if semantic["unknown_aliases"]:
+                    return False
+                if case["criteria"] != "source" and not 0 < recognized == expected:
+                    return False
+    if "composition_diagnostic" in row:
+        composition = row["composition_diagnostic"]
+        selected = composition["strategy"] in {"explicit_final", "single_unphased"}
+        if not lab.valid_composition(composition, selected):
+            return False
+        if not selected and (
+            row["semantic"] != "review"
+            or row["reason"] == "omitted"
+            or "semantic_diagnostic" in row
+            and row["semantic_diagnostic"]["rule"] != "insufficient_evidence"
+        ):
+            return False
+    return True
+
+
 def coherent(case, row):
     """Only reconstructable verdicts may contribute to verified coverage."""
     layer, identifier = row["layer"], row["id"]
@@ -271,6 +310,8 @@ def coherent(case, row):
     verdict = row["verdict"], row["reason"]
     if (
         layer not in case["layers"]
+        or sdk
+        and not _diagnostics(case, row)
         or (layer == "ide") != (row["host"] != "none")
         or (layer == "offline") != (row["provider"] == "product")
         or layer == "ide"

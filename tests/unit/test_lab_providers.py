@@ -280,7 +280,9 @@ class ClosedTransport(Exception):
 
 @pytest.fixture
 def codex_double(tmp_path, codex_server):
-    return codex_server(tmp_path, ClosedTransport)
+    state = codex_server(tmp_path, ClosedTransport)
+    state.client._reader_thread = NS(is_alive=lambda: True)
+    return state
 
 
 def test_cancel_before_start_and_failure_during_release(codex_double, tmp_path):
@@ -673,8 +675,10 @@ def test_codex_read_account_and_ephemeral_thread_without_default_approvals(codex
 
         def deny_then(method):
             yield codex_double.started
-            with pytest.raises(ValueError, match="wrong_action"):
-                handler("item/tool/call", codex_double.request)
+            assert handler("item/tool/call", codex_double.request) == {
+                "success": False,
+                "contentItems": [],
+            }
             yield NS(method=method, payload=NS(thread_id="thread", turn_id="turn"))
 
         client.next_turn_notification.side_effect = deny_then("error")
@@ -1035,6 +1039,19 @@ def test_approved_inventory_is_rechecked_without_repair(private_sdk, stage, drif
     asyncio.run(check())
     assert client.turn_start.call_count == int(stage == "next_turn")
     assert len(state.writes) == 1
+
+
+def test_reader_exit_before_login(private_sdk):
+    client = private_sdk.client
+    # Reader exited just after the successful config/read and skills/list.
+    client._reader_thread.is_alive = lambda: client.request.call_count < 2
+    result = asyncio.run(lab_worker.sdk(private_sdk.root, private_sdk.job))
+    assert result["problem"] == "transport_failed"
+    assert client.request.call_count == 2
+    client.account_login_start.assert_not_called()
+    client.account_read.assert_not_called()
+    client.model_list.assert_not_called()
+    client.close.assert_called_once()
 
 
 def test_explicit_login_only_after_isolation(private_sdk, capsys):

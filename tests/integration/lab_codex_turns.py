@@ -750,6 +750,20 @@ def test_stop_after_terminal(
     (item,) = outcome["results"].values()
     row = report["results"][0]
     assert item["position"] == row["position"] == 1 and row["model"] == "fixture"
+    assert (
+        row["composition_diagnostic"]
+        == item["composition_diagnostic"]
+        == {
+            "strategy": "single_unphased",
+            "text_items": 1,
+            "intermediate_items": 0,
+            "final_items": 0,
+        }
+    )
+    assert row["semantic_diagnostic"] == item["semantic_diagnostic"]
+    assert row["semantic_diagnostic"]["rule"] == (
+        "satisfied" if verdict == "PASS" else "insufficient_evidence"
+    )
     diagnostic = row["turn_diagnostic"]
     assert diagnostic["stage"] == "turn_completed" and diagnostic["shutdown"]
     assert diagnostic.get("tool_requested", False) == (verdict == "PASS")

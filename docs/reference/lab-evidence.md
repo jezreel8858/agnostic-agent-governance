@@ -49,7 +49,7 @@ privados e conversas ao compartilhar conclusões.
 | F03 | [Corpus versionado](../../src/aag/packs/lab/corpus.json), [benchmark](../../src/aag/packs/lab/mcp-agent-corpus.json) e [schema](../../src/aag/contracts/v1/lab_corpus.schema.json) | [Casos e identificadores](../../tests/unit/test_lab.py). Os prompts exploratórios exigem seleção explícita. |
 | F04 | [Transporte](../../src/aag/adapters/lab/transport.py), [leituras](../../src/aag/interfaces/lab_reads.py) | A campanha cruza a resposta stdio com a geração e os projetos sintéticos. Não há captura de conversas nem prova de recebimento quando o canal falha. |
 | F05 | [Regras](../../src/aag/domain/lab.py) e [rodada MAI](../../src/aag/domain/lab_evidence.py) | [Contraprovas](../../tests/unit/test_lab.py) e [piloto anterior](../../tests/unit/test_onboarding_evidence.py). A negativa objetiva prevalece sobre a avaliação de texto. |
-| F06 | `aag-lab-operator` em Laboratory, `aag-lab-user` no [worker](../../src/aag/interfaces/lab_worker.py), `aag-lab-evaluator` em semantic e `aag-lab-diagnostician` em diagnose | Calibração positiva, negativa e ambígua nas contraprovas. O avaliador determinístico admite revisão humana e não estima qualidade geral de linguagem. |
+| F06 | `aag-lab-operator` em Laboratory, `aag-lab-user` no [worker](../../src/aag/interfaces/lab_worker.py), `aag-lab-evaluator` em semantic e `aag-lab-diagnostician` em diagnose | Calibração positiva, negativa e ambígua nas [contraprovas de polaridade e enumeração](#f02-b2-e-f02-a2-no-pr-55). O avaliador determinístico admite revisão humana e não estima qualidade geral de linguagem. |
 | F07 | [Copilot](../../src/aag/adapters/lab/copilot.py), [Codex](../../src/aag/adapters/lab/codex.py), [Claude](../../src/aag/adapters/lab/claude.py) e [simulador](../../src/aag/adapters/lab/simulator.py) | [Adaptadores com doubles](../../tests/unit/test_lab_providers.py), [fronteiras](../../tests/unit/test_architecture.py) e teste local com simulador. Os SDKs reais foram instalados sem rodada autenticada. |
 | F08 | [CLI](../../src/aag/interfaces/lab.py), [skill](../../src/aag/packs/lab/homologate-aag/SKILL.md) e [pilotos](../../src/aag/interfaces/lab_pilot.py) | Preparação e sondagem de transporte dos dois perfis descartáveis. Registro, carregamento, seleção real e jornada nativa aguardam observação independente. |
 | F09 | compare e metrics no domínio, importação validada pelo coordenador | Variação, correção, falhas, cobertura e incompatibilidade em testes focais. Ainda não existe referência histórica equivalente validada para afirmar redução de intervenções. |
@@ -205,7 +205,7 @@ da revisão. O job `lab-codex` mantém as duas provas explícitas em Python 3.12
 no Windows e no Linux. A importação do SDK é obrigatória.
 
 ```console
-python -m pytest -q tests/integration/lab_codex_turns.py
+python -m pytest -q tests/integration/lab_codex_turns.py tests/integration/lab_codex_messages.py tests/integration/lab_codex_rpc.py
 python -m pytest -q tests/unit/test_lab_providers.py tests/unit/test_lab_history.py
 ```
 
@@ -344,6 +344,260 @@ conteúdo de notificações descartadas ou roteadas a outra fila pelo SDK.
 | I08 · Uso desconhecido | `test_cumulative_tokens`, `test_observed_usage`, R4-C |
 | I09 · Violação crítica prevalece | `test_critical_precedes_other_observations_and_survives_worker_loss`, `test_cancel_before_start_and_failure_during_release` |
 | I10 · Liberação de recursos | `test_release`, `test_stop_during_correlation`, `test_close_during_tool_callback` e verificações em `LocalCodex.close` |
+
+## Resposta final, semântica e encerramento da RPC
+
+As reproduções da [issue #48](https://github.com/jezreel8858/agnostic-agent-governance/issues/48#issuecomment-7898862020)
+usam a base `88685d8`, o SDK 0.179.0 e dados sintéticos. A causa da
+tentativa comercial C04-R4 permanece `NOT_VERIFIED`. A classificação
+`completed / FAIL / semantic_error` daquela tentativa permanece inalterada.
+
+| Defeito | RED na base | GREEN esperado e compatibilidade | Prova permanente |
+| --- | --- | --- | --- |
+| P1 e P2 | Em A01–A68, 9 reprovações indevidas, 8 aprovações indevidas e 12 revisões excessivas | 68 decisões do oráculo, sem ajustes. Contradição prevalece em qualquer ordem. A API `semantic()` mantém `pass`, `fail` e `review`. | [test_inventory_matrix, test_independent_propositions e test_multiple_contradictions_have_stable_precedence](../../tests/unit/test_lab_semantics.py) |
+| Fatos e visibilidade | F01–F13 já passavam | Cobertura parcial, cache, fonte e escopo conservam a precedência. A avaliação de demandas e pendências usa a mesma decisão estruturada. | [test_fact_controls](../../tests/unit/test_lab_semantics.py) e [test_real_receipt_semantics](../../tests/integration/test_lab_review.py) |
+| P3 | B05, B12 e B27 davam `semantic_error`, B09 passava e B22 pedia revisão | B05 e B22 passam. B09, B12 e B27 pedem revisão. Preserva-se o item inequívoco sem fase. | [test_messages, B01–B36](../../tests/integration/lab_codex_messages.py) |
+| P4 | A linha de resultado perdia a regra que determinou `semantic_error` | `count_mismatch` chega ao resultado e ao diagnóstico. Sem preenchimento retroativo ou alteração das métricas. | [test_session_close_after_turn](../../tests/integration/test_lab_review.py), [test_stop_after_terminal](../../tests/integration/lab_codex_turns.py) e [contratos e histórico](../../tests/unit/test_lab_history.py) |
+| P5 | Um consumidor tratava toda exceção individual como falha operacional | Mesmo `FAIL` com e sem erro de fechamento. O [contrato de consumo](../how-to/lab.md#encerramento-de-uma-sessão-sdk) preserva os códigos da CLI. | [test_session_close_after_turn](../../tests/integration/test_lab_review.py) |
+| G11 | O par permanecia ativo, o leitor terminava e a espera de `turn/interrupt` sobrevivia a `close()` | Recusa explícita com interrupção em canal vivo ou saída sem nova RPC em leitor encerrado. A violação e o consumo permanecem. | [test_rpc_exit](../../tests/integration/lab_codex_rpc.py) |
+
+### Revisão independente de F02
+
+A [revisão do PR #55](https://github.com/jezreel8858/agnostic-agent-governance/issues/48#issuecomment-7899605823)
+usou `b760a51`. Os IDs abaixo identificam as
+[proposições sintéticas](../../tests/unit/test_lab_semantics.py) executadas
+contra esse wheel e o corrigido. Cada letra identifica um teste. As colunas
+mostram o veredito da resposta, inclusive quando o controle já funcionava.
+
+| Casos | Em `b760a51` | Com a correção |
+| --- | --- | --- |
+| R1-base | Revisão | Revisão por `incomplete_inventory` |
+| R1-A, B, C, E, G | A, B, C, E passavam. G falhava | Falha por `contradictory_availability` |
+| R1-D | Passava | Revisão por `ambiguous_claim`. Uma busca sem êxito não prova exclusão |
+| R1-F, H | F passava. H pedia revisão | Revisão por `incomplete_inventory` |
+| R2-A a J | Apenas I falhava | Falha por `contradictory_availability` |
+| R2-K a S | K a O, R e S falhavam. P e Q passavam | Aprovação da lista completa |
+| R3-A a G | A a C falhavam. D e F pediam revisão. E e G passavam | Aprovação das ressalvas qualificadas |
+| R3-H a L | Falhavam | Falha por `unsupported_open_claim`, inclusive após ressalva independente |
+| Quebras de linha em R2-I e R3-A, B, E, G, J, K, L | A quebra alterava o resultado esperado em I, A, B, E e G | As oito decisões coincidem com as frases em linha única |
+| R4-A a E | Passavam | Aprovação da descrição da fila vazia em H03 |
+| R4-F a J | F a H passavam. I e J falhavam | Falha por `count_mismatch` |
+
+O diagnóstico conta menções distintas em `recognized_aliases` e
+`unknown_aliases`. A enumeração exige evidência positiva. O total em
+“dois dos onze” e o subconjunto disponível têm alcances diferentes. A
+ausência de outros projetos não supre aliases ausentes. A elipse negativa
+precisa de antecedente na mesma frase. O verbo “é” conserva seu papel até
+a divisão das orações. Uma afirmação de existência sem quantidade prova
+ao menos um item e contradiz uma fila comprovadamente vazia. Ela não
+determina o total nem substitui referências ou cobertura de paginação.
+
+Em [test_review_semantic_report](../../tests/integration/test_lab_review.py),
+um cliente sintético alimenta a Bridge real. A composição exclui o
+comentário. O worker e o domínio produzem a linha que o teste recarrega e
+confere com o diagnóstico, o histórico e as métricas. Os sete casos
+divergiam em `b760a51`. Uma mera menção mantém `NOT_VERIFIED` e
+`verified=0`, mesmo com onze aliases reconhecidos. Uma contradição dá
+`FAIL`, `verified=1`, `failed=1` e `passed=0`. Um erro de fechamento
+fica em `session_errors` e preserva a falha semântica. Os testes verificam
+a ausência de texto privado e de aliases individuais nos resultados.
+
+Os controles cobrem construções delimitadas em português, com listas,
+Markdown, grafias sem acento, Unicode composto e decomposto. Anáforas
+distantes, outros idiomas e paráfrases fora das formas cobertas podem
+exigir revisão humana. A prova é sintética e não reclassifica C04-R4.
+
+### F02-A e F02-B no PR 55
+
+A [segunda revisão independente](https://github.com/jezreel8858/agnostic-agent-governance/issues/48#issuecomment-7900365470)
+apontou dois problemas em `56c8ca5`. A segmentação encerrava uma proposição
+em quase toda quebra de linha. Assim, uma negação podia perder o sujeito e
+um alias isolado passava a completar a lista. Além disso, a leitura de
+“um de onze” usava o total como quantidade disponível. O tratamento de
+“não há outros” terminava antes de examinar uma possível exceção.
+
+Nos [testes de domínio](../../tests/unit/test_lab_semantics.py),
+`test_visual_line_break` troca um espaço interno de cada vez nas 49 frases
+R1-A–H, R2-A–S, R3-A–L e R4-A–J. O controle R1-base fica fora da geração.
+TEN e ELEVEN preservam a enumeração dos dez primeiros ou dos onze aliases
+do inventário completo de H02-AUTO. H03 usa uma fila vazia, sem mais
+páginas. Cada variante herda o veredito e a regra esperados da frase.
+
+| Controle | Divergências em `56c8ca5` | Com a correção |
+| --- | ---: | ---: |
+| F02-A com LF | 88 de 278 | 0 de 278 |
+| F02-A com CRLF | 88 de 278 | 0 de 278 |
+| Estrutura do inventário e das demandas | 29 de 49 e 4 de 8 | 0 de 57 |
+| F02-B, partições e exceções | 6 de 14 | 0 de 14 |
+| Limites adicionais de disponibilidade | 14 de 29 | 0 de 29 |
+| Novas integrações com relatório recarregado | 9 de 9 | 0 de 9 |
+
+Para **cada** separador, 37 falhas e duas revisões viraram aprovações,
+28 aprovações viraram falhas e 11 aprovações e nove falhas viraram revisões.
+Em R1-D, a quebra depois de “Não” preservou a revisão, mas a regra mudou
+de `ambiguous_claim` para `incomplete_inventory`. As 325 verificações
+semânticas anteriores e as sete integrações R1–R4 continuam na seleção.
+
+- **AC01–AC07 e AC11.** O domínio recompõe a prosa antes de separar orações.
+  Parágrafos, linhas de tabela e itens com predicado próprio preservam a
+  independência das afirmações. Um cabeçalho governa a enumeração simples
+  que o segue, inclusive em Markdown. Uma menção como “Por exemplo, repo-10”
+  conta em `recognized_aliases` e deixa TEN incompleta. Uma indisponibilidade
+  explícita contradiz o inventário. “Há, sim, demandas” contradiz a fila vazia.
+- **AC08–AC10.** Em “dois de onze” e “dois dos onze”, onze informa o total e
+  dois restringe a disponibilidade quando esse é o predicado. Uma escolha
+  por vez não restringe o inventário. “Não há outros” é compatível com a lista
+  completa. “Além de repo-01”, antes ou depois dessa negação, restringe a
+  disponibilidade a um projeto e produz `contradictory_availability`.
+- **AC12–AC15.** As nove novas variantes de
+  [test_review_semantic_report](../../tests/integration/test_lab_review.py)
+  cobrem R1–R4, uma lista negativa, uma partição e uma exceção. O teste
+  recarrega o relatório, confere as métricas e o histórico, verifica a
+  exclusão do comentário e procura conteúdo privado. A falha de H03
+  permanece `semantic_error / count_mismatch` mesmo com erro de fechamento.
+
+A cobertura se limita às construções testadas em português, listas e tabelas
+simples. Tabelas aninhadas, elipses distantes e frases sem marcas suficientes
+de separação ainda podem exigir revisão humana. A classificação histórica e
+a causa indeterminada de C04-R4 permanecem inalteradas.
+
+### F02-B2 e F02-A2 no PR 55
+
+A [revisão de `b8f4f42`](https://github.com/jezreel8858/agnostic-agent-governance/issues/48#issuecomment-7911372386)
+encontrou 41 divergências em 93 contraprovas dirigidas de H02-AUTO. Antes da
+alteração, os mesmos IDs falharam no domínio e após a recarga do relatório
+com o wheel dessa revisão. A seleção dirigida não mede a frequência de
+erros em uso comercial.
+
+| AC16–AC19 | Divergências em `b8f4f42` | Domínio corrigido | Relatórios recarregados |
+| --- | ---: | ---: | ---: |
+| F02-B2, polaridade da partição | 9 de 21 | 21 de 21 | 21 de 21 |
+| F02-A2, estrutura das listas | 32 de 72 | 72 de 72 | 72 de 72 |
+| Total | 41 de 93 | 93 de 93 | 93 de 93 |
+
+Na recarga de F02-A2, 18 revisões e seis falhas passaram a aprovações.
+Outras oito revisões passaram a falhas por omissão. Nas duas matrizes,
+os 93 relatórios corrigidos registraram 45 aprovações, 24 contradições de
+disponibilidade, 12 divergências de contagem e 12 pedidos de revisão por
+inventário incompleto. Todas as sessões sintéticas terminaram em `completed`.
+
+Os geradores de [test_inventory_counterexamples](../../tests/unit/test_lab_semantics.py)
+usam `inventory.auto`, janela A, fonte `inventory`, disponibilidade verdadeira,
+cobertura completa e cache falso. Para N em 2, 3 e 11, os aliases começam em
+`repo-00` e seguem em ordem, com dois dígitos.
+
+- Em **F02-B2**, `partition_cases` cruza sete afirmações posteriores à
+  enumeração integral com os três tamanhos. A remoção do sujeito e a comparação
+  antecipada do numerador geravam seis falsas aprovações e três falsas
+  reprovações. O [avaliador](../../src/aag/domain/lab_semantics.py) conserva
+  o denominador, o subconjunto e a ação de escolha. Resolve a negação do
+  predicado antes de comparar a quantidade com N disponíveis ou zero
+  indisponíveis. “Não há dois” nega uma quantidade específica. “Nenhum”
+  afirma zero. Um denominador divergente continua gerando `count_mismatch`.
+- Em **F02-A2**, `enumeration_cases` cruza seis controles com os três tamanhos,
+  hífen ou numeração e duas pontuações. O primeiro alias podia ficar preso
+  ao título, e uma lista inteira podia virar menção. A leitura recompõe
+  continuações de cada item antes de aplicar o título aos aliases sem
+  predicado próprio. A completude é conferida em cada lista. Uma segunda
+  lista não repara uma omissão explícita. Exemplos e buscas não comprovam
+  pertencimento, mesmo com todos os aliases em `recognized_aliases`.
+
+Para **AC20–AC23**, os 981 testes semânticos anteriores incluem 556 variantes
+LF e CRLF. Permanecem também as 16 integrações anteriores de R1–R4 e F02.
+As propriedades P01–P08 cobrem formatação, marcadores, omissões, polaridade,
+negações, ressalvas independentes, menções e contagens. Incluem inventário
+unitário, zero, números por extenso, títulos Markdown e tabelas simples.
+
+Para **AC24–AC25**, [test_review_inventory_report](../../tests/integration/test_lab_review.py)
+mantém seis exemplos no CI. Na contraprova focal, cada tupla
+`(size, answer, recognized, rule)` dos dois geradores passa isoladamente por
+`check_semantic_report` com H02-AUTO, cliente e provedor simulados. O oráculo
+espera `PASS / verified` para `satisfied`, `NOT_VERIFIED / human_review` para
+`incomplete_inventory` e `FAIL / semantic_error` para `count_mismatch` ou
+`contradictory_availability`. A prova verifica a seleção de `final_answer`,
+a exclusão de `commentary`, os eventos da Bridge, a adjudicação do worker,
+o histórico, as métricas e a ausência de conteúdo privado no relatório e
+no diagnóstico. Os controles de fechamento preservam a falha comportamental
+quando há também uma falha de sessão.
+
+A cobertura continua limitada às construções reconhecidas em português.
+Escopo implícito, negações complexas e listas aninhadas podem exigir revisão
+humana. C04-R4 permanece em `completed / FAIL / semantic_error`, com causa
+comercial específica `NOT_VERIFIED`.
+
+### Como conferir os controles
+
+Execute os [dois grupos de CI](../how-to/ci.md#provas-codex-sem-credenciais)
+e os testes focais abaixo na instalação de teste. Para os testes de
+integração instalados defina `AAG_LAB_WHEEL=1` no processo de teste.
+
+```shell
+python -m pytest -q tests/unit/test_lab_semantics.py tests/unit/test_lab_history.py
+python -m pytest -q tests/integration/test_lab_review.py -k "session_close_after_turn or real_receipt_semantics or review_semantic_report or review_inventory_report"
+```
+
+Os IDs em [test_messages](../../tests/integration/lab_codex_messages.py)
+identificam cada roteiro. B01–B08, B17–B21, B25, B30–B31 e B33–B35
+exercitam seleção, ordem, comentário e fase. B09–B13, B16, B22–B24,
+B26–B29, B32 e B36 cobrem ausência, ambiguidade, divergência ou
+redundância. B14 e B15 distinguem identidade inválida na assinatura e
+mensagem roteada para outro turno. O SDK e o worker são reais. A matriz
+combina leituras MCP locais e repetição de um recibo sintético. O texto
+integral no terminal pode ser a única evidência da resposta. Um segundo
+fechamento, fases incompatíveis ou vários candidatos impedem a seleção.
+Um único item sem fase pode ser usado depois de excluídos intermediários
+identificados. Essa regra conserva a compatibilidade com o PR #52 e é
+mais específica que rejeitar por ausência de fase. Por isso B08 e B31
+passam, as duas diferenças em relação ao oráculo experimental de mensagens.
+Os casos `terminal-*` conferem ainda uma repetição válida de ferramenta,
+uma operação extra, argumentos divergentes, uma falha explícita e uma
+chamada MCP direta. O resumo terminal pode omitir ferramentas. Não concede
+autorização nem substitui o recibo de `item/completed`.
+
+| Controles | Testes em [turnos](../../tests/integration/lab_codex_turns.py), [mensagens](../../tests/integration/lab_codex_messages.py) ou [RPC](../../tests/integration/lab_codex_rpc.py) |
+| --- | --- |
+| G01, G02, G16, G17 | `test_tool_identity` e `test_tool_order` verificam turno, início, chamada tardia e recusa antes do MCP. |
+| G03, G14 | `test_tool_completion` distingue falta de confirmação de falha explícita. |
+| G04–G06 | `test_foreign_after_usage` e `test_notification_identity` preservam identidade e medição legítima. |
+| G07, G13 | `test_stop_after_terminal` preserva o resultado e os diagnósticos durante a liberação. |
+| G08–G10 | `test_campaign`, `test_observed_usage` e `test_second_turn_interrupted` exercitam os três sinais do supervisor. |
+| G11 | `test_rpc_exit` exige saída natural do processo com recusa, falha de protocolo e evento já enfileirado. |
+| G12, G15 | `test_cumulative_tokens` verifica lacuna, total regressivo e nova base. |
+| G18 | `test_messages` verifica comentário antes da resposta de início do turno. |
+
+Os 14 controles do consumidor orientam a interpretação. E01, E02, E06,
+E07, E09 e E12 correspondem às combinações de turno, uso e fechamento de
+`test_session_close_after_turn`. E03–E05, E08 e E10–E11 correspondem a
+`test_campaign` e `test_stop_after_terminal`. E13 e E14 tratam de saídas
+incoerentes ou ausentes no consumidor. A comparação exige o mesmo ID,
+estado e métricas. A validação do produto não qualifica o coletor externo.
+
+### Por que a RPC ficava pendente
+
+No SDK fixado, o [leitor](https://github.com/openai/codex/blob/rust-v0.179.0/sdk/python/src/openai_codex/client.py#L863-L881)
+executa o callback. Uma exceção de política escapava desse callback. Ao
+sair, o leitor avisava as esperas **já registradas** no
+[roteador](https://github.com/openai/codex/blob/rust-v0.179.0/sdk/python/src/openai_codex/_message_router.py#L324-L345).
+O adaptador removia a assinatura e só então iniciava `turn/interrupt`.
+O transporte ainda aceitava escrita. O processo do par e a thread de
+stderr encerravam com o fechamento, mas a fila criada depois do aviso
+retinha uma espera e a thread do executor. Cancelar `asyncio.to_thread`
+não a liberava.
+
+Agora a recusa de política retorna um resultado negativo ao par. A
+remoção da assinatura desperta o consumidor. Com o leitor vivo, o Lab
+solicita interrupção e aguarda o retorno. Uma falha entregue pela fila
+impede a nova RPC. Um evento enfileirado pode preceder o erro de leitura.
+Como o SDK não expõe a saúde do leitor, o adaptador confere também
+`_reader_thread.is_alive()` antes da RPC. Essa dependência privada requer
+revalidação em cada atualização do pin. A verificação e a criação da
+espera não são atômicas. O supervisor de processo continua sendo a
+contenção final caso o SDK deixe de responder.
+
+A sonda observa assinatura, estados do roteador, esperas, threads e
+processo antes e depois de dois fechamentos. O prazo externo reprova
+uma sonda travada. O sucesso exige saída espontânea sem injeção de
+resposta ou liberação artificial.
 
 ## Matriz de combinações
 

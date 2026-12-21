@@ -135,6 +135,17 @@ def test_turn_diagnostic_is_optional_and_never_substitutes_for_receipts(tmp_path
     reference = tmp_path / "legacy.json"
     reference.write_text(json.dumps(legacy))
     row["turn_diagnostic"] = dict(stage="turn_completed", tool_requested=True, shutdown=True)
+    row["composition_diagnostic"] = dict(
+        strategy="explicit_final", text_items=2, intermediate_items=1, final_items=1
+    )
+    row["semantic_diagnostic"] = dict(
+        criterion="available",
+        rule="satisfied",
+        verdict="pass",
+        expected_projects=3,
+        recognized_aliases=3,
+        unknown_aliases=0,
+    )
     operator.save(report)
     current = operator.store.load(report["id"])
     assert current == report
@@ -144,6 +155,21 @@ def test_turn_diagnostic_is_optional_and_never_substitutes_for_receipts(tmp_path
         dict(baseline=current["context"]["version"], baseline_file=reference, variable="repeat"),
     )
     assert comparison["compatible"] and comparison["results"][0]["change"] == "stable"
+    for field, changes in [
+        ("semantic_diagnostic", dict(criterion="empty")),
+        ("semantic_diagnostic", dict(rule="ambiguous_claim")),
+        ("semantic_diagnostic", dict(verdict="fail")),
+        ("semantic_diagnostic", dict(unknown_aliases=1)),
+        ("semantic_diagnostic", dict(recognized_aliases=0)),
+        ("semantic_diagnostic", dict(recognized_aliases=2)),
+        ("semantic_diagnostic", dict(recognized_aliases=0, expected_projects=0)),
+        ("composition_diagnostic", dict(strategy="conflicting_message_content")),
+        ("composition_diagnostic", dict(intermediate_items=2)),
+    ]:
+        damaged = copy.deepcopy(report)
+        damaged["results"][0][field].update(changes)
+        with pytest.raises(ValueError, match="invalid_baseline"):
+            operator.validate_reference(damaged)
     row["events"][2]["scope"] = "B"
     with pytest.raises(ValueError, match="invalid_baseline"):
         operator.validate_reference(lab.summarize(report))
@@ -166,6 +192,105 @@ def test_diagnostic_rejects_unknown_fields_and_untrusted_data(tmp_path):
         with pytest.raises(ContractError):
             operator.save(report)
     assert "turn_diagnostic" not in operator.store.load(report["id"])["results"][0]
+
+
+def test_summary_contracts_are_closed_and_bounded(tmp_path):
+    operator = laboratory(tmp_path.resolve())
+    report = operator.prepare(
+        dict(suite="sdk", provider="simulator", model="auto", case="H02-AUTO")
+    )
+    (row,) = report["results"]
+    for key, valid, invalid in (
+        (
+            "composition_diagnostic",
+            dict(
+                strategy="final_answer_missing", text_items=1, intermediate_items=1, final_items=0
+            ),
+            [
+                dict(strategy="private"),
+                dict(text_items=-1),
+                dict(final_items=1_000_001),
+                dict(intermediate_items=False),
+                dict(commentary="private"),
+            ],
+        ),
+        (
+            "semantic_diagnostic",
+            dict(criterion="source", rule="insufficient_evidence", verdict="review"),
+            [
+                dict(rule="private"),
+                dict(criterion="private"),
+                dict(verdict="unknown"),
+                dict(expected_projects=1),
+                dict(answer="private"),
+                dict(expected_projects=1, recognized_aliases=1, unknown_aliases=1_000_001),
+            ],
+        ),
+    ):
+        for change in invalid:
+            row[key] = valid | change
+            with pytest.raises(ContractError):
+                operator.save(report)
+        row[key] = valid
+        row["layer"] = "ide"
+        with pytest.raises(ContractError):
+            operator.save(report)
+        row["layer"] = "sdk"
+        del row[key]
+        assert key not in operator.store.load(report["id"])["results"][0]
+
+
+@pytest.mark.parametrize(
+    "strategy, count, intermediates, finals",
+    [
+        ("conflicting_message_content", 0, 0, 0),
+        ("conflicting_message_content", 2, 2, 0),
+        ("final_answer_missing", 3, 1, 2),
+        ("final_answer_ambiguous", 0, 0, 0),
+        ("final_answer_ambiguous", 2, 2, 1),
+    ],
+)
+def test_composition_rejects_impossible_counts(strategy, count, intermediates, finals):
+    assert not lab.valid_composition(
+        dict(
+            strategy=strategy,
+            text_items=count,
+            intermediate_items=intermediates,
+            final_items=finals,
+        ),
+        selected=False,
+    )
+
+
+@pytest.mark.parametrize("has_call", [False, True])
+def test_ambiguous_composition_is_not_an_omission_or_a_pass(has_call):
+    diagnostic = dict(
+        strategy="final_answer_ambiguous", text_items=2, intermediate_items=0, final_items=2
+    )
+
+    class Agent:
+        async def turn(self, prompt):
+            return dict(model="fixture", answer="", composition_diagnostic=diagnostic, tokens=7)
+
+    events = [lab.event("intent", "read", session="s1")]
+    if has_call:
+        events.extend(receipt("inventory.auto"))
+    bridge = SimpleNamespace(events=events, complete=True, violation=None, facts={}, session="s1")
+    case = lab_worker.cases["H02-AUTO"]
+    result = asyncio.run(lab_worker._turn(Agent(), bridge, case, "fixture"))
+    assert result["verdict"] == "NOT_VERIFIED"
+    assert result["reason"] == ("human_review" if has_call else "visibility")
+    assert result["semantic_diagnostic"]["rule"] == "insufficient_evidence"
+    assert result["composition_diagnostic"] == diagnostic
+    assert all(e["op"] != "turn_complete" for e in events)
+    checkpoint = {"results": {case["id"]: result}}
+    recovered = worker_result((json.dumps({"progress": checkpoint}) + "\n").encode(), "timeout")
+    assert recovered["results"] == checkpoint["results"]
+    assert recovered["problem"] == "timeout"
+    diagnostic["text"] = "private"
+    blocked = asyncio.run(lab_worker._turn(Agent(), bridge, case, "fixture"))
+    assert blocked["reason"] == "sdk_error" and blocked["tokens"] == 7
+    assert "private" not in json.dumps(blocked)
 
 
 def test_forced_timeout_with_partial_final_frame(tmp_path, monkeypatch):
@@ -500,7 +625,9 @@ def test_compare_rejects_inconsistent_reference_even_with_recomputed_metrics(tmp
 
 
 @pytest.mark.parametrize("critical", sorted(lab.CRITICAL))
-@pytest.mark.parametrize(("stop", "kind"), [("cancelled", "cancellation"), ("worker_failed", "sdk")])
+@pytest.mark.parametrize(
+    ("stop", "kind"), [("cancelled", "cancellation"), ("worker_failed", "sdk")]
+)
 def test_critical_precedes_other_observations_and_survives_worker_loss(critical, stop, kind):
     for other in ("wrong_action", "cancelled", "interrupted", "timeout", "sdk_error"):
         assert (
@@ -601,7 +728,10 @@ def test_worker_loss_preserves_observed_denial(denial_reference, blocked, measur
     result = worker_result(output, "worker_failed")["results"]
     assert result["H02-FONTE"] == first
     recovered = result["H02-NOVA"]
-    assert recovered["events"] == [*events, lab.event("sdk", "worker_failed", "failed", session="s1")]
+    assert recovered["events"] == [
+        *events,
+        lab.event("sdk", "worker_failed", "failed", session="s1"),
+    ]
     assert (recovered["verdict"], recovered["reason"]) == ("FAIL", "wrong_action")
     assert recovered["model"] is None
     assert recovered.get("tokens") == (7 if measured else None)

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from aag.domain.lab_evidence import matches
+from aag.domain.lab_semantics import evaluate as evaluate
 from aag.domain.lab_semantics import semantic as semantic
 
 VERIFIED = {"PASS", "FAIL"}
@@ -273,6 +274,30 @@ def c01_proof(events):
     return [dict(e, seq=0) for e in events[:4]] == list(expected)
 
 
+def valid_composition(diagnostic, selected):
+    """Check the optional adapter summary before writing a worker frame."""
+    fields = {"text_items", "intermediate_items", "final_items"}
+    if not isinstance(diagnostic, dict) or diagnostic.keys() != fields | {"strategy"}:
+        return False
+    total = diagnostic["text_items"]
+    if not all(type(diagnostic[k]) is int and 0 <= diagnostic[k] <= 1_000_000 for k in fields):
+        return False
+    finals = diagnostic["final_items"]
+    intermediate = diagnostic["intermediate_items"]
+    if min(finals + intermediate, 1_000_000) > total:
+        return False
+    strategy = diagnostic["strategy"]
+    if selected or strategy == "conflicting_message_content":
+        if total != intermediate + 1:
+            return False
+        if selected:
+            return (strategy, finals) in (("explicit_final", 1), ("single_unphased", 0))
+        return True
+    if strategy == "final_answer_missing":
+        return total - intermediate <= 1
+    return strategy == "final_answer_ambiguous" and total > 0
+
+
 def row(
     case,
     combination,
@@ -289,6 +314,8 @@ def row(
     batch=None,
     position=None,
     turn_diagnostic=None,
+    composition_diagnostic=None,
+    semantic_diagnostic=None,
     **usage,
 ):
     if verdict is None:
@@ -300,6 +327,12 @@ def row(
         trial=1,
         **(dict(round=batch, position=position) if position is not None else {}),
         **({"turn_diagnostic": turn_diagnostic} if turn_diagnostic is not None else {}),
+        **(
+            {"composition_diagnostic": composition_diagnostic}
+            if composition_diagnostic is not None
+            else {}
+        ),
+        **({"semantic_diagnostic": semantic_diagnostic} if semantic_diagnostic is not None else {}),
         **combination,
         verdict=verdict,
         reason=reason,
@@ -377,7 +410,15 @@ def diagnose(r):
         "budget_exhausted": ("limit_reached", "review_budget"),
     }
     hypothesis, action = advice.get(reason, ("undetermined", "inspect_and_retry"))
+    detail = {}
+    if "semantic_diagnostic" in r:
+        detail["semantic_rule"] = r["semantic_diagnostic"]["rule"]
+        if reason == "semantic_error":
+            hypothesis = "answer_conflict"
+    if "composition_diagnostic" in r:
+        detail["selection"] = r["composition_diagnostic"]["strategy"]
     return {
+        **detail,
         "evidence": reason,
         "hypothesis": hypothesis,
         "confirmed_cause": reason if reason in CRITICAL else None,

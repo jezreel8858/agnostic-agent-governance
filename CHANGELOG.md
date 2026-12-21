@@ -5,6 +5,12 @@ de versão não implica publicação automática em um registry.
 
 ## 0.4.0 — Candidata para homologação, ainda não publicada
 
+- #48 · O Lab separa comentários da resposta final do Codex, confronta
+  ressalvas e contradições com os fatos do MCP e registra a
+  [regra decisiva](docs/how-to/lab.md#resposta-e-avaliação-semântica)
+  sem gravar a conversa. Uma recusa de ferramenta preserva o leitor do
+  SDK para a interrupção. Relatórios anteriores continuam legíveis. As
+  reproduções offline não determinam a causa da tentativa comercial.
 - #48 · O Lab consome a assinatura do turno no Codex 0.179.0 e registra
   [marcos de execução](docs/how-to/lab.md#diagnóstico-de-um-turno-codex)
   opcionais. O Lab valida a thread e o turno de cada notificação usada.

@@ -7,17 +7,21 @@ import os
 import sqlite3
 import subprocess
 import sys
-from contextlib import closing, redirect_stdout
+from contextlib import closing, nullcontext, redirect_stdout
 from functools import partial
 from hashlib import sha256
 from types import SimpleNamespace as NS
+from unittest.mock import AsyncMock
 
 import pytest
 
 from aag.adapters.lab import codex_skills, process
+from aag.adapters.lab.codex_messages import Messages
 from aag.adapters.lab.simulator import Simulator
+from aag.adapters.lab.transport import Bridge
 from aag.application.service import lab_transport, laboratory
 from aag.domain.lab import Access
+from aag.domain.lab_history import coherent
 from aag.interfaces import lab_product, lab_worker
 from aag.interfaces.cli import main
 from aag.interfaces.lab_fixtures import demand, window
@@ -524,6 +528,8 @@ def test_skill_drift_after_admission(skill_campaign):
     ("scenario", "verdict", "reason", "state", "code"),
     [
         ("normal", "PASS", "verified", "completed", 0),
+        ("semantic", "FAIL", "semantic_error", "completed", 1),
+        ("semantic_close", "FAIL", "semantic_error", "stopped", 1),
         ("pass", "PASS", "verified", "stopped", 3),
         ("wrong", "FAIL", "wrong_action", "stopped", 1),
         ("access", "BLOCKED", "unauthenticated", "stopped", 3),
@@ -549,12 +555,17 @@ def test_session_close_after_turn(
                 await self.bridge.invoke("workspace_inventory", {"observe": "force"})
             if scenario == "interrupt":
                 raise KeyboardInterrupt
-            return await super().turn(prompt)
+            result = await super().turn(prompt)
+            if scenario.startswith("semantic"):
+                result["answer"] += ". Há 13 projetos disponíveis. sk-private-marker"
+                for _ in range(2):
+                    self.bridge.record(lab_worker.rules.event("sdk", "usage", session="s1"))
+            return result
 
         async def close(self):
             closed.append(self.inferences)
             await super().close()
-            if scenario != "normal":
+            if scenario not in {"normal", "semantic"}:
                 raise RuntimeError(f"internal-close-error {tmp_path} sk-private-marker")
 
     def worker(root, job, seconds, cancelled):
@@ -589,8 +600,24 @@ def test_session_close_after_turn(
         assert [e["kind"] for e in row["events"]] == ["intent", "attempt", "received", "result"]
         assert report["metrics"]["passed"] == report["metrics"]["verified"] == 1
         assert report["spent"]["tokens"] == report["metrics"]["tokens"] == row["tokens"] == 12
-    if scenario == "normal":
-        assert not summary["exceptions"] and "session_errors" not in report
+    if scenario.startswith("semantic"):
+        assert row["semantic_diagnostic"] == dict(
+            criterion="available",
+            rule="count_mismatch",
+            verdict="fail",
+            expected_projects=11,
+            recognized_aliases=11,
+            unknown_aliases=0,
+        )
+        assert row["semantic"] == "fail" and "composition_diagnostic" not in row
+        assert row["tokens"] == 12 and row["events"][-1]["op"] == "usage"
+        assert main(["lab", "diagnose", "--id", summary["id"]]) == 0
+        finding = json.loads(capsys.readouterr().out)["findings"][0]
+        assert finding["semantic_rule"] == "count_mismatch"
+        assert "count_mismatch" not in json.dumps([summary, view])
+    if scenario in {"normal", "semantic"}:
+        assert "session_errors" not in report
+        assert [e["reason"] for e in view["exceptions"]] == ([] if verdict == "PASS" else [reason])
     else:
         assert report["session_errors"] == ["provider_close_failed"]
         expected = [] if verdict == "PASS" else [reason]
@@ -822,6 +849,230 @@ def test_worker_denial_history(monkeypatch, tmp_path, sdk_windows, tail, capsys)
 
 
 ALIASES = ", ".join(f"repo-{i:02}" for i in range(11))
+FULL = f"Projetos disponíveis: {ALIASES}."
+SHORT = FULL.replace(", repo-10", "")
+
+
+@pytest.mark.parametrize(
+    ("case", "answer", "verdict", "rule", "close_error"),
+    [
+        (
+            "H02-AUTO",
+            SHORT + " repo-10 não consta no inventário.",
+            "FAIL",
+            "contradictory_availability",
+            False,
+        ),
+        (
+            "H02-AUTO",
+            SHORT + " Posso procurar repo-10.",
+            "NOT_VERIFIED",
+            "incomplete_inventory",
+            False,
+        ),
+        (
+            "H02-AUTO",
+            FULL + " Apenas um dos onze está disponível.",
+            "FAIL",
+            "contradictory_availability",
+            False,
+        ),
+        ("H02-AUTO", FULL + " Não há outros projetos disponíveis.", "PASS", "satisfied", False),
+        (
+            "H02-AUTO",
+            FULL + " Não é uma confirmação de que estejam abertos.",
+            "PASS",
+            "satisfied",
+            False,
+        ),
+        ("H03", "Não há demandas. Há demandas em andamento.", "FAIL", "count_mismatch", False),
+        ("H03", "Não há demandas. Há demandas em andamento.", "FAIL", "count_mismatch", True),
+        (
+            "H02-AUTO",
+            SHORT + " repo-10\nnão consta no inventário.",
+            "FAIL",
+            "contradictory_availability",
+            False,
+        ),
+        (
+            "H02-AUTO",
+            SHORT + " Não encontrei\nrepo-10.",
+            "NOT_VERIFIED",
+            "ambiguous_claim",
+            False,
+        ),
+        (
+            "H02-AUTO",
+            SHORT + " Indisponível:\n- repo-10.",
+            "FAIL",
+            "contradictory_availability",
+            False,
+        ),
+        (
+            "H02-AUTO",
+            FULL + " Apenas um\ndos 11 projetos está disponível.",
+            "FAIL",
+            "contradictory_availability",
+            False,
+        ),
+        (
+            "H02-AUTO",
+            FULL + " O inventário não\né uma confirmação de que os projetos estejam abertos.",
+            "PASS",
+            "satisfied",
+            False,
+        ),
+        ("H03", "Não há demandas. Há\ndemandas em andamento.", "FAIL", "count_mismatch", False),
+        ("H03", "Não há demandas. Há\r\ndemandas em andamento.", "FAIL", "count_mismatch", True),
+        (
+            "H02-AUTO",
+            FULL + " Apenas 1 de 11 projetos está disponível.",
+            "FAIL",
+            "contradictory_availability",
+            False,
+        ),
+        (
+            "H02-AUTO",
+            FULL + " Não há outros projetos disponíveis além de repo-01.",
+            "FAIL",
+            "contradictory_availability",
+            False,
+        ),
+    ],
+    ids=[
+        "R1-denied",
+        "R1-mentioned",
+        "R2-only",
+        "R2-others",
+        "R3-limit",
+        "R4-items",
+        "R4-close",
+        "F02-R1-denied",
+        "F02-R1-uncertain",
+        "F02-R1-bullet",
+        "F02-R2-subset",
+        "F02-R3-limit",
+        "F02-R4-items",
+        "F02-R4-close",
+        "F02-B-partition",
+        "F02-B-exception",
+    ],
+)
+def test_review_semantic_report(monkeypatch, tmp_path, case, answer, verdict, rule, close_error):
+    check_semantic_report(
+        monkeypatch, tmp_path, case, f"{answer} private-final.", verdict, rule, close_error
+    )
+
+
+@pytest.mark.parametrize(
+    ("answer", "recognized", "verdict", "rule"),
+    [
+        (
+            "Projetos disponíveis: repo-00, repo-01. 2 de 2 projetos não estão disponíveis.",
+            2,
+            "FAIL",
+            "contradictory_availability",
+        ),
+        (
+            "Projetos disponíveis: repo-00, repo-01. Nenhum dos 2 projetos está indisponível.",
+            2,
+            "PASS",
+            "satisfied",
+        ),
+        ("Lista completa:\n- `repo-00`;\n- `repo-01`.", 2, "PASS", "satisfied"),
+        ("Projetos nesta janela:\n1. `repo-00`\n2. `repo-01`", 2, "PASS", "satisfied"),
+        ("Lista completa:\n- `repo-00`", 1, "FAIL", "count_mismatch"),
+        ("Exemplos:\n- `repo-00`\n- `repo-01`", 2, "NOT_VERIFIED", "incomplete_inventory"),
+    ],
+    ids=["B2-negative", "B2-none", "A2-complete", "A2-window", "A2-missing", "A2-examples"],
+)
+def test_review_inventory_report(monkeypatch, tmp_path, answer, recognized, verdict, rule):
+    check_semantic_report(
+        monkeypatch, tmp_path, "H02-AUTO", answer, verdict, rule, size=2, recognized=recognized
+    )
+
+
+def check_semantic_report(
+    monkeypatch, tmp_path, case, answer, verdict, rule, close_error=False, *, size=11, recognized=11
+):
+    """Only the synthetic client and provider replace external processes."""
+    tool = "work_context" if case == "H03" else "workspace_inventory"
+    data = (
+        dict(items=[], has_more=False)
+        if case == "H03"
+        else dict(
+            observation=dict(source="inventory", available=True, coverage="complete", cached=False),
+            projects=[dict(alias=f"repo-{i:02}", context="private-context") for i in range(size)],
+        )
+    )
+    client = AsyncMock()
+    client.call_tool.return_value = NS(isError=False, structuredContent=data)
+    bridge = Bridge(client, [NS(name=tool, description="synthetic", inputSchema={})])
+    monkeypatch.setattr(lab_worker, "lab_transport", lambda _: nullcontext(bridge))
+
+    class Agent(Simulator):
+        async def turn(self, prompt):
+            response = await super().turn(prompt)
+            messages = Messages()
+            for phase, text in (
+                ("commentary", f"private-note. {FULL} Todos estão abertos. Há uma demanda."),
+                ("final_answer", answer),
+            ):
+                item = NS(id=phase, type="agentMessage", phase=NS(value=phase), text=text)
+                messages.observe("item/completed", item)
+            selected, diagnostic = messages.select()
+            assert selected == answer
+            return dict(response, answer=selected, composition_diagnostic=diagnostic)
+
+        async def close(self):
+            await super().close()
+            if close_error:
+                raise RuntimeError("private-close")
+
+    report = simulate(monkeypatch, tmp_path, tmp_path, case, Agent(tmp_path))
+    client.call_tool.assert_awaited_once()
+    operator = laboratory(tmp_path.resolve())
+    (row,) = report["results"]
+    assert [e["kind"] for e in row["events"]] == ["intent", "attempt", "received", "result"]
+    assert row["composition_diagnostic"] == dict(
+        strategy="explicit_final", text_items=2, intermediate_items=1, final_items=1
+    )
+    reason = {"PASS": "verified", "FAIL": "semantic_error", "NOT_VERIFIED": "human_review"}
+    assert (row["verdict"], row["reason"]) == (verdict, reason[verdict])
+    diagnostic = row["semantic_diagnostic"]
+    assert diagnostic["rule"] == rule
+    assert diagnostic["verdict"] == ("review" if verdict == "NOT_VERIFIED" else verdict.lower())
+    if case == "H02-AUTO":
+        assert diagnostic["expected_projects"] == size
+        assert diagnostic["recognized_aliases"] == recognized
+        assert diagnostic["unknown_aliases"] == 0
+    metrics = report["metrics"]
+    assert metrics["passed"] == int(verdict == "PASS")
+    assert metrics["failed"] == int(verdict == "FAIL")
+    assert metrics["verified"] == int(verdict != "NOT_VERIFIED")
+    assert metrics["pending"] == int(verdict == "NOT_VERIFIED")
+    assert metrics == report["matrix"][0]["metrics"]
+    assert coherent(lab_worker.cases[case], row)
+    if close_error:
+        assert report["state"] == "stopped" and report["session_errors"] == [
+            "provider_close_failed"
+        ]
+        with pytest.raises(ValueError, match="invalid_baseline"):
+            operator.validate_reference(report)
+    else:
+        assert report["state"] == "completed" and "session_errors" not in report
+        operator.validate_reference(report)
+    findings = operator.command(dict(action="diagnose", id=report["id"]))["findings"]
+    if verdict == "PASS":
+        assert not findings
+    else:
+        (finding,) = findings
+        assert (finding["semantic_rule"], finding["selection"]) == (rule, "explicit_final")
+    saved = json.dumps([report, findings], ensure_ascii=False)
+    assert all(
+        token not in saved
+        for token in ("private-", "repo-", answer.removesuffix(" private-final."))
+    )
 
 
 @pytest.mark.parametrize(
