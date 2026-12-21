@@ -97,7 +97,9 @@ jobs:
       - name: Check Codex initialization and skill isolation
         run: python -m scripts.ci_tests codex -s tests/integration/lab_codex_compatibility.py
       - name: Exercise the SDK router, cancellation and local MCP tools
-        run: python -m scripts.ci_tests turns tests/integration/lab_codex_turns.py
+        run: >-
+          python -m scripts.ci_tests turns tests/integration/lab_codex_turns.py
+          tests/integration/lab_codex_messages.py tests/integration/lab_codex_rpc.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ci-proof-${{ github.run_id }}-${{ github.run_attempt }}-${{ runner.os }}-3.12-codex

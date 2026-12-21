@@ -265,13 +265,14 @@ def test_codex_upload_follows_both_wrapped_selections():
     job = JOBS["lab-codex"]
     assert job["timeout-minutes"] == "15"
     assert job["strategy"]["matrix"]["os"] == ["ubuntu-latest", "windows-latest"]
-    assert (ROOT / "tests/integration/lab_codex_turns.py").is_file()
+    turns = [f"tests/integration/lab_codex_{name}.py" for name in ("turns", "messages", "rpc")]
+    assert all((ROOT / path).is_file() for path in turns)
     steps = job["steps"]
     (upload,) = [s for s in steps if s.get("uses", "").startswith("actions/upload-artifact@")]
     before = steps[: steps.index(upload)]
     assert [s.get("run") for s in before[-2:]] == [
         "python -m scripts.ci_tests codex -s tests/integration/lab_codex_compatibility.py",
-        "python -m scripts.ci_tests turns tests/integration/lab_codex_turns.py",
+        "python -m scripts.ci_tests turns " + " ".join(turns),
     ]
     assert all("if" not in s for s in [*before[-2:], upload])
     assert upload["with"]["path"] == "${{ runner.temp }}/ci-results/*.json"
