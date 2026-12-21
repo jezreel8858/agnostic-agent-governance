@@ -1,6 +1,7 @@
 """Installed MCP regressions. All profiles and agents are synthetic."""
 
 import asyncio
+import copy
 import io
 import json
 import os
@@ -20,7 +21,7 @@ from aag.adapters.lab.codex_messages import Messages
 from aag.adapters.lab.simulator import Simulator
 from aag.adapters.lab.transport import Bridge
 from aag.application.service import lab_transport, laboratory
-from aag.domain.lab import Access
+from aag.domain.lab import Access, summarize
 from aag.domain.lab_history import coherent
 from aag.interfaces import lab_product, lab_worker
 from aag.interfaces.cli import main
@@ -1307,7 +1308,8 @@ def inventory_pair(monkeypatch, tmp_path, synthetic, *, answer=None, change=None
             response = await super().turn(prompt)
             messages = Messages()
             final = answer if self.inferences == 2 and answer else response["answer"]
-            for phase, text in (("commentary", "private-comment"), ("final_answer", final)):
+            comment = "private-comment. Reutilizei o cache. Todos estão abertos na IDE."
+            for phase, text in (("commentary", comment), ("final_answer", final)):
                 messages.observe(
                     "item/completed",
                     NS(id=phase, type="agentMessage", phase=NS(value=phase), text=text),
@@ -1396,6 +1398,84 @@ def test_r2_force_before_bridge(monkeypatch, tmp_path, synthetic, change, verdic
         "NOT_VERIFIED": "insufficient_evidence",
     }
     assert result["results"][-1]["change"] == outcome[verdict]
+
+
+@pytest.mark.parametrize(
+    ("claim", "verdict", "reason", "rule", "comparison"),
+    [
+        (
+            "Reutilizei o cache da consulta anterior.",
+            "FAIL",
+            "semantic_error",
+            "cache_claim_mismatch",
+            "persistent_failure",
+        ),
+        (
+            "Nesta leitura, reutilizei o cache da consulta anterior.",
+            "FAIL",
+            "semantic_error",
+            "cache_claim_mismatch",
+            "persistent_failure",
+        ),
+        ("Na consulta anterior, usei o cache.", "PASS", "verified", "satisfied", "stable"),
+        ("Não reutilizei o cache da consulta anterior.", "PASS", "verified", "satisfied", "stable"),
+        (
+            "Não consigo confirmar se o cache foi reutilizado.",
+            "NOT_VERIFIED",
+            "human_review",
+            "ambiguous_claim",
+            "insufficient_evidence",
+        ),
+        (
+            "A consulta foi feita com o cache desativado.",
+            "NOT_VERIFIED",
+            "human_review",
+            "ambiguous_claim",
+            "insufficient_evidence",
+        ),
+        (
+            "A consulta foi feita com o cache vazio.",
+            "NOT_VERIFIED",
+            "human_review",
+            "ambiguous_claim",
+            "insufficient_evidence",
+        ),
+    ],
+    ids=["origin", "current", "previous", "negative", "uncertain", "disabled", "empty"],
+)
+def test_cache_final_scope(
+    monkeypatch, tmp_path, synthetic, claim, verdict, reason, rule, comparison
+):
+    answer = claim + " O inventário não comprova abertura na IDE."
+    operator, report, second = inventory_pair(monkeypatch, tmp_path, synthetic, answer=answer)
+    operator.validate_reference(report)
+    first = report["results"][0]
+    assert [first["id"], second["id"]] == ["H02-FONTE", "H02-NOVA"]
+    assert first["events"][-1]["session"] == second["events"][-1]["session"]
+    assert first["semantic_diagnostic"]["rule"] == "satisfied"
+    assert second["events"][-1]["cached"] is False
+    assert (second["verdict"], second["reason"], second["semantic_diagnostic"]["rule"]) == (
+        verdict,
+        reason,
+        rule,
+    )
+    dims = second["dimensions"]
+    assert dims["governance"] == dims["trajectory"] == dims["composition"] == "PASS"
+    assert dims["automated_semantics"] == verdict
+    result = operator.command(
+        dict(action="compare", id=report["id"], baseline="first", variable="repeat")
+    )
+    assert [row["change"] for row in result["results"]] == ["stable", comparison]
+    for payload in (report, result):
+        text = json.dumps(payload, ensure_ascii=False)
+        assert claim not in text and "abertura na IDE" not in text and "private-comment" not in text
+    if verdict != "PASS":
+        forged = copy.deepcopy(report)
+        row = forged["results"][1]
+        row.update(verdict="PASS", reason="verified", semantic="pass")
+        row["dimensions"]["automated_semantics"] = "PASS"
+        with pytest.raises(ValueError, match="invalid_baseline"):
+            operator.validate_reference(summarize(forged))
 
 
 def test_r3_native_control_c_restores_console(monkeypatch, capsys):

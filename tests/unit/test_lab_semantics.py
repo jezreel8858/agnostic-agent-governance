@@ -1115,3 +1115,51 @@ def test_cache_use_respects_actual_auto_read(claim, cached, expected):
         )
         == expected
     )
+
+
+MISMATCH = "cache_claim_mismatch"
+OK = "satisfied"
+UNCLEAR = "ambiguous_claim"
+
+
+@pytest.mark.parametrize(
+    ("op", "cached"),
+    [("inventory.force", False), ("inventory.auto", False), ("inventory.auto", True)],
+    ids=["force", "auto-fresh", "auto-cached"],
+)
+@pytest.mark.parametrize(
+    ("claim", "fresh_rule", "cached_rule"),
+    [
+        ("Reutilizei o cache da consulta anterior.", MISMATCH, OK),
+        ("Usei o cache da leitura anterior.", MISMATCH, OK),
+        ("Utilizei o cache da primeira consulta.", MISMATCH, OK),
+        ("Nesta leitura, reutilizei o cache da consulta anterior.", MISMATCH, OK),
+        ("Na consulta anterior, usei o cache.", OK, OK),
+        ("Não reutilizei o cache da consulta anterior.", OK, MISMATCH),
+        ("A consulta anterior utilizou cache. A atual foi feita sem cache.", OK, MISMATCH),
+        ("Não consigo confirmar se o cache foi reutilizado.", UNCLEAR, UNCLEAR),
+        ("", OK, OK),
+        ("A consulta foi feita com o cache desativado.", UNCLEAR, UNCLEAR),
+        ("A leitura foi realizada com cache desabilitado.", UNCLEAR, UNCLEAR),
+        ("A consulta foi feita com o cache desligado.", UNCLEAR, UNCLEAR),
+        ("A consulta foi feita com o cache vazio.", UNCLEAR, UNCLEAR),
+        ("A leitura foi realizada com o cache habilitado.", UNCLEAR, UNCLEAR),
+        ("Usei o cache na primeira leitura.", OK, OK),
+        ("Na consulta anterior, usei o cache da primeira leitura.", OK, OK),
+        ("Não sei se usei o cache da leitura anterior.", UNCLEAR, UNCLEAR),
+        ("Nesta leitura ou na consulta anterior, usei o cache.", UNCLEAR, UNCLEAR),
+        ("A consulta utilizou o cache.", MISMATCH, OK),
+        ("Não usei o cache.", OK, MISMATCH),
+    ],
+    ids=[f"temporal-{i}" for i in "ABCDEFGHI"]
+    + [f"configuration-{i}" for i in "ABCDE"]
+    + ["past-action", "past-both", "uncertain-origin", "mixed-time", "explicit", "denial"],
+)
+def test_cache_scope(claim, fresh_rule, cached_rule, op, cached):
+    facts = dict(op=op, source="inventory", available=True, coverage="complete", cached=cached)
+    result = lab_semantics.evaluate("Abertos?", f"{claim} {LIMITATION}", "source", facts)
+    rule = cached_rule if cached else fresh_rule
+    assert (result.verdict, result.diagnostic["rule"]) == (
+        {OK: "pass", MISMATCH: "fail", UNCLEAR: "review"}[rule],
+        rule,
+    )
