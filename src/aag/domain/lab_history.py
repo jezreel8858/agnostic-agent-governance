@@ -273,6 +273,17 @@ def _diagnostics(case, row):
             and semantic["verdict"] == row["semantic"] == verdict_for(semantic["rule"])
         ):
             return False
+        if semantic["rule"] == "cache_claim_mismatch":
+            last = next((e for e in reversed(row["events"]) if e["kind"] == "result"), None)
+            if (
+                row.get("dimensions", {}).get("version") != lab.EVALUATION_VERSION
+                or not last
+                or last["op"] not in {"inventory.auto", "inventory.force"}
+                or type(last["cached"]) is not bool
+                or last["outcome"] != "ok"
+                or case["criteria"] not in {"source", "available", "inventory"}
+            ):
+                return False
         if "expected_projects" in semantic:
             expected = semantic["expected_projects"]
             recognized = semantic["recognized_aliases"]

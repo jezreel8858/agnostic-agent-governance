@@ -4,6 +4,7 @@ import secrets
 from copy import deepcopy
 
 from aag.domain import lab_calibration as calibration
+from aag.domain.lab import EVALUATION_VERSION
 from aag.domain.lab_review import POLICY, rubric, valid_human, valid_shadow
 from aag.domain.lab_semantics import semantic
 
@@ -88,6 +89,7 @@ def calibrate(
     return dict(
         **header,
         policy=POLICY,
+        rules_version=EVALUATION_VERSION,
         sample_size=len(rows),
         repeats=repeats,
         origin="human" if primary else "synthetic",

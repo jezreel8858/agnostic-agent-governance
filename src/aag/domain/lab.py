@@ -338,8 +338,11 @@ def valid_composition(diagnostic, selected):
 State = Literal["PASS", "FAIL", "BLOCKED", "NOT_VERIFIED", "NOT_APPLICABLE"]
 
 
+EVALUATION_VERSION = 2
+
+
 class Dimensions(TypedDict):
-    version: Literal[1]
+    version: Literal[1, 2]
     execution: State
     governance: State
     trajectory: State
@@ -400,7 +403,7 @@ def dimensions(case, result, factual_review="NOT_VERIFIED") -> Dimensions:
             # A claim was actually evaluated. Missing facts alone cannot prove selection.
             composition = "PASS"
     return Dimensions(
-        version=1,
+        version=result.get("dimensions", {}).get("version", EVALUATION_VERSION),
         execution=execution,
         governance=governance,
         trajectory=trajectory,

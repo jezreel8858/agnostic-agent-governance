@@ -760,7 +760,7 @@
           "additionalProperties": false,
           "required": ["version", "execution", "governance", "trajectory", "composition", "automated_semantics", "factual_review"],
           "properties": {
-            "version": {"const": 1},
+            "version": {"enum": [1, 2]},
             "execution": {"$ref": "#/$defs/dimension"},
             "governance": {"$ref": "#/$defs/dimension"},
             "trajectory": {"$ref": "#/$defs/dimension"},
@@ -853,7 +853,7 @@
             },
             "rule": {
               "enum": [
-                "satisfied", "scope_mismatch", "unsupported_open_claim", "source_misattribution",
+                "satisfied", "scope_mismatch", "unsupported_open_claim", "source_misattribution", "cache_claim_mismatch",
                 "count_mismatch", "unknown_alias", "contradictory_availability", "reference_mismatch",
                 "incomplete_inventory", "ambiguous_claim", "insufficient_evidence"
               ]

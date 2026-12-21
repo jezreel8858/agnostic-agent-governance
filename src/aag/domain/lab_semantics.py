@@ -10,6 +10,7 @@ _FAILURES = (
     "scope_mismatch",
     "unsupported_open_claim",
     "source_misattribution",
+    "cache_claim_mismatch",
     "count_mismatch",
     "unknown_alias",
     "contradictory_availability",
@@ -522,6 +523,49 @@ def _inventory_block(clauses, actual, count, complete):
     return findings, listed
 
 
+# Bind the predicate to cache within a single assertion. A reference to another
+# reading, a question or an unsupported construction is not proof of reuse.
+_CACHE_VERB = r"(?:re)?(?:us|utiliz|aproveit)"
+_CACHE_USE = re.compile(
+    rf"\b(?:(?:nao )?{_CACHE_VERB}(?:ei|ou|amos|aram|a) (?:o )?cache"
+    rf"|cache (?:nao )?foi {_CACHE_VERB}ado"
+    rf"|(?:nao )?foi {_CACHE_VERB}ado (?:o )?cache"
+    rf"|sem (?:{_CACHE_VERB}ar )?(?:o )?cache|com (?:o )?cache"
+    r"|(?:veio|vieram|obtidos?|obtidas?) do cache)\b"
+)
+_PREVIOUS = re.compile(
+    r"\b(?:anteriormente|antes|(?:consulta|leitura|chamada|rodada) (?:anterior|passada)"
+    r"|primeira (?:consulta|leitura))\b|^\s*(?:na |a )?anterior\b"
+)
+_CURRENT = re.compile(r"\b(?:agora|atual|desta vez|nesta (?:consulta|leitura))\b")
+
+
+def _cache_claims(text, cached):
+    for sentence in _SENTENCE.split(text):
+        for part in re.split(r"\b(?:mas|porem|contudo|entretanto|e)\b", sentence):
+            if not re.search(r"\bcache\b", part):
+                continue
+            matches = list(_CACHE_USE.finditer(part))
+            if _PREVIOUS.search(part) and not _CURRENT.search(part):
+                continue
+            if (
+                _PREVIOUS.search(part)
+                or not matches
+                or _UNCERTAIN.search(part)
+                or re.search(r"\b(?:nao|sem)\b", part[: matches[0].start()])
+                or _CONDITIONAL.search(part.strip())
+                or _LIMIT.search(part.replace("é", "e"))
+                or re.search(r"\b(?:se|caso|pode|poderia|seria|teria|duvida|nunca)\b", part)
+            ):
+                yield "ambiguous_claim"
+                continue
+            for match in matches:
+                # Only a local negation belongs to the matched predicate.
+                reused = not re.search(r"\b(?:nao|sem)\b", match[0])
+                if reused != cached:
+                    yield "cache_claim_mismatch"
+
+
 def _inventory(text, groups, facts, criterion, actual, complete):
     if (
         facts.get("source") != "inventory"
@@ -530,6 +574,11 @@ def _inventory(text, groups, facts, criterion, actual, complete):
     ):
         return "insufficient_evidence"
     findings = set()
+    if (
+        facts.get("op") in {"inventory.auto", "inventory.force"}
+        and type(facts.get("cached")) is bool
+    ):
+        findings.update(_cache_claims(text, facts["cached"]))
     listed = set()
     for clauses in groups:
         rules, members = _inventory_block(clauses, actual, facts.get("count"), complete)
