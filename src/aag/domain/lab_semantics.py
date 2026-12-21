@@ -525,20 +525,20 @@ def _inventory_block(clauses, actual, count, complete):
     return findings, listed
 
 
-# Bind the predicate to cache within a single assertion. A reference to another
-# reading, a question or an unsupported construction is not proof of reuse.
+# A cache state ("com o cache ...") alone does not establish reuse.
 _CACHE_VERB = r"(?:re)?(?:us|utiliz|aproveit)"
 _CACHE_USE = re.compile(
     rf"\b(?:(?:nao )?{_CACHE_VERB}(?:ei|ou|amos|aram|a) (?:o )?cache"
     rf"|cache (?:nao )?foi {_CACHE_VERB}ado"
     rf"|(?:nao )?foi {_CACHE_VERB}ado (?:o )?cache"
-    rf"|sem (?:{_CACHE_VERB}ar )?(?:o )?cache|com (?:o )?cache"
+    rf"|sem (?:{_CACHE_VERB}ar )?(?:o )?cache"
     r"|(?:veio|vieram|obtidos?|obtidas?) do cache)\b"
 )
-_PREVIOUS = re.compile(
-    r"\b(?:anteriormente|antes|(?:consulta|leitura|chamada|rodada) (?:anterior|passada)"
-    r"|primeira (?:consulta|leitura))\b|^\s*(?:na |a )?anterior\b"
+_PREVIOUS_READ = (
+    r"(?:(?:consulta|leitura|chamada|rodada) (?:anterior|passada)|primeira (?:consulta|leitura))"
 )
+_CACHE_ORIGIN = re.compile(rf"(?<=\bcache) da {_PREVIOUS_READ}\b")
+_PREVIOUS = re.compile(rf"\b(?:anteriormente|antes|{_PREVIOUS_READ})\b|^\s*(?:na |a )?anterior\b")
 _CURRENT = re.compile(r"\b(?:agora|atual|desta vez|nesta (?:consulta|leitura))\b")
 
 
@@ -547,11 +547,15 @@ def _cache_claims(text, cached):
         for part in re.split(r"\b(?:mas|porem|contudo|entretanto|e)\b", sentence):
             if not re.search(r"\bcache\b", part):
                 continue
-            matches = list(_CACHE_USE.finditer(part))
-            if _PREVIOUS.search(part) and not _CURRENT.search(part):
+            # In "cache da consulta anterior" the time qualifies the object.
+            # Keep any separate time marker on the action, including "na consulta anterior".
+            part = _CACHE_ORIGIN.sub("", part)
+            previous = _PREVIOUS.search(part)
+            if previous and not _CURRENT.search(part):
                 continue
+            matches = list(_CACHE_USE.finditer(part))
             if (
-                _PREVIOUS.search(part)
+                previous
                 or not matches
                 or _UNCERTAIN.search(part)
                 or re.search(r"\b(?:nao|sem)\b", part[: matches[0].start()])
