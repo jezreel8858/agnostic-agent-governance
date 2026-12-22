@@ -59,15 +59,10 @@ async def read_control(root, inject=False, repeat_only=False):
         fresh, force = await call("workspace_inventory", {"observe": "force"})
         check(plain["window"] == "pilot" and len(plain["projects"]) == 11)
         check({p["alias"] for p in plain["projects"]} == {p.name for p in paths[:11]}, "isolation")
-        for result in (current, fresh):
-            observation = result["observation"]
-            check(
-                observation["source"] == "inventory"
-                and observation["available"]
-                and observation["coverage"] == "complete"
-                and result["projects"] == plain["projects"]
-            )
-        check(not fresh["observation"]["cached"])
+        # MAI-05 and the following context reads depend on a usable auto result.
+        # Preserve the force receipt for adjudication even if the refresh failed.
+        check(rules.observation.reading(auto[-1], "MAI-04", False) == rules.observation.VERIFIED)
+        check(current["projects"] == fresh["projects"] == plain["projects"])
         rows.update({"H02": off + auto + force, "H02-FONTE": auto, "H02-NOVA": force})
         record("04", auto, "inventory.auto")
         local("05", "source", "complete")

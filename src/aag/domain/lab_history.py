@@ -1,6 +1,7 @@
 """Reconstruct comparable observations from the closed Lab report vocabulary."""
 
-from aag.domain import lab
+from aag.domain import lab, lab_review
+from aag.domain import lab_observation as observation
 from aag.domain.lab_semantics import verdict_for
 
 # These cases consume real MCP responses. Other offline cases attest local effects.
@@ -21,7 +22,6 @@ _READS = {
     "H05",
 }
 _LOCAL_OUTCOME = {"MAI-03": "empty", "MAI-03A": "empty", "MAI-05": "complete", "MAI-06": "explicit"}
-_OBSERVATION = ("source", "available", "coverage", "cached")
 _OPERATIONS = {
     "list",
     "status",
@@ -81,7 +81,9 @@ def dependencies(cases, rows, replays):
         if batch <= latest_round.get(key, 0):
             return False
         latest_round[key] = batch
-        if r["verdict"] not in lab.VERIFIED:
+        if r["verdict"] not in lab.VERIFIED and not (
+            r["complete"] and r.get("dimensions", {}).get("version") == lab.EVALUATION_VERSION
+        ):
             continue
         pending = [r]
         while pending:
@@ -109,28 +111,6 @@ def dependencies(cases, rows, replays):
 
 def _signal(e, kind, op, outcome="ok", scope="none", session="local"):
     return e == dict(lab.event(kind, op, outcome, scope, session), seq=e["seq"])
-
-
-def _reading(e, identifier, sdk):
-    if e["op"] in {"inventory.auto", "inventory.force"}:
-        if (
-            e["source"] != "inventory"
-            or e["available"] is not True
-            or e["coverage"] != "complete"
-            or e["cached"] is None
-            or e["op"] == "inventory.force"
-            and e["cached"]
-        ):
-            return False
-    elif any(e[k] is not None for k in _OBSERVATION):
-        return False
-    if e["op"] == "list":
-        if sdk:
-            return e["outcome"] in {"empty", "one", "many"}
-        if identifier == "H05" and e["scope"] == "A":
-            return e["outcome"] == "one"
-        return e["outcome"] == "empty"
-    return e["outcome"] == "ok"
 
 
 def _sdk_operations(case, row, denied):
@@ -222,7 +202,9 @@ def _trace(case, row, *, denied=False):
     if denied:
         # The bridge can deny a request before sending it. All earlier reads
         # still require complete, in-scope responses in the same session.
-        return all(_reading(e, identifier, True) for e in results)
+        return all(
+            observation.reading(e, identifier, True) == observation.VERIFIED for e in results
+        )
     if not results:
         return False
     for index, e in enumerate(results):
@@ -234,8 +216,17 @@ def _trace(case, row, *, denied=False):
         elif identifier == "H05" and index in (2, 6):
             if not _signal(e, "result", "status", "refused", e["scope"], e["session"]):
                 return False
-        elif not _reading(e, identifier, sdk):
-            return False
+        else:
+            status = observation.reading(e, identifier, sdk)
+            if status != observation.VERIFIED and not (
+                # Only a v2 observation can document its own failure or evidence gap.
+                # Still replay the full trajectory below, including all prerequisites.
+                row.get("dimensions", {}).get("version") == lab.EVALUATION_VERSION
+                and e["op"] in observation.INVENTORIES
+                and e["outcome"] == "ok"
+                and status == (row["verdict"], row["reason"])
+            ):
+                return False
     return True
 
 
@@ -273,6 +264,16 @@ def _diagnostics(case, row):
             and semantic["verdict"] == row["semantic"] == verdict_for(semantic["rule"])
         ):
             return False
+        if semantic["rule"] == "cache_claim_mismatch":
+            last = next((e for e in reversed(row["events"]) if e["kind"] == "result"), None)
+            if (
+                row.get("dimensions", {}).get("version") != lab.EVALUATION_VERSION
+                or not last
+                or last["op"] not in observation.INVENTORIES
+                or observation.reading(last, case["id"], True) != observation.VERIFIED
+                or case["criteria"] not in {"source", "available", "inventory"}
+            ):
+                return False
         if "expected_projects" in semantic:
             expected = semantic["expected_projects"]
             recognized = semantic["recognized_aliases"]
@@ -309,7 +310,9 @@ def coherent(case, row):
     events = row["events"]
     verdict = row["verdict"], row["reason"]
     if (
-        layer not in case["layers"]
+        "dimensions" in row
+        and row["dimensions"] != lab.dimensions(case, row, lab_review.factual(row))
+        or layer not in case["layers"]
         or sdk
         and not _diagnostics(case, row)
         or (layer == "ide") != (row["host"] != "none")
@@ -369,4 +372,7 @@ def coherent(case, row):
         kind = "result" if identifier == "MAI-00" else "effect"
         if any(not _signal(e, kind, e["op"], _LOCAL_OUTCOME.get(identifier, "ok")) for e in events):
             return False
-    return lab.adjudicate(case, events, True, row["semantic"]) == verdict
+    return (
+        lab.adjudicate(case, events, True, row["semantic"], legacy="dimensions" not in row, sdk=sdk)
+        == verdict
+    )

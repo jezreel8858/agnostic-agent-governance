@@ -5,6 +5,16 @@ de versão não implica publicação automática em um registry.
 
 ## 0.4.0 — Candidata para homologação, ainda não publicada
 
+- #57 · A avaliação v2 do Lab distingue uma leitura com cache, uma
+  afirmação contraditória e a falta de prova. O histórico reconhece
+  a falha comprovada e recusa aprovações incompatíveis. A calibração
+  interrompida conserva os recibos parciais e devolve 130. A
+  [reserva v2](docs/reference/lab-calibration.md) substitui a família exposta.
+- #56 · O Lab expõe seis dimensões e distingue substituição, repetição e
+  operações adicionais. A [revisão privada](docs/how-to/lab.md#revisão-factual-privada)
+  permite auditar uma resposta antes do descarte. A [calibração offline](docs/reference/lab-calibration.md)
+  separa referências sintéticas e humanas. O juiz local opcional opera
+  somente em comparação. Os dois modos vêm desligados.
 - #48 · O Lab separa comentários da resposta final do Codex, confronta
   ressalvas e contradições com os fatos do MCP e registra a
   [regra decisiva](docs/how-to/lab.md#resposta-e-avaliação-semântica)

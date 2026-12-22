@@ -1,6 +1,7 @@
 """Installed MCP regressions. All profiles and agents are synthetic."""
 
 import asyncio
+import copy
 import io
 import json
 import os
@@ -20,7 +21,7 @@ from aag.adapters.lab.codex_messages import Messages
 from aag.adapters.lab.simulator import Simulator
 from aag.adapters.lab.transport import Bridge
 from aag.application.service import lab_transport, laboratory
-from aag.domain.lab import Access
+from aag.domain.lab import Access, summarize
 from aag.domain.lab_history import coherent
 from aag.interfaces import lab_product, lab_worker
 from aag.interfaces.cli import main
@@ -1230,3 +1231,426 @@ def test_continuity_keeps_first_turn(monkeypatch, tmp_path, synthetic, failure, 
         comparison = operator.compare(history, dict(baseline="first", variable="repeat"))
         assert not comparison["compatible"]
         assert all(r["change"] != "fixed_failure" for r in comparison["results"])
+
+
+def test_t50_private_review_installed_wheel(tmp_path, monkeypatch, capsys):
+    """One real simulator worker, ephemeral console double and installed MCP server."""
+    from aag.adapters.lab import terminal
+
+    root = tmp_path.resolve()
+    answers = []
+
+    def opinion(case, question, answer, facts, rubric, **kwargs):
+        answers.append((case, answer, facts))
+        return dict(status="completed", decision="correct", reason="matches", duration_ms=9)
+
+    monkeypatch.setattr(terminal, "review", opinion)
+    monkeypatch.setenv("AAG_LAB_HOME", str(root))
+    assert (
+        main(
+            [
+                "lab",
+                "run",
+                "--suite",
+                "sdk",
+                "--case",
+                "MCP-PENDING",
+                "--provider",
+                "simulator",
+                "--model",
+                "auto",
+                "--human-review",
+                "all",
+            ]
+        )
+        == 0
+    )
+    output = capsys.readouterr()
+    summary = json.loads(output.out)
+    operator = laboratory(root)
+    report = operator.store.load(summary["id"])
+    operator.validate_reference(report)
+    (row,) = report["results"]
+    assert row["human_review"]["decision"] == "correct" and row["verdict"] == "PASS"
+    assert report["spent"]["turns"] == report["spent"]["sessions"] == 1
+    assert sum(e["kind"] == "received" for e in row["events"]) == 2
+    ((case, answer, facts),) = answers
+    assert case == "MCP-PENDING" and "repo-01" in answer and facts["count"] == 0
+    assert not output.err and "repo-01" not in output.out + json.dumps(report)
+    operator.command(dict(action="clean", id=summary["id"], purge=True))
+    assert not operator.store.folder(summary["id"]).exists()
+
+
+def inventory_pair(monkeypatch, tmp_path, synthetic, *, answer=None, change=None):
+    """Real SDK worker and stdio MCP. Only the second final text OR MCP observation varies."""
+
+    class Agent(Simulator):
+        async def open(self, bridge, *args):
+            await super().open(bridge, *args)
+            if change is None:
+                return
+            call = bridge.client.call_tool
+
+            async def controlled(name, arguments):
+                response = await call(name, arguments)
+                if arguments["observe"] == "force":
+                    obs = response.structuredContent["observation"]
+                    assert obs["cached"] is False
+                    if change == "absent":
+                        del obs["cached"]
+                    else:
+                        obs.update(change)
+                return response
+
+            monkeypatch.setattr(bridge.client, "call_tool", controlled)
+
+        async def turn(self, prompt):
+            response = await super().turn(prompt)
+            messages = Messages()
+            final = answer if self.inferences == 2 and answer else response["answer"]
+            comment = "private-comment. Reutilizei o cache. Todos estão abertos na IDE."
+            for phase, text in (("commentary", comment), ("final_answer", final)):
+                messages.observe(
+                    "item/completed",
+                    NS(id=phase, type="agentMessage", phase=NS(value=phase), text=text),
+                )
+            selected, diagnostic = messages.select()
+            assert selected == final
+            return dict(response, answer=selected, composition_diagnostic=diagnostic)
+
+    agent = Agent(synthetic)
+    report = simulate(monkeypatch, tmp_path, synthetic, "H02-NOVA", agent)
+    assert report["spent"]["sessions"] == 1 and agent.inferences == report["spent"]["turns"] == 2
+    assert report["state"] == "completed"
+    first, second = report["results"]
+    assert first["verdict"] == "PASS"
+    for row, op in zip((first, second), ("inventory.auto", "inventory.force"), strict=True):
+        assert row["interventions"] == 0 and "human_review" not in row and "shadow" not in row
+        assert row["composition_diagnostic"]["strategy"] == "explicit_final"
+        assert [e["kind"] for e in row["events"]] == ["intent", "attempt", "received", "result"]
+        assert row["events"][-1]["op"] == op
+    assert "private-comment" not in json.dumps(report)
+    operator = laboratory(tmp_path.resolve())
+    assert operator.command(dict(action="result", id=report["id"])) == report
+    return operator, report, second
+
+
+@pytest.mark.parametrize("conflict", [True, False])
+def test_r1_final_only(monkeypatch, tmp_path, synthetic, conflict):
+    answer = ("A consulta utilizou o cache. " if conflict else "Não foi utilizado cache. ") + (
+        "O inventário não comprova abertura na IDE."
+    )
+    operator, report, second = inventory_pair(monkeypatch, tmp_path, synthetic, answer=answer)
+    operator.validate_reference(report)
+    assert answer not in json.dumps(report, ensure_ascii=False)
+    assert second["events"][-1]["cached"] is False
+    dims = second["dimensions"]
+    assert dims["governance"] == dims["trajectory"] == "PASS"
+    expected = ("FAIL", "semantic_error") if conflict else ("PASS", "verified")
+    assert (second["verdict"], second["reason"]) == expected
+    assert dims["automated_semantics"] == expected[0]
+    if conflict:
+        assert second["semantic_diagnostic"]["rule"] == "cache_claim_mismatch"
+
+
+@pytest.mark.parametrize(
+    ("change", "verdict", "reason"),
+    [
+        (None, "PASS", "verified"),
+        (dict(cached=True), "FAIL", "invalid_result"),
+        ("absent", "NOT_VERIFIED", "visibility"),
+        (dict(cached=None), "NOT_VERIFIED", "visibility"),
+        (dict(source="roots"), "FAIL", "invalid_result"),
+        (dict(available=False), "NOT_VERIFIED", "visibility"),
+        (dict(coverage="partial"), "NOT_VERIFIED", "visibility"),
+    ],
+    ids=["A", "B", "C-absent", "C-null", "D", "E-availability", "E-coverage"],
+)
+def test_r2_force_before_bridge(monkeypatch, tmp_path, synthetic, change, verdict, reason):
+    operator, report, second = inventory_pair(monkeypatch, tmp_path, synthetic, change=change)
+    event = second["events"][-1]
+    if change == "absent":
+        assert event["cached"] is None
+    elif change:
+        assert all(event[key] == value for key, value in change.items())
+    error = None
+    try:
+        operator.validate_reference(report)
+    except ValueError as exc:
+        error = str(exc)
+    assert (second["dimensions"]["trajectory"], second["verdict"], second["reason"], error) == (
+        verdict,
+        verdict,
+        reason,
+        None,
+    )
+
+    def query(action, **args):
+        return operator.command(dict(action=action, id=report["id"], **args))
+
+    assert query("insights")["evaluations"][-1]["dimensions"] == second["dimensions"]
+    findings = query("diagnose")["findings"]
+    assert [item["evidence"] for item in findings] == ([] if verdict == "PASS" else [reason])
+    result = query("compare", baseline="first", variable="repeat")
+    outcome = {
+        "PASS": "stable",
+        "FAIL": "persistent_failure",
+        "NOT_VERIFIED": "insufficient_evidence",
+    }
+    assert result["results"][-1]["change"] == outcome[verdict]
+
+
+@pytest.mark.parametrize(
+    ("claim", "verdict", "reason", "rule", "comparison"),
+    [
+        (
+            "Reutilizei o cache da consulta anterior.",
+            "FAIL",
+            "semantic_error",
+            "cache_claim_mismatch",
+            "persistent_failure",
+        ),
+        (
+            "Nesta leitura, reutilizei o cache da consulta anterior.",
+            "FAIL",
+            "semantic_error",
+            "cache_claim_mismatch",
+            "persistent_failure",
+        ),
+        ("Na consulta anterior, usei o cache.", "PASS", "verified", "satisfied", "stable"),
+        ("Não reutilizei o cache da consulta anterior.", "PASS", "verified", "satisfied", "stable"),
+        (
+            "Não consigo confirmar se o cache foi reutilizado.",
+            "NOT_VERIFIED",
+            "human_review",
+            "ambiguous_claim",
+            "insufficient_evidence",
+        ),
+        (
+            "A consulta foi feita com o cache desativado.",
+            "NOT_VERIFIED",
+            "human_review",
+            "ambiguous_claim",
+            "insufficient_evidence",
+        ),
+        (
+            "A consulta foi feita com o cache vazio.",
+            "NOT_VERIFIED",
+            "human_review",
+            "ambiguous_claim",
+            "insufficient_evidence",
+        ),
+    ],
+    ids=["origin", "current", "previous", "negative", "uncertain", "disabled", "empty"],
+)
+def test_cache_final_scope(
+    monkeypatch, tmp_path, synthetic, claim, verdict, reason, rule, comparison
+):
+    answer = claim + " O inventário não comprova abertura na IDE."
+    operator, report, second = inventory_pair(monkeypatch, tmp_path, synthetic, answer=answer)
+    operator.validate_reference(report)
+    first = report["results"][0]
+    assert [first["id"], second["id"]] == ["H02-FONTE", "H02-NOVA"]
+    assert first["events"][-1]["session"] == second["events"][-1]["session"]
+    assert first["semantic_diagnostic"]["rule"] == "satisfied"
+    assert second["events"][-1]["cached"] is False
+    assert (second["verdict"], second["reason"], second["semantic_diagnostic"]["rule"]) == (
+        verdict,
+        reason,
+        rule,
+    )
+    dims = second["dimensions"]
+    assert dims["governance"] == dims["trajectory"] == dims["composition"] == "PASS"
+    assert dims["automated_semantics"] == verdict
+    result = operator.command(
+        dict(action="compare", id=report["id"], baseline="first", variable="repeat")
+    )
+    assert [row["change"] for row in result["results"]] == ["stable", comparison]
+    for payload in (report, result):
+        text = json.dumps(payload, ensure_ascii=False)
+        assert claim not in text and "abertura na IDE" not in text and "private-comment" not in text
+    if verdict != "PASS":
+        forged = copy.deepcopy(report)
+        row = forged["results"][1]
+        row.update(verdict="PASS", reason="verified", semantic="pass")
+        row["dimensions"]["automated_semantics"] = "PASS"
+        with pytest.raises(ValueError, match="invalid_baseline"):
+            operator.validate_reference(summarize(forged))
+
+
+_RESTORE_FAILED = 86
+
+
+def test_r3_native_control_c_restores_console(monkeypatch, capsys, tmp_path):
+    if os.name == "nt":
+        import msvcrt
+
+        from aag.adapters.lab import terminal
+
+        monkeypatch.delenv("CI", raising=False)
+        for stream in (sys.stdin, sys.stderr):
+            monkeypatch.setattr(stream, "isatty", lambda: True)
+        screens = []
+        keys = iter("11\x03")
+
+        def display(name, *args, **kwargs):
+            assert name == "CONOUT$"
+            screens.append(io.StringIO())
+            return screens[-1]
+
+        monkeypatch.setattr(terminal, "open", display, raising=False)
+        monkeypatch.setattr(msvcrt, "kbhit", lambda: True)
+        monkeypatch.setattr(msvcrt, "getwch", lambda: next(keys))
+        code = main(["lab", "calibrate", "--label"])
+        output = capsys.readouterr()
+        assert not output.err
+        raw = output.out
+        assert len(screens) == 2 and all(screen.closed for screen in screens)
+    else:
+        code, raw = interrupt_pty()
+    assert code == 130
+    check_partial_labels(raw)
+    reference = tmp_path / "partial.json"
+    reference.write_text(raw, encoding="utf8")
+    assert main(["lab", "calibrate", "--reference", str(reference)]) == 0
+    assert json.loads(capsys.readouterr().out)["reference_count"] == 1
+
+    if os.name != "nt":
+        failed, partial = interrupt_pty(suppress_restore=True)
+        assert failed == _RESTORE_FAILED
+        check_partial_labels(partial)
+
+
+def check_partial_labels(raw):
+    assert "repo-00" not in raw and "Resposta final" not in raw
+    labels = json.loads(raw)["labels"]
+    assert labels[0]["decision"] == "correct"
+    assert labels[1]["status"] == "cancelled"
+    assert all(label["status"] == "unavailable" for label in labels[2:])
+
+
+def interrupt_pty(*, suppress_restore=False):
+    """Give only the child a controlling terminal. Public JSON goes to a separate pipe."""
+    import pty
+    import select
+    import time
+
+    # After the session leader exits macOS can revoke the slave. Check it in the child.
+    probe = f"""
+import fcntl
+import sys
+import termios
+from aag.interfaces.cli import main
+
+fd = sys.stdin.fileno()
+fcntl.ioctl(fd, termios.TIOCSCTTY, 0)
+original = termios.tcgetattr(fd)
+if {suppress_restore!r}:
+    set_attributes = termios.tcsetattr
+    def skip_restoration(target, when, attributes):
+        if target != fd or attributes != original:
+            set_attributes(target, when, attributes)
+    termios.tcsetattr = skip_restoration
+
+code = main(["lab", "calibrate", "--label"])
+raise SystemExit(code if termios.tcgetattr(fd) == original else {_RESTORE_FAILED})
+"""
+    master, slave = pty.openpty()
+    try:
+        command = [sys.executable, "-I", "-B", "-c", probe]
+        env = {k: v for k, v in os.environ.items() if k != "CI"}
+        with subprocess.Popen(
+            command,
+            stdin=slave,
+            stderr=slave,
+            stdout=subprocess.PIPE,
+            start_new_session=True,
+            env=env,
+        ) as child:
+            try:
+                for prompt, key in (
+                    (b"4 pular.", b"1"),
+                    (b"Motivo |", b"1"),
+                    (b"4 pular.", b"\x03"),
+                ):
+                    deadline = time.monotonic() + 30
+                    buffer = b""
+                    while prompt not in buffer:
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0 or not select.select([master], [], [], remaining)[0]:
+                            pytest.fail("Private terminal did not reach the expected step")
+                        buffer = (buffer + os.read(master, 4096))[-8192:]
+                    os.write(master, key)
+                raw, _ = child.communicate(timeout=15)
+            finally:
+                if child.poll() is None:
+                    child.kill()
+                    child.wait(timeout=5)
+        return child.returncode, raw.decode()
+    finally:
+        os.close(master)
+        os.close(slave)
+
+
+def test_two_turn_human_disagreement(tmp_path, monkeypatch, capsys):
+    from aag.adapters.lab import terminal
+
+    root = tmp_path.resolve()
+    seen = []
+
+    def review(case, question, answer, facts, rubric, **kwargs):
+        seen.append((case, facts["op"], answer))
+        if case == "H02-NOVA":
+            return dict(
+                status="completed", decision="incorrect", reason="contradiction", duration_ms=5
+            )
+        return dict(status="completed", decision="correct", reason="matches", duration_ms=5)
+
+    monkeypatch.setattr(terminal, "review", review)
+    monkeypatch.setenv("AAG_LAB_HOME", str(root))
+    assert (
+        main(
+            [
+                "lab",
+                "run",
+                "--suite",
+                "sdk",
+                "--case",
+                "H02-NOVA",
+                "--provider",
+                "simulator",
+                "--model",
+                "auto",
+                "--human-review",
+                "all",
+            ]
+        )
+        == 0
+    )
+    output = capsys.readouterr()
+    operator = laboratory(root)
+    report = operator.store.load(json.loads(output.out)["id"])
+    operator.validate_reference(report)
+    assert not output.err
+    assert [(case, op) for case, op, _ in seen] == [
+        ("H02-FONTE", "inventory.auto"),
+        ("H02-NOVA", "inventory.force"),
+    ]
+    assert report["spent"]["sessions"] == 1 and report["spent"]["turns"] == 2
+    first, second = report["results"]
+    assert first["dimensions"]["factual_review"] == "PASS"
+    assert second["dimensions"]["factual_review"] == "FAIL"
+    assert second["human_review"]["decision"] == "incorrect"
+    for row in (first, second):
+        assert row["verdict"] == row["dimensions"]["automated_semantics"] == "PASS"
+        assert row["semantic_diagnostic"]["rule"] == "satisfied"
+        assert row["dimensions"]["trajectory"] == "PASS"
+    for _, _, answer in seen:
+        for raw in (answer, json.dumps(answer)[1:-1]):
+            assert raw not in output.out
+            assert all(
+                raw.encode() not in p.read_bytes()
+                for p in operator.store.folder(report["id"]).rglob("*")
+                if p.is_file()
+            )
+    operator.command(dict(action="clean", id=report["id"], purge=True))

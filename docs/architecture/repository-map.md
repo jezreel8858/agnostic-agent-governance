@@ -3,11 +3,19 @@
 ## Laboratório opcional
 
 O [ADR 0019](decisions/0019-lab.md) separa as decisões em `domain/lab.py`, a rodada
-MAI em `domain/lab_evidence.py`, o confronto de respostas com fatos em
+MAI em `domain/lab_evidence.py`, a prova das leituras MCP em
+`domain/lab_observation.py`, o confronto de respostas com fatos em
 `domain/lab_semantics.py` e a validação do histórico em `domain/lab_history.py`
 das campanhas em `application/lab.py`. A composição em `application/service.py`
 seleciona os adaptadores de `adapters/lab/`. Os comandos, provas instaladas e
 pilotos ficam em `interfaces/lab*.py`. Os recursos de `packs/lab/` são dados.
+O [ADR 0020](decisions/0020-hybrid-evaluation.md) situa as rubricas e recibos
+em `domain/lab_review.py`, o canal e a interface privada em
+`adapters/lab/private.py` e `terminal.py` e o transporte opcional em
+`adapters/lab/judge.py`. A calibração reúne exemplos do pack em
+`packs/lab_calibration.py`, mede em `domain/lab_calibration.py` e coordena
+a rotulagem e a comparação em `application/lab_calibration.py`.
+
 Consulte a [rastreabilidade por feature](../reference/lab-evidence.md).
 No [CI](../../.github/workflows/ci.yml), `scripts/ci_tests.py` mede o pytest e
 particiona o Windows. `scripts/ci_metrics.py` confere os jobs da tentativa e

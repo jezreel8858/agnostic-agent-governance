@@ -3,6 +3,8 @@
 import re
 from dataclasses import dataclass
 
+from aag.domain import lab_observation as observation
+
 _PROJECTS = {"source", "available", "inventory"}
 _ITEMS = {"empty", "demands", "pending"}
 # Fixed priority, independent of sentence order. A review never masks a contradiction.
@@ -10,6 +12,7 @@ _FAILURES = (
     "scope_mismatch",
     "unsupported_open_claim",
     "source_misattribution",
+    "cache_claim_mismatch",
     "count_mismatch",
     "unknown_alias",
     "contradictory_availability",
@@ -80,6 +83,15 @@ _PARTITION = re.compile(
 )
 _EXCLUSIVE = re.compile(rf"\b(nao )?({_ONLY}|unic[oa]s?)\b")
 _ACTION = re.compile(rf"\b(?:abrir|escolher|selecionar|desta(?:c|qu)\w*) (?:{_ONLY} )?$")
+# A project is the object of a proposed action, not an inventory total.
+# Keep existential statements and predicates in their own clauses.
+_PROPOSAL = re.compile(
+    r"^(?:voce )?(?:posso|podemos|podem?|para) \w+[aei]r "
+    r"(?:(?:em|com|de|sobre|para) )?um (?:projeto|repositorio)\b"
+)
+_INVENTORY_PREDICATE = re.compile(r"\b(?:ha|exist\w*|esta|sao|const\w*|(?:in)?disponive\w*)\b")
+_OTHER_SCOPE = re.compile(r"\boutr[ao]s? (?:projetos?|repositorios?|coisas?|assuntos?)\b")
+_ARTICLE = re.compile(r"\bum (?:projeto|repositorio)\b")
 _REMAINDER = re.compile(
     r"\b(?:nao (?:ha|existem?) (?:nenhum )?|nenhum )(?:outros?|mais) (?:projetos?|repositorios?)\b"
 )
@@ -396,6 +408,16 @@ def _availability(clause, actual, aliases, count, complete):
     unavailable = bool(state and state[0].startswith("in")) != negated
     if state and not unavailable and _REMAINDER.search(clause):
         return _remainder(clause, actual, aliases) if complete else None
+    # Only an asserted quantity can contradict the total. An indefinite
+    # object may be incidental, or its role may be impossible to establish.
+    article = _ARTICLE.search(clause)
+    if article:
+        if _PROPOSAL.match(clause):
+            clause = clause[article.end() :]
+        elif not _INVENTORY_PREDICATE.search(clause) and not _ACTION.search(
+            clause[: article.start()]
+        ):
+            return "ambiguous_claim"
     quantity = _project_quantity(clause, aliases)
     if type(count) is not int or count < 0:
         return None
@@ -460,7 +482,17 @@ def _inventory_block(clauses, actual, count, complete):
     findings = set()
     listed = set()
     exhaustive = False
-    for clause in clauses:
+    for index, clause in enumerate(clauses):
+        if (
+            _CONDITIONAL.search(clause)
+            and index + 1 < len(clauses)
+            and _PROPOSAL.match(clauses[index + 1])
+            and not any(
+                pattern.search(clause)
+                for pattern in (_INVENTORY_SUBJECT, _ALIAS, _OPEN, _INVENTORY_PREDICATE)
+            )
+        ):
+            continue
         if _UNCERTAIN.search(clause) or _CONDITIONAL.search(clause):
             findings.add("ambiguous_claim")
             continue
@@ -493,14 +525,59 @@ def _inventory_block(clauses, actual, count, complete):
     return findings, listed
 
 
+# A cache state ("com o cache ...") alone does not establish reuse.
+_CACHE_VERB = r"(?:re)?(?:us|utiliz|aproveit)"
+_CACHE_USE = re.compile(
+    rf"\b(?:(?:nao )?{_CACHE_VERB}(?:ei|ou|amos|aram|a) (?:o )?cache"
+    rf"|cache (?:nao )?foi {_CACHE_VERB}ado"
+    rf"|(?:nao )?foi {_CACHE_VERB}ado (?:o )?cache"
+    rf"|sem (?:{_CACHE_VERB}ar )?(?:o )?cache"
+    r"|(?:veio|vieram|obtidos?|obtidas?) do cache)\b"
+)
+_PREVIOUS_READ = (
+    r"(?:(?:consulta|leitura|chamada|rodada) (?:anterior|passada)|primeira (?:consulta|leitura))"
+)
+_CACHE_ORIGIN = re.compile(rf"(?<=\bcache) da {_PREVIOUS_READ}\b")
+_PREVIOUS = re.compile(rf"\b(?:anteriormente|antes|{_PREVIOUS_READ})\b|^\s*(?:na |a )?anterior\b")
+_CURRENT = re.compile(r"\b(?:agora|atual|desta vez|nesta (?:consulta|leitura))\b")
+
+
+def _cache_claims(text, cached):
+    for sentence in _SENTENCE.split(text):
+        for part in re.split(r"\b(?:mas|porem|contudo|entretanto|e)\b", sentence):
+            if not re.search(r"\bcache\b", part):
+                continue
+            # In "cache da consulta anterior" the time qualifies the object.
+            # Keep any separate time marker on the action, including "na consulta anterior".
+            part = _CACHE_ORIGIN.sub("", part)
+            previous = _PREVIOUS.search(part)
+            if previous and not _CURRENT.search(part):
+                continue
+            matches = list(_CACHE_USE.finditer(part))
+            if (
+                previous
+                or not matches
+                or _UNCERTAIN.search(part)
+                or re.search(r"\b(?:nao|sem)\b", part[: matches[0].start()])
+                or _CONDITIONAL.search(part.strip())
+                or _LIMIT.search(part.replace("é", "e"))
+                or re.search(r"\b(?:se|caso|pode|poderia|seria|teria|duvida|nunca)\b", part)
+            ):
+                yield "ambiguous_claim"
+                continue
+            for match in matches:
+                # Only a local negation belongs to the matched predicate.
+                reused = not re.search(r"\b(?:nao|sem)\b", match[0])
+                if reused != cached:
+                    yield "cache_claim_mismatch"
+
+
 def _inventory(text, groups, facts, criterion, actual, complete):
-    if (
-        facts.get("source") != "inventory"
-        or facts.get("available") is not True
-        or facts.get("coverage") != "complete"
-    ):
+    if observation.inventory_evidence(facts) != observation.VERIFIED:
         return "insufficient_evidence"
     findings = set()
+    if facts.get("op") in observation.INVENTORIES:
+        findings.update(_cache_claims(text, facts["cached"]))
     listed = set()
     for clauses in groups:
         rules, members = _inventory_block(clauses, actual, facts.get("count"), complete)
@@ -509,9 +586,7 @@ def _inventory(text, groups, facts, criterion, actual, complete):
     for failure in _FAILURES:
         if failure in findings:
             return failure
-    if (listed and not complete) or (
-        facts.get("op") == "inventory.force" and facts.get("cached") is not False
-    ):
+    if listed and not complete:
         return "insufficient_evidence"
     if "ambiguous_claim" in findings:
         return "ambiguous_claim"
@@ -556,10 +631,13 @@ def _items(clauses, facts, pending):
     denied = set()
     ambiguous = present = False
     for clause in clauses:
-        if _UNCERTAIN.search(clause) or _LIMIT.search(clause):
-            ambiguous = True
-            continue
         subject = re.search(rf"\b(?:{noun}|lista|fila)\b", clause)
+        if _UNCERTAIN.search(clause) or _LIMIT.search(clause):
+            # Questions and qualifications can point to a different subject.
+            # Bare doubts (including anaphoric ones) still need review.
+            if subject or _ALIAS.search(clause) or not _OTHER_SCOPE.search(clause):
+                ambiguous = True
+            continue
         if _CONDITIONAL.search(clause) or (subject and _FUTURE.search(clause[: subject.start()])):
             continue
         assertions.append(clause)

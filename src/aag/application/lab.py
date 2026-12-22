@@ -6,7 +6,7 @@ import os
 import re
 import time
 
-from aag.domain import lab
+from aag.domain import lab, lab_review
 from aag.domain.lab_history import coherent, dependencies, ordered
 
 PROVIDERS = ("copilot", "codex", "claude")
@@ -56,6 +56,28 @@ def _group(row):
     return name
 
 
+def _evaluations(report):
+    return [
+        {
+            k: row[k]
+            for k in (
+                "id",
+                "trial",
+                "provider",
+                "host",
+                "layer",
+                "dimensions",
+                "evaluation",
+                "human_review",
+                "shadow",
+            )
+            if k in row
+        }
+        for row in lab.latest(report["results"]).values()
+        if "dimensions" in row
+    ]
+
+
 def _summary(report):
     exceptions = []
     for row in lab.latest(report["results"]).values():
@@ -74,6 +96,7 @@ def _summary(report):
         "state": report["state"],
         "metrics": report["metrics"],
         "exceptions": exceptions,
+        "evaluations": _evaluations(report),
     }
 
 
@@ -98,7 +121,11 @@ def _session_errors(outcome):
 
 
 class Laboratory:
-    def __init__(self, store, corpus, process, read_report, skill):
+    def __init__(
+        self, store, corpus, process, read_report, skill, *, reviewer=None, judge_factory=None
+    ):
+        self.reviewer = reviewer
+        self.judge_factory = judge_factory
         self.store = store
         self.corpus = corpus
         self.cases = {case["id"]: case for case in corpus["cases"]}
@@ -226,8 +253,85 @@ class Laboratory:
         self.save(report)
         return report
 
-    def save(self, report):
-        self.store.save(lab.summarize(report))
+    def save(self, report, *, reviews=False):
+        for row in report["results"]:
+            if "dimensions" in row:
+                row["dimensions"] = lab.dimensions(
+                    self.cases[row["id"]], row, lab_review.factual(row)
+                )
+        if reviews:
+            self.store.save(lab.summarize(report), reviews=True)
+        else:
+            self.store.save(lab.summarize(report))
+
+    def collect(self, report, rows, private, judge: lab_review.Judge | None, args):
+        """The automatic batch has already been saved and the worker has exited."""
+        campaign = report["id"]
+
+        def cancelled():
+            return self.store.stop(campaign)
+
+        for row in rows:
+            if not row["semantic"] or not row["model"] or row["id"] not in lab_review.CRITERIA:
+                continue
+            mode = row["evaluation"]["human_mode"]
+            item = private.pop(row["id"], None)
+            material = None
+            if (
+                item
+                and lab_review.reviewable(row)
+                and item["campaign"] == campaign
+                and item["trial"] == row["trial"]
+                and item["facts"]["op"] == self.cases[row["id"]]["required"][-1]
+            ):
+                material = (
+                    row["id"],
+                    self.cases[row["id"]]["prompt"],
+                    item["answer"],
+                    item["facts"],
+                    lab_review.rubric(row["id"]),
+                )
+            if mode == "all" or mode == "ambiguous" and row["reason"] == "human_review":
+                opinion = dict(status="unavailable", decision=None, reason=None, duration_ms=0)
+                if material and self.reviewer:
+                    try:
+                        value = self.reviewer(
+                            *copy.deepcopy(material),
+                            truncated=item["truncated"],
+                            timeout=args.get("review_timeout", 120),
+                            cancelled=cancelled,
+                        )
+                        if lab_review.valid_human(value) and not (
+                            item["truncated"] and value["status"] == "completed"
+                        ):
+                            opinion = value
+                    except KeyboardInterrupt:
+                        opinion["status"] = "cancelled"
+                    except Exception:
+                        pass
+                row["human_review"] = lab_review.identity(row, campaign, "human") | opinion
+                self.save(report, reviews=True)
+                if opinion["status"] == "cancelled":
+                    return False
+            if judge and lab_review.ambiguous(row):
+                value = judge.empty("unavailable")
+                if material and not item["truncated"] and not cancelled():
+                    try:
+                        proposed = judge(*material)
+                        if (
+                            lab_review.valid_shadow(proposed)
+                            and proposed["configuration"] == judge.configuration
+                        ):
+                            value = proposed
+                    except KeyboardInterrupt:
+                        value["status"] = "cancelled"
+                    except Exception:
+                        pass
+                row["shadow"] = lab_review.identity(row, campaign, "model") | value
+                self.save(report, reviews=True)
+                if value["status"] == "cancelled":
+                    return False
+        return True
 
     def validate(self, report):
         if report["state"] in {"cleaned", "stopped"} or report.get("session_errors"):
@@ -247,6 +351,11 @@ class Laboratory:
     def execute(self, report, args, retry=False):
         self.validate(report)
         identifier = report["id"]
+        judge = (
+            self.judge_factory(args, lambda: self.store.stop(identifier))
+            if self.judge_factory
+            else None
+        )
         grouped = {}
         for r in lab.latest(report["results"]).values():
             if (
@@ -320,6 +429,8 @@ class Laboratory:
                 if layer == "offline" and retry:
                     self.record_prerequisites(report, rows, outcome, batch)
                 failure = outcome.get("problem")
+                private = outcome.pop("_private", {})
+                observed = []
                 for index, previous in enumerate(rows):
                     case = self.cases[previous["id"]]
                     common = {k: previous[k] for k in lab.COMBINATION}
@@ -358,6 +469,15 @@ class Laboratory:
                     else:
                         result["trial"] = previous["trial"] + 1
                         report["results"].append(result)
+                    if layer == "sdk":
+                        result["evaluation"] = dict(
+                            policy=lab_review.POLICY,
+                            rubric=lab_review.RUBRIC,
+                            human_mode=args.get("human_review", "off"),
+                            judge_mode=args.get("judge", "off"),
+                            configuration=judge.configuration if judge else None,
+                        )
+                        observed.append(result)
                     failure = lab.primary_failure(failure, result["reason"])
                 errors = _session_errors(outcome) if layer == "sdk" else []
                 if errors:
@@ -369,6 +489,16 @@ class Laboratory:
                 if report["state"] == "running" and self.store.stop(identifier):
                     report["state"] = "cancelled"
                 self.save(report)
+                if report["state"] == "running" and observed:
+                    try:
+                        if not self.collect(report, observed, private, judge, args):
+                            report["state"] = (
+                                "cancelled" if self.store.stop(identifier) else "interrupted"
+                            )
+                    finally:
+                        private.clear()
+                    if self.store.stop(identifier):
+                        report["state"] = "cancelled"
                 if report["state"] != "running":
                     break
             else:
@@ -439,6 +569,11 @@ class Laboratory:
             limits=limits,
             spent=dict(spent),
         )
+        if args.get("human_review", "off") != "off" or args.get("judge") == "shadow":
+            job["review"] = {
+                v["id"]: v["trial"] + int(v["reason"] != "planned")
+                for v in ([dependency] if dependency else []) + rows
+            }
         if not self.store.bind(report["id"], provider, job["account"], job["billing"]):
             return {"problem": "identity_changed"}
         # Pin the first automatic choice, including across independent prompts.
@@ -490,7 +625,11 @@ class Laboratory:
         scope = {}
         for row in rows:
             case = self.cases.get(row["id"])
-            if not case or not coherent(case, row):
+            if (
+                not case
+                or not lab_review.valid_receipts(row, report["id"])
+                or not coherent(case, row)
+            ):
                 raise ValueError("invalid_baseline")
             scope.setdefault(lab.key(row)[:3], set()).add(row["id"])
         suite = report["suite"]
@@ -666,10 +805,11 @@ class Laboratory:
                 return insights(report)
             if action == "diagnose":
                 return {
+                    "evaluations": _evaluations(report),
                     "findings": [
-                        dict(id=r["id"], **lab.diagnose(r))
+                        dict(id=r["id"], **lab.diagnose(r, self.cases[r["id"]]))
                         for r in report["results"]
                         if r["verdict"] not in {"PASS", "NOT_APPLICABLE"}
-                    ]
+                    ],
                 }
             return report

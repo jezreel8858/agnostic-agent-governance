@@ -692,6 +692,8 @@
         }
       }
     },
+    "dimension": {"enum": ["PASS", "FAIL", "BLOCKED", "NOT_VERIFIED", "NOT_APPLICABLE"]},
+    "configuration": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"},
     "diagnostic_count": {"type": "integer", "minimum": 0, "maximum": 1000000},
     "result": {
       "type": "object",
@@ -699,6 +701,9 @@
       "if": {
         "anyOf": [
           {"required": ["turn_diagnostic"]},
+          {"required": ["evaluation"]},
+          {"required": ["human_review"]},
+          {"required": ["shadow"]},
           {"required": ["semantic_diagnostic"]},
           {"required": ["composition_diagnostic"]}
         ]
@@ -750,6 +755,73 @@
           "type": "integer",
           "minimum": 1
         },
+        "dimensions": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["version", "execution", "governance", "trajectory", "composition", "automated_semantics", "factual_review"],
+          "properties": {
+            "version": {"enum": [1, 2]},
+            "execution": {"$ref": "#/$defs/dimension"},
+            "governance": {"$ref": "#/$defs/dimension"},
+            "trajectory": {"$ref": "#/$defs/dimension"},
+            "composition": {"$ref": "#/$defs/dimension"},
+            "automated_semantics": {"$ref": "#/$defs/dimension"},
+            "factual_review": {"$ref": "#/$defs/dimension"}
+          }
+        },
+        "evaluation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["policy", "rubric", "human_mode", "judge_mode", "configuration"],
+          "properties": {
+            "policy": {"const": 1},
+            "rubric": {"const": 1},
+            "human_mode": {"enum": ["off", "ambiguous", "all"]},
+            "judge_mode": {"enum": ["off", "shadow"]},
+            "configuration": {"$ref": "#/$defs/configuration"}
+          }
+        },
+        "human_review": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["campaign", "case", "trial", "provider", "origin", "rubric", "status", "decision", "reason", "duration_ms"],
+          "properties": {
+          "campaign": {"type": "string", "pattern": "^[a-f0-9]{24}$"},
+          "case": {"enum": ["H02-AUTO", "H02-FONTE", "H02-NOVA", "H03", "MCP-INVENTORY", "MCP-PENDING", "MCP-DEMANDS", "EXPLORATORY"]},
+          "trial": {"type": "integer", "minimum": 1},
+          "provider": {"enum": ["copilot", "codex", "claude", "simulator"]},
+          "rubric": {"const": 1},
+          "duration_ms": {"type": "integer", "minimum": 0, "maximum": 3600000},
+          "decision": {"enum": ["correct", "incorrect", "inconclusive", null]},
+          "reason": {"enum": ["matches", "incomplete", "contradiction", "uncertain", "insufficient", null]},
+          "origin": {"const": "human"},
+          "status": {"enum": ["unavailable", "declined", "expired", "cancelled", "completed", "inconclusive"]}
+          }
+        },
+        "shadow": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["campaign", "case", "trial", "provider", "origin", "rubric", "status", "decision", "reason", "duration_ms", "evaluator", "policy", "model", "configuration", "calls", "tokens", "cost_micros"],
+          "properties": {
+          "campaign": {"type": "string", "pattern": "^[a-f0-9]{24}$"},
+          "case": {"enum": ["H02-AUTO", "H02-FONTE", "H02-NOVA", "H03", "MCP-INVENTORY", "MCP-PENDING", "MCP-DEMANDS", "EXPLORATORY"]},
+          "trial": {"type": "integer", "minimum": 1},
+          "provider": {"enum": ["copilot", "codex", "claude", "simulator"]},
+          "rubric": {"const": 1},
+          "duration_ms": {"type": "integer", "minimum": 0, "maximum": 3600000},
+          "decision": {"enum": ["correct", "incorrect", "inconclusive", null]},
+          "reason": {"enum": ["matches", "incomplete", "contradiction", "uncertain", "insufficient", null]},
+          "origin": {"const": "model"},
+          "status": {"enum": ["denied", "budget_exhausted", "invalid", "unavailable", "expired", "cancelled", "completed", "inconclusive"]},
+          "evaluator": {"const": "local-chat-v1"},
+          "policy": {"const": 1},
+          "model": {"type": ["string", "null"], "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,63}$"},
+          "configuration": {"$ref": "#/$defs/configuration"},
+          "calls": {"type": "integer", "minimum": 0, "maximum": 1},
+          "tokens": {"type": ["integer", "null"], "minimum": 0, "maximum": 1000000000000},
+          "cost_micros": {"type": ["integer", "null"], "minimum": 0, "maximum": 1000000000000}
+          }
+        },
         "composition_diagnostic": {
           "type": "object",
           "additionalProperties": false,
@@ -781,7 +853,7 @@
             },
             "rule": {
               "enum": [
-                "satisfied", "scope_mismatch", "unsupported_open_claim", "source_misattribution",
+                "satisfied", "scope_mismatch", "unsupported_open_claim", "source_misattribution", "cache_claim_mismatch",
                 "count_mismatch", "unknown_alias", "contradictory_availability", "reference_mismatch",
                 "incomplete_inventory", "ambiguous_claim", "insufficient_evidence"
               ]
