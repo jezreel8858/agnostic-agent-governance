@@ -53,9 +53,16 @@ exibido para operar em outra campanha. `prepare --suite offline` cria o checkpoi
 `resume` materializa as provas pendentes, `cancel` em outro terminal solicita parada.
 Após Ctrl+C, use `resume` para grupos ainda não iniciados e `retry --failed` para
 falhas, bloqueios e lacunas. A unidade de retomada é o grupo dependente. O Lab
-valida diretórios, pacote, versões, ambiente e corpus. Uma alteração exige outra
-campanha. Violações de identidade, autorização, isolamento ou integridade encerram
-a execução afetada. Revise a primeira causa antes de criar uma nova campanha.
+valida diretórios, pacote, versões, ambiente e corpus. Se o contexto mudou,
+preserve o relatório e use outra campanha para a combinação alterada.
+Campanhas em `stopped`, `cleaned` ou com `session_errors` não admitem retomada
+nem reteste no mesmo ID. Revise a primeira causa e respeite as autorizações
+e o orçamento de cada nova tentativa.
+
+Violações de identidade, autorização, isolamento ou integridade encerram a
+execução afetada. Antes de suspender outros pilotos, verifique se dependem do
+mesmo controle. A [estratégia de homologação](../explanation/homologation-strategy.md)
+orienta o que repetir e quando continuar com um candidato já conferido.
 
 ## O que a camada offline exercita
 

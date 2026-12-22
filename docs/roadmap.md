@@ -229,6 +229,10 @@ Carregue apenas o contexto e as skills pertinentes e reutilize resultados
 ainda válidos. Alegações de economia, desempenho ou qualidade exigem medições
 compatíveis com o cenário.
 
+Durante a homologação, use a [estratégia de revalidação por impacto](explanation/homologation-strategy.md)
+para decidir se uma correção precisa anteceder a próxima operação. Uma melhoria
+no laboratório pode aguardar enquanto o piloto independente avança.
+
 ## Colaboração leve
 
 O [tutorial](tutorials/collaboration.md) exercita o plano portátil e a retomada

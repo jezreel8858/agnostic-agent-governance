@@ -21,6 +21,7 @@ testes disponíveis e homologação operacional.
 | Conferir risco, testes e evidências | [Integridade dos testes](how-to/test-integrity.md). |
 | Publicar uma versão oficial | [Guia de releases](how-to/releases.md), com autorização e verificação separadas. |
 | Preparar uma integração de IDE/CLI | [Bundles de host](how-to/host-bundles.md). |
+| Decidir o que pode avançar e o que precisa de reteste | [Estratégia de homologação e revalidação por impacto](explanation/homologation-strategy.md). |
 | Avaliar uma skill da comunidade | [Acervo offline](tutorials/skill-library.md), [curadoria e retirada](how-to/skill-imports.md) e [pilotos](how-to/skill-pilots.md). |
 | Exercitar uma tarefa em Codex ou IntelliJ | [Roteiro de pilotos](how-to/bounded-change-host-pilot.md), com homologação nativa ainda pendente. |
 | Consultar fontes pelo AAG | [Tutorial de consulta governada](tutorials/knowledge-consultation.md), com aprovação e conferência focal. |

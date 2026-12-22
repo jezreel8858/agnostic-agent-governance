@@ -37,6 +37,11 @@ Crie novas branches de trabalho sempre a partir de `origin/develop`, após atual
 
 Implemente testes focais para riscos materiais. Não execute a suíte completa localmente; a matriz ampla pertence ao GitHub Actions. Atualize a documentação junto do comportamento. Nunca declare homologação de um host com base apenas em fixtures.
 
+## Homologação
+
+Ao planejar, conduzir ou revisar uma homologação, consulte a [estratégia de continuidade e revalidação por impacto](docs/explanation/homologation-strategy.md).
+Antes de propor outro PR ou repetir uma etapa, explique qual objetivo está impedido e qual evidência perdeu validade. Preserve os controles e prossiga com as etapas independentes já autorizadas. Após dois ciclos de correção sem avanço, reavalie a estratégia com base no objetivo do mantenedor.
+
 ## Organização
 
 Consulte [o mapa do repositório](docs/architecture/repository-map.md) e a documentação do contexto modificado.

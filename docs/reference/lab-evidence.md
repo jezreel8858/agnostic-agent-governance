@@ -27,6 +27,12 @@ intervenções, ordem e motivos antes de concluir. A referência histórica prec
 ter origem verificável e condições equivalentes para medir a meta de redução de
 90% das intervenções. Essa medição continua pendente.
 
+Para decidir [o que revalidar](../explanation/homologation-strategy.md#o-que-revalidar),
+identifique o que mudou entre a prova original e a decisão atual. Registre o
+alcance da evidência reutilizada e a lacuna que ainda exige observação direta.
+Um relatório histórico pode orientar o reteste mesmo quando não é uma referência
+válida para `compare`.
+
 Na [rodada real posterior](../how-to/lab.md#sdks-e-orçamento), mantenha separadas
 as contas, SDKs e modalidades de cobrança. Confira H02-AUTO, o par H02-FONTE
 e H02-NOVA em uma sessão e H03. No par, observe as duas decisões, a origem da
