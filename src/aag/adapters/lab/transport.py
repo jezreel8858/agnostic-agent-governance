@@ -9,7 +9,7 @@ from copy import copy, deepcopy
 from hashlib import sha256
 from pathlib import Path
 
-from aag.contracts.lab_inputs import supports_argument
+from aag.contracts.lab_inputs import supports_argument, supports_inventory
 from aag.contracts.validation import schema
 from aag.domain.lab import CRITICAL, event, primary_failure, read_tool
 
@@ -20,21 +20,12 @@ _INVENTORY = {"observe": _OBSERVE}
 
 def _project_inventory(tool):
     """Narrow the server contract once per SDK session, independently of turn policy."""
-    schema = getattr(tool, "inputSchema", None)
-    if not isinstance(schema, dict):
-        raise ValueError("invalid_result")
-    properties = schema.get("properties")
-    if (
-        schema.get("type") != "object"
-        or schema.get("required")
-        or not isinstance(properties, dict)
-        or properties.get("observe") != _OBSERVE
-    ):
+    if not supports_inventory(getattr(tool, "inputSchema", None), _OBSERVE):
         raise ValueError("invalid_result")
     projected = copy(tool)
     projected.inputSchema = {
         "type": "object",
-        "properties": {key: deepcopy(properties[key]) for key in _INVENTORY},
+        "properties": deepcopy(_INVENTORY),
         "additionalProperties": False,
     }
     projected.description = (
@@ -47,8 +38,8 @@ def _project_inventory(tool):
     return projected
 
 
-def _project_argument(tool, name, shape, example, description):
-    if not supports_argument(getattr(tool, "inputSchema", None), name, shape, example):
+def _project_argument(tool, name, shape, description):
+    if not supports_argument(getattr(tool, "inputSchema", None), name, shape):
         raise ValueError("invalid_result")
     projected = copy(tool)
     projected.inputSchema = {
@@ -68,7 +59,6 @@ def _project_pending(tool):
         tool,
         "work_context",
         context,
-        dict(schema_version="1", window="w", inventory_generation=1, project_ref="A@" + "0" * 64),
         "Read pending items for the requested project. Pass its context from "
         "workspace_inventory unchanged as work_context.",
     )
@@ -88,7 +78,6 @@ def _project_work_context(tool):
         tool,
         "request",
         request,
-        {"schema_version": "1", "action": "list"},
         'List demands in the bound window with schema_version "1" and action list. '
         "Check has_more before inferring coverage.",
     )

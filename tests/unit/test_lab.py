@@ -608,6 +608,121 @@ def test_incompatible_read_contract(name, drift):
     assert bridge.allowed is None and not bridge.events
 
 
+@pytest.mark.parametrize("level", ["variant", "context", "root", "reference"])
+def test_pending_composed_constraint(level):
+    pending = public_tool("pending")
+    spec = pending.inputSchema
+    context = spec["properties"]["work_context"]
+    short = {"properties": {"window": {"maxLength": 1}}}
+    if level == "variant":
+        context["oneOf"][0].update(short)
+    elif level == "context":
+        context["allOf"] = [short]
+    elif level == "root":
+        spec["allOf"] = [{"properties": {"work_context": short}}]
+    else:
+        spec["$defs"] = {"short": short}
+        context["$ref"] = "#/$defs/short"
+
+    Draft202012Validator.check_schema(spec)
+    validator = Draft202012Validator(spec)
+    sample = dict(
+        schema_version="1", window="w", inventory_generation=1, project_ref="A@" + "0" * 64
+    )
+    assert validator.is_valid({"work_context": sample})
+    assert not validator.is_valid({"work_context": dict(sample, window="pilot")})
+
+    tools = [public_tool("workspace_inventory"), pending]
+    original = deepcopy(tools)
+    bridge = Bridge(None, tools)
+    digest = bridge.catalog
+    with pytest.raises(ValueError, match="^invalid_result$"):
+        bridge.restrict(case("MCP-PENDING"))
+    assert tools == original and list(bridge.tools.values()) == original
+    assert bridge.catalog == digest and bridge.allowed is None and not bridge.events
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        {"anyOf": [True]},
+        {"not": False},
+        {"if": True, "then": True, "else": False},
+        {"dependentRequired": {"window": ["project_ref"]}},
+        {"patternProperties": {"window": {}}},
+        {"propertyNames": {"type": "string"}},
+        {"minProperties": 4},
+        {"$dynamicRef": "#"},
+        {"unknownRule": True},
+        {"oneOf": [{"maxProperties": 4}, {"required": ["work_id"]}]},
+    ],
+)
+def test_pending_requires_known_context_shapes(rule):
+    pending = public_tool("pending")
+    pending.inputSchema["properties"]["work_context"].update(rule)
+    with pytest.raises(ValueError, match="^invalid_result$"):
+        Bridge(None, [pending, public_tool("workspace_inventory")]).restrict(case("MCP-PENDING"))
+
+
+def test_pending_independent_additions_preserve_projection():
+    pending = public_tool("pending")
+    inventory = public_tool("workspace_inventory")
+    normal = Bridge(None, [inventory, pending])
+    normal.restrict(case("MCP-PENDING"))
+    spec = pending.inputSchema
+    context = spec["properties"]["work_context"]
+    spec["properties"]["future"] = {"type": "integer"}
+    context["properties"]["optional"] = {"type": "string"}
+    for node in [spec, context, *context["oneOf"], *context["properties"].values()]:
+        node.update(title="public", description="private-canary")
+    original = deepcopy(pending)
+    bridge = Bridge(None, [inventory, pending])
+    bridge.restrict(case("MCP-PENDING"))
+    assert pending == original and bridge.catalog == normal.catalog
+    bridge.restrict(case("MCP-PENDING"))
+    assert bridge.catalog == normal.catalog
+
+
+@pytest.mark.parametrize("mode", [None, "off", "auto", "force"])
+def test_inventory_must_accept_every_projected_input(mode):
+    inventory = public_tool("workspace_inventory")
+    if mode is None:
+        inventory.inputSchema["minProperties"] = 1
+    else:
+        inventory.inputSchema["not"] = {
+            "required": ["observe"],
+            "properties": {"observe": {"const": mode}},
+        }
+    with pytest.raises(ValueError, match="^invalid_result$"):
+        Bridge(None, [inventory]).restrict(case("H02-FONTE"))
+
+
+@pytest.mark.parametrize("level", ["root", "request"])
+def test_work_context_composition_excluding_list(level):
+    tool = public_tool("work_context")
+    node = tool.inputSchema
+    if level == "request":
+        node = node["properties"]["request"]
+    node["allOf"] = [{"not": {"required": ["action" if level == "request" else "request"]}}]
+    with pytest.raises(ValueError, match="^invalid_result$"):
+        Bridge(None, [tool]).restrict(case("H03"))
+
+
+@pytest.mark.parametrize("name", ["workspace_inventory", "pending", "work_context"])
+def test_read_contract_never_fetches_schema(name, monkeypatch):
+    def deny(*args, **kwargs):
+        pytest.fail("network access during schema validation")
+
+    monkeypatch.setattr("socket.getaddrinfo", deny)
+    monkeypatch.setattr("socket.socket.connect", deny)
+    tool = public_tool(name)
+    tool.inputSchema["$ref"] = "https://example.invalid/private-canary"
+    tools = [public_tool("workspace_inventory"), tool] if name == "pending" else [tool]
+    scenario = {"workspace_inventory": "H02-AUTO", "pending": "MCP-PENDING", "work_context": "H03"}
+    with pytest.raises(ValueError, match="^invalid_result$"):
+        Bridge(None, tools).restrict(case(scenario[name]))
+
+
 @pytest.mark.parametrize(
     "key, restriction",
     [

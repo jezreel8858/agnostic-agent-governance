@@ -144,13 +144,47 @@ em FONTE, produz `wrong_action`. Pedir uma ferramenta ausente gera
 as [categorias de recusa](../how-to/lab.md#diagnóstico-e-comparação)
 para distinguir violações de escopo de erros do adaptador.
 
-O [controle do esquema descoberto](../../src/aag/contracts/lab_inputs.py)
-verifica o argumento obrigatório, os campos e uma chamada mínima antes de
-projetar `pending` e `work_context`. Em `pending`, os valores variam por
-projeto. O controle também confere as restrições individuais dos quatro
-campos contra o contrato canônico. Uma declaração incompatível ou operação
-SDK sem projeção revisada interrompe a preparação com `invalid_result`.
-Uma mudança na forma das variantes públicas exige reavaliar o controle.
+### Compatibilidade antes da abertura da sessão
+
+Na revisão `4c54be7` do [PR #59](https://github.com/jezreel8858/agnostic-agent-governance/pull/59),
+o controle de `pending` conferia os campos e uma chamada com `window="w"`.
+Uma restrição composta com `maxLength=1` admitia esse exemplo e excluía
+o contexto da janela sintética `"pilot"`. A projeção continuava aceitando
+ambos. O digest identifica o catálogo projetado e, sozinho, não detecta
+essa divergência no contrato descoberto.
+
+O [controle local](../../src/aag/contracts/lab_inputs.py) verifica se
+o esquema descoberto admite as entradas que a Bridge oferece ao SDK.
+A verificação ocorre em `Bridge.restrict`, após `list_tools` e antes de
+`agent.open`, sem consultar referências externas.
+
+| Ferramenta | Critério de compatibilidade | Contraprovas de P2-01 |
+| --- | --- | --- |
+| `pending` | Reconhece a raiz com `work_context` obrigatório, o contexto resumido do MCP vinculado e o contexto canônico já projetado. No `oneOf` público, quatro campos obrigatórios e `maxProperties=4` delimitam o inventário. A outra variante exige os campos adicionais da demanda. | Limitar `window` a um caractere diretamente, na variante de inventário, em `allOf` no argumento ou na raiz, ou por referência local a `$defs`. |
+| `workspace_inventory` | Confere tipo, enumeração e padrão de `observe` e valida as quatro entradas projetadas, `{}` e cada valor explícito de `observe` (`off`, `auto`, `force`). | `minProperties=1` exclui a omissão. Uma negação na raiz pode excluir um modo específico sem mudar a definição do campo. |
+| `work_context` | Valida a única chamada projetada, `{"request":{"schema_version":"1","action":"list"}}`, contra o esquema completo. | Uma composição na raiz ou em `request` pode excluir essa chamada apesar da presença dos campos. |
+
+Em `pending`, o controle admite metadados descritivos e propriedades
+opcionais independentes. Recusa composições e restrições desconhecidas
+que possam limitar o contexto, mesmo quando um exemplo passa. O suporte
+é deliberadamente restrito às formas reconhecidas. Uma nova forma pública,
+mesmo equivalente, pode exigir revisão. O controle não determina a equivalência
+geral entre esquemas JSON.
+
+Uma incompatibilidade ou operação SDK sem projeção revisada interrompe
+a preparação com `invalid_result`. O worker não publica catálogo parcial,
+não abre a sessão nem inicia turno ou avaliação factual. A descoberta MCP
+já ocorreu. Ela não conta como chamada operacional nem gera recebimento de
+ferramenta. Essa parada não fornece uma referência comparável.
+
+Os [controles de contrato](../../tests/unit/test_lab.py) usam cópias
+do esquema e verificam também a imutabilidade e a repetição da projeção.
+A [integração com o worker](../../tests/integration/test_lab_review.py)
+distingue a parada antes de `agent.open` do caminho normal com
+`inventory.off`, `pending` e dois recebimentos. Essas provas locais
+cobrem o catálogo conferido pelo Lab e as chamadas sintéticas.
+
+### Validação na chamada
 
 A Bridge não repete toda a validação do servidor. Ao injetar diretamente
 um pedido `list` com as duas chaves e versão inválida, o MCP recebe a

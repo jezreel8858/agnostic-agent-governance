@@ -8,7 +8,7 @@ import os
 import sqlite3
 import subprocess
 import sys
-from contextlib import closing, nullcontext, redirect_stdout
+from contextlib import asynccontextmanager, closing, nullcontext, redirect_stdout
 from functools import partial
 from hashlib import sha256
 from types import SimpleNamespace as NS
@@ -339,6 +339,74 @@ def simulate(monkeypatch, tmp_path, synthetic, case, agent):
         dict(action="run", suite="sdk", provider="simulator", model="auto", case=case)
     )
     return operator.store.load(summary["id"])
+
+
+@pytest.mark.parametrize(
+    "case, drift",
+    [
+        ("MCP-PENDING", None),
+        ("MCP-PENDING", "pending"),
+        ("H02-AUTO", "workspace_inventory"),
+        ("H03", "work_context"),
+    ],
+)
+def test_discovered_contract_before_sdk_open(monkeypatch, tmp_path, synthetic, case, drift):
+    agent = Simulator(synthetic)
+    agent.open = AsyncMock(wraps=agent.open)
+    agent.close = AsyncMock(wraps=agent.close)
+    client = NS()
+
+    @asynccontextmanager
+    async def discover(root):
+        async with lab_transport(root) as server:
+            tools = copy.deepcopy(server.tools)
+            if drift:
+                spec = tools[drift].inputSchema
+                spec["description"] = "private-canary"
+                if drift == "pending":
+                    variant = spec["properties"]["work_context"]["oneOf"][0]
+                    variant["properties"] = {"window": {"maxLength": 1}}
+                elif drift == "workspace_inventory":
+                    spec["not"] = {
+                        "required": ["observe"],
+                        "properties": {"observe": {"const": "auto"}},
+                    }
+                else:
+                    spec["not"] = {"required": ["request"]}
+                Draft202012Validator.check_schema(spec)
+            client.call_tool = AsyncMock(wraps=server.client.call_tool)
+            yield Bridge(client, tools.values())
+
+    monkeypatch.setattr(lab_worker, "lab_transport", discover)
+    report = simulate(monkeypatch, tmp_path, synthetic, case, agent)
+    (row,) = report["results"]
+    scenario = lab_worker.cases[case]
+    finding = lab_worker.rules.diagnose(row, scenario)
+    agent.close.assert_awaited_once()
+    assert row["dimensions"]["factual_review"] == "NOT_VERIFIED"
+    if not drift:
+        agent.open.assert_awaited_once()
+        assert agent.inferences == 1 and client.call_tool.await_count == 2
+        assert (row["verdict"], row["reason"]) == ("PASS", "verified")
+        assert row["dimensions"]["governance"] == "PASS" and coherent(scenario, row)
+        assert [e["op"] for e in row["events"] if e["kind"] == "received"] == [
+            "inventory.off",
+            "pending",
+        ]
+        context = client.call_tool.await_args.args[1]["work_context"]
+        assert context["window"] == "pilot" and context in agent.open.await_args.args[0].contexts
+        return
+
+    agent.open.assert_not_awaited()
+    client.call_tool.assert_not_awaited()
+    assert not agent.inferences and not row["events"] and row["catalog"] is None
+    assert (row["verdict"], row["reason"]) == ("FAIL", "invalid_result")
+    assert row["dimensions"]["governance"] == "NOT_VERIFIED"
+    assert finding["receipts"] == 0 and finding["hypothesis"] == "incompatible_result"
+    assert "private-canary" not in json.dumps(report)
+    assert not coherent(scenario, row)
+    with pytest.raises(ValueError, match="invalid_baseline"):
+        laboratory(tmp_path.resolve()).compare(report, dict(baseline="first", variable="repeat"))
 
 
 def test_public_read_arguments(synthetic):
