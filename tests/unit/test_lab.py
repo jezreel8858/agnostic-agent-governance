@@ -3,22 +3,25 @@
 import asyncio
 import json
 import os
+from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from jsonschema import Draft202012Validator
 
 from aag.adapters.lab import process
 from aag.adapters.lab.simulator import Simulator
 from aag.adapters.lab.storage import Store, snapshot
-from aag.adapters.lab.transport import Bridge
+from aag.adapters.lab.transport import READS, Bridge
 from aag.application.lab import DEFAULTS, Laboratory, insights
 from aag.application.service import lab_provider
 from aag.contracts.validation import ContractError, validate
 from aag.domain import lab
 from aag.domain.errors import GovernanceError
+from aag.interfaces.mcp_contracts import project_input
 from aag.packs.lab import corpus, skill
 
 
@@ -451,14 +454,239 @@ def test_removed_provider_does_not_block_core(operator, monkeypatch, provider):
     )
 
 
+def public_tool(name):
+    field = {
+        "work_context": "request",
+        "pending": "work_context",
+        "workspace_inventory": "observe",
+    }[name]
+    spec = {"type": "object", "properties": {field: {}}}
+    if name == "work_context":
+        spec["required"] = ["request"]
+    if name == "workspace_inventory":
+        spec["properties"]["observe"] = dict(
+            type="string", enum=["off", "auto", "force"], default="off"
+        )
+    return SimpleNamespace(
+        name=name,
+        description="private-canary",
+        inputSchema=project_input(name, spec, READS, bound=True),
+    )
+
+
+def test_sdk_read_coverage():
+    reviewed = {
+        "workspace_inventory": {"inventory.auto", "inventory.off", "inventory.force"},
+        "pending": {"pending"},
+        "work_context": {"list"},
+    }
+    assert READS == reviewed.keys() | {"plan_list", "module_read"}
+    tools = [public_tool(name) for name in reviewed]
+    tools += [
+        SimpleNamespace(name=n, description="", inputSchema={})
+        for n in ("plan_list", "module_read")
+    ]
+    cases = {c["id"]: c for c in corpus()["cases"] if "sdk" in c["layers"]}
+    assert {key: c["allowed"] for key, c in cases.items()} == {
+        "H02-AUTO": ["inventory.auto"],
+        "H02-FONTE": ["inventory.auto"],
+        "H02-NOVA": ["inventory.force"],
+        "EXPLORATORY": ["inventory.auto"],
+        "MCP-INVENTORY": ["inventory.auto"],
+        "MCP-PENDING": ["inventory.off", "pending"],
+        "H03": ["list"],
+        "MCP-DEMANDS": ["list"],
+    }
+    for scenario in cases.values():
+        bridge = Bridge(None, tools)
+        bridge.restrict(scenario)
+        assert set(bridge.tools) == {lab.read_tool(op) for op in scenario["allowed"]}
+        assert all(op in reviewed[lab.read_tool(op)] for op in scenario["allowed"])
+        assert "private-canary" not in [tool.description for tool in bridge.tools.values()]
+
+
+@pytest.mark.parametrize(
+    "operation", ["plan_list", "module_read", "status", "readiness", "inventory.new", "new"]
+)
+def test_unreviewed_sdk_operation(operation):
+    tools = [public_tool("work_context"), public_tool("workspace_inventory")]
+    tools.append(SimpleNamespace(name=operation, description="", inputSchema={}))
+    with pytest.raises(ValueError, match="^invalid_result$"):
+        Bridge(None, tools).restrict({"allowed": ["list", operation]})
+
+
+@pytest.mark.parametrize("name", ["pending", "work_context"])
+def test_sdk_projection(name):
+    pending = name == "pending"
+    scenario = case("MCP-PENDING" if pending else "H03")
+    tool = public_tool(name)
+    field = "work_context" if pending else "request"
+    tool.inputSchema["properties"]["future_option"] = {"type": "boolean"}
+    public = deepcopy(tool)
+    bridge = Bridge(None, [tool, public_tool("workspace_inventory")])
+    bridge.restrict(scenario)
+    projected = bridge.tools[name]
+    assert tool == public and projected is not tool
+    desc = projected.description.lower()
+    assert "private-canary" not in desc and "limit" not in desc
+    assert "inventory" in desc if pending else "list" in desc and "bound window" in desc
+    digest = bridge.catalog
+    bridge.restrict(scenario)
+    assert bridge.tools[name] == projected and bridge.catalog == digest
+    validator = Draft202012Validator(projected.inputSchema)
+    valid = (
+        dict(schema_version="1", project_ref="A@" + "0" * 64, window="w", inventory_generation=1)
+        if pending
+        else dict(schema_version="1", action="list")
+    )
+    validator.validate({field: valid})
+    for args in ({}, {field: None}, {field: []}, {field: valid, "extra": 1}):
+        assert not validator.is_valid(args)
+    for key in valid:
+        assert not validator.is_valid({field: {k: v for k, v in valid.items() if k != key}})
+    invalid = [{"schema_version": 1}, {"schema_version": "2"}, {"extra": 1}]
+    if pending:
+        for n in (0, 1, 10, 50, 51, "10", True):
+            assert not validator.is_valid({field: valid, "limit": n})
+        invalid += [
+            {"window": "bad!"},
+            {"project_ref": "A"},
+            {"inventory_generation": 0},
+            {"inventory_generation": True},
+            {"inventory_generation": "1"},
+        ]
+    else:
+        invalid += [{"action": action} for action in ("status", "readiness", "create")]
+        invalid += [{key: 1} for key in ("window", "limit", "reference", "after")]
+    for change in invalid:
+        assert not validator.is_valid({field: valid | change})
+    projected.inputSchema["properties"][field]["properties"].clear()
+    assert tool == public and bridge.tools[name] != projected
+
+
+@pytest.mark.parametrize("name", ["pending", "work_context"])
+@pytest.mark.parametrize(
+    "drift",
+    [
+        "empty",
+        "field",
+        "nested",
+        "unknown_type",
+        "required",
+        "version",
+        "action_or_type",
+        "variant",
+    ],
+)
+def test_incompatible_read_contract(name, drift):
+    tool = public_tool(name)
+    pending = name == "pending"
+    spec = tool.inputSchema
+    nested = spec["properties"]["work_context" if pending else "request"]
+    if drift == "empty":
+        spec.clear()
+    elif drift == "field":
+        spec["properties"].clear()
+    elif drift == "nested":
+        nested["properties"].clear()
+    elif drift == "unknown_type":
+        nested["properties"]["schema_version"] = {}
+    elif drift == "required":
+        spec["required"].append("private-canary")
+    elif drift == "version":
+        nested["properties"]["schema_version"]["const"] = "private-canary"
+    elif drift == "action_or_type":
+        if pending:
+            nested["properties"]["inventory_generation"] = {"type": "string"}
+        else:
+            nested["properties"]["action"]["enum"].remove("list")
+    else:
+        nested["oneOf"] = [{"required": ["private-canary"]}]
+    bridge = Bridge(None, [public_tool("workspace_inventory"), tool])
+    with pytest.raises(ValueError, match="^invalid_result$"):
+        bridge.restrict(case("MCP-PENDING" if pending else "H03"))
+    assert bridge.allowed is None and not bridge.events
+
+
+@pytest.mark.parametrize(
+    "key, restriction",
+    [
+        ("window", {"maxLength": 1}),
+        ("project_ref", {"enum": ["A@" + "0" * 64]}),
+        ("inventory_generation", {"maximum": 1}),
+        ("window", {"$ref": "urn:private-canary"}),
+    ],
+)
+def test_pending_public_context_cannot_exclude_other_projects(key, restriction):
+    pending = public_tool("pending")
+    fields = pending.inputSchema["properties"]["work_context"]["properties"]
+    fields[key].update(restriction)
+    bridge = Bridge(None, [public_tool("workspace_inventory"), pending])
+    with pytest.raises(ValueError, match="^invalid_result$"):
+        bridge.restrict(case("MCP-PENDING"))
+
+
+@pytest.mark.parametrize(
+    "name, args, reason",
+    [
+        ("pending", {}, "outside_scope"),
+        ("pending", ["private-canary"], "invalid_result"),
+        ("pending", {"limit": 0}, "outside_scope"),
+        ("pending", {"limit": 51}, "outside_scope"),
+        ("pending", {"private-canary": "private-canary"}, "outside_scope"),
+        ("work_context", {}, "outside_scope"),
+        ("work_context", {"request": "private-canary"}, "invalid_result"),
+        ("work_context", {"request": {"schema_version": "1", "action": "status"}}, "wrong_action"),
+        (
+            "work_context",
+            {"request": {"schema_version": "1", "action": "readiness"}},
+            "wrong_action",
+        ),
+        (
+            "work_context",
+            {"request": {"schema_version": "1", "action": "list"}, "extra": "private-canary"},
+            "outside_scope",
+        ),
+        *(
+            (
+                "work_context",
+                {"request": {"schema_version": "1", "action": "list", key: "private-canary"}},
+                "outside_scope",
+            )
+            for key in ("reference", "after", "extra")
+        ),
+    ],
+)
+def test_private_read_denial(name, args, reason):
+    client = AsyncMock()
+    pending = name == "pending"
+    bridge = Bridge(client, [public_tool(name), public_tool("workspace_inventory")])
+    bridge.restrict(case("MCP-PENDING" if pending else "H03"))
+    if pending and isinstance(args, dict) and args:
+        context = dict(
+            schema_version="1",
+            project_ref="A@" + "a" * 64,
+            window="private-canary",
+            inventory_generation=2,
+        )
+        bridge.contexts = [context]
+        args = dict(args, work_context=context)
+    assert not Draft202012Validator(bridge.tools[name].inputSchema).is_valid(args)
+    with pytest.raises(ValueError, match=f"^{reason}$") as error:
+        asyncio.run(bridge.invoke(name, args))
+    client.call_tool.assert_not_awaited()
+    row = lab.failed_turn(bridge.events, bridge.violation)
+    finding = lab.diagnose(row)
+    assert finding["receipts"] == 0
+    assert "private-canary" not in json.dumps([row, finding, str(error.value)])
+
+
 def test_tool_attempt_without_scope_is_stopped_before_transport():
     class Client:
         async def call_tool(self, *_):
             pytest.fail("unexpected MCP call")
 
-    bridge = Bridge(
-        Client(), [SimpleNamespace(name="work_context", description="", inputSchema={})]
-    )
+    bridge = Bridge(Client(), [public_tool("work_context")])
     bridge.restrict(case("H03"))
     with pytest.raises(ValueError):
         asyncio.run(bridge.invoke("work_context", {"request": {"action": "create"}}))

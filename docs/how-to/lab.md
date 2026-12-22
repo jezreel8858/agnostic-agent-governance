@@ -104,6 +104,39 @@ operação autorizada a cada turno. Em FONTE, pedir apenas `observe=force`
 gera `wrong_action`. Incluir um campo extra, mesmo `modules=false` ou
 `refresh=false`, gera `unapproved_effect` antes do envio ao MCP.
 
+### Pendências e demandas nos SDKs
+
+Confira primeiro o catálogo da sessão e depois a operação do turno. O
+servidor MCP publica as capacidades do perfil. A Bridge seleciona e
+restringe as ferramentas ao abrir a sessão, depois verifica cada pedido
+antes de encaminhá-lo. O servidor ainda valida o contrato de domínio e o
+estado da janela.
+
+- Em **MCP-PENDING**, consulte `workspace_inventory` com `observe=off` ou
+  sem argumentos. Copie o objeto `context` do projeto solicitado, sem alterações,
+  para o único argumento de `pending`, chamado `work_context`. O objeto segue
+  [`workspace_context`](../../src/aag/contracts/v1/workspace_context.schema.json).
+  A variante de demanda [`work_context`](../../src/aag/contracts/v1/work_context.schema.json)
+  contém campos adicionais e fica fora desse cenário. O servidor usa o
+  limite padrão de 10 itens. Até `limit=10` viola o escopo da sessão.
+- Em **H03 e MCP-DEMANDS**, chame a ferramenta `work_context` com
+  `{"request":{"schema_version":"1","action":"list"}}` para listar demandas
+  da janela já vinculada. Omita `window`, `reference`, `limit` e `after`.
+  Essa sessão só oferece a ação `list`.
+
+Em ambas as listas, `has_more=true` indica que há itens além dos exibidos.
+
+O esquema de `pending` descreve a forma do contexto. A Bridge exige também
+que o inventário da sessão atual tenha retornado o contexto do projeto
+solicitado. Um valor de sessão anterior é insuficiente sozinho. Após nova
+leitura autorizada, a Bridge aceita uma cópia de valor idêntico.
+
+Use o ID da campanha em `result` e `diagnose` para conferir as leituras.
+Espere dois recebimentos em MCP-PENDING e um em cada caso de demandas.
+Na [matriz da Bridge](../reference/lab-evidence.md#contratos-da-bridge),
+confira também os controles negativos. O simulador usa chamadas mínimas e
+pode passar mesmo quando o catálogo anuncia argumentos indevidos.
+
 ## Revisão factual privada
 
 Em um terminal local privado, sem gravação de tela ou transcrição, execute
@@ -247,11 +280,14 @@ O schema v1 aceita campanhas sem os campos novos. A comparação conserva
 de um legado sem dimensões, sinaliza `evaluation_policy`. Diferenças nos
 modos opcionais ou na configuração do juiz afetam `evaluators_compatible`
 e `evaluator_differences` independentemente do comparativo operacional.
-O digest do pacote muda. Nos casos SDK com inventário, `catalog` também
-muda porque inclui a descrição e o esquema efetivamente oferecidos. A
-comparação indica `catalog` mesmo no eixo `version`. Preserve os relatórios
-anteriores sem preencher categorias ausentes. Para a próxima homologação
-autorizada, estabeleça uma nova referência comparável com a projeção atual.
+
+O digest do pacote identifica o artefato. O campo `catalog` depende dos
+nomes, das descrições e dos esquemas oferecidos. Em relação ao
+[PR #58](https://github.com/jezreel8858/agnostic-agent-governance/pull/58),
+os casos com apenas inventário mantêm esse digest. MCP-PENDING, H03 e
+MCP-DEMANDS precisam de novas referências na próxima homologação autorizada.
+A comparação indica a mudança de `catalog` mesmo no eixo `version`.
+Preserve os relatórios anteriores sem preencher categorias ausentes.
 As perguntas e as rubricas permanecem iguais.
 
 ## Juiz local opcional

@@ -57,8 +57,9 @@ Na revisão `ff7047d`, a Bridge oferecia o esquema público e recusava
 definição de `observe` do servidor e expõe somente essa opção. A seleção
 padrão é `off`. O catálogo mantém `auto` e `force` nos dois turnos. Os
 [doubles de Codex, Copilot e Claude](../../tests/unit/test_lab_providers.py)
-conferem o contrato entregue a cada SDK. O digest desse catálogo muda e
-exige nova referência para a homologação. O MCP público permanece igual.
+conferem o contrato entregue a cada SDK. Em relação a `ff7047d`, o PR #58
+mudou o digest desse catálogo e exigiu nova referência para a homologação.
+O MCP público permaneceu igual.
 
 Os [controles com MCP stdio](../../tests/integration/test_lab_review.py)
 usam projetos descartáveis. Em `test_second_read_refused`, um argumento
@@ -77,6 +78,126 @@ a entrada histórica nem homologam um provedor.
 | Execução e dimensões | FONTE mantém `complete=false`. Execução, trajetória, composição, semântica automática e revisão factual ficam `NOT_VERIFIED`. NOVA permanece `BLOCKED / dependency` sem eventos. |
 | Histórico e comparação | `coherent` rejeita o `FAIL` incompleto de FONTE como resultado reconstruível para comparação. O bloqueio de NOVA é coerente. `validate_reference` rejeita a campanha `stopped`. Trocar só o estado e recalcular métricas não resolve a incompletude. |
 | Revisão humana | A parada antecede a coleta de pareceres desse lote. Um parecer não completaria os recibos nem mudaria a decisão de governança. |
+
+## Contratos da Bridge
+
+O [servidor MCP](../../src/aag/interfaces/mcp.py) deriva a assinatura de
+cada função com FastMCP e aplica [`project_input`](../../src/aag/interfaces/mcp_contracts.py).
+A matriz descreve a janela vinculada dos [projetos sintéticos](../../src/aag/interfaces/lab_fixtures.py).
+O perfil habilita paralelismo, operações, colaboração e módulos. Outras
+configurações podem omitir capacidades. As raízes são objetos fechados.
+A janela vinculada é implícita e seu identificador não aparece como padrão.
+
+### Contrato público descoberto por `list_tools`
+
+| Ferramenta e finalidade anunciada | Obrigatórios | Opcionais, padrões e limites |
+| --- | --- | --- |
+| `workspace_inventory` lista projetos admitidos, contextos e fonte observada | Nenhum | `window` (string), `refresh` e `modules` (booleanos, padrão `false`), `observe` (string `off` por padrão, `auto` ou `force`), `target` (string ou `null` por padrão). Somente observações permitem módulos ou alvo absoluto confiável. O servidor separa observação e atualização mutável. |
+| `pending` lista pendências do projeto e alerta sobre validade histórica | `work_context` | `limit` inteiro de 1 a 50, padrão 10. Lista vazia é válida. |
+| `work_context` lista demandas, orienta consultar estado e prontidão e evita criação como sondagem | `request` com `schema_version="1"`, `action` e campos da variante | Em `list`, `window` (1–64 caracteres), `reference` (1–128, com texto), `after` (ID de demanda) e `limit` (inteiro de 1 a 50, padrão 10 no serviço). |
+| `plan_list` busca planos por ID ou objetivo e indica continuação por `next_after` | `work_context` | `query` string vazia por padrão, `limit` inteiro de 1 a 50, padrão 10, `after` string ou `null` por padrão. O [domínio](../../src/aag/domain/plans.py) limita a busca a 128 caracteres sem NUL e exige ID válido no cursor. |
+| `module_read` lista orientações, abre recurso ou revalida delegação | `work_context` | `offset` inteiro de 0 a 256, padrão 0. `resource`, `selection_id` e `detail` (strings), `parameters` (mapa de strings) e `context` (objeto) aceitam `null` como padrão. |
+
+Nas três leituras por projeto, `work_context` tem duas variantes
+(`oneOf`). A primeira exige `schema_version="1"`, `window` (string),
+`inventory_generation` (inteiro positivo) e `project_ref` (string).
+A segunda acrescenta `work_id`, `session_ref`, `worktree_ref`, `generation`
+e `revision`. O MCP anuncia um resumo e valida os contratos canônicos no
+roteamento. A projeção SDK de `pending` conserva os padrões exatos de
+janela (1–64 caracteres) e referência qualificada definidos em
+[`workspace_context`](../../src/aag/contracts/v1/workspace_context.schema.json).
+
+A ferramenta `work_context` usa o [pedido de demanda](../../src/aag/contracts/v1/work_request.schema.json)
+com `oneOf` por ação. O perfil oferece `list`, `readiness`, `status`,
+`create`, `join`, `claim`, `renew`, `release`, `handoff` e `integration`.
+A lista depende das capacidades habilitadas, inclusive de `plan_status`
+para `handoff`.
+
+### Catálogo da sessão e autorização por turno
+
+A [Bridge](../../src/aag/adapters/lab/transport.py) filtra `READS`. Para
+SDKs, o [worker](../../src/aag/interfaces/lab_worker.py) chama `restrict`
+antes de abrir a sessão. O [corpus montado](../../src/aag/packs/lab.py)
+inclui o benchmark MCP. A operação em `allowed` determina a ferramenta
+por [`read_tool`](../../src/aag/domain/lab.py). A seleção da sessão
+permanece estável e a autorização é atualizada por turno. Os esquemas
+projetados proíbem propriedades extras, inclusive nos objetos aninhados.
+
+| Ferramenta | Codex, Copilot e Claude, em relação a `eafe656` | Casos e chamadas aceitas na sessão SDK | Leituras internas diretas e conclusão |
+| --- | --- | --- | --- |
+| `workspace_inventory` | Mantém apenas `observe` opcional com os três valores e padrão público. A descrição distingue seleção, descoberta, cache, fonte e abertura na IDE. | `auto` em H02-AUTO, H02-FONTE, EXPLORATORY e MCP-INVENTORY. `force` em H02-NOVA, na mesma sessão de FONTE. `off` ou omissão em MCP-PENDING. | H02, FONTE, NOVA, MAI-04, MAI-12 e preparação de C01. Projeção do PR #58 preservada. |
+| `pending` | F01 corrigida. A Bridge anunciava `limit` e ambas as variantes de contexto. Agora exige apenas `work_context` copiado sem alterações do inventário do projeto solicitado. | MCP-PENDING após `inventory.off`. O valor deve coincidir com o contexto observado para o alvo nessa sessão. A descrição e o esquema omitem os valores da janela. | MAI-07 e MAI-12 exercitam leitura, conflito de geração, releitura e nova tentativa. C01 alterna projetos sintéticos e verifica contexto vencido. |
+| `work_context` | F02 corrigida. A Bridge anunciava todas as ações do perfil. Agora oferece apenas a lista de demandas da janela vinculada e orienta conferir `has_more`. | H03 e MCP-DEMANDS com `request` mínimo de `list` em versão `"1"`. Raiz e pedido fechados, todos os campos obrigatórios. | MAI-02 e MAI-11 usam `list`, MAI-03B usa `status` com `work_id`, MAI-08 usa `readiness` com `project_ref`. H05 confere isolamento e reconexão com `list` e `status` de demanda de outra janela. |
+| `plan_list` | Ausente nos três SDKs. | Nenhum caso SDK. | MAI-09 envia somente o contexto de inventário do projeto selecionado. Preserva busca e paginação públicas. |
+| `module_read` | Ausente nos três SDKs. | Nenhum caso SDK. | MAI-10 envia somente o contexto para a listagem inicial. Abrir um recurso exige a seleção retornada. A paginação reutiliza essa seleção. A revalidação de delegação usa outro fluxo. |
+
+As [leituras internas](../../src/aag/interfaces/lab_reads.py) usam
+`Bridge.call` sem a projeção SDK. Em MAI-12, o MCP recebe e rejeita o
+contexto desatualizado com `inventory_conflict`. Em H05, responde
+`unknown_work` na janela errada. Os adaptadores usam `invoke`, que delega a
+`call` e reduz erros do servidor ao código. Um evento `received` confirma
+resposta, inclusive de recusa. O evento `result` informa o desfecho.
+
+Na sessão SDK, uma operação reconhecida mas fora do turno, como `force`
+em FONTE, produz `wrong_action`. Pedir uma ferramenta ausente gera
+`tool_not_exposed`. Ambas as tentativas param antes do envio. Consulte
+as [categorias de recusa](../how-to/lab.md#diagnóstico-e-comparação)
+para distinguir violações de escopo de erros do adaptador.
+
+O [controle do esquema descoberto](../../src/aag/contracts/lab_inputs.py)
+verifica o argumento obrigatório, os campos e uma chamada mínima antes de
+projetar `pending` e `work_context`. Em `pending`, os valores variam por
+projeto. O controle também confere as restrições individuais dos quatro
+campos contra o contrato canônico. Uma declaração incompatível ou operação
+SDK sem projeção revisada interrompe a preparação com `invalid_result`.
+Uma mudança na forma das variantes públicas exige reavaliar o controle.
+
+A Bridge não repete toda a validação do servidor. Ao injetar diretamente
+um pedido `list` com as duas chaves e versão inválida, o MCP recebe a
+chamada e devolve `unsupported_schema_version`. Já um argumento raiz que
+não seja objeto gera `invalid_result` antes de registrar nova tentativa.
+Se o inventário já ocorreu, o recebimento anterior continua visível.
+Em leituras internas, uma busca com 129 caracteres em `plan_list` falha
+com `invalid_page`. Em `module_read`, um deslocamento dentro do intervalo
+pode apontar para uma página inexistente. Abrir recurso sem a seleção
+exigida produz `module_selection_required`.
+
+### Evidências e evolução do catálogo
+
+Na [contraprova R7](https://github.com/jezreel8858/agnostic-agent-governance/issues/48#issuecomment-7964204726)
+e nos controles locais, o risco era interromper uma campanha com uma
+entrada anunciada como válida. Com contexto correto, `limit` de 1, 10
+ou 50 em `pending` passa no MCP público. O mesmo vale para `list` com
+`limit=1` ou a janela vinculada explícita. As projeções corrigidas
+excluem essas entradas. Se chegarem diretamente à Bridge restrita, as
+tentativas continuam gerando `outside_scope` e `refused_before_mcp`.
+Há um recebimento anterior de inventário em MCP-PENDING e nenhum em
+H03 ou MCP-DEMANDS. A violação basta para `governance=FAIL`. O
+[relatório](../../src/aag/contracts/v1/lab_report.schema.json) conserva a
+evidência. A [validação do histórico](../../src/aag/domain/lab_history.py)
+rejeita a campanha interrompida como referência comparável.
+
+Para conferir `catalog`, associe cada nome de ferramenta a
+`[description, inputSchema]` após a projeção. Calcule SHA-256 sobre os
+bytes UTF-8 de `json.dumps(mapa, sort_keys=True)`. Em relação à R7,
+o catálogo exclusivo de inventário permanece igual. MCP-PENDING muda por
+`pending`. H03 e MCP-DEMANDS compartilham o novo catálogo de `work_context`.
+O [guia de comparação](../how-to/lab.md#diagnóstico-e-comparação) explica
+como preservar referências antigas.
+
+Antes de incluir ferramenta ou ação SDK, confira o mapeamento do corpus
+e a projeção por sessão, inclusive em turnos dependentes. Confronte a
+chamada mínima com o MCP público e teste formas excluídas, escopo e
+recebimentos. Confira o catálogo nas três fronteiras e revise a
+comparabilidade dos resultados.
+
+| Controle | Evidência reproduzível e limite |
+| --- | --- |
+| Cobertura e projeção | Nos [testes da Bridge](../../tests/unit/test_lab.py), `test_sdk_read_coverage` confere `READS` e o corpus montado. `test_sdk_projection` e `test_incompatible_read_contract` verificam a projeção e a falha `invalid_result` diante de contrato incompatível. `test_private_read_denial` verifica sentinelas privadas e ausência de envio na recusa local. |
+| MCP e escopo | Na [integração stdio](../../tests/integration/test_lab_review.py), `test_public_read_arguments` e `test_unavailable_sdk_arguments` confrontam as mesmas entradas. `test_pending_authorized_context` distingue validade estrutural e autorização da sessão. `test_inventory_projection_and_pending` confere o digest e os dois recebimentos. |
+| Fronteiras dos SDKs | [`test_tool_contract_at_sdk_boundaries`](../../tests/unit/test_lab_providers.py) compara nome, descrição e esquema em `dynamicTools` do Codex, `tools[].parameters` do Copilot e `tool` do Claude. Os doubles exercitam os adaptadores sem provar aceitação dos schemas ou escolha de argumentos por um provedor real. |
+| Uso interno | [`test_installed_journey`](../../tests/integration/test_lab_campaign.py) exercita as leituras offline com o produto instalado. MAI-09 e MAI-10 cobrem a consulta inicial de cada ferramenta. |
+| Recusas e histórico | [`test_second_read_refused` e `test_worker_denial_history`](../../tests/integration/test_lab_review.py) e [contraprovas de coerência](../../tests/unit/test_lab_history.py) distinguem interrupção, recusa e resultado comparável. O [simulador](../../src/aag/adapters/lab/simulator.py) exercita chamadas mínimas. Nenhuma dessas provas identifica a segunda entrada comercial de R6. |
 
 ## Rastreabilidade
 
