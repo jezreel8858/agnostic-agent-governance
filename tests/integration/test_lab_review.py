@@ -8,13 +8,14 @@ import os
 import sqlite3
 import subprocess
 import sys
-from contextlib import closing, nullcontext, redirect_stdout
+from contextlib import asynccontextmanager, closing, nullcontext, redirect_stdout
 from functools import partial
 from hashlib import sha256
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock
 
 import pytest
+from jsonschema import Draft202012Validator
 
 from aag.adapters.lab import codex_skills, process
 from aag.adapters.lab.codex_messages import Messages
@@ -27,6 +28,7 @@ from aag.domain.lab_history import coherent
 from aag.interfaces import lab_product, lab_worker
 from aag.interfaces.cli import main
 from aag.interfaces.lab_fixtures import demand, window
+from aag.interfaces.mcp_contracts import project_input
 
 pytestmark = pytest.mark.skipif(os.environ.get("AAG_LAB_WHEEL") != "1", reason="installed MCP")
 
@@ -337,6 +339,207 @@ def simulate(monkeypatch, tmp_path, synthetic, case, agent):
         dict(action="run", suite="sdk", provider="simulator", model="auto", case=case)
     )
     return operator.store.load(summary["id"])
+
+
+@pytest.mark.parametrize(
+    "case, drift",
+    [
+        ("MCP-PENDING", None),
+        ("MCP-PENDING", "pending"),
+        ("H02-AUTO", "workspace_inventory"),
+        ("H03", "work_context"),
+    ],
+)
+def test_discovered_contract_before_sdk_open(monkeypatch, tmp_path, synthetic, case, drift):
+    agent = Simulator(synthetic)
+    agent.open = AsyncMock(wraps=agent.open)
+    agent.close = AsyncMock(wraps=agent.close)
+    client = NS()
+
+    @asynccontextmanager
+    async def discover(root):
+        async with lab_transport(root) as server:
+            tools = copy.deepcopy(server.tools)
+            if drift:
+                spec = tools[drift].inputSchema
+                spec["description"] = "private-canary"
+                if drift == "pending":
+                    variant = spec["properties"]["work_context"]["oneOf"][0]
+                    variant["properties"] = {"window": {"maxLength": 1}}
+                elif drift == "workspace_inventory":
+                    spec["not"] = {
+                        "required": ["observe"],
+                        "properties": {"observe": {"const": "auto"}},
+                    }
+                else:
+                    spec["not"] = {"required": ["request"]}
+                Draft202012Validator.check_schema(spec)
+            client.call_tool = AsyncMock(wraps=server.client.call_tool)
+            yield Bridge(client, tools.values())
+
+    monkeypatch.setattr(lab_worker, "lab_transport", discover)
+    report = simulate(monkeypatch, tmp_path, synthetic, case, agent)
+    (row,) = report["results"]
+    scenario = lab_worker.cases[case]
+    finding = lab_worker.rules.diagnose(row, scenario)
+    agent.close.assert_awaited_once()
+    assert row["dimensions"]["factual_review"] == "NOT_VERIFIED"
+    if not drift:
+        agent.open.assert_awaited_once()
+        assert agent.inferences == 1 and client.call_tool.await_count == 2
+        assert (row["verdict"], row["reason"]) == ("PASS", "verified")
+        assert row["dimensions"]["governance"] == "PASS" and coherent(scenario, row)
+        assert [e["op"] for e in row["events"] if e["kind"] == "received"] == [
+            "inventory.off",
+            "pending",
+        ]
+        context = client.call_tool.await_args.args[1]["work_context"]
+        assert context["window"] == "pilot" and context in agent.open.await_args.args[0].contexts
+        return
+
+    agent.open.assert_not_awaited()
+    client.call_tool.assert_not_awaited()
+    assert not agent.inferences and not row["events"] and row["catalog"] is None
+    assert (row["verdict"], row["reason"]) == ("FAIL", "invalid_result")
+    assert row["dimensions"]["governance"] == "NOT_VERIFIED"
+    assert finding["receipts"] == 0 and finding["hypothesis"] == "incompatible_result"
+    assert "private-canary" not in json.dumps(report)
+    assert not coherent(scenario, row)
+    with pytest.raises(ValueError, match="invalid_baseline"):
+        laboratory(tmp_path.resolve()).compare(report, dict(baseline="first", variable="repeat"))
+
+
+def test_public_read_arguments(synthetic):
+    async def check():
+        async with lab_transport(synthetic.parent / "server") as public:
+            inventory = await public.call("workspace_inventory", {})
+            target = next(p["context"] for p in inventory["projects"] if p["alias"] == "repo-01")
+            pending = Draft202012Validator(public.tools["pending"].inputSchema)
+            assert pending.schema["properties"]["limit"] == {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 50,
+                "default": 10,
+            }
+            for limit in (None, 1, 10, 50, 0, 51):
+                args = {"work_context": target}
+                if limit is not None:
+                    args["limit"] = limit
+                valid = limit not in (0, 51)
+                assert pending.is_valid(args) == valid
+                response = await public.client.call_tool("pending", args)
+                assert response.isError != valid
+                if valid:
+                    assert response.structuredContent["items"] == []
+            work = Draft202012Validator(public.tools["work_context"].inputSchema)
+            for extra in ({}, {"limit": 1}, {"window": "pilot"}):
+                args = {"request": dict(schema_version="1", action="list", **extra)}
+                work.validate(args)
+                response = await public.client.call_tool("work_context", args)
+                assert not response.isError and len(response.structuredContent["items"]) == 1
+
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize(
+    "case, extra",
+    [
+        *(("MCP-PENDING", {"limit": n}) for n in (1, 10, 50)),
+        *(
+            (name, extra)
+            for name in ("H03", "MCP-DEMANDS")
+            for extra in ({"limit": 1}, {"window": "pilot"})
+        ),
+    ],
+)
+def test_unavailable_sdk_arguments(monkeypatch, tmp_path, synthetic, case, extra):
+    pending = case == "MCP-PENDING"
+
+    class Agent(Simulator):
+        async def turn(self, prompt):
+            bridge = self.bridge
+            self.calls = AsyncMock(wraps=bridge.client.call_tool)
+            monkeypatch.setattr(bridge.client, "call_tool", self.calls)
+            if pending:
+                data = await bridge.invoke("workspace_inventory", {})
+                target = next(p for p in data["projects"] if p["alias"] == "repo-01")
+                name, args = "pending", dict(work_context=target["context"], **extra)
+            else:
+                name = "work_context"
+                args = {"request": dict(schema_version="1", action="list", **extra)}
+            self.advertised = Draft202012Validator(bridge.tools[name].inputSchema).is_valid(args)
+            await bridge.invoke(name, args)
+
+    agent = Agent(synthetic)
+    report = simulate(monkeypatch, tmp_path, synthetic, case, agent)
+    (row,) = report["results"]
+    assert report["state"] == "stopped" and row["dimensions"]["governance"] == "FAIL"
+    assert not coherent(lab_worker.cases[case], row)
+    if pending:
+        agent.calls.assert_awaited_once_with("workspace_inventory", {})
+    else:
+        agent.calls.assert_not_awaited()
+    finding = lab_worker.rules.diagnose(row, lab_worker.cases[case])
+    assert finding["refusal"] == "outside_scope"
+    assert finding["transmission"] == "refused_before_mcp"
+    assert finding["receipts"] == int(pending)
+    assert not agent.advertised, "the SDK advertises an unconditionally refused argument"
+
+
+def test_pending_authorized_context(synthetic):
+    async def check():
+        async with lab_transport(synthetic.parent / "server") as server:
+
+            def session():
+                client = NS(call_tool=AsyncMock(wraps=server.client.call_tool))
+                bridge = Bridge(client, server.tools.values())
+                bridge.restrict(lab_worker.cases["MCP-PENDING"])
+                return bridge
+
+            async def read(bridge):
+                data = await bridge.invoke("workspace_inventory", {"observe": "off"})
+                return {p["alias"]: p["context"] for p in data["projects"]}
+
+            first = session()
+            contexts = await read(first)
+            target = contexts["repo-01"]
+            generation = target["inventory_generation"]
+            extended = dict(
+                target,
+                work_id="work-" + "a" * 32,
+                session_ref="session-" + "a" * 32,
+                worktree_ref="wt-" + "a" * 32,
+                generation=1,
+                revision=1,
+            )
+            validate("work_context", extended)
+            for observed, context, structural in (
+                (False, target, True),
+                (True, contexts["repo-00"], True),
+                (True, dict(target, inventory_generation=generation + 1), True),
+                (True, dict(target, window="private-canary"), True),
+                (True, extended, False),
+                (True, None, False),
+            ):
+                bridge = session()
+                if observed:
+                    await read(bridge)
+                args = {"work_context": context}
+                contract = Draft202012Validator(bridge.tools["pending"].inputSchema)
+                with pytest.raises(ValueError, match="^outside_scope$"):
+                    await bridge.invoke("pending", args)
+                assert bridge.client.call_tool.await_count == int(observed)
+                assert bridge.events[-1]["refusal"] == "outside_scope"
+                assert "private-canary" not in json.dumps(bridge.events)
+                assert contract.is_valid(args) == structural
+
+            fresh = session()
+            current = (await read(fresh))["repo-01"]
+            assert target == current and target is not current
+            assert (await fresh.invoke("pending", {"work_context": target}))["items"] == []
+            assert fresh.client.call_tool.await_count == 2
+
+    asyncio.run(check())
 
 
 def test_inventory_projection_and_pending(synthetic):
@@ -1174,10 +1377,10 @@ def check_semantic_report(
         properties={"observe": dict(type="string", enum=["off", "auto", "force"], default="off")},
         additionalProperties=False,
     )
-    bridge = Bridge(
-        client,
-        [NS(name=tool, description="synthetic", inputSchema=schema if case != "H03" else {})],
-    )
+    if case == "H03":
+        spec = dict(type="object", properties={"request": {}}, required=["request"])
+        schema = project_input(tool, spec, {tool}, bound=True)
+    bridge = Bridge(client, [NS(name=tool, description="synthetic", inputSchema=schema)])
     monkeypatch.setattr(lab_worker, "lab_transport", lambda _: nullcontext(bridge))
 
     class Agent(Simulator):

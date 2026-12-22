@@ -17,12 +17,14 @@ from aag.adapters.lab.claude import Claude
 from aag.adapters.lab.codex import Codex
 from aag.adapters.lab.copilot import Copilot
 from aag.adapters.lab.simulator import Simulator
-from aag.adapters.lab.transport import Bridge
+from aag.adapters.lab.transport import READS, Bridge
 from aag.application.lab import DEFAULTS
 from aag.application.service import parallel_runtime
+from aag.contracts.validation import schema
 from aag.domain.lab import Access, diagnose, event, row
 from aag.domain.lab_history import coherent
 from aag.interfaces import lab_worker
+from aag.interfaces.lab_fixtures import configure_window
 from aag.interfaces.mcp import create_server
 
 
@@ -298,33 +300,72 @@ def codex_double(tmp_path, codex_server):
     return state
 
 
-def test_inventory_contract_at_sdk_boundaries(tmp_path, monkeypatch, codex_double, copilot_double):
+@pytest.mark.parametrize(
+    ("case", "names"),
+    [
+        ("H02-FONTE", {"workspace_inventory"}),
+        ("H02-AUTO", {"workspace_inventory"}),
+        ("MCP-PENDING", {"workspace_inventory", "pending"}),
+        ("H03", {"work_context"}),
+        ("MCP-DEMANDS", {"work_context"}),
+    ],
+)
+def test_tool_contract_at_sdk_boundaries(
+    tmp_path, monkeypatch, codex_double, copilot_double, case, names
+):
     pytest.importorskip("mcp")
     project = tmp_path / "repo"
     project.mkdir()
-    config = tmp_path / "operator.toml"
-    config.write_text(
-        f"runtime_dir='runtime'\n[parallel]\nallowed=['{tmp_path.as_posix()}']\n"
-        "[mcp]\ncapabilities=['parallel']\n",
-        encoding="utf-8",
+    options = configure_window(
+        tmp_path, [project], ["parallel", "operations", "collaboration", "modules"], False
     )
-    parallel_runtime("pilot", workspace=project, config_file=config).windows.setup(project)
-    server = create_server(project, config_file=config, window="pilot")
-    decorator = Mock(return_value=lambda fn: fn)
+    parallel_runtime(**options).windows.setup(project)
+    server = create_server(**options)
+    claude_client = Mock(return_value=AsyncMock())
     monkeypatch.setitem(
         sys.modules,
         "claude_agent_sdk",
         NS(
             ClaudeAgentOptions=NS,
-            ClaudeSDKClient=Mock(return_value=AsyncMock()),
+            ClaudeSDKClient=claude_client,
             create_sdk_mcp_server=NS,
-            tool=decorator,
+            tool=lambda *definition: lambda fn: definition,
         ),
     )
 
     async def check():
         channel = Bridge(AsyncMock(), await server.list_tools())
-        channel.restrict(lab_worker.cases["H02-FONTE"])
+        assert channel.tools.keys() == READS
+        channel.restrict(lab_worker.cases[case])
+        assert channel.tools.keys() == names
+        context = schema("workspace_context")
+        del context["$id"], context["$schema"]
+        schemas = {
+            "workspace_inventory": inventory_schema(),
+            "pending": {
+                "type": "object",
+                "properties": {"work_context": context},
+                "required": ["work_context"],
+                "additionalProperties": False,
+            },
+            "work_context": {
+                "type": "object",
+                "properties": {
+                    "request": {
+                        "type": "object",
+                        "properties": {
+                            "schema_version": {"type": "string", "const": "1"},
+                            "action": {"type": "string", "enum": ["list"]},
+                        },
+                        "required": ["schema_version", "action"],
+                        "additionalProperties": False,
+                    }
+                },
+                "required": ["request"],
+                "additionalProperties": False,
+            },
+        }
+        expected = [(k, t.description, schemas[k]) for k, t in channel.tools.items()]
         codex, copilot, claude = Codex(tmp_path), Copilot(tmp_path), Claude(tmp_path)
         await codex.diagnose()
         await copilot.diagnose()
@@ -336,16 +377,19 @@ def test_inventory_contract_at_sdk_boundaries(tmp_path, monkeypatch, codex_doubl
             await agent.open(channel, model, None, DEFAULTS)
             await agent.close()
 
-        (dynamic,) = codex_double.client.thread_start.call_args.args[0]["dynamicTools"]
-        (tool,) = copilot_double[0].create_session.call_args.kwargs["tools"]
-        decorator.assert_called_once()
-        name = "workspace_inventory"
-        expected = (name, channel.tools[name].description, inventory_schema())
-        assert {
-            "codex": (dynamic["name"], dynamic["description"], dynamic["inputSchema"]),
-            "copilot": (tool.name, tool.description, tool.parameters),
-            "claude": decorator.call_args.args,
-        } == dict.fromkeys(("codex", "copilot", "claude"), expected)
+        dynamic = codex_double.client.thread_start.call_args.args[0]["dynamicTools"]
+        copilot_options = copilot_double[0].create_session.call_args.kwargs
+        claude_options = claude_client.call_args.kwargs["options"]
+        assert copilot_options["available_tools"] == list(channel.tools)
+        assert claude_options.allowed_tools == ["mcp__lab__" + k for k in channel.tools]
+        catalogs = {
+            "codex": [(t["name"], t["description"], t["inputSchema"]) for t in dynamic],
+            "copilot": [(t.name, t.description, t.parameters) for t in copilot_options["tools"]],
+            "claude": claude_options.mcp_servers["lab"].tools,
+        }
+        assert catalogs == dict.fromkeys(("codex", "copilot", "claude"), expected)
+        offered = {name: [description, spec] for name, description, spec in catalogs["codex"]}
+        assert sha256(json.dumps(offered, sort_keys=True).encode()).hexdigest() == channel.catalog
 
     asyncio.run(check())
 

@@ -9,6 +9,8 @@ from copy import copy, deepcopy
 from hashlib import sha256
 from pathlib import Path
 
+from aag.contracts.lab_inputs import supports_argument, supports_inventory
+from aag.contracts.validation import schema
 from aag.domain.lab import CRITICAL, event, primary_failure, read_tool
 
 READS = {"workspace_inventory", "work_context", "plan_list", "module_read", "pending"}
@@ -18,19 +20,12 @@ _INVENTORY = {"observe": _OBSERVE}
 
 def _project_inventory(tool):
     """Narrow the server contract once per SDK session, independently of turn policy."""
-    schema = tool.inputSchema
-    properties = schema.get("properties")
-    if (
-        schema.get("type") != "object"
-        or schema.get("required")
-        or not isinstance(properties, dict)
-        or properties.get("observe") != _OBSERVE
-    ):
+    if not supports_inventory(getattr(tool, "inputSchema", None), _OBSERVE):
         raise ValueError("invalid_result")
     projected = copy(tool)
     projected.inputSchema = {
         "type": "object",
-        "properties": {key: deepcopy(properties[key]) for key in _INVENTORY},
+        "properties": deepcopy(_INVENTORY),
         "additionalProperties": False,
     }
     projected.description = (
@@ -41,6 +36,58 @@ def _project_inventory(tool):
         "Inventory never proves IDE opening."
     )
     return projected
+
+
+def _project_argument(tool, name, shape, description):
+    if not supports_argument(getattr(tool, "inputSchema", None), name, shape):
+        raise ValueError("invalid_result")
+    projected = copy(tool)
+    projected.inputSchema = {
+        "type": "object",
+        "properties": {name: shape},
+        "required": [name],
+        "additionalProperties": False,
+    }
+    projected.description = description
+    return projected
+
+
+def _project_pending(tool):
+    context = schema("workspace_context")
+    del context["$schema"], context["$id"]
+    return _project_argument(
+        tool,
+        "work_context",
+        context,
+        "Read pending items for the requested project. Pass its context from "
+        "workspace_inventory unchanged as work_context.",
+    )
+
+
+def _project_work_context(tool):
+    request = {
+        "type": "object",
+        "properties": {
+            "schema_version": {"type": "string", "const": "1"},
+            "action": {"type": "string", "enum": ["list"]},
+        },
+        "required": ["schema_version", "action"],
+        "additionalProperties": False,
+    }
+    return _project_argument(
+        tool,
+        "request",
+        request,
+        'List demands in the bound window with schema_version "1" and action list. '
+        "Check has_more before inferring coverage.",
+    )
+
+
+_SDK_READS = {
+    "workspace_inventory": (_project_inventory, {"inventory." + mode for mode in _OBSERVE["enum"]}),
+    "pending": (_project_pending, {"pending"}),
+    "work_context": (_project_work_context, {"list"}),
+}
 
 
 def _catalog(tools):
@@ -122,12 +169,13 @@ class Bridge:
         self.record(event("sdk", "usage", session=self.session))
 
     def restrict(self, case):
-        names = set(map(read_tool, case["allowed"]))
-        self.tools = {
-            k: _project_inventory(v) if k == "workspace_inventory" else v
-            for k, v in self.tools.items()
-            if k in names
-        }
+        names = set()
+        for op in case["allowed"]:
+            name = read_tool(op)
+            if name not in self.tools or name not in _SDK_READS or op not in _SDK_READS[name][1]:
+                raise ValueError("invalid_result")
+            names.add(name)
+        self.tools = {k: _SDK_READS[k][0](v) for k, v in self.tools.items() if k in names}
         self.allowed = case["allowed"]
         self.catalog = _catalog(self.tools)
 
