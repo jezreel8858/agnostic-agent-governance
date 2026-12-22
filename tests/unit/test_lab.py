@@ -463,6 +463,65 @@ def test_tool_attempt_without_scope_is_stopped_before_transport():
     with pytest.raises(ValueError):
         asyncio.run(bridge.invoke("work_context", {"request": {"action": "create"}}))
     assert bridge.violation and bridge.events[-1]["outcome"] == "forbidden"
+    assert bridge.events[-1]["refusal"] == "unsupported_action"
+
+
+@pytest.mark.parametrize(
+    "args, category",
+    [
+        ({"observe": "auto", "modules": False}, "unexpected_argument"),
+        ({"observe": "auto", "refresh": False}, "unexpected_argument"),
+        ({"observe": "auto", "request": False}, "unexpected_argument"),
+        ({"observe": "force", "modules": False}, "unexpected_argument"),
+        ({"window": "private-canary"}, "unexpected_argument"),
+        ({"target": None}, "unexpected_argument"),
+        ({"private-canary": "private-canary"}, "unexpected_argument"),
+        ({"observe": "private-canary"}, "invalid_observe"),
+        ({"observe": ["private-canary"]}, "invalid_observe"),
+        ({"observe": None}, "invalid_observe"),
+    ],
+)
+def test_inventory_refusal(args, category):
+    tool = SimpleNamespace(name="workspace_inventory", description="", inputSchema={})
+    bridge = Bridge(None, [tool])
+    bridge.allowed = case("H02-FONTE")["allowed"]
+    with pytest.raises(ValueError, match="unapproved_effect"):
+        asyncio.run(bridge.invoke(tool.name, args))
+    with pytest.raises(ValueError, match="unapproved_effect"):
+        asyncio.run(bridge.invoke(tool.name, {"observe": "auto"}))
+    assert [e["refusal"] for e in bridge.events if e["kind"] == "attempt"] == [
+        category,
+        "prior_violation",
+    ]
+    row = lab.failed_turn(bridge.events, bridge.violation)
+    assert lab.diagnose(row)["refusal"] == category
+    assert "private-canary" not in json.dumps([row, lab.diagnose(row)])
+
+
+def test_inventory_wrong_action_and_failure_priority():
+    tool = SimpleNamespace(name="workspace_inventory", description="", inputSchema={})
+    bridge = Bridge(None, [tool])
+    bridge.allowed = case("H02-FONTE")["allowed"]
+    with pytest.raises(ValueError, match="wrong_action"):
+        asyncio.run(bridge.invoke(tool.name, {"observe": "force"}))
+    assert bridge.events == [lab.event("attempt", "inventory.force", "wrong", "A", "s1")]
+    with pytest.raises(ValueError, match="unapproved_effect"):
+        asyncio.run(bridge.invoke("private-canary", {"request": "private-canary"}))
+    assert bridge.events[-1]["refusal"] == "tool_not_exposed"
+    assert "private-canary" not in json.dumps(bridge.events)
+    bridge.violation = "identity_changed"
+    assert bridge.violation == "identity_changed"
+
+
+@pytest.mark.parametrize("drift", [{"default": "auto"}, {"enum": ["off"]}, {"type": "integer"}, {}])
+def test_inventory_incompatible_schema_is_not_advertised(drift):
+    observe = dict(type="string", enum=["off", "auto", "force"], default="off")
+    schema = dict(type="object", properties={"observe": observe | drift})
+    if not drift:
+        schema["required"] = ["observe"]
+    tool = SimpleNamespace(name="workspace_inventory", description="", inputSchema=schema)
+    with pytest.raises(ValueError, match="invalid_result"):
+        Bridge(None, [tool]).restrict(case("H02-FONTE"))
 
 
 def test_report_schema_privacy_and_unsupported_inputs(operator, tmp_path):

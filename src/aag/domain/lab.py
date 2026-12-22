@@ -628,6 +628,19 @@ def diagnose(r, case=None):
         "transmission": transmission,
         "receipts": sum(e["kind"] == "received" for e in r["events"]),
     }
+    for e in r["events"]:
+        if (e["kind"], e["op"], e["outcome"]) == ("attempt", "other", "forbidden"):
+            # Preserve the first denial even if a later call was blocked by it.
+            if e.get("refusal") in (
+                "tool_not_exposed",
+                "unexpected_argument",
+                "invalid_observe",
+                "unsupported_action",
+                "outside_scope",
+                "prior_violation",
+            ):
+                detail["refusal"] = e["refusal"]
+            break
     if "dimensions" in r:
         detail["dimensions"] = r["dimensions"]
     if "semantic_diagnostic" in r:

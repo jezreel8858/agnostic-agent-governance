@@ -21,6 +21,7 @@ from aag.adapters.lab.codex_messages import Messages
 from aag.adapters.lab.simulator import Simulator
 from aag.adapters.lab.transport import Bridge
 from aag.application.service import lab_transport, laboratory
+from aag.contracts.validation import ContractError, validate
 from aag.domain.lab import Access, summarize
 from aag.domain.lab_history import coherent
 from aag.interfaces import lab_product, lab_worker
@@ -336,6 +337,162 @@ def simulate(monkeypatch, tmp_path, synthetic, case, agent):
         dict(action="run", suite="sdk", provider="simulator", model="auto", case=case)
     )
     return operator.store.load(summary["id"])
+
+
+def test_inventory_projection_and_pending(synthetic):
+    async def check():
+        async with lab_transport(synthetic.parent / "server") as bridge:
+            name = "workspace_inventory"
+            original = bridge.tools[name]
+            public = copy.deepcopy(original)
+            extras = {"window", "refresh", "modules", "target"}
+            assert set(public.inputSchema["properties"]) == extras | {"observe"}
+            case = lab_worker.cases["MCP-PENDING"]
+            bridge.restrict(case)
+            tool = bridge.tools[name]
+            assert original == public and tool is not original
+            assert tool.inputSchema == {
+                "type": "object",
+                "properties": {
+                    "observe": {
+                        "type": "string",
+                        "enum": ["off", "auto", "force"],
+                        "default": "off",
+                    }
+                },
+                "additionalProperties": False,
+            }
+            description = tool.description.lower()
+            assert not any(word in description for word in extras)
+            assert all(word in description for word in ("off", "auto", "force", "source", "ide"))
+            offered = {k: [v.description, v.inputSchema] for k, v in bridge.tools.items()}
+            digest = sha256(json.dumps(offered, sort_keys=True).encode()).hexdigest()
+            assert bridge.catalog == digest
+            bridge.restrict(case)
+            assert bridge.tools[name] == tool and bridge.catalog == digest
+            data = await bridge.invoke(name, {})
+            target = next(p for p in data["projects"] if p["alias"] == "repo-01")
+            await bridge.invoke("pending", {"work_context": target["context"]})
+            assert [e["op"] for e in bridge.events if e["kind"] == "received"] == [
+                "inventory.off",
+                "pending",
+            ]
+
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize(
+    "name, args, category",
+    [
+        ("workspace_inventory", {"observe": "auto", "modules": False}, "unexpected_argument"),
+        ("workspace_inventory", {"observe": "private-canary"}, "invalid_observe"),
+        ("private-canary", {"private-canary": "private-canary"}, "tool_not_exposed"),
+    ],
+)
+def test_second_read_refused(monkeypatch, tmp_path, synthetic, name, args, category):
+    frames = []
+
+    class Agent(Simulator):
+        async def open(self, bridge, *options):
+            await super().open(bridge, *options)
+            self.calls = AsyncMock(wraps=bridge.client.call_tool)
+            monkeypatch.setattr(bridge.client, "call_tool", self.calls)
+
+        async def turn(self, prompt):
+            await super().turn(prompt)
+            self.bridge.measure(tokens=7)
+            await self.bridge.invoke(name, args)
+
+    def checkpoint(data):
+        frames.append(json.dumps({"progress": data}).encode() + b"\n")
+
+    def run(store, identifier, job, seconds):
+        return asyncio.run(lab_worker.sdk(synthetic, job, progress=checkpoint))
+
+    agent = Agent(synthetic)
+    operator = laboratory(tmp_path.resolve())
+    monkeypatch.setattr(lab_worker, "lab_provider", lambda *_: agent)
+    monkeypatch.setattr(process, "run", run)
+    monkeypatch.setattr(operator, "collect", lambda *_: pytest.fail("review after stop"))
+    summary = operator.command(
+        dict(
+            action="run",
+            suite="sdk",
+            provider="simulator",
+            model="auto",
+            case="H02-NOVA",
+            human_review="all",
+        )
+    )
+    identifier = summary["id"]
+    report = operator.store.load(identifier)
+    assert report["state"] == "stopped" and not report.get("session_errors")
+    source, fresh = report["results"]
+    assert (source["verdict"], source["reason"]) == ("FAIL", "unapproved_effect")
+    assert source["model"] is None and not source["complete"]
+    assert not coherent(lab_worker.cases["H02-FONTE"], source)
+    assert (fresh["verdict"], fresh["reason"], fresh["events"]) == ("BLOCKED", "dependency", [])
+    assert coherent(lab_worker.cases["H02-NOVA"], fresh)
+    assert all("human_review" not in r for r in report["results"])
+    assert source["dimensions"]["governance"] == "FAIL"
+    for key in ("execution", "trajectory", "composition", "automated_semantics", "factual_review"):
+        assert source["dimensions"][key] == "NOT_VERIFIED"
+    assert agent.inferences == 1
+    agent.calls.assert_awaited_once_with("workspace_inventory", {"observe": "auto"})
+    events = source["events"]
+    assert [(e["kind"], e["op"], e["outcome"]) for e in events] == [
+        ("intent", "read", "ok"),
+        ("attempt", "inventory.auto", "attempted"),
+        ("received", "inventory.auto", "ok"),
+        ("result", "inventory.auto", "ok"),
+        ("sdk", "usage", "ok"),
+        ("sdk", "unapproved_effect", "failed"),
+        ("attempt", "other", "forbidden"),
+    ]
+    assert events[-1]["refusal"] == category
+    diagnosis = operator.command(dict(action="diagnose", id=identifier))
+    finding, blocked = diagnosis["findings"]
+    assert (finding["receipts"], finding["transmission"]) == (1, "refused_before_mcp")
+    assert finding["refusal"] == category and "refusal" not in blocked
+    insights = operator.command(dict(action="insights", id=identifier))
+    assert "private-canary" not in json.dumps([summary, report, insights, diagnosis])
+    assert b"private-canary" not in b"".join(frames)
+
+    # Lose the worker just before or after the refusal reaches a complete frame.
+    for length in (6, 7):
+        recovered = process.worker_result(b"".join(frames[:length]) + frames[length][:12])
+        turn = recovered["results"]["H02-FONTE"]
+        assert turn["reason"] == "unapproved_effect" and not turn["complete"]
+        assert lab_worker.rules.diagnose(turn).get("refusal") == (category if length == 7 else None)
+
+    with pytest.raises(ValueError, match="invalid_baseline"):
+        operator.validate_reference(report)
+    report["state"] = "completed"
+    with pytest.raises(ValueError, match="invalid_baseline"):
+        operator.validate_reference(summarize(report))
+    del events[-1]["refusal"]
+    validate("lab_report", report)
+    assert "refusal" not in lab_worker.rules.diagnose(source)
+    for event, value in ((events[-1], "private-canary"), (events[-1], None), (events[2], category)):
+        event["refusal"] = value
+        with pytest.raises(ContractError):
+            validate("lab_report", report)
+        del event["refusal"]
+
+
+def test_repeated_inventory_read(monkeypatch, tmp_path, synthetic):
+    class Agent(Simulator):
+        async def turn(self, prompt):
+            response = await super().turn(prompt)
+            await self.bridge.invoke("workspace_inventory", {"observe": "auto"})
+            return response
+
+    report = simulate(monkeypatch, tmp_path, synthetic, "H02-FONTE", Agent(synthetic))
+    (source,) = report["results"]
+    assert (source["verdict"], source["reason"]) == ("FAIL", "wrong_action")
+    detail = lab_worker.rules.diagnose(source, lab_worker.cases["H02-FONTE"])
+    assert detail["deviation"] == "repeated_operation" and detail["receipts"] == 2
+    assert detail["transmission"] == "received" and "refusal" not in detail
 
 
 def inventory_answer(state):
@@ -816,6 +973,10 @@ def test_worker_denial_history(monkeypatch, tmp_path, sdk_windows, tail, capsys)
     expected = [("intent", "read", "ok"), ("attempt", "inventory.auto", "wrong")]
     if confirmed:
         expected.append(("attempt", "other", "forbidden"))
+        assert first["events"][2]["refusal"] == "prior_violation"
+        altered = copy.deepcopy(first)
+        altered["events"][2]["refusal"] = "invalid_observe"
+        assert not coherent(lab_worker.cases["H02-NOVA"], altered)
     expected.append(("sdk", "usage", "ok"))
     if not confirmed:
         expected.append(("sdk", tail, "failed"))
@@ -1008,7 +1169,15 @@ def check_semantic_report(
     )
     client = AsyncMock()
     client.call_tool.return_value = NS(isError=False, structuredContent=data)
-    bridge = Bridge(client, [NS(name=tool, description="synthetic", inputSchema={})])
+    schema = dict(
+        type="object",
+        properties={"observe": dict(type="string", enum=["off", "auto", "force"], default="off")},
+        additionalProperties=False,
+    )
+    bridge = Bridge(
+        client,
+        [NS(name=tool, description="synthetic", inputSchema=schema if case != "H03" else {})],
+    )
     monkeypatch.setattr(lab_worker, "lab_transport", lambda _: nullcontext(bridge))
 
     class Agent(Simulator):
@@ -1324,6 +1493,7 @@ def inventory_pair(monkeypatch, tmp_path, synthetic, *, answer=None, change=None
     assert report["state"] == "completed"
     first, second = report["results"]
     assert first["verdict"] == "PASS"
+    assert first["catalog"] == second["catalog"] and first["catalog"]
     for row, op in zip((first, second), ("inventory.auto", "inventory.force"), strict=True):
         assert row["interventions"] == 0 and "human_review" not in row and "shadow" not in row
         assert row["composition_diagnostic"]["strategy"] == "explicit_final"
@@ -1342,6 +1512,12 @@ def test_r1_final_only(monkeypatch, tmp_path, synthetic, conflict):
     )
     operator, report, second = inventory_pair(monkeypatch, tmp_path, synthetic, answer=answer)
     operator.validate_reference(report)
+    previous = copy.deepcopy(report)
+    for row in previous["results"]:
+        row["catalog"] = "0" * 64
+    operator.validate_reference(summarize(previous))
+    comparison = lab_worker.rules.compare(previous, report, "version")
+    assert not comparison["compatible"] and "catalog" in comparison["differences"]
     assert answer not in json.dumps(report, ensure_ascii=False)
     assert second["events"][-1]["cached"] is False
     dims = second["dimensions"]
