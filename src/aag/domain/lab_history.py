@@ -126,7 +126,8 @@ def _sdk_operations(case, row, denied):
         op = e["op"]
         if blocked:
             # The bridge keeps the first violation and sends no further calls.
-            if _signal(e, "attempt", "other", "forbidden", "A", "s1"):
+            prior = dict(lab.event("attempt", "other", "forbidden", "A", "s1"), seq=e["seq"])
+            if e in (prior, dict(prior, refusal="prior_violation")):
                 continue
             # A provider error or a lost worker ends the turn without a confirmed model.
             if (

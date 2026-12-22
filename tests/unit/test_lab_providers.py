@@ -19,13 +19,26 @@ from aag.adapters.lab.copilot import Copilot
 from aag.adapters.lab.simulator import Simulator
 from aag.adapters.lab.transport import Bridge
 from aag.application.lab import DEFAULTS
-from aag.domain.lab import Access, event, row
+from aag.application.service import parallel_runtime
+from aag.domain.lab import Access, diagnose, event, row
 from aag.domain.lab_history import coherent
 from aag.interfaces import lab_worker
+from aag.interfaces.mcp import create_server
+
+
+def inventory_schema():
+    return {
+        "type": "object",
+        "properties": {
+            "observe": {"type": "string", "enum": ["off", "auto", "force"], "default": "off"}
+        },
+        "additionalProperties": False,
+    }
 
 
 def bridge():
-    return Bridge(AsyncMock(), [NS(name="workspace_inventory", description="read", inputSchema={})])
+    tool = NS(name="workspace_inventory", description="read", inputSchema=inventory_schema())
+    return Bridge(AsyncMock(), [tool])
 
 
 @pytest.mark.parametrize("boundary", ["before", "opening", "created", "between", "done"])
@@ -283,6 +296,58 @@ def codex_double(tmp_path, codex_server):
     state = codex_server(tmp_path, ClosedTransport)
     state.client._reader_thread = NS(is_alive=lambda: True)
     return state
+
+
+def test_inventory_contract_at_sdk_boundaries(tmp_path, monkeypatch, codex_double, copilot_double):
+    pytest.importorskip("mcp")
+    project = tmp_path / "repo"
+    project.mkdir()
+    config = tmp_path / "operator.toml"
+    config.write_text(
+        f"runtime_dir='runtime'\n[parallel]\nallowed=['{tmp_path.as_posix()}']\n"
+        "[mcp]\ncapabilities=['parallel']\n",
+        encoding="utf-8",
+    )
+    parallel_runtime("pilot", workspace=project, config_file=config).windows.setup(project)
+    server = create_server(project, config_file=config, window="pilot")
+    decorator = Mock(return_value=lambda fn: fn)
+    monkeypatch.setitem(
+        sys.modules,
+        "claude_agent_sdk",
+        NS(
+            ClaudeAgentOptions=NS,
+            ClaudeSDKClient=Mock(return_value=AsyncMock()),
+            create_sdk_mcp_server=NS,
+            tool=decorator,
+        ),
+    )
+
+    async def check():
+        channel = Bridge(AsyncMock(), await server.list_tools())
+        channel.restrict(lab_worker.cases["H02-FONTE"])
+        codex, copilot, claude = Codex(tmp_path), Copilot(tmp_path), Claude(tmp_path)
+        await codex.diagnose()
+        await copilot.diagnose()
+        for agent, model in (
+            (codex, "from-catalog"),
+            (copilot, "live-catalog"),
+            (claude, "available"),
+        ):
+            await agent.open(channel, model, None, DEFAULTS)
+            await agent.close()
+
+        (dynamic,) = codex_double.client.thread_start.call_args.args[0]["dynamicTools"]
+        (tool,) = copilot_double[0].create_session.call_args.kwargs["tools"]
+        decorator.assert_called_once()
+        name = "workspace_inventory"
+        expected = (name, channel.tools[name].description, inventory_schema())
+        assert {
+            "codex": (dynamic["name"], dynamic["description"], dynamic["inputSchema"]),
+            "copilot": (tool.name, tool.description, tool.parameters),
+            "claude": decorator.call_args.args,
+        } == dict.fromkeys(("codex", "copilot", "claude"), expected)
+
+    asyncio.run(check())
 
 
 def test_cancel_before_start_and_failure_during_release(codex_double, tmp_path):
@@ -663,6 +728,11 @@ def test_codex_read_account_and_ephemeral_thread_without_default_approvals(codex
         failure = await lab_worker._turn(agent, agent.bridge, case, "from-catalog")
         assert (failure["reason"], failure["tokens"]) == ("unapproved_effect", 13)
         assert {e["op"] for e in failure["events"]} == {"usage", "unapproved_effect", "sdk_error"}
+        assert all(e["kind"] == "sdk" and "refusal" not in e for e in failure["events"])
+        agent.bridge.client.call_tool.assert_not_awaited()
+        finding = diagnose(failure, case)
+        assert "refusal" not in finding
+        assert (finding["transmission"], finding["receipts"]) == ("not_applicable", 0)
         with pytest.raises(ValueError, match="unapproved_effect"):
             await agent.turn("blocked")
         assert client.turn_start.call_count == 2

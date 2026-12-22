@@ -40,6 +40,44 @@ filtro, seleção, foco, reconexão e recusa da referência antiga. Diferencie
 sinais `native` da prova técnica da seleção de C01. Omita credenciais, caminhos
 privados e conversas ao compartilhar conclusões.
 
+## Inventário e segunda recusa em C04-R6-D1
+
+O [diagnóstico da #48](https://github.com/jezreel8858/agnostic-agent-governance/issues/48#issuecomment-7953059127)
+localizou a segunda recusa em H02-FONTE. A primeira leitura de
+`inventory.auto` teve tentativa, recebimento e resultado bem-sucedido após a
+intenção. Seguiram-se `sdk/usage/ok`, `sdk/unapproved_effect/failed` e
+`attempt/other/forbidden`. Há um recebimento no turno e nenhum envio da
+segunda tentativa. A entrada comercial que motivou a recusa é desconhecida.
+O sinal de uso não confirma modelo ou custo. O marco `shutdown=true` indica
+que o worker iniciou a saída da sessão, sem garantir fechamento bem-sucedido.
+
+Na revisão `ff7047d`, a Bridge oferecia o esquema público e recusava
+`window`, `refresh`, `modules` e `target`. Agora a
+[projeção compartilhada](../../src/aag/adapters/lab/transport.py) confere a
+definição de `observe` do servidor e expõe somente essa opção. A seleção
+padrão é `off`. O catálogo mantém `auto` e `force` nos dois turnos. Os
+[doubles de Codex, Copilot e Claude](../../tests/unit/test_lab_providers.py)
+conferem o contrato entregue a cada SDK. O digest desse catálogo muda e
+exige nova referência para a homologação. O MCP público permanece igual.
+
+Os [controles com MCP stdio](../../tests/integration/test_lab_review.py)
+usam projetos descartáveis. Em `test_second_read_refused`, um argumento
+extra, um valor inválido e uma ferramenta ausente reproduzem os mesmos sete
+eventos com uma chamada efetiva ao cliente. O novo campo opcional
+[`refusal`](../how-to/lab.md#diagnóstico-e-comparação) distingue os três
+casos sem guardar os dados recebidos. Uma falha de protocolo no adaptador
+pode ocorrer sem o sétimo evento. A recuperação só conserva a categoria
+quando ela chegou em um quadro completo. Essas reproduções não identificam
+a entrada histórica nem homologam um provedor.
+
+| Verificação | Interpretação para essa parada |
+| --- | --- |
+| Integridade do registro | A leitura verifica arquivo, identidade, esquema e recibos aplicáveis. A verificação física do diretório de trabalho é separada. Nenhuma delas atesta a conclusão do turno. |
+| Evidência da violação | A recusa basta para `FAIL / unapproved_effect` e `governance=FAIL`. A categoria é consultiva. |
+| Execução e dimensões | FONTE mantém `complete=false`. Execução, trajetória, composição, semântica automática e revisão factual ficam `NOT_VERIFIED`. NOVA permanece `BLOCKED / dependency` sem eventos. |
+| Histórico e comparação | `coherent` rejeita o `FAIL` incompleto de FONTE como resultado reconstruível para comparação. O bloqueio de NOVA é coerente. `validate_reference` rejeita a campanha `stopped`. Trocar só o estado e recalcular métricas não resolve a incompletude. |
+| Revisão humana | A parada antecede a coleta de pareceres desse lote. Um parecer não completaria os recibos nem mudaria a decisão de governança. |
+
 ## Rastreabilidade
 
 | Feature | Implementação | Prova e limite |

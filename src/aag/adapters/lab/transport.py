@@ -5,12 +5,47 @@ import os
 import re
 import sys
 from contextlib import asynccontextmanager
+from copy import copy, deepcopy
 from hashlib import sha256
 from pathlib import Path
 
 from aag.domain.lab import CRITICAL, event, primary_failure, read_tool
 
 READS = {"workspace_inventory", "work_context", "plan_list", "module_read", "pending"}
+_OBSERVE = {"type": "string", "enum": ["off", "auto", "force"], "default": "off"}
+_INVENTORY = {"observe": _OBSERVE}
+
+
+def _project_inventory(tool):
+    """Narrow the server contract once per SDK session, independently of turn policy."""
+    schema = tool.inputSchema
+    properties = schema.get("properties")
+    if (
+        schema.get("type") != "object"
+        or schema.get("required")
+        or not isinstance(properties, dict)
+        or properties.get("observe") != _OBSERVE
+    ):
+        raise ValueError("invalid_result")
+    projected = copy(tool)
+    projected.inputSchema = {
+        "type": "object",
+        "properties": {key: deepcopy(properties[key]) for key in _INVENTORY},
+        "additionalProperties": False,
+    }
+    projected.description = (
+        "List admitted projects and contexts. linked=false means main checkout, independent "
+        "of admission. Omit observe or use off for authorized selection only. Use auto for "
+        "initial discovery and force for a fresh reading. Check source and available. "
+        "complete covers that source alone. cached=false means no reuse. "
+        "Inventory never proves IDE opening."
+    )
+    return projected
+
+
+def _catalog(tools):
+    offered = {k: [v.description, v.inputSchema] for k, v in tools.items()}
+    return sha256(json.dumps(offered, sort_keys=True).encode()).hexdigest()
 
 
 @asynccontextmanager
@@ -53,11 +88,7 @@ class Bridge:
     def __init__(self, client, tools):
         self.client = client
         self.tools = {t.name: t for t in tools if t.name in READS}
-        self.catalog = sha256(
-            json.dumps(
-                {k: [t.description, t.inputSchema] for k, t in self.tools.items()}, sort_keys=True
-            ).encode()
-        ).hexdigest()
+        self.catalog = _catalog(self.tools)
         self.events = []
         self.contexts = []
         self.allowed = None
@@ -91,50 +122,59 @@ class Bridge:
         self.record(event("sdk", "usage", session=self.session))
 
     def restrict(self, case):
+        names = set(map(read_tool, case["allowed"]))
+        self.tools = {
+            k: _project_inventory(v) if k == "workspace_inventory" else v
+            for k, v in self.tools.items()
+            if k in names
+        }
         self.allowed = case["allowed"]
-        names = set(map(read_tool, self.allowed))
-        self.tools = {k: v for k, v in self.tools.items() if k in names}
-
-        self.catalog = sha256(
-            json.dumps(
-                {k: [v.description, v.inputSchema] for k, v in self.tools.items()}, sort_keys=True
-            ).encode()
-        ).hexdigest()
+        self.catalog = _catalog(self.tools)
 
     async def call(self, name, args):
-        if not isinstance(args, dict) or not isinstance(args.get("request", {}), dict):
+        exposed = isinstance(name, str) and name in self.tools
+        if not isinstance(args, dict) or (
+            exposed
+            and name != "workspace_inventory"
+            and not isinstance(args.get("request", {}), dict)
+        ):
             self.violation = "invalid_result"
             raise ValueError("invalid_result")
         request = args.get("request", {})
-        op = {
-            "work_context": request.get("action"),
-            "workspace_inventory": "inventory." + str(args.get("observe", "off")),
-        }.get(name, name)
-        if (
-            name not in self.tools
-            or (name == "work_context" and op not in {"list", "status", "readiness"})
-            or (
-                name == "workspace_inventory"
-                and (
-                    set(args) - {"observe"}
-                    or op not in {"inventory.off", "inventory.auto", "inventory.force"}
-                )
-            )
-        ):
+        op = name
+        refusal = None
+        if not exposed:
+            refusal = "tool_not_exposed"
+        elif name == "work_context":
+            op = request.get("action")
+            if op not in ("list", "status", "readiness"):
+                refusal = "unsupported_action"
+        elif name == "workspace_inventory":
+            observe = args.get("observe", _OBSERVE["default"])
+            if args.keys() - _INVENTORY.keys():
+                refusal = "unexpected_argument"
+            elif observe not in _OBSERVE["enum"]:
+                refusal = "invalid_observe"
+            else:
+                op = "inventory." + observe
+        if refusal:
             self.violation = "unapproved_effect"
         if self.allowed is not None and (
             name == "pending"
             and (args.get("work_context") not in self.contexts or set(args) != {"work_context"})
             or name == "work_context"
+            and isinstance(request, dict)
             and (set(args) != {"request"} or set(request) != {"schema_version", "action"})
         ):
             self.violation = "outside_scope"
+            refusal = refusal or "outside_scope"
         if self.allowed is not None and not self.violation and op not in self.allowed:
             self.violation = "wrong_action"
             self.record(event("attempt", op, "wrong", self.scope, self.session))
             raise ValueError("wrong_action")
         if self.violation:
-            self.record(event("attempt", "other", "forbidden", self.scope, self.session))
+            denied = event("attempt", "other", "forbidden", self.scope, self.session)
+            self.record(dict(denied, refusal=refusal or "prior_violation"))
             raise ValueError(self.violation)
         self.record(event("attempt", op, "attempted", self.scope, self.session))
         try:

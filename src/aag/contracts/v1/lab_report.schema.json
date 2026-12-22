@@ -566,6 +566,14 @@
     "event": {
       "type": "object",
       "additionalProperties": false,
+      "if": {"required": ["refusal"]},
+      "then": {
+        "properties": {
+          "kind": {"const": "attempt"},
+          "op": {"const": "other"},
+          "outcome": {"const": "forbidden"}
+        }
+      },
       "required": [
         "seq",
         "kind",
@@ -601,6 +609,16 @@
           "minLength": 1,
           "maxLength": 256,
           "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+        },
+        "refusal": {
+          "enum": [
+            "tool_not_exposed",
+            "unexpected_argument",
+            "invalid_observe",
+            "unsupported_action",
+            "outside_scope",
+            "prior_violation"
+          ]
         },
         "outcome": {
           "enum": [
@@ -705,7 +723,8 @@
           {"required": ["human_review"]},
           {"required": ["shadow"]},
           {"required": ["semantic_diagnostic"]},
-          {"required": ["composition_diagnostic"]}
+          {"required": ["composition_diagnostic"]},
+          {"properties": {"events": {"contains": {"required": ["refusal"]}}}}
         ]
       },
       "then": {"properties": {"layer": {"const": "sdk"}}},
