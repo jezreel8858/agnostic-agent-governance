@@ -1,6 +1,6 @@
 # Preparar o AAG antes de abrir a IDE
 
-Com o [onboarding da versão 0.3.0](initialize-aag.md), use primeiro
+Com o [onboarding da versão 0.4.0](initialize-aag.md), use primeiro
 `onboard inspect` com o perfil escolhido. Confira os códigos, a versão, o
 executável e a presença do extra. Use `verify --probe` depois de configurar
 a janela. O teste lança um processo novo e lê o inventário com os argumentos
@@ -35,6 +35,12 @@ $config = 'D:\aag\config\config.toml'
 ~~~
 
 ## Interpretar o diagnóstico
+
+Na prévia de onboarding, `available` indica disponibilidade física.
+`path_status` e `path_matches` comparam a seleção com o comando do terminal.
+Em `executable_mismatch`, confira a [instalação escolhida](installation.md#configurar-a-ide-e-os-projetos)
+e repita a prévia com a entrada dessa instalação. Um teste stdio bem-sucedido
+ainda exige conferir a descoberta e o foco no cliente.
 
 Sem `--probe`, o doctor inspeciona a configuração, os destinos, o pack,
 a disponibilidade do SDK e as seleções explícitas. O diagnóstico global

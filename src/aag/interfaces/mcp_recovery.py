@@ -150,7 +150,8 @@ def recovery(
     elif code == "work_context_required" and "workspace_inventory" in enabled:
         window = "omit window" if bound else "supply the original window explicitly"
         hint = (f'Select the intended project context from workspace_inventory with observe="auto" ({window}) '
-                'as work_context. For a worktree use status with the same work_id and session_ref.')
+                'as work_context. If ambiguous ask once with eligible aliases and Cancel. '
+                'For a worktree use status with the same work_id and session_ref.')
     elif code == "invalid_observation":
         hint = 'Observe with observe="auto" and omit refresh. Do not publish changes.'
     elif code == "inventory_conflict" and is_read(tool, inputs) and "workspace_inventory" in enabled:

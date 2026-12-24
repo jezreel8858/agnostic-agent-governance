@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from aag.adapters.storage.paths import resolve_paths
+from aag.adapters.storage.paths import direct, private_path, resolve_paths
 from aag.domain.errors import GovernanceError
 
 
@@ -29,7 +29,7 @@ def test_relative_config_path_is_resolved_against_the_config_directory(tmp_path)
 
 @pytest.mark.parametrize("variable", ["AAG_RUNTIME_DIR", "AAG_CONFIG_FILE"])
 def test_relative_environment_path_is_rejected(variable, tmp_path, monkeypatch):
-    monkeypatch.setattr("aag.adapters.storage.paths.user_config_path", lambda *a, **k: tmp_path)
+    monkeypatch.setattr("platformdirs.user_config_path", lambda *a, **k: tmp_path)
     with pytest.raises(GovernanceError) as caught:
         resolve_paths(environment={variable: "relative/path"})
     assert caught.value.code == "relative_environment_path"
@@ -50,3 +50,27 @@ def test_probe_exercises_and_cleans_only_its_owned_files(tmp_path):
     result = paths.probe()
     assert result["status"] == "passed"
     assert all(not list(Path(item).iterdir()) for item in result["checked"])
+
+
+@pytest.mark.parametrize("marker", [".git", ".aag/project.yaml", ".aag/workspace.yaml"])
+def test_private_path_refuses_project_and_worktree_ancestors(tmp_path, marker):
+    target = tmp_path / "nested" / "private"
+    assert private_path(target) == target
+    path = tmp_path / marker
+    path.parent.mkdir(exist_ok=True)
+    path.touch()
+    with pytest.raises(GovernanceError) as caught:
+        private_path(target)
+    assert caught.value.code == "private_path_in_workspace"
+    assert not target.parent.exists()
+
+
+def test_private_paths_still_refuse_hardlinks(tmp_path):
+    original = tmp_path / "config"
+    original.touch()
+    alias = tmp_path / "alias"
+    alias.hardlink_to(original)
+    for check in (direct, private_path):
+        with pytest.raises(GovernanceError) as caught:
+            check(alias)
+        assert caught.value.code == "discovery_link_rejected"

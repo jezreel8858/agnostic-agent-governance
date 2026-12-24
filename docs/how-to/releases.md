@@ -5,6 +5,26 @@ manual em `main` protegida. Um PR permite revisar e testar o mecanismo.
 A criação de tag e a publicação dependem de autorização própria. O operador
 deve conferir as proteções reais abaixo antes do primeiro disparo.
 
+## Distribuição prevista para a 0.4.0
+
+O perfil escolhido é `standard`. Confira os 11 arquivos esperados pelo
+[verificador da release](../../scripts/release.py) antes da promoção.
+
+| Conteúdo | Arquivos |
+| --- | --- |
+| Wheel para o PyPI e GitHub Releases | `agnostic_agent_governance-0.4.0-py3-none-any.whl` |
+| Kits Windows x64 para CPython 3.12 | `aag-0.4.0-windows-x64-py312-minimal.zip` e `aag-0.4.0-windows-x64-py312-mcp.zip` |
+| Kits Windows x64 para CPython 3.13 | `aag-0.4.0-windows-x64-py313-minimal.zip` e `aag-0.4.0-windows-x64-py313-mcp.zip` |
+| Inicialização e pack completo de cinco skills | `aag-initialize-skill-0.4.0.zip` e `aag-skills-0.4.0.zip` |
+| Evidência, identificação, notas e integridade | `compatibility.json`, `release.json`, `release-notes.md` e `SHA256SUMS` |
+
+Somente o workflow protegido produz o wheel oficial com proveniência
+`release` e sela o conjunto. O [artefato do CI](lab-windows.md) serve à
+qualificação. Seu `candidate.json` externo identifica o SHA testado e o
+HEAD do PR separadamente. Mesmo com nome e versão iguais, o wheel
+`development` tem origem própria. Confira os hashes de cada build.
+O resultado de um piloto não autoriza publicação.
+
 ## Preparar o canal
 
 1. Restrinja alterações de `main`, workflows e scripts de distribuição a
@@ -139,8 +159,11 @@ própria. A configuração de assinatura ainda depende do mantenedor.
   Verifique o SHA-256 externo antes de confiar no arquivo recebido.
 - Os seis jobs de prova instalam pelo nome via índice local com uv, pipx e
   pip e exercitam os perfis mínimo e MCP. Os jobs Windows x64 constroem e
-  executam quatro kits. `seal` verifica os relatórios, hashes e wheel de
-  cada kit.
+  executam quatro kits. Para cada prova offline por kit ou wheelhouse,
+  o CI e a release usam um Python descartável separado das ferramentas
+  de build. Antes e depois do consumo, conferem a versão, a plataforma,
+  o isolamento da venv e a presença exclusiva do pip. `seal` verifica os
+  relatórios, hashes e wheel de cada kit.
 - Em cada job, o Python do wheel mínimo instalado pelo pip gera
   `aag-initialize-skill-<versão>.zip` e `aag-skills-<versão>.zip`.
   A primeira distribuição contém a [skill autônoma](initialize-aag.md).

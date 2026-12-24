@@ -56,6 +56,7 @@ def _preview(files, home, user_home, hosts, previous):
         files.track_profile(retain=True)
     report = {
         "hosts": selected, "skills": result.skills, "files": list(map(str, files.targets)),
+        "personal_status": result.personal_status,
         "resources": resources,
         "changes": [change["path"] for change in files.changes()],
         "conflicts": list(map(str, result.preserved)),

@@ -106,6 +106,7 @@ class OnboardingFiles:
         self.agent_writer = agent_writer
         self._agent_check = None
         self.root = checked(state / "onboarding")
+        self.profile = state / "onboarding-profiles" / (binding + ".json")
         self.project = project
         self.private_dirs = (self.root / "runs", self.root / "owners",
                              state / "onboarding-profiles", state / "onboarding-selections", *private_dirs)
@@ -195,15 +196,39 @@ class OnboardingFiles:
                     and (kind is None or owner["kind"] == kind)
                     and self.read(path) is not None and owner["after"] == digest(self.read(path))
                     and owner["physical"] == directory_id(checked(path).lstat())
-                    and (owner["kind"] not in {"agent", "mcp"} or owner["binding"] == self._binding(owner["kind"])))
+                    and (owner["kind"] not in {"agent", "mcp", "profile"}
+                         or owner["binding"] == self._binding(owner["kind"])))
 
-    def track_profile(self, *, retain=False, unobserved_mcp=False, mcp_entry=None):
+    def tracks(self, path):
+        """The verified profile lists this path, even if the file itself has changed."""
+        return (self.owned(self.profile, kind="profile")
+                and self._owner(path).name in json.loads(self.read(self.profile))["files"])
+
+    def owned_instructions(self, path):
+        """A personal update needs both the managed file and this profile's own receipt."""
+        return self.owned(path, kind="instructions") and (self.project is not None or self.tracks(path))
+
+    def profile_instructions(self, home):
+        """Reuse only an intact private binding for the same personal root."""
+        raw = self.read(self.profile)
+        prior = json.loads(raw) if raw else {}
+        if "instructions_file" not in prior:
+            return None
+        require(self.owned(self.profile, kind="profile") and prior.get("user_home") == str(home)
+                and isinstance(prior["instructions_file"], str), "invalid_profile",
+                "Confirm the instructions file explicitly for this personal profile")
+        path = Path(prior["instructions_file"])
+        require(self._owner(path).name in prior["files"], "invalid_profile",
+                "Confirm the instructions file explicitly for this personal profile")
+        return path
+
+    def track_profile(self, *, retain=False, unobserved_mcp=False, mcp_entry=None, instructions_home=None,
+                      instructions_confirmed=False):
         self.mcp_entry = mcp_entry
         # Protect shared personal files when another installation depends on them.
-        profile = self.root.parent / "onboarding-profiles" / (self.binding + ".json")
         keys = {self._owner(path).name for path, (data, kind) in self.targets.items()
                 if kind not in {"descriptor", "inventory", "project", "selection", "agent"} and data is not None}
-        raw = self.read(profile)
+        raw = self.read(self.profile)
         prior = json.loads(raw) if raw else {}
         previous = set(prior.get("files", []))
         mcp = next((self._owner(p).name for p, (_, kind) in self.targets.items() if kind == "mcp"), None)
@@ -224,11 +249,22 @@ class OnboardingFiles:
                     kind = json.loads(record).get("kind") if record else None
                     if kind not in {"skill", "reference", "instructions", "configuration", "agent"}:
                         keys.add(key)
-        # No migration-only writes for existing installations.
+        # An explicit selection can accompany a real upgrade without changing
+        # any paths. A matching installation still needs no migration-only write.
         data = {"files": sorted(keys)}
+        upgrade = instructions_confirmed and any(
+            kind in {"instructions", "skill", "reference"} and proposed != self.reads[path]
+            for path, (proposed, kind) in self.targets.items())
+        if instructions_home and upgrade and previous == keys:
+            require(self.owned(self.profile, kind="profile"), "invalid_profile",
+                    "Restore the original private profile before upgrading")
+        if instructions_home and ("instructions_file" in prior or previous != keys or upgrade):
+            for path, (_, kind) in self.targets.items():
+                if kind == "instructions":
+                    data.update(instructions_file=str(path), user_home=str(instructions_home))
         if mcp and (prior.get("mcp") or previous != keys):
             data["mcp"] = mcp
-        self.add(profile, _json(data), "profile")
+        self.add(self.profile, _json(data), "profile")
 
     def _shared(self):
         directory = checked(self.root.parent / "onboarding-profiles")
@@ -372,6 +408,13 @@ class OnboardingFiles:
 
         def prepare(physical):
             self._authorize(change["kind"])
+            if (self.onboard and not self.project and original is not None
+                    and change["kind"] in {"instructions", "skill", "reference"}
+                    and item["previous"] and item["previous"]["after"] == item["before"]
+                    and self.tracks(path)):
+                require(self.owned(path, kind=change["kind"], expected=item["previous"]),
+                        "onboarding_changed", "Keep replaced files")
+                item["managed_update"] = True
             if change["kind"] == "agent" and original is not None:
                 require(self.owned(path, kind="agent"), "module_file_conflict", "Keep local edits")
             require(physical or change["after"] is None, "onboarding_identity_missing", "Use local storage")
@@ -483,10 +526,14 @@ class OnboardingFiles:
                         and ownership not in (previous or {}, restored_owner)):
                     conflicts.append(str(path))
                     continue
+                # A verified upgrade can restore existing shared bytes even
+                # when the same profile published both versions. Never remove
+                # a resource that another profile still needs.
+                upgrade = (item.get("managed_update") and item["kind"] in {"instructions", "skill", "reference"}
+                           or reconcile and item["kind"] in {"skill", "reference"})
                 restores_shared = (previous and previous["after"] == item["before"]
-                                   and (previous["binding"] != self._binding(item["kind"]) or
-                                        reconcile and item["kind"] in {"skill", "reference"}
-                                        and previous["kind"] == item["kind"]))
+                                   and (previous["binding"] != self._binding(item["kind"])
+                                        or upgrade and previous["kind"] == item["kind"]))
                 # Undoing a repair can leave an originally absent file absent
                 # again. No deletion is needed, and no foreign owner is removed.
                 absent = (current is None and item["kind"] in {"skill", "reference"}

@@ -22,7 +22,13 @@ from aag.interfaces.mcp import create_server
 from benchmarks.context_matrix import PROFILES, work_request
 from benchmarks.experience import source_digest
 from benchmarks.mcp_agents import CORPUS, digest
-from benchmarks.progressive_client import Discovery, demands, pending, project_inputs
+from benchmarks.progressive_client import (
+    Discovery,
+    choose_project,
+    demands,
+    pending,
+    project_inputs,
+)
 from scripts.discovery_check import Counters, Host, configure_window, prepare, snapshot
 
 MODES = ("full", "progressive")
@@ -91,7 +97,8 @@ async def journey(client, window, bound, target):
     assert not result.isError
     inventory = result.structuredContent
     assert inventory["window"] == window and not inventory["suspended"]
-    project, = [row for row in inventory["projects"] if row["alias"] == target]
+    choice, _ = choose_project(inventory, alias=target)
+    project = choice.current(inventory)
     assert project["context"]["inventory_generation"] == inventory["generation"]
     assert project["context"]["window"] == window
     if client.available("pending"):

@@ -1,6 +1,14 @@
 # Compatibilidade dos hosts
 
-## Onboarding no AAG 0.3.0
+O [AAG Lab](../how-to/lab.md) mantém pilotos separados para IntelliJ IDEA
+e VS Code com Copilot. A [matriz de evidências](lab-evidence.md) distingue
+preparação no disco, transporte e uso pelo cliente.
+
+O [piloto do Codex Desktop no Windows](../roadmap.md#evidências-da-040)
+teve aceite para uso assistido no cenário da R8. A W04 foi parcial. O
+resultado não cobre Codex CLI, outros clientes ou políticas corporativas.
+
+## Onboarding no AAG 0.4.0
 
 As [projeções pessoais e os formatos de cada cliente](../how-to/host-bundles.md)
 usam um destino de descoberta por vez. No processo vinculado,
@@ -84,7 +92,7 @@ entre hosts.
 | Cliente MCP para NotebookLM | Fixtures controladas de stdio e HTTP exercitam start/polling, checkpoints, limites e falhas | Não provam login, quota disponível ou qualidade semântica do provider real |
 | Fontes do sincronizador | Arquivos sintéticos no formato real exercitam joins, publicação, revisão, hashes e spans | Não representam nova publicação remota observada |
 | Hooks nativos ativos | Não implementado nesta versão | Não há comando `aag hook` nem configuração de hooks gerada |
-| Homologação por host, versão e SO | Pendente | Nenhum host recebe selo de produção com base nestas fixtures |
+| Homologação por host, versão e SO | [Evidência específica do Codex Desktop](../roadmap.md#evidências-da-040) | Nenhum host recebe selo de produção com base nestas fixtures |
 
 A API do SDK MCP foi inspecionada em `mcp` 1.29.0. O teste de transporte desta
 implementação foi executado com 1.30.0; a dependência opcional declara
@@ -175,10 +183,11 @@ Para conferir somente as cópias externas, `skills verify-bundle` aceita o
 Os arquivos são candidatos à instalação manual. O pack 1.8.0 distribui cinco
 skills nas projeções de projeto. `planning` acompanha `references/plan-contract.md`
 e `implementation` inclui `references/parallel-work.md`. `code-review` e
-`bounded-change` têm somente o arquivo principal. A nova
-[`initialize-aag`](../how-to/initialize-aag.md) inclui cinco referências
-em `references/` (`installation.md`, `host-configuration.md`,
-`reconciliation.md`, `troubleshooting.md` e `verification.md`). Cada recurso tem digest próprio.
+`bounded-change` têm somente o arquivo principal.
+[`initialize-aag`](../how-to/initialize-aag.md) inclui seis referências
+em `references/` (`installation.md`, `selection.md`, `host-configuration.md`,
+`troubleshooting.md`, `verification.md` e `reconciliation.md`).
+Cada recurso tem digest próprio.
 As [instruções de uso](../how-to/host-bundles.md) cobrem a leitura
 explícita onde faltar descoberta automática. O perfil de revisão é opcional.
 
@@ -288,7 +297,7 @@ um servidor stdio com o caminho absoluto desse Python, argumentos
 `;` no Windows. Exemplo de valor para o editor em Windows com CMD ou Git Bash
 é `D:/lab/aag;D:/lab/aag/src`. O servidor cria dois repositórios temporários,
 fixa o inventário da janela `pilot` e acrescenta `collaboration` ao perfil
-do [corpus v2](../../benchmarks/mcp-agent-corpus.json). Fechar a conexão
+do [corpus v2](../../src/aag/packs/lab/mcp-agent-corpus.json). Fechar a conexão
 descarta o estado. A consulta de planos é uma extensão separada da ficha v2.
 
 | Piloto e estado | Preparação e evidência própria |
@@ -374,6 +383,42 @@ com o fluxo normal de permissões. Isso impede inferir uma fronteira universal d
 enforcement da mera existência de um hook.
 
 ### GitHub Copilot em JetBrains
+
+Confira o destino aberto por **Global** no cliente. O padrão legado no Windows
+é `%LOCALAPPDATA%/github-copilot/intellij/global-copilot-instructions.md`.
+No piloto, o cliente indicou `~/.copilot/copilot-instructions.md`. Se esse
+segundo arquivo existir, mesmo vazio, sem escolha anterior o assistente pede
+uma decisão. Compare os destinos na prévia e escolha um deles, outro arquivo
+pessoal autorizado ou Cancelar. Use o caminho absoluto confirmado em
+`--instructions-file` no `onboard inspect`, `plan`, `apply` e `verify`.
+Sem indicação ou ambiguidade, confira o padrão na prévia. Quando não houver
+padrão, siga a orientação assistida no editor. Em `--scope project` vale
+`.github/copilot-instructions.md` por padrão.
+
+Uma configuração pessoal nova guarda o destino no perfil privado. Uma
+indicação explícita prevalece. Em perfis legados sem destino registrado,
+repita `--instructions-file` até aplicar uma atualização. A escolha também
+fica registrada quando só muda o conteúdo das instruções, de uma skill ou
+de uma referência. Inspecionar, verificar ou reaplicar sem alterações não
+migra o perfil.
+
+Perfis que já compartilham um bloco gerenciado podem atualizá-lo em
+qualquer ordem. O marcador original e o texto ao redor permanecem no
+arquivo. O vínculo do perfil com o arquivo permite reconhecer o bloco
+mesmo após uma edição manual do título, do espaçamento ou do conteúdo.
+O plano retorna `instructions_modified` sem propor outro bloco. Confira
+os originais se houver divergência ou se não for possível confirmar a
+propriedade do arquivo ou do perfil. Sem vínculo anterior com o arquivo,
+o AAG preserva seções independentes de outros perfis.
+A troca de destino preserva o arquivo anterior. Confira separadamente se
+o cliente lê mais de uma fonte. Para desfazer, use `onboard rollback` com o mesmo perfil,
+escopo, janela, `--run-id` do recibo e `--authorize`. Preserve edições
+posteriores e resolva conflitos antes de repetir.
+
+O filtro **Configure Tools** indica disponibilidade. Cada instância AAG
+mantém o vínculo lógico configurado na partida. Um arquivo ou filtro comum
+não identifica o projeto aberto. Em caso de dúvida, confira o servidor,
+a janela e os aliases antes de consultar dados. Preserve as demais entradas.
 
 A [matriz de customização](https://docs.github.com/en/copilot/reference/customization-cheat-sheet)
 não dá suporte a hooks nessa superfície. O bundle não herda essa capacidade da
@@ -519,14 +564,15 @@ As operações e tarefas locais independem de ambos.
 
 ## Escopo da próxima homologação
 
-Os pilotos de tarefa em Codex e Copilot JetBrains permanecem pendentes. O
+A avaliação do Codex CLI e do Copilot JetBrains continua pendente. O
 [roteiro público](../how-to/bounded-change-host-pilot.md) usa uma sessão em
 modo de agente com MCP habilitado; o perfil `aag-reviewer` é somente de
 revisão. A aprovação da proposta ocorre pelo contexto local do operador.
 
 | Combinação da tarefa | Suporte declarado | Evidência nativa |
 |---|---|---|
-| Codex, superfície e versão a registrar | Projeção e serviço MCP disponíveis para ensaio | Pendente |
+| Codex Desktop no Windows, R8 | Tarefa via MCP | [Recusa sem aprovação, execução após aprovação e retomada observadas](https://github.com/jezreel8858/agnostic-agent-governance/issues/49#issuecomment-8018230279) |
+| Codex CLI, versão a registrar | Projeção e serviço MCP disponíveis para ensaio | Pendente |
 | Copilot no IntelliJ IDEA, IDE/plugin/versões a registrar | Projeção e serviço MCP disponíveis para ensaio | Pendente |
 | Copilot no VS Code, IDE/extensão/versões a registrar | Projeção e serviço MCP disponíveis para ensaio | Pendente |
 

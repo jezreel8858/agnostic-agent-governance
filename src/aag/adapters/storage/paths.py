@@ -12,9 +12,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping
 
-from platformdirs import user_cache_path, user_config_path, user_state_path
-
-from aag.contracts.capabilities import groups
 from aag.domain.errors import GovernanceError
 
 
@@ -150,6 +147,8 @@ def config_location(config_file: Path | None, env: Mapping[str, str]) -> Path:
         return config_file.expanduser().absolute()
     if env.get("AAG_CONFIG_FILE"):
         return _absolute_environment(env["AAG_CONFIG_FILE"], "AAG_CONFIG_FILE")
+    from platformdirs import user_config_path
+
     return user_config_path("agnostic-agent-governance", appauthor=False) / "config.toml"
 
 
@@ -165,6 +164,8 @@ def read_settings(config: Path) -> dict:
 
 
 def parse_settings(raw: bytes) -> dict:
+    from aag.contracts.capabilities import groups
+
     if len(raw) > 1_048_576:
         raise GovernanceError("invalid_local_config", "Local configuration exceeds 1 MiB")
     try:
@@ -226,6 +227,8 @@ def runtime_paths(runtime_dir: Path | None, config: Path, configured: str | None
         base = (selected if selected.is_absolute() else config.parent / selected).resolve()
         source = "local_config"
     else:
+        from platformdirs import user_cache_path, user_state_path
+
         state = user_state_path("agnostic-agent-governance", appauthor=False)
         cache = user_cache_path("agnostic-agent-governance", appauthor=False)
         return RuntimePaths(state, cache, cache / "tmp", state / "logs", "platform", config, config_selected)

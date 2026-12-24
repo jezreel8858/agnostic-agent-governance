@@ -49,13 +49,13 @@ from aag.domain.plans import check_page
 from aag.domain.risk import assess_risk
 from aag.domain.serialization import canonical_digest
 from aag.domain.work import RECOVERY_METHODS, require
-from aag.packs import load_default_policy, load_workflow, skill_guidance
+from aag.packs import load_default_policy, load_workflow, skill_guidance, window_guidance
 
 __all__ = ["Ecosystem", "GovernanceService", "HOST_TARGETS", "bind_legacy_state", "doctor",
            "initialize_project", "render_bundle", "workspace_root", "skill_library",
            "import_seeds", "import_skill", "curate_skill", "verify_skill_bundle",
            "operator_settings", "observation_sink", "manage_installation", "diagnostics", "inspect_task",
-           "review_tests", "inconclusive_review", "audit_skills", "skill_guidance", "onboard"]
+           "review_tests", "inconclusive_review", "audit_skills", "skill_guidance", "window_guidance", "onboard"]
 
 
 def _database(workspace: Path, paths: RuntimePaths) -> Path:
@@ -1030,3 +1030,104 @@ class Ecosystem:
                 external=selected, executable=executable, verify=verify, destination=destination, history=history,
                 tools=tool_names(True, self.registry.settings),
             )
+
+
+def repositories(root, start, size):
+    from aag.adapters.lab.fixtures import repositories as create
+
+    return create(root, start, size)
+
+
+def lab_inputs():
+    from aag.domain import lab
+    from aag.domain.lab_evidence import review_evidence
+    from aag.packs.lab import corpus
+
+    return lab, corpus(), review_evidence
+
+
+def lab_transport(*args):
+    from aag.adapters.lab.transport import connect
+
+    return connect(*args)
+
+
+def lab_git(directory, *args):
+    from aag.adapters.lab.fixtures import git
+
+    return git(directory, *args)
+
+
+def lab_provider(provider, root, *, private_profile=None):
+    if provider == "copilot":
+        from aag.adapters.lab.copilot import Copilot
+
+        return Copilot(root)
+    if provider == "codex":
+        from aag.adapters.lab.codex import Codex
+
+        return Codex(root, private_profile=private_profile)
+    if provider == "claude":
+        from aag.adapters.lab.claude import Claude
+
+        return Claude(root)
+    if provider == "simulator":
+        from aag.adapters.lab.simulator import Simulator
+
+        return Simulator(root)
+    raise ValueError("provider_required")
+
+
+def lab_channel():
+    from aag.adapters.lab import private
+
+    return private
+
+
+def lab_judge(args, cancelled):
+    if args.get("judge") == "shadow":
+        from aag.adapters.lab.judge import LocalJudge
+
+        return LocalJudge(args, cancelled)
+    return None
+
+
+def lab_calibrate(args):
+    from functools import partial
+
+    from aag.adapters.lab.storage import read_labels
+    from aag.adapters.lab.terminal import review
+    from aag.application.lab_calibration import calibrate
+    from aag.packs.lab_calibration import samples
+
+    batches = {
+        k: read_labels(args[k].absolute()) if args.get(k) else None
+        for k in ("reference", "second", "resolution", "candidate")
+    }
+    return calibrate(
+        samples(),
+        split=args["split"],
+        repeats=args["repeats"],
+        human=partial(review, timeout=args["review_timeout"]) if args.get("label") else None,
+        shadow=lab_judge(args, lambda: False),
+        **batches,
+    )
+
+
+def laboratory(runtime_dir):
+    from aag.adapters.lab import process, storage
+    from aag.adapters.lab.terminal import review
+    from aag.adapters.storage.paths import runtime_paths
+    from aag.application.lab import Laboratory
+    from aag.packs.lab import corpus, skill
+
+    paths = runtime_paths(runtime_dir, Path(), None, {}, config_selected=False)
+    return Laboratory(
+        storage.Store(paths.state),
+        corpus(),
+        process,
+        storage.read_report,
+        skill,
+        reviewer=review,
+        judge_factory=lab_judge,
+    )

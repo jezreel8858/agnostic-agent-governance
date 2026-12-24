@@ -1,5 +1,43 @@
 # Estado e evolução
 
+## 0.4.0 — Preparação para distribuição standard
+
+**Implementado.** O [épico #42](https://github.com/jezreel8858/agnostic-agent-governance/issues/42)
+incorporou as melhorias da #41 para seleção, observação e isolamento entre
+janelas. A rodada anterior de MAI Code 2 (#39 e #40) teve aprovação parcial.
+O [épico #43](https://github.com/jezreel8858/agnostic-agent-governance/issues/43)
+introduziu o [Lab](how-to/lab.md). A avaliação híbrida e os
+[contratos da Bridge](reference/lab-evidence.md#contratos-da-bridge) delimitam
+o que cada campanha pode demonstrar. O comando `aag lab insights` disponibiliza
+uma projeção local dos resultados das campanhas, preparada para futura
+integração com o [AAG Insights (#18)](https://github.com/jezreel8858/agnostic-agent-governance/issues/18).
+
+### Evidências da 0.4.0
+
+| Prova | Resultado e alcance |
+| --- | --- |
+| [#47 · Offline e simulador](https://github.com/jezreel8858/agnostic-agent-governance/issues/47) | Encerrada com PASS nos casos aplicáveis do ambiente avaliado. Incluiu detecção de falha, recuperação e simulador. O resultado não comprova sessões reais de modelo ou uso nativo. |
+| [#48 · Codex SDK](https://github.com/jezreel8858/agnostic-agent-governance/issues/48#issuecomment-7970563297) | Aberta, com aceite parcial. C01-R8 aprovada. C02/C03-R8 autorizadas somente para preparação offline. Campanhas comerciais suspensas. |
+| [#49 · Codex Desktop no Windows](https://github.com/jezreel8858/agnostic-agent-governance/issues/49#issuecomment-8018230279) | Encerrada com ressalvas. Uso assistido aceito no cenário da R8. Das 15 etapas, 14 foram concluídas. Na W04, houve anúncio de cinco skills e leitura direta de quatro. A seleção automática permanece sem comprovação integral. |
+
+No piloto nativo houve persistência do plano, recuperação do trabalho,
+recusa de execução sem aprovação humana e execução governada após aprovação.
+Observou-se retomada sem repetição de efeitos. Em concorrência, houve recusa
+de uma reserva conflitante e, depois, liberação administrativa pelo titular.
+Permanecem as ressalvas de procedimento, do launcher no Windows e da
+atualização do catálogo MCP registradas no parecer.
+
+**Ainda por validar.** O aceite da R8 (`a1eb595`) limita-se à revisão e ao
+ambiente observados. Outros clientes, modelos, sistemas operacionais e ambientes
+corporativos exigem evidências próprias. Não há medição comparável da redução
+de intervenções humanas.
+
+A [revalidação por impacto](explanation/homologation-strategy.md) preserva os
+relatórios originais. A orientação de `homologate-aag` mudou após a R8 e o
+README integra os metadados do wheel. Confira novamente o pacote, os recursos
+e a instalação de cada novo artefato. A [publicação oficial](how-to/releases.md)
+depende de revisão e autorização próprias.
+
 ## Versão 0.3.0 — Preparação e uso na IDE
 
 A versão 0.3.0 reúne a inicialização guiada, os contratos e diagnósticos
@@ -105,7 +143,7 @@ mudanças de comportamento em fixtures. Permanecem pendentes os
 | Persistência | SQLite por workspace, revisão, lock entre processos e recuperação explícita. | Coordenação cooperativa local; efeitos externos podem ficar incertos. |
 | Paths | Defaults da plataforma e override explícito de runtime. | Permissões do ambiente continuam necessárias. |
 | Pack | Engenharia de software 1.7.0 na base 0.2.0. A evolução 1.8.0 inclui inicialização, planejamento, implementação, revisão e `bounded-change`. | Descoberta e adesão dependem do host e do modelo. |
-| AAG-DX | [Diagnóstico, instalação e self-test](how-to/operational-readiness.md), comparação de bundles e métricas locais opcionais. | A experiência em máquinas e IDEs reais ainda precisa de piloto. |
+| AAG-DX | [Diagnóstico, instalação e self-test](how-to/operational-readiness.md), comparação de bundles e métricas locais opcionais. | A experiência corporativa ainda requer piloto no ambiente escolhido. |
 | AAG-Evolution | [Retomada](how-to/session-continuity.md), [documentos revisados](how-to/reviewed-documents.md), [integridade dos testes](how-to/test-integrity.md) e verificação de evidências. | Resultados consultivos e cobertura declarada não provam julgamento semântico. |
 | AAG-Distribution | [Wheel e kits offline](how-to/installation.md), proveniência declarada, publicação protegida e lifecycle local. | A publicação de cada versão e a disponibilidade no espelho corporativo exigem verificações próprias. |
 | AAG-Parallel | [Demandas e worktrees](how-to/parallel-work.md), descoberta opcional por janela e retomada por referência. | Coordenação local cooperante. Faltam pilotos de Copilot em IntelliJ IDEA e VS Code e prova do destino das edições nativas. |
@@ -162,11 +200,11 @@ A [ADR 0006](architecture/decisions/0006-bounded-change-tasks.md) registra suas
 decisões. As evidências desta revisão devem ser consultadas no CI do
 commit correspondente.
 
-Os ensaios reais Codex e Copilot JetBrains permanecem pendentes e têm um
-[roteiro próprio](how-to/bounded-change-host-pilot.md). Preparação de bundle,
-fixture e teste de transporte não satisfazem esse aceite nativo. Registre
-o resultado por combinação e cenário; não marque a homologação como feita
-apenas porque o fluxo local terminou.
+O [piloto do Codex Desktop](#evidências-da-040) registrou a execução
+governada na R8. Os ensaios com Codex CLI e Copilot JetBrains continuam
+pendentes e têm um [roteiro próprio](how-to/bounded-change-host-pilot.md).
+Registre o resultado por combinação e cenário. Preparação de bundle,
+fixture e teste de transporte não satisfazem esse aceite nativo.
 
 ## Estado da issue #4
 
@@ -211,6 +249,10 @@ transmitido, operações de leitura e escrita, retrabalho e manutenção.
 Carregue apenas o contexto e as skills pertinentes e reutilize resultados
 ainda válidos. Alegações de economia, desempenho ou qualidade exigem medições
 compatíveis com o cenário.
+
+Durante a homologação, use a [estratégia de revalidação por impacto](explanation/homologation-strategy.md)
+para decidir se uma correção precisa anteceder a próxima operação. Uma melhoria
+no laboratório pode aguardar enquanto o piloto independente avança.
 
 ## Colaboração leve
 

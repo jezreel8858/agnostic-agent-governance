@@ -106,7 +106,7 @@ def test_launch_options_preserve_precedence_without_freezing_platform_defaults(
     monkeypatch.delenv("AAG_RUNTIME_DIR")
     assert args("toml") == [*prefix, "--config", str(config.resolve()), "mcp"]
     monkeypatch.delenv("AAG_CONFIG_FILE")
-    monkeypatch.setattr("aag.adapters.storage.paths.user_config_path", lambda *a, **kw: tmp_path / "empty")
+    monkeypatch.setattr("platformdirs.user_config_path", lambda *a, **kw: tmp_path / "empty")
     assert args("defaults") == [*prefix, "mcp"]
     monkeypatch.setenv("AAG_RUNTIME_DIR", str(runtime))
     assert args("runtime-only") == [*prefix, "--runtime-dir", str(runtime.resolve()), "mcp"]

@@ -1,6 +1,7 @@
 """Deterministic distribution checks. No external accounts, tags, uploads or network."""
 import io
 import json
+import platform
 import re
 import tomllib
 import zipfile
@@ -13,7 +14,7 @@ import yaml
 from aag.contracts import distribution
 from aag.interfaces.cli import main
 from aag.packs import load_manifest, read_pack_file
-from scripts import build_skills, publish, release
+from scripts import build_skills, lab_candidate, publish, release
 
 ROOT = Path(__file__).resolve().parents[2]
 PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"]
@@ -277,6 +278,72 @@ def test_release_permissions_and_graph():
     for step in steps:
         if step["shell"] == "python":
             compile(step["run"], str(action), "exec")
+
+
+def test_lab_candidate_only_after_windows_313_proofs():
+    ci = yaml.load((ROOT / ".github/workflows/ci.yml").read_text("utf-8"), Loader=yaml.BaseLoader)
+    assert ci["permissions"] == {"contents": "read"}
+    jobs = ci["jobs"]
+    quality = jobs["windows-quality"]
+    assert "permissions" not in quality and "environment" not in quality
+    steps = quality["steps"]
+    assert quality["needs"] == "windows-build"
+    assert sum("python -m build" in s.get("run", "") for s in jobs["windows-build"]["steps"]) == 1
+    assert all(s["if"] == "runner.os != 'Windows'" for s in steps
+               if "python -m build" in s.get("run", ""))
+    assert any(s.get("run") == "python -m scripts.ci install" for s in steps)
+    final = jobs["candidate"]
+    assert set(final["needs"]) == set(jobs) - {"candidate"}
+    assert final["runs-on"] == "windows-latest"
+    assert final["steps"][1]["with"]["python-version"] == "3.13"
+    assert not any("python -m build" in s.get("run", "") for s in final["steps"])
+    gate, prepare, upload = final["steps"][-3:]
+    assert gate["run"] == "python -m scripts.ci gate"
+    assert all("if" not in step for step in final["steps"])
+    assert prepare["run"] == "python -m scripts.lab_candidate"
+    assert prepare["env"]["TESTED_WHEEL_SHA256"] == "${{ needs.windows-build.outputs.sha313 }}"
+    assert ci["env"]["PR_HEAD_SHA"] == "${{ github.event.pull_request.head.sha }}"
+    assert re.fullmatch("actions/upload-artifact@[0-9a-f]{40}", upload["uses"])
+    assert upload["with"]["if-no-files-found"] == "error"
+    assert upload["with"]["name"] == (
+        "aag-${{ steps.lab.outputs.version }}-lab-candidate-${{ github.run_id }}-${{ github.run_attempt }}"
+    )
+    assert upload["with"]["path"].splitlines() == [
+        "dist/${{ steps.lab.outputs.wheel }}", "dist/SHA256SUMS", "dist/candidate.json"
+    ]
+
+
+@pytest.mark.parametrize("event", ["pull_request", "push"])
+def test_lab_candidate_binds_unchanged_wheel_to_run(tmp_path, event):
+    wheel = tmp_path / release.wheel_name(PROJECT)
+    extras = sorted(PROJECT["optional-dependencies"])
+    metadata = f"Name: {PROJECT['name']}\nVersion: {PROJECT['version']}\n"
+    with zipfile.ZipFile(wheel, "w") as archive:
+        archive.writestr("test.dist-info/METADATA", metadata + "".join(
+            f"Provides-Extra: {name}\n" for name in extras
+        ))
+    sha = release.digest(wheel)
+    env = dict(ENV, GITHUB_EVENT_NAME=event, PR_HEAD_SHA="b" * 40, GITHUB_RUN_ATTEMPT="2",
+               TESTED_WHEEL_SHA256=sha)
+    lab_candidate.prepare(tmp_path, PROJECT, env)
+    assert release.digest(wheel) == sha
+    assert (tmp_path / "SHA256SUMS").read_bytes() == f"{sha}  {wheel.name}\n".encode()
+    assert json.loads((tmp_path / "candidate.json").read_bytes()) == {
+        "name": PROJECT["name"], "version": PROJECT["version"],
+        "kind": "development", "purpose": "qualification",
+        "wheel": wheel.name, "sha256": sha, "tested_sha": SHA,
+        "pr_head_sha": "b" * 40 if event == "pull_request" else None,
+        "run_id": "123", "run_attempt": "2", "os": platform.platform(),
+        "python": platform.python_version(), "extras": extras,
+    }
+    with pytest.raises(ValueError, match="metadata"):
+        lab_candidate.prepare(tmp_path, {**PROJECT, "optional-dependencies": {}}, env)
+    with zipfile.ZipFile(wheel, "a") as archive:
+        archive.writestr("aag/contracts/build.json", json.dumps(INFO))
+    with pytest.raises(ValueError, match="changed"):
+        lab_candidate.prepare(tmp_path, PROJECT, env)
+    with pytest.raises(ValueError, match="development"):
+        lab_candidate.prepare(tmp_path, PROJECT, dict(env, TESTED_WHEEL_SHA256=release.digest(wheel)))
 
 
 def test_distribution_profiles_fail_closed(monkeypatch):

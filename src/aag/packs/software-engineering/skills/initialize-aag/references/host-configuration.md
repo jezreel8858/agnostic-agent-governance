@@ -25,6 +25,13 @@ cannot establish which surface is active. Keep IDE discovery separate
 from Copilot stdio.
 
 * For JetBrains pass the editor-confirmed `--mcp-file` with `servers`.
+  Check the client's Global destination privately. The legacy Windows
+  default under LOCALAPPDATA can differ from `~/.copilot/copilot-instructions.md`.
+  Show the difference, offer both locations, custom or Cancel, and carry the
+  confirmed absolute `--instructions-file` through inspect, plan, apply and
+  verify. Never copy between files. Shared settings and enabled tools do
+  not identify the IDE window. Match profile, server, logical window and
+  eligible aliases. Stop on conflicting entries. Preserve other servers.
 * For VS Code use `--host copilot-vscode`. Confirm **Copilot Global** with
   `--mcp-surface copilot-global` before using its personal default or an
   approved override. Expect `mcpServers` with type `stdio`.

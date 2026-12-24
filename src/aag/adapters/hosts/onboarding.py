@@ -26,6 +26,9 @@ class HostProjection:
     conflicts: list[str] = field(default_factory=list)
     diagnostics: list[str] = field(default_factory=list)
     assisted: dict[str, str] = field(default_factory=dict)
+    instruction_check: dict[str, str] = field(default_factory=dict)
+    instructions_home: Path | None = None
+    personal_status: dict[str, str] = field(default_factory=dict)
     skills: dict[str, str] = field(default_factory=dict)
     preserved: list[Path] = field(default_factory=list)
     mcp_check: dict = field(default_factory=dict)
@@ -162,6 +165,10 @@ def personal_skills(hosts: list[str], home: Path, read, owned, previous=()) -> H
         if not root.is_relative_to(home) or root == home:
             raise GovernanceError("unsafe_host_path", "Use onboarding for a custom directory outside the profile")
         _skills(result, "user", root, roots, read, owned, {}, previous)
+    for host in hosts:
+        root = _directories(host, home)[0]
+        count = sum(directory.parent == root for directory in result.preserved)
+        result.personal_status[host] = "conflict" if count else "prepared"
     return result
 
 
@@ -171,6 +178,9 @@ def project_host(
     read: Callable[[Path], bytes | None], *, owned: Callable[[Path], bool] = lambda _: False,
     profile: str = "default", external: dict | None = None, tools: list[str] | None = None,
     mcp_surface: str | None = None,
+    saved_instructions: Callable[[Path], Path | None] | None = None,
+    owned_instructions: Callable[[Path], bool] | None = None,
+    tracks_instructions: Callable[[Path], bool] = lambda _: False,
 ) -> HostProjection:
     """Project the selected surface. Only operator-verified external selections may enter."""
     result = HostProjection()
@@ -178,6 +188,10 @@ def project_host(
             or not re.fullmatch(r"[a-z][a-z0-9_-]{0,47}", profile)):
         raise GovernanceError("invalid_host_profile", "Select a supported host, scope and profile.")
     personal, instructions, config = _directories(host, home)
+    if host == "copilot-jetbrains" and scope == "user":
+        result.instructions_home = home
+        if instructions_file is None and saved_instructions:
+            instructions_file = saved_instructions(home)
     if host == "copilot-vscode" and mcp_surface != "copilot-global":
         # Only Copilot Global has a deterministic default in the Copilot home.
         config = None
@@ -187,7 +201,8 @@ def project_host(
             "codex": "AGENTS.md", "claude": "CLAUDE.md",
         }.get(host, ".github/copilot-instructions.md")
     root = skills_dir or (personal if scope == "user" else project)
-    instructions = instructions_file or instructions
+    default_instructions = instructions
+    instructions = instructions_file or default_instructions
     config = mcp_file or config
     for path in (home, workspace, root, instructions, config):
         if path is not None and (not path.is_absolute() or ".." in path.parts or ".git" in path.parts):
@@ -215,7 +230,33 @@ def project_host(
     if root not in {personal, project}:
         result.diagnostics.append("skill_location_confirmation_required")
     _skills(result, scope, root, alternatives, read, owned, external or {})
-    project_instructions(result, host, scope, profile, workspace, instructions, read, owned)
+    check = result.instruction_check
+    check.update(instructions_scope=scope, instructions_state="unverified")
+    if result.instructions_home:
+        global_file = home / ".copilot/copilot-instructions.md"
+        check["instructions_global"] = str(global_file)
+        if default_instructions:
+            check["instructions_default"] = str(default_instructions)
+        if instructions_file is not None:
+            if instructions != default_instructions:
+                result.diagnostics.append("instructions_destination_differs")
+        elif default_instructions != global_file:
+            # Presence is evidence of ambiguity only. Never copy from this file
+            # or silently choose it over the historical personal destination.
+            try:
+                private_path(global_file)
+                alternative = read(global_file) is not None
+            except (OSError, GovernanceError):
+                alternative = True
+            if alternative:
+                result.conflicts.append("instructions_destination_required")
+                instructions = None
+    check["instructions_kind"] = ("custom" if instructions_file and instructions != default_instructions
+                                  else "project" if scope == "project" else "personal")
+    if instructions is not None:
+        check["instructions_file"] = str(instructions)
+    project_instructions(result, host, scope, profile, workspace, instructions, read,
+                         owned_instructions or owned, tracks_instructions)
     project_mcp(result, host, profile, workspace, config, command, args,
                 tools if tools is not None else tool_names(), read, owned, surface=mcp_surface)
     result.conflicts = sorted(set(result.conflicts))

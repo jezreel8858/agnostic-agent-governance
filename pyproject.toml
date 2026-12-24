@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agnostic-agent-governance"
-version = "0.3.0"
+version = "0.4.0"
 description = "Deterministic, provider-independent governance for software engineering agents"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -21,6 +21,10 @@ classifiers = [
 
 [project.optional-dependencies]
 mcp = ["mcp>=1.29,<2"]
+lab = ["mcp>=1.29,<2"]
+lab-copilot = ["mcp>=1.29,<2", "github-copilot-sdk==1.0.35"]
+lab-codex = ["mcp>=1.29,<2", "openai-codex==0.179.0"]
+lab-claude = ["mcp>=1.29,<2", "claude-agent-sdk==0.2.200"]
 dev = ["pytest>=8.3,<10", "ruff>=0.9,<1", "build>=1.2,<2"]
 
 [project.scripts]

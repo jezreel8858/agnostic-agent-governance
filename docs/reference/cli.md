@@ -1,6 +1,28 @@
 # Referência da CLI
 
-## Onboarding no AAG 0.3.0
+## aag lab
+
+Use o [guia](../how-to/lab.md) para instalação, limites, exemplos em CMD e Git Bash
+e pilotos. `--runtime-dir` vem antes de `lab`. A campanha mais recente é o padrão
+dos comandos de consulta e controle. Selecione outra com `--id`.
+
+| Comando após `aag lab` | Efeito |
+| --- | --- |
+| `doctor` | Consulta local sem inferência. `--provider` pede diagnóstico explícito do SDK. |
+| `prepare`, `run` | `--suite offline` por padrão, ou `sdk`, `ide` e `full`. `--seed` fixa a variante. `--inject MAI-11` exercita o controle negativo. |
+| `run --suite sdk` | Selecione `--provider copilot`, `codex`, `claude` ou `simulator`, com `--model` ou `--select-models`. `--case` limita a um caso e suas dependências. |
+| `run --suite ide`, `pilot` | `--host intellij` ou `--host vscode`. `pilot --collect` exige versões da IDE e extensão. |
+| `cancel`, `resume`, `retry --failed` | Solicita parada, continua grupos pendentes ou repete falhas e lacunas. Reapresente a autorização de gastos. |
+| `result`, `diagnose`, `insights` | Relatório completo, diagnóstico consultivo ou projeção de leitura local. |
+| `compare --baseline first --variable repeat` | Compara a primeira tentativa com a atual. Aceita ID ou versão e `--baseline-file`. |
+| `skill`, `clean` | Emite a skill ou remove recursos comprovados. `--purge` retira também o relatório. |
+
+O formato padrão é JSON. Use `--format human` para o resumo. Em execução, 0 indica
+cobertura aplicável sem falha, 1 indica falha, 2 erro de entrada ou ambiente,
+3 lacuna, bloqueio ou comparação incompatível e 130 interrupção ou cancelamento.
+Os comandos de administração podem retornar 0 sem executar uma campanha.
+
+## Onboarding no AAG 0.4.0
 
 `aag [--workspace ABS | --ecosystem ID] [--config ABS] [--runtime-dir ABS] onboard AÇÃO --host HOST [opções]`
 
@@ -20,6 +42,26 @@ a instalação AAG e `--user-home` para a base pessoal do cliente.
 `--executable`, `--skills-dir`, `--instructions-file` e `--mcp-file` recebem
 caminhos absolutos. Em ecossistema informe `--anchor ABS`. Sem ecossistema
 ou workspace explícito usa-se a âncora informada ou o diretório atual.
+
+Em `inspect` e `plan`, `environment.executable_digest` identifica por SHA-256
+os bytes do executável aceito. Para um link público comprovado do pipx no
+Windows, o comando e o digest correspondem ao destino físico. Com
+`python -I -B -m aag`, o comando é o próprio interpretador e os quatro
+argumentos permanecem na proposta MCP. Versão ou hash iguais em outra
+instalação não autorizam a troca. Um executável ausente ou recusado fica
+sem digest e sem proposta, bloqueia a aplicação e impede o probe.
+
+No Windows, `environment.architecture` identifica a arquitetura nativa do
+sistema, mesmo com Python emulado ou sem as variáveis `PROCESSOR_*`.
+Esse campo faz parte do `plan_digest`. Se a arquitetura ou outra entrada
+material mudar, `apply` recusa a prévia com `onboarding_changed`. Gere e
+revise outro plano antes de autorizar a aplicação.
+
+Com `architecture_unavailable`, o onboarding interrompe a inspeção, o
+planejamento, a aplicação e a verificação antes de iniciar um probe.
+Use `aag distribution` para conferir a instalação e verifique com o
+administrador o acesso às APIs nativas do Windows e a compatibilidade do
+sistema. Depois repita `onboard inspect` e `onboard plan`.
 
 Confira a sintaxe com `aag onboard inspect --help`. As opções globais
 precedem `onboard`. Passe `--home` **depois da ação**. Em JetBrains,

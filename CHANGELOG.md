@@ -3,6 +3,81 @@
 O histórico registra alterações observáveis e limites relevantes. Uma seção
 de versão não implica publicação automática em um registry.
 
+## 0.4.0 — Seleção de projetos e AAG Lab
+
+### Trabalhar na janela certa
+
+- **Seleção e retomada (#44, épico #42).** O inventário distingue os projetos
+  autorizados, a fonte da observação e a disponibilidade dos dados. Mesmo uma
+  leitura nova não comprova o foco da IDE. A confirmação do projeto e a
+  [retomada entre janelas](docs/how-to/workspace-discovery.md) respeitam o
+  escopo da conexão, inclusive quando as janelas compartilham um filtro MCP.
+- O onboarding informa a preparação das skills por cliente. No JetBrains,
+  aceita e verifica o destino Global confirmado. O [roteiro de leitura](docs/how-to/intellij-read-pilot.md)
+  permite conferir a cobertura local antes do piloto no cliente.
+
+### Ensaiar e recuperar uma campanha
+
+- **[AAG Lab](docs/how-to/lab.md) opcional (#45 e #46, épico #43).** Use
+  projetos descartáveis para verificar o produto offline, simular chamadas
+  MCP ou preparar pilotos nativos. O relatório separa cobertura, tentativas,
+  falhas e lacunas. Após perda do processo, o Lab preserva a posição observada
+  e o consumo conhecido. O expurgo confere a raiz antes de remover arquivos.
+  Veja as [provas P3-01 e P3-02](docs/reference/lab-evidence.md#estabilização-da-candidata-040).
+- **Sessões por SDK (#50–#52).** Copilot, Codex e Claude usam extras
+  independentes e controles de consumo. No Codex 0.179.0 com API, o Lab
+  verifica o perfil descartável, o armazenamento em memória e o isolamento
+  das skills pessoais. O SDK ainda pode lê-las na descoberta. A recusa de
+  isolamento encerra a campanha. Um bloqueio terminal sem `FAIL` retorna 3.
+- O Lab correlaciona thread, turno e chamadas com seus resultados, preserva
+  eventos MCP e respostas concluídas durante a parada e distingue falhas de
+  encerramento do veredito. Sem base confiável, o consumo fica desconhecido.
+- **[Contratos da Bridge](docs/reference/lab-evidence.md#contratos-da-bridge)
+  (#58 e #59).** Antes de abrir a sessão SDK, o Lab recusa contratos
+  incompatíveis. Para os casos previstos, `workspace_inventory` expõe só
+  `observe`, `pending` exige o contexto retornado pelo inventário sem `limit`
+  e `work_context` oferece apenas `list`. O MCP público mantém seus contratos.
+  O diagnóstico diferencia uma recusa local de uma resposta do servidor.
+
+### Conferir a qualidade das respostas
+
+- **Avaliação híbrida (#55 e #57, épico #56).** O Lab isola a resposta final
+  do Codex e confronta afirmações, ressalvas e contradições com fatos do MCP.
+  A avaliação v2 distingue uso de cache e ausência de prova. Seis dimensões
+  separam o resultado das operações realizadas, inclusive repetições e
+  substituições. O histórico rejeita aprovações incompatíveis com a evidência.
+- A [revisão factual privada](docs/how-to/lab.md#revisão-factual-privada)
+  permite conferir respostas antes do descarte. O juiz local opcional serve
+  para comparação. Ambos vêm desativados. A [calibração offline](docs/reference/lab-calibration.md)
+  separa referências sintéticas e humanas, usa a reserva v2 e preserva recibos
+  parciais em caso de interrupção (saída 130).
+
+### Instalação e compatibilidade
+
+- **Instalação offline.** Os kits Windows e o bootstrap com wheel e
+  wheelhouse voltam a funcionar em um Python com venv e pip, sem exigir
+  a instalação prévia das bibliotecas do AAG.
+- **Launcher Windows ([#60, F01](https://github.com/jezreel8858/agnostic-agent-governance/issues/60)).**
+  `distribution`, `doctor` e o onboarding reconhecem a entrada da instalação
+  mesmo quando o script de console remove `.exe`. O plano omite a proposta
+  MCP se o executável selecionado estiver ausente ou tiver identidade divergente.
+  A prévia usa a arquitetura nativa do Windows mesmo sem as variáveis
+  `PROCESSOR_*`. Se não conseguir identificá-la, o onboarding retorna
+  `architecture_unavailable` antes de aplicar mudanças ou iniciar o probe.
+
+- Use Python 3.12 ou 3.13. O pack `software-engineering` mantém a versão
+  1.8.0. Preserve o perfil e os dados ao [atualizar ou reverter](docs/how-to/installation.md).
+  Relatórios v1 coerentes continuam legíveis. A comparação com a 0.3.0 exige
+  importar uma referência compatível.
+- O CI (#46 e #54) confere a cobertura da matriz e identifica o
+  [wheel de desenvolvimento](docs/how-to/lab-windows.md) pelo hash e pela
+  revisão testada. A [distribuição `standard`](docs/how-to/releases.md) exclui o EXE.
+- A [estratégia de homologação](docs/explanation/homologation-strategy.md)
+  orienta a revalidação por impacto. O [estado das provas](docs/roadmap.md)
+  distingue o resultado offline e do simulador, o aceite parcial do SDK e
+  o uso assistido no Codex Desktop com ressalvas. Campanhas comerciais
+  permanecem suspensas. A publicação depende de autorização separada.
+
 ## 0.3.0 — Inicialização guiada, trabalho governado e módulos opcionais
 
 ### Mudanças para quem usa a IDE

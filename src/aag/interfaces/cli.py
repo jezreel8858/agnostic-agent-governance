@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -63,6 +65,10 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--runtime-dir", type=Path)
     parser.add_argument("--config", type=Path)
     commands = parser.add_subparsers(dest="command", required=True)
+    if os.environ.get("AAG_LAB") != "off" and importlib.util.find_spec("aag.interfaces.lab"):
+        from aag.interfaces.lab import add_commands
+
+        add_commands(commands)
     parallel.add_commands(parser, commands, _output)
     installation.add_commands(commands)
     onboarding.add_commands(commands, HOST_TARGETS)
@@ -461,12 +467,20 @@ def _project_command(args: argparse.Namespace, service: GovernanceService) -> di
     return getattr(service, args.command)(args.run_id)
 
 
+def parse_command(argv):
+    return _parser().parse_args(argv)
+
+
 def main(argv: list[str] | None = None) -> int:
     # Machine-readable output uses UTF-8 even when Windows' console locale differs.
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
-    args = _parser().parse_args(argv)
+    args = parse_command(argv)
+    if args.command == "lab":
+        from aag.interfaces.lab import run_lab
+
+        return run_lab(args)
     mode = getattr(args, "format", "json")
     action = next((getattr(args, field) for field in ("action", "task_command", "consultation_action",
                                                        "skill_action", "plan_action", "host_action") if hasattr(args, field)), "")

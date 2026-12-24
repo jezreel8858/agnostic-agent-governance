@@ -24,3 +24,5 @@ Mudanças futuras devem atualizar o status ou indicar o registro que as substitu
 | [0016](0016-windows-installer.md) | Instalador Windows por usuário com Python privado, manutenção local e assinatura. |
 | [0017](0017-workspace-observation.md) | Observação sob demanda e reconciliação de projetos e módulos por janela. |
 | [0018](0018-modular-capabilities.md) | Bibliotecas declarativas, delegação e procedência do parecer. |
+| [0019](0019-lab.md) | Campanhas descartáveis, evidências e orçamento do Lab. |
+| [0020](0020-hybrid-evaluation.md) | Dimensões, revisão privada transitória e calibração independente do Lab. |

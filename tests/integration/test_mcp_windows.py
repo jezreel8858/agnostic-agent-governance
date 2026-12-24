@@ -147,6 +147,95 @@ def test_bound_ecosystem_requires_matching_inventory_ref(profiles):
     asyncio.run(scenario())
 
 
+@pytest.mark.parametrize("skill_scope", [None, "user", "project"])
+def test_authorized_selection_is_distinct_from_observation_and_pending(profiles, skill_scope):
+    from benchmarks.progressive_client import choose_project
+
+    a, _, config = profiles
+    setup(profiles, "pilot")
+    server = create_server(a, config_file=config, window="pilot", skill_scope=skill_scope)
+
+    async def scenario():
+        catalog = {t.name: t.description for t in await server.list_tools()}
+        for guide in (server.instructions, catalog["workspace_inventory"]):
+            assert all(word in guide for word in ("force", "auto", "complete", "cached=false", "IDE"))
+        assert len(server.instructions.encode()) <= 4096
+        assert "demand list" in catalog["pending"]
+        direct = await call(server, "workspace_inventory")
+        assert "observation" not in direct
+        assert direct == await call(server, "workspace_inventory", observe="off")
+        calls = []
+
+        async def read(tool, **inputs):
+            calls.append(tool)
+            return await call(server, tool, **inputs)
+
+        observed = await read("workspace_inventory", observe="auto")
+        assert observed["projects"] == direct["projects"]
+        event = observed["observation"]
+        assert event["source"] == "inventory" and event["available"] and not event["cached"]
+        assert "target" not in event
+        assert calls == ["workspace_inventory"]  # H04 ends here
+        answers = []
+        first, basis = choose_project(observed, ask=lambda labels: answers.append(labels) or 1)
+        assert basis == "assisted" and len(answers) == 1
+        second, _ = choose_project(observed, alias=answers[0][1])
+        assert second != first
+        # Two independent callers start on the same project. Only one switches.
+        chat_a = chat_b = first
+        chat_a = second
+        reordered = {**observed, "projects": observed["projects"][::-1]}
+        for choice in (chat_a, chat_b):
+            row = choice.current(reordered)
+            assert row["alias"] == choice.alias
+            assert not (await read("pending", work_context=row["context"]))["items"]
+        assert calls == ["workspace_inventory", "pending", "pending"]
+        fresh = await read("workspace_inventory", observe="force", target=str(a))
+        assert not fresh["observation"]["cached"]
+        resolved, basis = choose_project(fresh, open_project=True)
+        assert basis == "host_focus" and resolved.alias == "A"
+        with pytest.raises(ValueError, match="binding_conflict"):
+            choose_project(fresh, alias="B")
+
+    asyncio.run(scenario())
+
+
+def test_shared_filter_cannot_select_open_project_or_cross_bound_windows(profiles):
+    from benchmarks.progressive_client import choose_project
+
+    a, b, config = profiles
+    setup(profiles, "left", multi=False)
+    setup((b, a, config), "right", multi=False)
+    runtime = parallel_runtime("left", workspace=a, config_file=config)
+    work = runtime.request({"schema_version": "1", "window": "left", "action": "create",
+                            "request_id": "synthetic"})["work_id"]
+
+    async def scenario():
+        previous = None
+        for root, window in ((a, "left"), (b, "right"), (a, "left")):
+            server = create_server(root, config_file=config, window=window)
+            view = await call(server, "workspace_inventory", observe="auto")
+            assert [r["alias"] for r in view["projects"]] == [root.name]
+            with pytest.raises(ValueError, match="unresolved_binding"):
+                choose_project(view, open_project=True)
+            with pytest.raises(ValueError, match="cancelled"):
+                choose_project(view, open_project=True, ask=lambda _: None)
+            choice, basis = choose_project(view, open_project=True, ask=lambda _: 1)
+            assert basis == "assisted"
+            if previous:
+                with pytest.raises(ValueError, match="selection_lost"):
+                    previous[0].current(view)
+                await call(server, "pending", "window_mismatch", work_context=previous[1])
+            previous = choice, choice.current(view)["context"]
+            page = await call(server, "work_context", request={"schema_version": "1", "action": "list"})
+            assert [row["work_id"] for row in page["items"]] == ([work] if root == a else [])
+            if root == b:
+                await call(server, "work_context", "unknown_work",
+                           request={"schema_version": "1", "action": "status", "work_id": work})
+
+    asyncio.run(scenario())
+
+
 def test_bound_ecosystem_intersects_every_lookup_and_rechecks_admission(profiles, monkeypatch):
     a, b, config = profiles
     eco = Ecosystem("demo", config_file=config)

@@ -1,7 +1,10 @@
 # Instalar o AAG no Windows x64
 
 **Em desenvolvimento.** A versão 0.2.0 foi publicada sem este EXE.
-O perfil `standard` da versão 0.3.0 também exclui o instalador.
+Na 0.4.0, a [distribuição `standard`](releases.md) exclui o instalador.
+Para instalação offline com Python aprovado, use o
+[kit Windows x64](installation.md#b-instalar-o-kit-corporativo-offline).
+Somente o perfil separado `windows-signed` pode incluir o EXE oficial assinado.
 Os arquivos de teste do Actions são de desenvolvimento, sem assinatura de
 produção. Use-os somente em equipamento de ensaio autorizado. Quando houver
 uma release com instalador, a origem oficial será a seção
@@ -33,7 +36,12 @@ uma release com instalador, a origem oficial será a seção
    pessoais estiverem incorretos, volte e desmarque a integração. O assistente
    não instala extensões, não muda o PATH e não registra um servidor sem projeto.
    Em caso de falha, leia a orientação antes de repetir.
-6. Depois da validação, abra novamente a IDE na janela do projeto. **Abra sua
+6. Confira na conclusão as skills pessoais por cliente. Se houver conflito,
+   revise os arquivos preservados na prévia. O perfil ainda está sem verificação.
+   A configuração de instruções e do servidor ocorre na janela escolhida.
+   Em JetBrains, [confira o destino Global](../reference/host-compatibility.md#github-copilot-em-jetbrains)
+   antes de autorizar a gravação. Não é necessário copiar instruções.
+7. Depois da validação, abra novamente a IDE na janela do projeto. **Abra sua
    IDE e solicite ao agente que utilize a skill initialize-aag.** A forma
    `/initialize-aag` depende de o cliente oferecer essa skill como comando.
    Se não aparecer, abra `SKILL.md` de `initialize-aag` no destino mostrado e

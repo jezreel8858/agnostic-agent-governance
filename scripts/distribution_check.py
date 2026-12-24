@@ -8,8 +8,8 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 import threading
+import tomllib
 from contextlib import contextmanager
 from email.parser import BytesParser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -17,7 +17,8 @@ from pathlib import Path
 from urllib.parse import quote
 from zipfile import ZipFile
 
-from install import snapshot, temporary_work
+from bootstrap_check import clean_python, proof_directory
+from install import snapshot
 from install_check import SHELLS, _release, exercise_projects, shell_command
 
 NAME = "agnostic-agent-governance"
@@ -128,6 +129,67 @@ def runner(work, env):
     return run
 
 
+def _check_repeated_plan(first, second):
+    assert first["environment"]["architecture"] in {"AMD64", "ARM64", "x86"}
+    assert second["environment"] == first["environment"]
+    assert second["inputs_digest"] == first["inputs_digest"]
+    assert second["plan_digest"] == first["plan_digest"]
+
+
+def verify_launcher(run, entry, home, manager, mcp, installed):
+    """Derive both expected paths from the isolated install, before trusting CLI output."""
+    root = home.parent
+    prefix = {
+        "pip": root / "venv",
+        "pipx": root / "pipx/venvs" / NAME,
+        "uv": root / "uv" / NAME,
+        "managed": home / "entry",
+    }[manager]
+    physical = prefix / "Scripts/aag.exe"
+    python = physical.with_name("python.exe")
+    expected = physical if manager == "pipx" and entry.is_symlink() else entry
+    assert physical.is_file() and _digest(entry) == _digest(physical)
+    if manager in {"pip", "managed"}:
+        assert entry == physical
+    if entry.is_symlink():
+        assert manager == "pipx" and entry.resolve(strict=True) == physical
+    assert Path(installed["prefix"]) == prefix and Path(installed["interpreter"]) == python
+    assert Path(installed["executable"]) == expected
+    project, user = root / "projeto café", root / "test user"
+    project.mkdir(exist_ok=True)
+    user.mkdir(exist_ok=True)
+    flags = "--host", "codex", "--home", home, "--user-home", user
+    args = ["--workspace", str(project), "--config", str(home / "config/config.toml"),
+            "--runtime-dir", str(home / "runtime"), "mcp", "--window", "default",
+            "--skill-scope", "user"]
+    for launcher in dict.fromkeys((entry, physical)):
+        command = expected if launcher == entry else physical
+        cli = launcher, "--workspace", project, "onboard"
+        repeat = manager == "pipx" and mcp and launcher == entry
+        for action in ("inspect", "plan"):
+            for selection in ((), ("--executable", launcher)):
+                invocation = *cli, action, *flags, *selection
+                result = run(*invocation)
+                env = result["environment"]
+                assert not result["conflicts"] and env["available"] and env["mcp"] == mcp
+                assert Path(env["executable"]) == command and Path(env["interpreter"]) == python
+                assert env["executable_digest"] == _digest(command)
+                server = tomllib.loads(result["mcp_proposal"])["mcp_servers"]["aag"]
+                assert Path(server["command"]) == command and server["args"] == args
+                if repeat and action == "plan" and selection:
+                    _check_repeated_plan(result, run(*invocation))
+    # The consumer and runner may use byte-identical Python binaries.
+    refused = run(entry, "--workspace", project, "onboard", "plan", *flags,
+                  "--executable", sys.executable, code=1)
+    assert "executable_mismatch" in refused["conflicts"]
+    assert refused["environment"]["executable_digest"] is None and refused["mcp_proposal"] is None
+    if entry.is_symlink():
+        alias = user / CLI
+        alias.symlink_to(physical)
+        run(entry, "--workspace", project, "onboard", "plan", *flags, "--executable", alias,
+            code=2, error="discovery_link_rejected")
+
+
 def verify(run, entry, home, build, mcp, manager):
     assert run(entry, "--version") == {"version": build["version"]}
     assert "doctor" in run(entry, "--help", raw=True)
@@ -136,6 +198,8 @@ def verify(run, entry, home, build, mcp, manager):
     assert Path(installed["prefix"]).resolve().is_relative_to(home.parent)
     expected = "unknown" if manager == "pip" else manager
     assert installed["installation"]["manager"] == expected, installed["installation"]
+    if os.name == "nt":
+        verify_launcher(run, entry, home, manager, mcp, installed)
     if manager == "pip":
         assert run(entry, "distribution", "--manager", "pip")["installation"]["manager"] == "pip"
     # Inspect the distribution loaded in the executable's own environment.
@@ -164,6 +228,7 @@ print(json.dumps([d.version, *(importlib.util.find_spec(n) is not None
     assert config.read_bytes() == saved
     doctor = entry, "--config", config, "doctor", "--probe"
     report = run(*doctor, *(["--mcp"] if mcp else []))
+    assert report["installation"]["executable"] == installed["executable"]
     assert report["probe"]["status"] == "passed"
     if mcp:
         assert not {"work_context", "memory_query"}.intersection(report["mcp_tools"])
@@ -245,7 +310,7 @@ def transfer(scripts, wheel, kit, sha256):
     return transferred
 
 
-def maintain(run, scripts, original, home, first, retained):
+def maintain(run, scripts, original, home, first, retained, *, consumer):
     """Build a private second kit from the first kit's verified offline dependencies."""
     state = home / "runtime" / "state"
     assert state / "coordination.sqlite3" in retained, "Lifecycle proof requires Git coordination"
@@ -273,6 +338,7 @@ def maintain(run, scripts, original, home, first, retained):
         assert _digest(entry) == executable and active["mcp"] == mcp
         assert run(entry, "--version")["version"] == active["version"]
         assert run(entry, "upgrade", "--check")["active"] == active
+        assert Path(run(entry, "distribution")["executable"]) == entry
         assert all(path.read_bytes() == data for path, data in retained.items())
 
     # Keep the trusted bootstrap intact and change only the declared ABI.
@@ -284,11 +350,11 @@ def maintain(run, scripts, original, home, first, retained):
                 data = json.dumps(dict(json.loads(data), abi="incompatible")).encode()
             dest.writestr(item, data)
     rejected = transfer(scripts, candidate, invalid, _digest(invalid))
-    run(sys.executable, "-I", "-B", rejected, "--home", home, "--upgrade", code=2, error="invalid_kit")
+    run(consumer, "-I", "-B", rejected, "--home", home, "--upgrade", code=2, error="invalid_kit")
     assert pointer.read_bytes() == before
     check(first["active"])
 
-    command = sys.executable, "-I", "-B", second, "--home", home
+    command = consumer, "-I", "-B", second, "--home", home
     assert _digest(second) == sha
     updated = run(*command, "--upgrade")
     active = updated["active"]
@@ -310,45 +376,42 @@ def offline(work, wheel, kit, sha256, shell, *, lifecycle=False):
     scripts = work / "bootstrap"
     scripts.mkdir()
     transferred = transfer(scripts, wheel, kit, sha256)
-    home = work / "home"
     env = environment(work)
-    env.update(PIP_NO_INDEX="1", PIP_NO_CACHE_DIR="1")
+    home = work / "home"
     run = runner(work, env)
-    bootstrap = sys.executable, "-I", "-B", transferred, "--home", home
-    command, witness = shell_command(bootstrap, scripts, env, shell)
-    first = run(*command)
-    assert witness.read_text(encoding="ascii").strip() == shell
-    entry = Path(first["executable"])
-    mcp = kit.name.endswith("-mcp.zip")
-    assert first["changed"] and first["active"]["mcp"] == mcp
-    verify(run, entry, home, identity(wheel), mcp, "managed")
-    retained = exercise_projects(run, entry, work, home, env)
-    repeated = run(*bootstrap)
-    assert not repeated["changed"] and repeated["active"] == first["active"]
-    assert repeated["executable"] == str(entry)
-    if lifecycle:
-        from onboarding_check import exercise
 
-        exercise(entry, work / "onboarding")
-        assert _digest(transferred) == sha256
-        maintain(run, scripts, transferred, home, first, retained)
-        assert _digest(transferred) == sha256
-    assert run(*bootstrap, "--uninstall")["status"] == "planned"
-    assert entry.exists()
-    assert run(*bootstrap, "--uninstall", "--apply")["status"] == "passed"
-    assert not entry.exists()
-    assert all(path.read_bytes() == content for path, content in retained.items())
+    def consume(*command):
+        if _digest(transferred) != sha256:
+            raise ValueError("Transferred ZIP differs from trusted SHA-256")
+        return run(*command)
+
+    with clean_python(work, env) as consumer:
+        bootstrap = consumer, "-I", "-B", transferred, "--home", home
+        command, witness = shell_command(bootstrap, scripts, env, shell)
+        first = consume(*command)
+        assert witness.read_text(encoding="ascii").strip() == shell
+        entry = Path(first["executable"])
+        mcp = kit.name.endswith("-mcp.zip")
+        assert first["changed"] and first["active"]["mcp"] == mcp
+        assert first["active"]["sha256"] == _digest(wheel)
+        verify(run, entry, home, identity(wheel), mcp, "managed")
+        print(f"Managed {shell}: {kit.name}, launcher sha256={_digest(entry)}", flush=True)
+        retained = exercise_projects(run, entry, work, home, env)
+        repeated = consume(*bootstrap)
+        assert not repeated["changed"] and repeated["active"] == first["active"]
+        assert repeated["executable"] == str(entry)
+        if lifecycle:
+            from onboarding_check import exercise
+
+            exercise(entry, work / "onboarding")
+            assert _digest(transferred) == sha256
+            maintain(run, scripts, transferred, home, first, retained, consumer=consumer)
+        assert consume(*bootstrap, "--uninstall")["status"] == "planned"
+        assert entry.exists()
+        assert consume(*bootstrap, "--uninstall", "--apply")["status"] == "passed"
+        assert not entry.exists()
+        assert all(path.read_bytes() == content for path, content in retained.items())
     print(f"Verified {shell}: {kit.name} installed, repeated and removed with data preserved.")
-
-
-def proof_directory():
-    if os.name == "nt":
-        return temporary_work("aag ação ")
-    base = Path(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir()).resolve(strict=True)
-    if any((p / ".git").exists() or (p / ".aag/project.yaml").exists()
-           for p in (base, *base.parents)):
-        raise ValueError("Choose a temporary directory outside any workspace")
-    return tempfile.TemporaryDirectory(prefix="aag ação ", dir=base)
 
 
 if __name__ == "__main__":

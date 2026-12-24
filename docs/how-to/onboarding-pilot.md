@@ -4,9 +4,30 @@ Registre cada combinação de SO, Python, AAG, pack, IDE, plugin, superfície
 Copilot, shell e método de instalação. Use projetos descartáveis e políticas
 aprovadas. Não envie dados privados para o repositório ou para o PR.
 
+Para repetir a leitura agrupada da #39, use o [roteiro MAI-01 a MAI-13](intellij-read-pilot.md).
+Ele inclui retomada, conferência local por ação e resultado, e os controles
+H02, H03, H04, H05, C01 e GLOBAL-PERFIL após a aprovação parcial da #40.
+
+## Perguntas ao operador
+
+Confira o [guia compartilhado](../../src/aag/packs/software-engineering/skills/initialize-aag/references/selection.md)
+nas projeções do pack, nas skills e nos avisos e remediações MCP. Repita
+em formulário nativo e texto com listas longas, nomes iguais, reordenação
+e cancelamento. Registre limitações visuais por cliente.
+
+| Origem | Decisão e comportamento |
+|---|---|
+| Inicialização, instalação e terminal | Uma escolha entre opções permitidas. Perguntar apenas pelo dado ausente. |
+| Perfil, janela e integração | Escolha única do vínculo ou texto livre para o nome. Confirmar separadamente o destino no cliente. |
+| Projetos e módulos | Seleção única ou múltipla revisável. Explicar o universo de Todos, exclusões e identidade nas páginas. |
+| Planejamento, workflows e prompts | Texto livre para objetivo ou critério ausente. Escolha explícita de plano ou tarefa se ambígua. |
+| Implementação, worktree e edição | Escolha do alvo e confirmação separada da mudança exata. |
+| Admissão, aprovação, delegação e revisão | Decisão neutra, com recusa. Um parecer não autoriza efeitos. |
+| Conflito, recuperação e retomada | Confirmar o vínculo em dúvida. Revalidar antes de reutilizar uma decisão. Nunca repetir efeitos incertos. |
+
 ## Preparar
 
-- Confira a versão 0.3.0, a origem e os digests da instalação autorizada.
+- Confira a versão 0.4.0, a origem e os digests da instalação autorizada.
   Registre o commit ou o artefato usado no ensaio e disponibilize a skill
   [initialize-aag](initialize-aag.md) da mesma versão.
 - Use uma conta comum, um diretório alternativo autorizado com espaços e
@@ -265,6 +286,12 @@ Veja as [regras de comparação](workspace-discovery.md#acompanhar-mudanças-ap�
 
 Com Git e um wheel com extra MCP instalado fora do checkout, execute
 `python -I -B scripts/onboarding_check.py --executable CAMINHO_ABSOLUTO`.
+No Windows, informe a entrada pública ou física que deseja validar. O
+script preserva esse caminho para que o onboarding confira a instalação.
+Em Linux e macOS, o script resolve o link público antes do exercício e
+usa o mesmo destino físico na execução e em `--executable`. Se o destino
+não existir, o exercício é interrompido.
+
 A prova cria os dados em um temporário e usa a CLI real. Ela registra
 operações, bytes, arquivos lidos pela prévia, mudanças, chamadas MCP e
 tempos. Na primeira janela consulta 11 projetos e tenta usar a referência
