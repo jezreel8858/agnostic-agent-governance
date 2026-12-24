@@ -3,9 +3,12 @@
 import hashlib
 import json
 import os
+import subprocess
 import sys
 import urllib.request
+from contextlib import nullcontext
 from pathlib import Path
+from types import SimpleNamespace
 from zipfile import ZipFile
 
 import pytest
@@ -63,6 +66,121 @@ def test_consumer_isolated_from_parent_env_and_cache(check, tmp_path, monkeypatc
         sys.executable, "-I", "-B", "-c", "import getpass; print(getpass.getuser())", raw=True
     )
     assert user.strip() == "fixture"
+
+
+def test_clean_bootstrap_is_private_and_disposable(check, tmp_path, monkeypatch, capsys):
+    for key in ("PYTHONHOME", "PYTHONPATH", "PIP_CONFIG_FILE", "PIP_FIND_LINKS", "PIP_INDEX_URL"):
+        monkeypatch.setenv(key, "forbidden")
+    work = tmp_path / "instalação isolada"
+    env = check.environment(work)
+    with check.clean_python(work, env) as python:
+        assert python != Path(sys.executable)
+        assert "forbidden" not in env.values()
+        assert env["PIP_NO_INDEX"] == env["PIP_NO_CACHE_DIR"] == "1"
+        prefix = check.runner(work, env)(
+            python, "-I", "-B", "-c", "import json, sys; print(json.dumps(sys.prefix))"
+        )
+        assert Path(prefix) == python.parent.parent
+        assert python.parent.parent.parent == work.resolve()
+    assert not python.parent.parent.exists()
+    before, after = capsys.readouterr().out.splitlines()
+    assert "before" in before and "after" in after and str(tmp_path) not in before + after
+    report = json.loads(before.split(": ", 1)[1])
+    assert report == json.loads(after.split(": ", 1)[1])
+    assert list(report["distributions"]) == ["pip"]
+    assert report["isolated_prefix"] and not report["system_site_packages"]
+
+
+@pytest.mark.parametrize("stray", ["yaml.py", "transitive-1.dist-info/METADATA"])
+def test_contaminated_consumer_fails_and_is_removed(check, tmp_path, capfd, stray):
+    env = check.environment(tmp_path)
+    with pytest.raises(subprocess.CalledProcessError):
+        with check.clean_python(tmp_path, env) as python:
+            site = check.runner(tmp_path, env)(
+                python,
+                "-I",
+                "-B",
+                "-c",
+                "import json, sysconfig; print(json.dumps(sysconfig.get_path('purelib')))",
+            )
+            marker = Path(site) / stray
+            assert marker.is_relative_to(python.parent.parent)
+            marker.parent.mkdir(exist_ok=True)
+            marker.write_text("Name: transitive\nVersion: 1\n" if "/" in stray else "")
+    assert "Contaminated bootstrap interpreter" in capfd.readouterr().err
+    assert not python.parent.parent.exists()
+
+
+@pytest.mark.parametrize("wrapper", [True, False])
+def test_wheelhouse_uses_the_consumer_even_through_powershell(
+    check, tmp_path, wheel, monkeypatch, wrapper
+):
+    import install_check
+
+    consumer = tmp_path / "Python limpo" / "python"
+    args = SimpleNamespace(
+        wheel=wheel, wheelhouse=tmp_path, powershell=wrapper, shell=None, with_mcp=True
+    )
+    monkeypatch.setenv("PYTHONHOME", "forbidden")
+    monkeypatch.setenv("PYTHONPATH", "forbidden")
+    monkeypatch.setenv("PIP_EXTRA_INDEX_URL", "forbidden")
+
+    def capture(args, scripts, home, env, *, interpreter):
+        assert interpreter == consumer
+        assert "forbidden" not in env.values()
+        command, witness = bootstrap(args, scripts, home, env, interpreter=interpreter)
+        if wrapper:
+            assert command[0] == "powershell.exe" and witness == scripts / "shell.txt"
+            assert env["CHECK_ARG_0"] == str(scripts / "install.ps1")
+            assert env["CHECK_ARG_1"] == "-Python" and env["CHECK_ARG_2"] == str(consumer)
+            assert "-Python $env:CHECK_ARG_2" in command[-1]
+        else:
+            assert command[:4] == [consumer, "-I", "-B", scripts / "install.py"]
+        raise StopIteration
+
+    bootstrap = install_check._bootstrap
+    monkeypatch.setattr(install_check, "clean_python", lambda *args: nullcontext(consumer))
+    monkeypatch.setattr(install_check, "_bootstrap", capture)
+    with pytest.raises(StopIteration):
+        install_check.exercise(args, tmp_path)
+
+
+def test_transferred_zip_never_runs_with_builder_python(check, tmp_path, wheel, monkeypatch):
+    kit = tmp_path / "kit-minimal.zip"
+    with ZipFile(kit, "w") as archive:
+        archive.write(wheel, "wheels/" + wheel.name)
+    consumer = tmp_path / "clean" / "python"
+    entry = tmp_path / "entry"
+    calls = []
+
+    def shell_command(command, scripts, env, shell):
+        witness = scripts / "shell.txt"
+        witness.write_text(shell, encoding="ascii")
+        return command, witness
+
+    def run(*command):
+        assert command[:3] == (consumer, "-I", "-B")
+        assert command[3] == tmp_path / "bootstrap" / kit.name
+        calls.append(command[6:])
+        if "--apply" in command:
+            entry.unlink()
+            return {"status": "passed"}
+        if "--uninstall" in command:
+            return {"status": "planned"}
+        entry.touch()
+        return {
+            "executable": str(entry),
+            "changed": len(calls) == 1,
+            "active": {"mcp": False, "sha256": check._digest(wheel)},
+        }
+
+    monkeypatch.setattr(check, "clean_python", lambda *args: nullcontext(consumer))
+    monkeypatch.setattr(check, "shell_command", shell_command)
+    monkeypatch.setattr(check, "runner", lambda *args: run)
+    monkeypatch.setattr(check, "verify", lambda *args: None)
+    monkeypatch.setattr(check, "exercise_projects", lambda *args: {})
+    check.offline(tmp_path, wheel, kit, check._digest(kit), "cmd")
+    assert calls == [(), (), ("--uninstall",), ("--uninstall", "--apply")]
 
 
 def test_restricted_windows_plans_require_known_architecture_and_stable_identity(check):
