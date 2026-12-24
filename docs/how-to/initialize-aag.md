@@ -1,8 +1,12 @@
 # Inicializar, atualizar e reparar o AAG
 
-O fluxo descrito usa o **AAG 0.3.0**. Quem ainda usa a versão 0.2.0
+O fluxo descrito usa o **AAG 0.4.0**. Confirme a disponibilidade da versão
+e dos ZIPs no canal aprovado. Quem ainda usa a versão 0.2.0
 pode seguir a [instalação manual](installation.md).
-Use a mesma distribuição aprovada para o agente e o runtime.
+Use a mesma distribuição aprovada para o agente e o runtime. O pack
+`software-engineering` tem versão própria (1.8.0). Seus cinco diretórios
+de skills incluem `initialize-aag`. A skill opcional `homologate-aag`
+é distribuída com o [Lab](lab.md), fora desses ZIPs.
 
 ## Primeira vez
 
@@ -12,13 +16,13 @@ indicou uma colisão, confira a pasta preservada antes de usar a skill.
 O instalador prepara as skills pessoais. O vínculo com o servidor MCP e a
 admissão dos projetos aguardam a seleção da janela e a sua autorização.
 
-1. Obtenha `aag-initialize-skill-<versão>.zip` do canal aprovado, inclusive
+1. Obtenha `aag-initialize-skill-0.4.0.zip` do canal aprovado, inclusive
    do espelho interno. Compare o SHA-256 do arquivo com a referência independente
    antes de extrair. Preserve a pasta `initialize-aag` com `SKILL.md` e
    `references/`. Se o cliente oferece instalação nativa compatível, selecione
    essa pasta. Caso contrário, copie-a para o diretório de skills pessoais
    efetivamente lido pelo host. Evite duplicatas. O ZIP completo
-   `aag-skills-<versão>.zip` conserva os nomes canônicos para distribuição
+   `aag-skills-0.4.0.zip` conserva os nomes canônicos para distribuição
    interna e projetos. O onboarding gera os nomes pessoais a partir do pack.
 2. Abra a raiz principal. Solicite `/skill:initialize-aag` quando o cliente oferecer
    esse atalho ou escreva “Utilize a skill initialize-aag para configurar o

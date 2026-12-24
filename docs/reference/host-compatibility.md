@@ -4,7 +4,11 @@ O [AAG Lab](../how-to/lab.md) mantém pilotos separados para IntelliJ IDEA
 e VS Code com Copilot. A [matriz de evidências](lab-evidence.md) distingue
 preparação no disco, transporte e uso pelo cliente.
 
-## Onboarding no AAG 0.3.0
+O [piloto do Codex Desktop no Windows](../roadmap.md#evidências-da-040)
+teve aceite para uso assistido no cenário da R8. A W04 foi parcial. O
+resultado não cobre Codex CLI, outros clientes ou políticas corporativas.
+
+## Onboarding no AAG 0.4.0
 
 As [projeções pessoais e os formatos de cada cliente](../how-to/host-bundles.md)
 usam um destino de descoberta por vez. No processo vinculado,
@@ -88,7 +92,7 @@ entre hosts.
 | Cliente MCP para NotebookLM | Fixtures controladas de stdio e HTTP exercitam start/polling, checkpoints, limites e falhas | Não provam login, quota disponível ou qualidade semântica do provider real |
 | Fontes do sincronizador | Arquivos sintéticos no formato real exercitam joins, publicação, revisão, hashes e spans | Não representam nova publicação remota observada |
 | Hooks nativos ativos | Não implementado nesta versão | Não há comando `aag hook` nem configuração de hooks gerada |
-| Homologação por host, versão e SO | Pendente | Nenhum host recebe selo de produção com base nestas fixtures |
+| Homologação por host, versão e SO | [Evidência específica do Codex Desktop](../roadmap.md#evidências-da-040) | Nenhum host recebe selo de produção com base nestas fixtures |
 
 A API do SDK MCP foi inspecionada em `mcp` 1.29.0. O teste de transporte desta
 implementação foi executado com 1.30.0; a dependência opcional declara
@@ -179,10 +183,11 @@ Para conferir somente as cópias externas, `skills verify-bundle` aceita o
 Os arquivos são candidatos à instalação manual. O pack 1.8.0 distribui cinco
 skills nas projeções de projeto. `planning` acompanha `references/plan-contract.md`
 e `implementation` inclui `references/parallel-work.md`. `code-review` e
-`bounded-change` têm somente o arquivo principal. A nova
-[`initialize-aag`](../how-to/initialize-aag.md) inclui cinco referências
-em `references/` (`installation.md`, `host-configuration.md`,
-`reconciliation.md`, `troubleshooting.md` e `verification.md`). Cada recurso tem digest próprio.
+`bounded-change` têm somente o arquivo principal.
+[`initialize-aag`](../how-to/initialize-aag.md) inclui seis referências
+em `references/` (`installation.md`, `selection.md`, `host-configuration.md`,
+`troubleshooting.md`, `verification.md` e `reconciliation.md`).
+Cada recurso tem digest próprio.
 As [instruções de uso](../how-to/host-bundles.md) cobrem a leitura
 explícita onde faltar descoberta automática. O perfil de revisão é opcional.
 
@@ -559,14 +564,15 @@ As operações e tarefas locais independem de ambos.
 
 ## Escopo da próxima homologação
 
-Os pilotos de tarefa em Codex e Copilot JetBrains permanecem pendentes. O
+A avaliação do Codex CLI e do Copilot JetBrains continua pendente. O
 [roteiro público](../how-to/bounded-change-host-pilot.md) usa uma sessão em
 modo de agente com MCP habilitado; o perfil `aag-reviewer` é somente de
 revisão. A aprovação da proposta ocorre pelo contexto local do operador.
 
 | Combinação da tarefa | Suporte declarado | Evidência nativa |
 |---|---|---|
-| Codex, superfície e versão a registrar | Projeção e serviço MCP disponíveis para ensaio | Pendente |
+| Codex Desktop no Windows, R8 | Tarefa via MCP | [Recusa sem aprovação, execução após aprovação e retomada observadas](https://github.com/jezreel8858/agnostic-agent-governance/issues/49#issuecomment-8018230279) |
+| Codex CLI, versão a registrar | Projeção e serviço MCP disponíveis para ensaio | Pendente |
 | Copilot no IntelliJ IDEA, IDE/plugin/versões a registrar | Projeção e serviço MCP disponíveis para ensaio | Pendente |
 | Copilot no VS Code, IDE/extensão/versões a registrar | Projeção e serviço MCP disponíveis para ensaio | Pendente |
 

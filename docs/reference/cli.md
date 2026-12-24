@@ -22,7 +22,7 @@ cobertura aplicável sem falha, 1 indica falha, 2 erro de entrada ou ambiente,
 3 lacuna, bloqueio ou comparação incompatível e 130 interrupção ou cancelamento.
 Os comandos de administração podem retornar 0 sem executar uma campanha.
 
-## Onboarding no AAG 0.3.0
+## Onboarding no AAG 0.4.0
 
 `aag [--workspace ABS | --ecosystem ID] [--config ABS] [--runtime-dir ABS] onboard AÇÃO --host HOST [opções]`
 

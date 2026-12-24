@@ -3,69 +3,69 @@
 O histórico registra alterações observáveis e limites relevantes. Uma seção
 de versão não implica publicação automática em um registry.
 
-## 0.4.0 — Candidata para homologação, ainda não publicada
+## 0.4.0 — Seleção de projetos e AAG Lab
 
-- #57 · A avaliação v2 do Lab distingue uma leitura com cache, uma
-  afirmação contraditória e a falta de prova. O histórico reconhece
-  a falha comprovada e recusa aprovações incompatíveis. A calibração
-  interrompida conserva os recibos parciais e devolve 130. A
-  [reserva v2](docs/reference/lab-calibration.md) substitui a família exposta.
-- #56 · O Lab expõe seis dimensões e distingue substituição, repetição e
-  operações adicionais. A [revisão privada](docs/how-to/lab.md#revisão-factual-privada)
-  permite auditar uma resposta antes do descarte. A [calibração offline](docs/reference/lab-calibration.md)
-  separa referências sintéticas e humanas. O juiz local opcional opera
-  somente em comparação. Os dois modos vêm desligados.
-- #48 · O Lab separa comentários da resposta final do Codex, confronta
-  ressalvas e contradições com os fatos do MCP e registra a
-  [regra decisiva](docs/how-to/lab.md#resposta-e-avaliação-semântica)
-  sem gravar a conversa. Uma recusa de ferramenta preserva o leitor do
-  SDK para a interrupção. Relatórios anteriores continuam legíveis. As
-  reproduções offline não determinam a causa da tentativa comercial.
-- #48 · O Lab consome a assinatura do turno no Codex 0.179.0 e registra
-  [marcos de execução](docs/how-to/lab.md#diagnóstico-de-um-turno-codex)
-  opcionais. O Lab valida a thread e o turno de cada notificação usada.
-  Cada chamada exige um início correspondente de uso único. Para aprovar o
-  turno, o Lab confere também o retorno da execução e a conclusão bem-sucedida
-  de cada ferramenta antes do terminal. Preserva os eventos reais do MCP
-  mesmo quando falta essa confirmação.
-  O Lab preserva respostas concluídas quando o supervisor pede parada na
-  liberação e mantém desconhecido o consumo sem base cumulativa confiável.
-  A homologação comercial segue pendente.
-- #48 · O Lab desabilita skills pessoais elegíveis do Codex 0.179.0
-  exclusivamente no perfil descartável de API. Verifica as regras e o
-  inventário antes do login, da thread e de cada turno. Uma recusa de
-  isolamento encerra a campanha. Sem `FAIL`, o bloqueio terminal tem saída
-  3 em `run`, `result` e `insights`. A
-  [prova no Windows](docs/how-to/lab-windows.md#codex-no-windows) permite
-  conferir a descoberta real sem credencial ou inferência. O SDK ainda pode
-  ler as skills na descoberta. A homologação comercial permanece pendente.
-- #48 · O Lab cria um perfil descartável separado dos temporários para a API
-  do Codex 0.179.0, verifica configuração e inventário de skills e exige
-  armazenamento em memória antes do login explícito. O diagnóstico preserva
-  motivos sanitizados. A [prova sem credenciais](docs/reference/lab-evidence.md#compatibilidade-do-codex-sem-credenciais)
-  mantém pendente a homologação comercial.
-- #48 · Uma resposta tardia de acesso respeita a parada da campanha SDK.
-  Falhas de fechamento ou descarte ficam separadas dos vereditos e do consumo
-  em [resultados e diagnósticos](docs/how-to/lab.md#encerramento-de-uma-sessão-sdk).
-- #42 · O pack e o MCP passam a distinguir seleção autorizada, fonte de
-  observação, projeto aberto e demandas. O onboarding JetBrains aceita e
-  verifica o destino Global confirmado. O assistente informa a preparação
-  das skills por cliente. O [roteiro de leitura](docs/how-to/intellij-read-pilot.md)
-  inclui conferência local de cobertura. A validação no cliente continua aberta.
-- #42 · A confirmação do projeto e a retomada em janelas distintas passam
-  a considerar o escopo lógico da conexão, inclusive com filtro MCP compartilhado.
-- #43 · O [AAG Lab](docs/how-to/lab.md) executa campanhas offline, mede
-  decisões de agentes por SDK e prepara pilotos nativos em perfis descartáveis.
-  O relatório separa cobertura, falhas, tentativas e evidência ainda ausente.
-- P3-01 · A perda do processo após uma tentativa recusada preserva a posição
-  observada e o consumo conhecido. Um modelo sem confirmação impede atribuir
-  a melhora ao reteste.
-- P3-02 · A limpeza verifica a raiz da campanha antes de remover recursos.
-  O operador pode retirar uma entrada adicional e repetir o expurgo.
-- O CI oferece o [wheel de desenvolvimento para Windows](docs/how-to/lab-windows.md)
-  com hash e identificação da execução. A versão continua compatível com
-  Python 3.12 e 3.13, perfis existentes e relatórios v1 coerentes. Os SDKs
-  são opcionais. As campanhas reais e a publicação oficial continuam pendentes.
+### Trabalhar na janela certa
+
+- **Seleção e retomada (#44, épico #42).** O inventário distingue os projetos
+  autorizados, a fonte da observação e a disponibilidade dos dados. Mesmo uma
+  leitura nova não comprova o foco da IDE. A confirmação do projeto e a
+  [retomada entre janelas](docs/how-to/workspace-discovery.md) respeitam o
+  escopo da conexão, inclusive quando as janelas compartilham um filtro MCP.
+- O onboarding informa a preparação das skills por cliente. No JetBrains,
+  aceita e verifica o destino Global confirmado. O [roteiro de leitura](docs/how-to/intellij-read-pilot.md)
+  permite conferir a cobertura local antes do piloto no cliente.
+
+### Ensaiar e recuperar uma campanha
+
+- **[AAG Lab](docs/how-to/lab.md) opcional (#45 e #46, épico #43).** Use
+  projetos descartáveis para verificar o produto offline, simular chamadas
+  MCP ou preparar pilotos nativos. O relatório separa cobertura, tentativas,
+  falhas e lacunas. Após perda do processo, o Lab preserva a posição observada
+  e o consumo conhecido. O expurgo confere a raiz antes de remover arquivos.
+  Veja as [provas P3-01 e P3-02](docs/reference/lab-evidence.md#estabilização-da-candidata-040).
+- **Sessões por SDK (#50–#52).** Copilot, Codex e Claude usam extras
+  independentes e controles de consumo. No Codex 0.179.0 com API, o Lab
+  verifica o perfil descartável, o armazenamento em memória e o isolamento
+  das skills pessoais. O SDK ainda pode lê-las na descoberta. A recusa de
+  isolamento encerra a campanha. Um bloqueio terminal sem `FAIL` retorna 3.
+- O Lab correlaciona thread, turno e chamadas com seus resultados, preserva
+  eventos MCP e respostas concluídas durante a parada e distingue falhas de
+  encerramento do veredito. Sem base confiável, o consumo fica desconhecido.
+- **[Contratos da Bridge](docs/reference/lab-evidence.md#contratos-da-bridge)
+  (#58 e #59).** Antes de abrir a sessão SDK, o Lab recusa contratos
+  incompatíveis. Para os casos previstos, `workspace_inventory` expõe só
+  `observe`, `pending` exige o contexto retornado pelo inventário sem `limit`
+  e `work_context` oferece apenas `list`. O MCP público mantém seus contratos.
+  O diagnóstico diferencia uma recusa local de uma resposta do servidor.
+
+### Conferir a qualidade das respostas
+
+- **Avaliação híbrida (#55 e #57, épico #56).** O Lab isola a resposta final
+  do Codex e confronta afirmações, ressalvas e contradições com fatos do MCP.
+  A avaliação v2 distingue uso de cache e ausência de prova. Seis dimensões
+  separam o resultado das operações realizadas, inclusive repetições e
+  substituições. O histórico rejeita aprovações incompatíveis com a evidência.
+- A [revisão factual privada](docs/how-to/lab.md#revisão-factual-privada)
+  permite conferir respostas antes do descarte. O juiz local opcional serve
+  para comparação. Ambos vêm desativados. A [calibração offline](docs/reference/lab-calibration.md)
+  separa referências sintéticas e humanas, usa a reserva v2 e preserva recibos
+  parciais em caso de interrupção (saída 130).
+
+### Instalação e compatibilidade
+
+- Use Python 3.12 ou 3.13. O pack `software-engineering` mantém a versão
+  1.8.0. Preserve o perfil e os dados ao [atualizar ou reverter](docs/how-to/installation.md).
+  Relatórios v1 coerentes continuam legíveis. A comparação com a 0.3.0 exige
+  importar uma referência compatível.
+- O CI (#46 e #54) confere a cobertura da matriz e identifica o
+  [wheel de desenvolvimento](docs/how-to/lab-windows.md) pelo hash e pela
+  revisão testada. A [distribuição `standard`](docs/how-to/releases.md) exclui o EXE.
+- A [estratégia de homologação](docs/explanation/homologation-strategy.md)
+  orienta a revalidação por impacto. O [estado das provas](docs/roadmap.md)
+  distingue o resultado offline e do simulador, o aceite parcial do SDK e
+  o uso assistido no Codex Desktop com ressalvas. Campanhas comerciais
+  permanecem suspensas. A publicação depende de autorização separada.
 
 ## 0.3.0 — Inicialização guiada, trabalho governado e módulos opcionais
 

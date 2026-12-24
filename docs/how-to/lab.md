@@ -1,5 +1,11 @@
 # Homologar o AAG com projetos descartáveis
 
+O Lab é opcional. Para instalar o AAG para uso diário, siga o
+[guia de instalação](installation.md). Para qualificação, mantenha as
+[evidências de cada rodada](../roadmap.md#evidências-da-040) vinculadas ao
+artefato escolhido. A preparação da 0.4.0 mantém suspensas as campanhas
+comerciais. As instruções de SDK exigem autorização específica.
+
 No Windows, comece pela [instalação isolada em CMD ou Git Bash](lab-windows.md).
 Use a venv dedicada, Python 3.12 ou 3.13 e Git local. Nos exemplos `python` e
 `aag` representam os executáveis dessa venv. Em CMD use `"%AAG%"` e em Git Bash
@@ -28,6 +34,7 @@ Para orientação por linguagem natural, `aag lab skill` imprime a skill opciona
 [homologate-aag](../../src/aag/packs/lab/homologate-aag/SKILL.md). Instale-a como
 `homologate-aag/SKILL.md` em um diretório de skills autorizado pelo host, após conferir
 se o destino está livre. Peça “Homologue o AAG offline e me mostre as exceções”.
+Essa skill é um recurso do wheel e fica fora dos dois ZIPs de skills do pack.
 A skill não autoriza chamadas pagas.
 
 ## Reteste de uma falha conhecida

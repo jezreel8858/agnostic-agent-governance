@@ -27,7 +27,7 @@ e cancelamento. Registre limitações visuais por cliente.
 
 ## Preparar
 
-- Confira a versão 0.3.0, a origem e os digests da instalação autorizada.
+- Confira a versão 0.4.0, a origem e os digests da instalação autorizada.
   Registre o commit ou o artefato usado no ensaio e disponibilize a skill
   [initialize-aag](initialize-aag.md) da mesma versão.
 - Use uma conta comum, um diretório alternativo autorizado com espaços e

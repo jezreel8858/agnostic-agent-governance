@@ -6,7 +6,7 @@ preventiva na IDE.
 
 ## Integrar um host pelo onboarding
 
-Na versão 0.3.0, a [inicialização guiada](initialize-aag.md) prepara
+Desde a versão 0.3.0, a [inicialização guiada](initialize-aag.md) prepara
 uma integração no destino escolhido. Os bundles da versão 0.2.0 descritos
 abaixo continuam sendo uma alternativa de revisão e cópia manual.
 
