@@ -226,6 +226,9 @@ pipx uninstall agnostic-agent-governance
 ## B. Instalar o kit corporativo offline
 
 Use Windows x64 com CPython padrão 3.12 ou 3.13 aprovado, venv e pip.
+O Python que inicia o ZIP pode estar sem o AAG e suas bibliotecas.
+O instalador usa os wheels verificados do kit para instalar as dependências
+no ambiente dedicado à versão selecionada.
 Escolha o ZIP da mesma versão menor e perfil (`minimal` ou `mcp`). ARM64,
 Python sem GIL e interpretador embutido não fazem parte desta matriz.
 Transfira para área local privada, com espaço para temporários e dois ambientes.

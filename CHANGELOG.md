@@ -54,6 +54,9 @@ de versão não implica publicação automática em um registry.
 
 ### Instalação e compatibilidade
 
+- **Instalação offline.** Os kits Windows e o bootstrap com wheel e
+  wheelhouse voltam a funcionar em um Python com venv e pip, sem exigir
+  a instalação prévia das bibliotecas do AAG.
 - **Launcher Windows ([#60, F01](https://github.com/jezreel8858/agnostic-agent-governance/issues/60)).**
   `distribution`, `doctor` e o onboarding reconhecem a entrada da instalação
   mesmo quando o script de console remove `.exe`. O plano omite a proposta
