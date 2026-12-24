@@ -8,8 +8,9 @@ janelas. A rodada anterior de MAI Code 2 (#39 e #40) teve aprovação parcial.
 O [épico #43](https://github.com/jezreel8858/agnostic-agent-governance/issues/43)
 introduziu o [Lab](how-to/lab.md). A avaliação híbrida e os
 [contratos da Bridge](reference/lab-evidence.md#contratos-da-bridge) delimitam
-o que cada campanha pode demonstrar. `aag lab insights` oferece a consulta
-local prevista na #18.
+o que cada campanha pode demonstrar. O comando `aag lab insights` disponibiliza
+uma projeção local dos resultados das campanhas, preparada para futura
+integração com o [AAG Insights (#18)](https://github.com/jezreel8858/agnostic-agent-governance/issues/18).
 
 ### Evidências da 0.4.0
 

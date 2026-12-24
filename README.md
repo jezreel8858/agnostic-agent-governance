@@ -12,25 +12,30 @@ e o [pacote no PyPI](https://pypi.org/project/agnostic-agent-governance/).
 A preparação desta versão não garante sua disponibilidade nesses canais.
 
 [Começar](#começar) · [Capacidades](#o-que-está-disponível-hoje) ·
-[Documentação](docs/README.md) · [Arquitetura](docs/explanation/architecture.md) ·
+[Documentação completa](https://github.com/jezreel8858/agnostic-agent-governance/tree/main/docs) ·
+[Arquitetura](docs/explanation/architecture.md) ·
 [Hosts e limites](#hosts-e-compatibilidade) · [Changelog](CHANGELOG.md) ·
 [Contribuir](CONTRIBUTING.md)
 
 ## Começar
 
+Os guias abaixo apontam para a revisão integrada da 0.4.0 enquanto a
+documentação em `main` pode descrever a versão anterior.
+
 ### Comece pela IDE
 
 1. Obtenha `aag-initialize-skill-0.4.0.zip` no canal aprovado. Confira o
    SHA-256 por uma fonte independente e instale a pasta `initialize-aag`
-   com suas referências conforme o [guia da skill](docs/how-to/initialize-aag.md).
+   com suas referências conforme o [guia da skill][inicializar].
 2. Abra a raiz do projeto e peça “Use a skill initialize-aag para configurar
    o AAG neste ambiente”. Se o cliente oferecer o atalho, use `/skill:initialize-aag`.
    A skill pode orientar a instalação antes da primeira conexão MCP.
 3. Confira o executável, a janela, os projetos e os arquivos que serão
    alterados. Autorize a aplicação e a admissão dos projetos separadamente.
 4. Reinicie o MCP se indicado. Em um chat novo, pergunte quais projetos estão
-   autorizados. O inventário informa o escopo da janela. Para saber o que está
-   aberto, é preciso um sinal confiável da IDE ou sua [confirmação do alvo](docs/how-to/workspace-discovery.md).
+   autorizados. O inventário informa os projetos autorizados na janela.
+   Confirmar quais estão abertos ou qual está em foco exige um sinal confiável
+   da IDE. Sem esse sinal, confirme com o usuário [em qual projeto trabalhar][selecionar].
 
 Se preferir preparar o executável manualmente, escolha uma das opções abaixo.
 Mantenha a configuração pessoal, os dados do runtime e o
@@ -61,16 +66,16 @@ aag self-test --offline
 ~~~
 
 O teste local de transporte deixa a descoberta na IDE para
-[verificação no cliente](docs/how-to/operational-readiness.md). Instalar o
+[verificação no cliente][prontidao]. Instalar o
 núcleo dispensa Git. Para trabalhar com worktrees, tenha Git no PATH.
-O [guia de instalação](docs/how-to/installation.md) cobre índices internos,
+O [guia de instalação por pip, pipx e uv][instalar] cobre índices internos,
 caminhos sem PATH global, atualização e reversão.
 
 ### Windows corporativo offline
 
 Obtenha o kit Windows x64 para seu CPython (`py312` ou `py313`) e perfil
 (`minimal` ou `mcp`). **Antes de executar**, compare o SHA-256 do ZIP com
-a referência independente conforme o [procedimento do kit](docs/how-to/installation.md#b-instalar-o-kit-corporativo-offline).
+a referência independente conforme o [procedimento do kit][kit].
 Com Python 3.12 e o kit MCP verificado, use PowerShell.
 
 ~~~powershell
@@ -85,6 +90,12 @@ $config = 'D:\aag\config\config.toml'
 
 O [instalador gráfico](docs/how-to/windows-installer.md) fica fora do perfil
 `standard`. O EXE de desenvolvimento sem assinatura é exclusivo para ensaio.
+
+[inicializar]: https://github.com/jezreel8858/agnostic-agent-governance/blob/67588f67f4f86650173dbaa59d9b5163ff0c3445/docs/how-to/initialize-aag.md
+[selecionar]: https://github.com/jezreel8858/agnostic-agent-governance/blob/67588f67f4f86650173dbaa59d9b5163ff0c3445/docs/how-to/workspace-discovery.md
+[prontidao]: https://github.com/jezreel8858/agnostic-agent-governance/blob/67588f67f4f86650173dbaa59d9b5163ff0c3445/docs/how-to/operational-readiness.md
+[instalar]: https://github.com/jezreel8858/agnostic-agent-governance/blob/67588f67f4f86650173dbaa59d9b5163ff0c3445/docs/how-to/installation.md#a-instalar-pelo-nome-com-conexão
+[kit]: https://github.com/jezreel8858/agnostic-agent-governance/blob/67588f67f4f86650173dbaa59d9b5163ff0c3445/docs/how-to/installation.md#b-instalar-o-kit-corporativo-offline
 
 ### Do plano à revisão
 
