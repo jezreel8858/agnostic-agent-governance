@@ -1,21 +1,23 @@
 # Piloto de tarefa em Codex e Copilot JetBrains
 
-Este roteiro exercita uma tarefa pelo MCP do AAG em uma sessão real. **Os
-pilotos nativos estão pendentes:** o repositório não contém um resultado
-aprovado dessas combinações. Testes de contratos, de transporte e da fixture
-local não comprovam que uma IDE carregou instruções ou aplicou permissões.
+Este roteiro exercita uma tarefa pelo MCP do AAG em uma sessão real.
+O [parecer do piloto nativo](https://github.com/jezreel8858/agnostic-agent-governance/issues/49#issuecomment-8018230279)
+registra o uso assistido da R8 no Codex Desktop, com ressalvas. Houve
+recusa sem aprovação, execução após aprovação humana e retomada sem
+repetição observada. Outras superfícies exigem provas próprias.
 
 ## Combinações a registrar
 
 | Host | Superfície do piloto | Modo | Situação |
 |---|---|---|---|
-| Codex | CLI ou aplicação efetivamente escolhida; registrar qual | Sessão de agente com MCP AAG habilitado | Pendente de execução real |
+| Codex | Desktop no Windows | Sessão de agente com MCP AAG habilitado | [Aceite com ressalvas no cenário da R8](../roadmap.md#evidências-da-040) |
+| Codex | CLI | Sessão de agente com MCP AAG habilitado | Pendente de execução real |
 | GitHub Copilot | Plugin no IntelliJ IDEA; registrar versões da IDE e do plugin | Agent, com MCP AAG habilitado | Pendente de execução real |
 
 Registre também SO, versão e commit do AAG, versão do SDK MCP, modelo,
-configuração efetiva e controles do host. A versão do pacote, isoladamente,
-não identifica esta feature sem uma nova release. Um resultado em Codex CLI não homologa outra
-superfície Codex; um resultado no IntelliJ não homologa Copilot CLI ou VS Code.
+configuração efetiva e controles do host. Registre o SHA-256 do wheel para
+distinguir builds da mesma versão. Cada superfície do Codex ou do Copilot
+exige sua própria observação.
 
 O perfil gerado `aag-reviewer` é destinado somente a revisão. Não o selecione
 como executor deste percurso. Use a sessão principal em modo de agente com

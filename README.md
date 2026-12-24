@@ -1,118 +1,80 @@
 # Agnostic Agent Governance (AAG)
 
-## Homologar uma instalação
+O AAG ajuda equipes a planejar, implementar e revisar alterações com agentes
+de software. Ele registra decisões, propostas e resultados localmente para
+que você possa retomar o trabalho em outra conversa. A CLI e o servidor MCP
+opcional usam os mesmos controles de escopo, aprovação e execução.
 
-**0.4.0 é uma candidata de desenvolvimento, ainda sem publicação oficial.**
-Baixe o wheel testado pelo GitHub Actions depois de conferir a matriz completa.
-Siga a [instalação isolada no Windows em CMD ou Git Bash](docs/how-to/lab-windows.md)
-para preservar a instalação corporativa.
-
-O [AAG Lab](docs/how-to/lab.md) exercita o wheel instalado com projetos Git
-descartáveis. Instale o extra `lab` e rode `aag lab run --suite offline --format human`.
-A saída prioriza exceções e a próxima ação. O [relatório de evidências](docs/reference/lab-evidence.md)
-separa resultados do produto, de sessões de SDK e de pilotos nativos no IntelliJ IDEA e VS Code.
-O uso de modelos exige autorização explícita de gasto.
-
-## Comece pela IDE
-
-Desde a versão 0.3.0, o agente pode preparar o
-ambiente sem uma sequência de comandos manuais quando o host e as
-permissões permitirem.
-
-Na janela vinculada, pergunte quais projetos estão autorizados. O inventário
-configurado não comprova quais estão abertos na IDE. Para consultar o projeto
-aberto sem sinal confiável do editor, confirme a janela e o alias. Veja
-[como selecionar o alvo](docs/how-to/workspace-discovery.md) e
-[como conferir o piloto no IntelliJ](docs/how-to/intellij-read-pilot.md).
-
-No **Windows x64**, o [instalador gráfico em desenvolvimento](docs/how-to/windows-installer.md)
-inclui Python privado, AAG, MCP e todas as skills canônicas. Após o download,
-a instalação por usuário funciona offline. Escolha a pasta e os clientes no
-assistente e comece pelo passo 2. O EXE de teste sem assinatura exige um
-ambiente autorizado. A publicação oficial continua pendente.
-
-1. Disponibilize a [skill initialize-aag](docs/how-to/initialize-aag.md) verificada uma vez.
-2. Abra o projeto principal na IDE.
-3. Invoque `/skill:initialize-aag` se o cliente oferecer esse atalho ou peça ao agente para usar a skill `initialize-aag`.
-4. Escolha **Todos** para revisar os adicionais exibidos de uma vez ou selecione individualmente. Confira a lista e as exceções. Autorize a aplicação e a admissão separadamente.
-5. Reinicie o MCP se indicado e abra um chat novo para trabalhar.
-
-Em `onboard verify --probe`, confira `mcp_check`, `evidence` e `readiness`.
-O teste stdio local deixa a descoberta na IDE pendente. A consulta pode funcionar
-com a edição em worktrees bloqueada. Se quiser editar, peça ajuda para
-configurar [um diretório externo de worktrees](docs/how-to/initialize-aag.md#prontidão-para-trabalhar).
-Em uma janela de ecossistema, a seleção fica limitada aos projetos registrados
-e admitidos nessa janela. Mantenha as configurações pessoais e o runtime
-fora de todos os repositórios.
-
-Quem ainda usa **0.2.0** pode seguir a [instalação manual](docs/how-to/installation.md).
-O [piloto de onboarding](docs/how-to/onboarding-pilot.md) separa o teste
-local do transporte das evidências que exigem a IDE.
-
-**Governança local e portátil para engenharia de software assistida por IA.**
-
-Use a IDE, o agente e o modelo de sua escolha. O AAG complementa os recursos
-do host com instruções portáveis, continuidade entre sessões e controles
-determinísticos sobre as operações integradas. A mesma camada de aplicação
-atende à CLI e ao MCP opcional.
-
-O objetivo é reduzir retrabalho e dependência de uma conversa específica:
-preservar decisões, autorizações e evidências; retomar o trabalho com
-referências verificáveis; e coordenar demandas e projetos sem exigir uma
-hierarquia própria de agentes. Os ganhos de custo e produtividade ainda
-precisam ser medidos em pilotos reais.
-
-Para instalações publicadas, confira a disponibilidade e a proveniência
-nos [GitHub Releases](https://github.com/jezreel8858/agnostic-agent-governance/releases)
-e na [página do pacote no PyPI](https://pypi.org/project/agnostic-agent-governance/).
-A [documentação completa no GitHub](https://github.com/jezreel8858/agnostic-agent-governance/tree/main/docs)
-e o [estado da entrega](docs/roadmap.md) distinguem implementação,
-publicação e homologação operacional.
+**AAG 0.4.0 · preparação para distribuição `standard`.** Antes de instalar,
+confirme a versão e a procedência no canal aprovado pela sua organização.
+Consulte também as [releases no GitHub](https://github.com/jezreel8858/agnostic-agent-governance/releases)
+e o [pacote no PyPI](https://pypi.org/project/agnostic-agent-governance/).
+A preparação desta versão não garante sua disponibilidade nesses canais.
 
 [Começar](#começar) · [Capacidades](#o-que-está-disponível-hoje) ·
 [Documentação](docs/README.md) · [Arquitetura](docs/explanation/architecture.md) ·
-[Hosts e limites](docs/reference/host-compatibility.md) ·
-[Changelog](CHANGELOG.md) · [Contribuir](CONTRIBUTING.md)
+[Hosts e limites](#hosts-e-compatibilidade) · [Changelog](CHANGELOG.md) ·
+[Contribuir](CONTRIBUTING.md)
 
 ## Começar
 
+### Comece pela IDE
+
+1. Obtenha `aag-initialize-skill-0.4.0.zip` no canal aprovado. Confira o
+   SHA-256 por uma fonte independente e instale a pasta `initialize-aag`
+   com suas referências conforme o [guia da skill](docs/how-to/initialize-aag.md).
+2. Abra a raiz do projeto e peça “Use a skill initialize-aag para configurar
+   o AAG neste ambiente”. Se o cliente oferecer o atalho, use `/skill:initialize-aag`.
+   A skill pode orientar a instalação antes da primeira conexão MCP.
+3. Confira o executável, a janela, os projetos e os arquivos que serão
+   alterados. Autorize a aplicação e a admissão dos projetos separadamente.
+4. Reinicie o MCP se indicado. Em um chat novo, pergunte quais projetos estão
+   autorizados. O inventário informa o escopo da janela. Para saber o que está
+   aberto, é preciso um sinal confiável da IDE ou sua [confirmação do alvo](docs/how-to/workspace-discovery.md).
+
+Se preferir preparar o executável manualmente, escolha uma das opções abaixo.
+Mantenha a configuração pessoal, os dados do runtime e o
+[diretório das worktrees](docs/how-to/initialize-aag.md#prontidão-para-trabalhar)
+fora dos projetos. Para a versão 0.2.0, consulte a [instalação manual](docs/how-to/installation.md).
+
 ### Instalar uma vez e usar em vários projetos
 
-Com Python 3.12 ou 3.13, uv e um índice aprovado **que já contenha o
-pacote**, execute os comandos abaixo. Confirme primeiro a disponibilidade
-da versão no índice aprovado; caso ainda não esteja disponível, utilize a
-demonstração no checkout ou um wheel de desenvolvimento verificado.
+Com Python 3.12 ou 3.13 e a versão disponível no índice autorizado, escolha
+**um** dos comandos para instalar com MCP. Para pip, ative antes um ambiente
+virtual dedicado. Para a CLI mínima, remova `[mcp]` e omita `--mcp` no diagnóstico.
 
 ~~~console
-uv tool install "agnostic-agent-governance[mcp]"
+uv tool install "agnostic-agent-governance[mcp]==0.4.0"
+pipx install "agnostic-agent-governance[mcp]==0.4.0"
+python -m pip install "agnostic-agent-governance[mcp]==0.4.0"
+~~~
+
+Confira o executável selecionado e use uma pasta privada gravável.
+O exemplo usa `D:/aag` no Windows. Adapte o caminho ao seu sistema.
+
+~~~console
+aag --version
+aag distribution
 aag setup --home D:/aag
 aag --config D:/aag/config/config.toml doctor --mcp --probe
 aag self-test --offline
 ~~~
 
-Para a instalação mínima use `uv tool install agnostic-agent-governance`
-e omita `--mcp`. `aag distribution` mostra a revisão declarada e a origem
-local da instalação quando identificável. O [guia](docs/how-to/installation.md)
-inclui pipx, pip em venv, índice corporativo e caminhos sem PATH global.
-
-Para selecionar uma versão específica, use o pin `==0.3.0` após confirmar
-que ela está disponível no índice autorizado. O AAG não exige Git para
-instalar ou executar o núcleo; worktrees e operações que dependem de Git
-exigem o executável Git local.
+O teste local de transporte deixa a descoberta na IDE para
+[verificação no cliente](docs/how-to/operational-readiness.md). Instalar o
+núcleo dispensa Git. Para trabalhar com worktrees, tenha Git no PATH.
+O [guia de instalação](docs/how-to/installation.md) cobre índices internos,
+caminhos sem PATH global, atualização e reversão.
 
 ### Windows corporativo offline
 
-O [guia do instalador](docs/how-to/windows-installer.md) descreve o novo
-percurso sem terminal e sem Python prévio. Se a organização distribui o
-kit ZIP, siga as instruções abaixo em uma pasta dedicada ao kit.
-
-Obtenha o kit Windows x64 do seu Python e perfil. **Antes de executar**,
-compare o SHA-256 do ZIP com o digest do canal aprovado independente seguindo
-o [procedimento do kit](docs/how-to/installation.md#b-instalar-o-kit-corporativo-offline).
-Com Python 3.12 e o kit MCP já verificado, use
+Obtenha o kit Windows x64 para seu CPython (`py312` ou `py313`) e perfil
+(`minimal` ou `mcp`). **Antes de executar**, compare o SHA-256 do ZIP com
+a referência independente conforme o [procedimento do kit](docs/how-to/installation.md#b-instalar-o-kit-corporativo-offline).
+Com Python 3.12 e o kit MCP verificado, use PowerShell.
 
 ~~~powershell
-& 'D:/Python aprovado/python.exe' -I -B 'D:/Pacotes/aag-0.3.0-windows-x64-py312-mcp.zip' --home D:/aag
+& 'D:/Python aprovado/python.exe' -I -B 'D:/Pacotes/aag-0.4.0-windows-x64-py312-mcp.zip' --home D:/aag
 $aag = 'D:\aag\entry\Scripts\aag.exe'
 $config = 'D:\aag\config\config.toml'
 & $aag --version
@@ -121,12 +83,17 @@ $config = 'D:\aag\config\config.toml'
 & $aag self-test --offline
 ~~~
 
-Depois da [verificação local](docs/how-to/operational-readiness.md),
-configure a [raiz da janela e os módulos](docs/how-to/workspace-discovery.md),
-gere o [bundle do host](docs/how-to/host-bundles.md) e exercite a
-[retomada em outra sessão](docs/how-to/session-continuity.md).
-O cadastro estático de ecossistemas também permanece disponível.
-Os pilotos nativos continuam pendentes.
+O [instalador gráfico](docs/how-to/windows-installer.md) fica fora do perfil
+`standard`. O EXE de desenvolvimento sem assinatura é exclusivo para ensaio.
+
+### Do plano à revisão
+
+Peça ao agente um plano com critérios de aceite. Ao implementar, associe a
+demanda a uma [worktree reservada](docs/how-to/parallel-work.md) e conserve
+as referências para [retomar em outro chat](docs/how-to/session-continuity.md).
+Para uma tarefa delimitada, revise as operações e os testes propostos.
+A execução governada exige aprovação humana da revisão exata. Na revisão
+independente, confira o diff, os resultados e a validade atual das evidências.
 
 ### Demonstração no checkout
 
@@ -200,6 +167,7 @@ Consulte o [mapa do repositório](docs/architecture/repository-map.md) e os
 | GitHub Copilot no IntelliJ IDEA | Bundle revisável, MCP opcional e descoberta JetBrains configurável. |
 | GitHub Copilot no VS Code | Bundle revisável, MCP opcional e inventário/roots quando suportados. |
 | GitHub Copilot CLI | Projeção de instruções e integração conforme a superfície do host. |
+| Codex Desktop no Windows | Uso assistido no cenário da R8, com ressalvas. |
 | Codex CLI | Projeção de instruções/skills e MCP opcional. |
 | Claude Code | Projeção de instruções/skills e MCP opcional. |
 
@@ -212,6 +180,21 @@ nativas de edição ou execução do host.
 O AAG publica as ferramentas do perfil autorizado. O host escolhe quando
 mostrar cada contrato ao modelo. Consulte a [descoberta por host e as opções
 de retorno ao catálogo completo](docs/reference/host-compatibility.md#descoberta-progressiva-por-host).
+
+No [piloto do Codex Desktop](https://github.com/jezreel8858/agnostic-agent-governance/issues/49#issuecomment-8018230279),
+14 de 15 etapas foram concluídas. A leitura direta cobriu quatro das cinco
+skills anunciadas e a seleção automática ficou sem comprovação. O resultado
+vale para o ambiente testado. Veja o [estado das demais provas](docs/roadmap.md).
+
+## Homologar uma instalação
+
+O [AAG Lab](docs/how-to/lab.md) é opcional. Para qualificar um wheel de
+desenvolvimento do CI, confira a revisão testada e o SHA-256 e siga o
+[roteiro isolado no Windows](docs/how-to/lab-windows.md). Em uma venv dedicada
+com o extra `lab` e Git, use `aag lab doctor` e `aag lab run --suite offline --format human`.
+O Lab usa projetos descartáveis. A [matriz de evidências](docs/reference/lab-evidence.md)
+separa as provas offline e do simulador das sessões por SDK e do uso nativo.
+Campanhas comerciais permanecem suspensas.
 
 ## Percursos de uso
 
@@ -368,8 +351,8 @@ repetidos automaticamente; uma nova proposta exige a revisão seguinte.
 
 Veja [como a tarefa é verificada](docs/explanation/bounded-change.md) e o
 [roteiro de pilotos Codex/Copilot JetBrains](docs/how-to/bounded-change-host-pilot.md).
-Os pilotos nativos continuam pendentes; o perfil `aag-reviewer` é somente de
-revisão, não o executor desse percurso.
+O perfil `aag-reviewer` serve apenas para revisão. A evidência do Codex
+Desktop não se estende ao Copilot nem ao Codex CLI.
 
 ## Garantias e limites
 

@@ -1,7 +1,10 @@
 # Instalar o AAG no Windows x64
 
 **Em desenvolvimento.** A versão 0.2.0 foi publicada sem este EXE.
-O perfil `standard` da versão 0.3.0 também exclui o instalador.
+Na 0.4.0, a [distribuição `standard`](releases.md) exclui o instalador.
+Para instalação offline com Python aprovado, use o
+[kit Windows x64](installation.md#b-instalar-o-kit-corporativo-offline).
+Somente o perfil separado `windows-signed` pode incluir o EXE oficial assinado.
 Os arquivos de teste do Actions são de desenvolvimento, sem assinatura de
 produção. Use-os somente em equipamento de ensaio autorizado. Quando houver
 uma release com instalador, a origem oficial será a seção

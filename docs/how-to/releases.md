@@ -5,10 +5,25 @@ manual em `main` protegida. Um PR permite revisar e testar o mecanismo.
 A criação de tag e a publicação dependem de autorização própria. O operador
 deve conferir as proteções reais abaixo antes do primeiro disparo.
 
-Para homologar a 0.4.0, use o [artefato de desenvolvimento do CI](lab-windows.md).
-O manifesto externo registra o SHA testado e o HEAD do PR separadamente.
-O wheel conserva a proveniência de desenvolvimento, sem tag ou assinatura.
-A publicação oficial exige uma nova autorização após a homologação.
+## Distribuição prevista para a 0.4.0
+
+O perfil escolhido é `standard`. Confira os 11 arquivos esperados pelo
+[verificador da release](../../scripts/release.py) antes da promoção.
+
+| Conteúdo | Arquivos |
+| --- | --- |
+| Wheel para o PyPI e GitHub Releases | `agnostic_agent_governance-0.4.0-py3-none-any.whl` |
+| Kits Windows x64 para CPython 3.12 | `aag-0.4.0-windows-x64-py312-minimal.zip` e `aag-0.4.0-windows-x64-py312-mcp.zip` |
+| Kits Windows x64 para CPython 3.13 | `aag-0.4.0-windows-x64-py313-minimal.zip` e `aag-0.4.0-windows-x64-py313-mcp.zip` |
+| Inicialização e pack completo de cinco skills | `aag-initialize-skill-0.4.0.zip` e `aag-skills-0.4.0.zip` |
+| Evidência, identificação, notas e integridade | `compatibility.json`, `release.json`, `release-notes.md` e `SHA256SUMS` |
+
+Somente o workflow protegido produz o wheel oficial com proveniência
+`release` e sela o conjunto. O [artefato do CI](lab-windows.md) serve à
+qualificação. Seu `candidate.json` externo identifica o SHA testado e o
+HEAD do PR separadamente. Mesmo com nome e versão iguais, o wheel
+`development` tem origem própria. Confira os hashes de cada build.
+O resultado de um piloto não autoriza publicação.
 
 ## Preparar o canal
 

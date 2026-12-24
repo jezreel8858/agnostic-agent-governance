@@ -1,5 +1,10 @@
 # Instalar o candidato do Lab no Windows x64
 
+Este guia usa o wheel `development` do CI para qualificação isolada.
+Para uso diário, consulte a [instalação pelo índice ou kit offline](installation.md).
+O nome do wheel também é usado no [workflow oficial](releases.md). Confira
+a origem e o digest da execução selecionada, mesmo se a versão for a mesma.
+
 Use uma conta comum, Git e **Python externo 3.12 ou 3.13** com `venv` e
 `pip`. Não é necessário clonar o repositório nem usar PowerShell. O Python
 privado do instalador standalone não é um ambiente para instalar extras.
@@ -130,7 +135,9 @@ No mesmo terminal substitua o comando inicial `aag` por `"%AAG%"` em CMD ou
 `"$AAG"` em Git Bash. Em um novo terminal, redefina as variáveis do roteiro,
 inclusive `AAG_LAB_HOME`. Não ative a venv globalmente.
 
-Para a prova **posterior** de um provedor, instale apenas seu extra na venv
+As [campanhas comerciais da 0.4.0](../roadmap.md#evidências-da-040) permanecem
+suspensas. Uma prova de provedor exige autorização separada. Quando houver
+essa autorização, instale apenas o extra correspondente na venv
 de teste. O exemplo usa Copilot. Para outro teste substitua `lab-copilot` por
 `lab-codex` ou `lab-claude` em uma instalação isolada e troque `--provider copilot`
 por `--provider codex` ou `--provider claude`. Não mude o ambiente de

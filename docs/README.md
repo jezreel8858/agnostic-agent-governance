@@ -2,16 +2,19 @@
 
 O AAG aplica governança a operações explícitas e registra a evidência que cada
 integração consegue produzir. Esta documentação distingue implementação,
-testes disponíveis e homologação operacional.
+testes disponíveis e homologação operacional. Para a 0.4.0, confira a
+[composição do perfil `standard`](how-to/releases.md) e confirme a versão
+no canal aprovado antes de instalar.
 
 | Preciso de… | Começar por |
 |---|---|
-| Instalar no Windows x64 sem terminal ou Python prévio | [Assistente gráfico em desenvolvimento](how-to/windows-installer.md) e [piloto corporativo](how-to/onboarding-pilot.md). |
 | Começar pelo agente da IDE | [Inicializar o AAG](how-to/initialize-aag.md) e [validar em um chat novo](how-to/onboarding-pilot.md). |
 | Um percurso completo executável | [Tutorial de alteração local](tutorials/local-change.md). |
 | Coordenar projetos com um servidor MCP | [Tutorial de ecossistemas](tutorials/ecosystem.md). |
 | Retomar um plano em outra sessão | [Colaboração por artefatos](tutorials/collaboration.md) e [pilotos em VS Code e IntelliJ](how-to/collaboration-pilots.md). |
-| Instalar pelo nome ou usar um kit corporativo offline | [Instalação e caminhos](how-to/installation.md). |
+| Instalar com uv, pipx, pip ou kit corporativo offline | [Instalação e caminhos](how-to/installation.md). |
+| Avaliar o EXE Windows x64 fora do perfil `standard` | [Assistente gráfico](how-to/windows-installer.md) e [piloto corporativo](how-to/onboarding-pilot.md). |
+| Qualificar um wheel de desenvolvimento | [AAG Lab opcional](how-to/lab.md), [ambiente Windows isolado](how-to/lab-windows.md) e [matriz de evidências](reference/lab-evidence.md). |
 | Verificar a instalação e preparar a IDE | [Prontidão operacional](how-to/operational-readiness.md). |
 | Descobrir projetos e módulos da IDE | [Configurar uma janela](how-to/workspace-discovery.md). |
 | Retomar o contexto após mudar de janela ou anexar projetos | [Observar as mudanças](how-to/workspace-discovery.md) e [validar no cliente](how-to/onboarding-pilot.md). |
@@ -23,7 +26,7 @@ testes disponíveis e homologação operacional.
 | Preparar uma integração de IDE/CLI | [Bundles de host](how-to/host-bundles.md). |
 | Decidir o que pode avançar e o que precisa de reteste | [Estratégia de homologação e revalidação por impacto](explanation/homologation-strategy.md). |
 | Avaliar uma skill da comunidade | [Acervo offline](tutorials/skill-library.md), [curadoria e retirada](how-to/skill-imports.md) e [pilotos](how-to/skill-pilots.md). |
-| Exercitar uma tarefa em Codex ou IntelliJ | [Roteiro de pilotos](how-to/bounded-change-host-pilot.md), com homologação nativa ainda pendente. |
+| Exercitar uma tarefa em Codex ou IntelliJ | [Roteiro de pilotos](how-to/bounded-change-host-pilot.md), com [resultados e limites por ambiente](roadmap.md#evidências-da-040). |
 | Consultar fontes pelo AAG | [Tutorial de consulta governada](tutorials/knowledge-consultation.md), com aprovação e conferência focal. |
 | Configurar integrações ou recuperar uma consulta | [Configuração](reference/configuration.md), [fontes e proveniência](reference/knowledge-sources.md) e [operação, recuperação e piloto](how-to/governed-knowledge.md). |
 | Consultar NotebookLM diretamente pelo host | [Uso consultivo direto](how-to/notebooklm-consultation.md), fora do percurso AAG. |
