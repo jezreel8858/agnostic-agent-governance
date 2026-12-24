@@ -71,7 +71,7 @@ def test_inexact_or_invalid_selection_rejected(a, b):
         ci.check_union([A, B, C], a, b)
 
 
-def report(node, when="call", outcome="passed"):
+def report(node, when="call", outcome="passed", reason="unexpected"):
     return SimpleNamespace(
         nodeid=node,
         when=when,
@@ -79,7 +79,7 @@ def report(node, when="call", outcome="passed"):
         skipped=outcome == "skipped",
         failed=outcome == "failed",
         duration=2.0,
-        longrepr=("", 0, "Skipped: unexpected"),
+        longrepr=("", 0, f"Skipped: {reason}"),
     )
 
 
@@ -120,6 +120,65 @@ def test_bad_collection_and_unexplained_skips_block(run):
     assert ci_tests.allowed_skip(node, "installed SDK simulator", "first", "win32")
     assert not ci_tests.allowed_skip(node, "installed SDK simulator", "installed", "win32")
     assert not ci_tests.allowed_skip(node, "something else", "suite", "win32")
+
+
+ONBOARDING = "tests/integration/test_onboarding.py::"
+PUBLIC_COPY = ONBOARDING + "test_public_copy_needs_receipt_location_and_matching_bytes"
+USER_ARGUMENT = ONBOARDING + "test_user_argument_cannot_prove_windows_invocation"
+WINDOWS_LAUNCHERS = {
+    PUBLIC_COPY + "[pipx]": "Windows console script metadata",
+    PUBLIC_COPY + "[uv]": "Windows console script metadata",
+    USER_ARGUMENT: "Windows wrapper normalization",
+}
+
+
+@pytest.mark.parametrize(("system", "runner"), [("linux", "Linux"), ("darwin", "macOS")])
+def test_posix_suite_records_each_windows_launcher_skip(run, monkeypatch, system, runner):
+    monkeypatch.setenv("RUNNER_OS", runner)
+    monkeypatch.setattr(ci_tests, "sys", SimpleNamespace(platform=system))
+    proof = ci_tests.Selection("suite")
+    proof.collected = list(WINDOWS_LAUNCHERS)
+    for node, reason in WINDOWS_LAUNCHERS.items():
+        proof.pytest_runtest_logreport(report(node, "setup", "skipped", reason))
+        proof.pytest_runtest_logreport(report(node, "teardown"))
+    evidence = proof.evidence(0)
+    assert evidence["ids"] == sorted(map(ci.node_hash, WINDOWS_LAUNCHERS))
+    assert evidence["skipped"] == 3
+    save(run / "suite.json", evidence)
+    assert ci.proof(run, ci.identity(), "suite") == evidence
+
+
+def test_launcher_skip_requires_exact_case_platform_group_and_reason():
+    allowed = ci_tests.allowed_skip
+    for node, reason in WINDOWS_LAUNCHERS.items():
+        for group in ("suite", "first", "second"):
+            assert not allowed(node, reason, group, "win32")
+        for group in ("first", "second", "reference", "installed", "smoke", "codex"):
+            assert not allowed(node, reason, group, "linux")
+        assert not allowed(node, reason, "suite", "freebsd")
+        assert not allowed(node, reason + "!", "suite", "linux")
+        assert not allowed(node.replace("integration", "unit"), reason, "suite", "darwin")
+        similar = node.replace("test_onboarding.py", "test_onboarding_extra.py")
+        assert not allowed(similar, reason, "suite", "linux")
+        assert not allowed(node + "[extra]", reason, "suite", "linux")
+    for node in (PUBLIC_COPY, PUBLIC_COPY + "[pip]", ONBOARDING + "test_unknown"):
+        assert not allowed(node, "Windows console script metadata", "suite", "linux")
+    alias = ONBOARDING + "test_windows_alias_paths_share_the_reviewed_plan"
+    assert allowed(alias, "Native Windows paths", "suite", "darwin")
+    assert not allowed(alias, "Native Windows paths", "second", "win32")
+
+
+def test_wrong_launcher_skip_blocks_evidence(run, monkeypatch):
+    monkeypatch.setattr(ci_tests, "sys", SimpleNamespace(platform="linux"))
+    node = PUBLIC_COPY + "[uv]"
+    proof = ci_tests.Selection("suite")
+    proof.collected = [node]
+    wrong_reason = WINDOWS_LAUNCHERS[USER_ARGUMENT]
+    proof.pytest_runtest_logreport(report(node, "setup", "skipped", wrong_reason))
+    proof.pytest_runtest_logreport(report(node, "teardown"))
+    assert proof.errors == [f"Unexpected skip in {PUBLIC_COPY}"]
+    with pytest.raises(ValueError, match="Unsuccessful collection or execution"):
+        proof.evidence(0)
 
 
 def test_original_bytes_required_before_pip(run, monkeypatch):

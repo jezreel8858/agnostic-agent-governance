@@ -170,6 +170,23 @@ para vários projetos, com [raízes e módulos explícitos](workspace-discovery.
 e autorizações próprias. A projeção não garante roteamento de edições
 nativas do Copilot.
 
+No Windows, execute `distribution` pelo mesmo caminho que pretende passar a
+`onboard plan --executable`. Compare `executable` e `interpreter` com a instalação
+escolhida. O AAG reconhece o launcher mesmo quando o script de console omite
+`.exe`. O PATH pode apontar para outra instalação da mesma versão.
+
+- No venv do pip, use `Scripts\aag.exe`. O proprietário pode aparecer como `unknown`.
+- No pipx, um link direto no diretório de exposição do gerenciador pode levar
+  ao launcher físico registrado. A proposta MCP usa esse destino. Se o diretório
+  personalizado não estiver identificado por `PIPX_BIN_DIR`, invoque diretamente
+  o launcher do ambiente após conferir o caminho no gerenciador.
+- Para uma cópia pública do uv ou pipx, o caminho de exposição, o recibo local
+  e o conteúdo precisam corresponder à instalação carregada.
+- No kit, mantenha `entry\Scripts\aag.exe`. O seletor `aag.pth` aponta para
+  a versão ativa e acompanha atualizações e reversões.
+
+Esses vínculos locais não comprovam a origem da publicação.
+
 ### Atualizar ou remover uma instalação externa
 
 Consulte `aag distribution`, confira os recibos e o inventário do gerenciador.
@@ -209,6 +226,9 @@ pipx uninstall agnostic-agent-governance
 ## B. Instalar o kit corporativo offline
 
 Use Windows x64 com CPython padrão 3.12 ou 3.13 aprovado, venv e pip.
+O Python que inicia o ZIP pode estar sem o AAG e suas bibliotecas.
+O instalador usa os wheels verificados do kit para instalar as dependências
+no ambiente dedicado à versão selecionada.
 Escolha o ZIP da mesma versão menor e perfil (`minimal` ou `mcp`). ARM64,
 Python sem GIL e interpretador embutido não fazem parte desta matriz.
 Transfira para área local privada, com espaço para temporários e dois ambientes.

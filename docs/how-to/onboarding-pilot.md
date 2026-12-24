@@ -286,6 +286,12 @@ Veja as [regras de comparação](workspace-discovery.md#acompanhar-mudanças-ap�
 
 Com Git e um wheel com extra MCP instalado fora do checkout, execute
 `python -I -B scripts/onboarding_check.py --executable CAMINHO_ABSOLUTO`.
+No Windows, informe a entrada pública ou física que deseja validar. O
+script preserva esse caminho para que o onboarding confira a instalação.
+Em Linux e macOS, o script resolve o link público antes do exercício e
+usa o mesmo destino físico na execução e em `--executable`. Se o destino
+não existir, o exercício é interrompido.
+
 A prova cria os dados em um temporário e usa a CLI real. Ela registra
 operações, bytes, arquivos lidos pela prévia, mudanças, chamadas MCP e
 tempos. Na primeira janela consulta 11 projetos e tenta usar a referência

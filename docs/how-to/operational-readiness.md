@@ -36,6 +36,12 @@ $config = 'D:\aag\config\config.toml'
 
 ## Interpretar o diagnóstico
 
+Na prévia de onboarding, `available` indica disponibilidade física.
+`path_status` e `path_matches` comparam a seleção com o comando do terminal.
+Em `executable_mismatch`, confira a [instalação escolhida](installation.md#configurar-a-ide-e-os-projetos)
+e repita a prévia com a entrada dessa instalação. Um teste stdio bem-sucedido
+ainda exige conferir a descoberta e o foco no cliente.
+
 Sem `--probe`, o doctor inspeciona a configuração, os destinos, o pack,
 a disponibilidade do SDK e as seleções explícitas. O diagnóstico global
 dispensa projeto. Em um projeto, ele confere o manifesto, a identidade física

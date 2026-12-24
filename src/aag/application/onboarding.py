@@ -256,7 +256,7 @@ class Onboarding:
             "environment": env, "configuration": self.paths.to_dict(), "capabilities": groups(updated),
             "current_capabilities": groups(self.settings), "skills": host.skills, "assisted": host.assisted,
             "parallel_tools": list(GROUPS["parallel"]), "mcp_check": host.mcp_check,
-            "mcp_proposal": host.mcp_proposal,
+            "mcp_proposal": host.mcp_proposal if env["executable_digest"] else None,
             "selection": selection_summary(report, {p["path"] for p in self.snapshot["projects"].values()},
                                            self.anchor_windows, not self.new_window),
             "source": report["source"], "generation": 0 if self.new_window else self.snapshot["generation"],

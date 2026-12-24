@@ -82,6 +82,8 @@ asyncio.run(main())
 
 
 def exercise(entry, root):
+    # Windows validates the public launcher itself. POSIX requires its physical target.
+    entry = entry.absolute() if os.name == "nt" else entry.resolve(strict=True)
     root.mkdir()
     user = root / "shared user"
     user.mkdir()
@@ -113,6 +115,8 @@ def exercise(entry, root):
                     "--home", home, "--user-home", user,
                     "--window", "second", "--profile", "second"] if second else flags)
         cmd = [entry, "--workspace", projects[11 if second else 0], "onboard", action, *options, *args]
+        if action in {"inspect", "plan", "apply", "verify"}:
+            cmd.extend(("--executable", entry))
         start = time.perf_counter_ns()
         process = subprocess.run(list(map(str, cmd)), cwd=root, env=env, capture_output=True, timeout=240)
         elapsed = time.perf_counter_ns() - start
@@ -136,8 +140,13 @@ def exercise(entry, root):
     def apply(plan, *args, second=False):
         return run("apply", "--authorize", "--plan-digest", plan["plan_digest"], *args, second=second)
 
-    run("inspect", *selection)
+    inspection = run("inspect", *selection)
     plan = run("plan", *selection)
+    assert inspection["environment"] == plan["environment"]
+    command = plan["environment"]["executable"]
+    assert Path(command).samefile(entry)
+    server = json.loads(plan["mcp_proposal"])["servers"]["aag"]
+    assert server["command"] == command and server["args"][0] == "--workspace"
     assert not home.exists() and all(not (p / ".aag").exists() for p in projects)
     assert len(plan["projects"]) == 11 and plan["admission_required"] and plan["admission_digest"]
     initial = apply(plan, *selection, "--admit")
@@ -154,6 +163,7 @@ def exercise(entry, root):
     assert all(b"private-canary" not in path.read_bytes()
                for path in (home / "runtime/state/onboarding/runs").rglob("*") if path.is_file())
     repeat = run("plan", *selection)
+    assert repeat["environment"]["executable"] == command
     assert not repeat["admission_required"] and repeat["changes"] == [] and len(repeat["projects"]) == 11
     assert apply(repeat, *selection)["status"] == "unchanged"
     ref = next(personal.parents[1].rglob("plan-contract.md"))
@@ -167,7 +177,7 @@ def exercise(entry, root):
     other = apply(second, "--admit", second=True)
     assert run("verify", "--probe", second=True)["evidence"]["transport"] == "verified"
     assert run("verify", "--probe")["evidence"]["transport"] == "verified"
-    python = entry.with_name("python.exe" if os.name == "nt" else "python")
+    python = Path(plan["environment"]["interpreter"])
     calls += int(subprocess.check_output(
         [python, "-I", "-B", "-c", SCOPE, entry, home / "config/config.toml", projects[0], projects[-1]],
         cwd=root, env=env, timeout=240,
@@ -208,4 +218,4 @@ if __name__ == "__main__":
         print(json.dumps(report if options.details else report["exceptions"]))
         raise SystemExit(int(bool(report["exceptions"])))
     with tempfile.TemporaryDirectory(prefix="aag-consumer-") as temporary:
-        exercise(options.executable.resolve(strict=True), Path(temporary).resolve() / "fixture")
+        exercise(options.executable, Path(temporary).resolve() / "fixture")

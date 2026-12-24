@@ -159,8 +159,11 @@ própria. A configuração de assinatura ainda depende do mantenedor.
   Verifique o SHA-256 externo antes de confiar no arquivo recebido.
 - Os seis jobs de prova instalam pelo nome via índice local com uv, pipx e
   pip e exercitam os perfis mínimo e MCP. Os jobs Windows x64 constroem e
-  executam quatro kits. `seal` verifica os relatórios, hashes e wheel de
-  cada kit.
+  executam quatro kits. Para cada prova offline por kit ou wheelhouse,
+  o CI e a release usam um Python descartável separado das ferramentas
+  de build. Antes e depois do consumo, conferem a versão, a plataforma,
+  o isolamento da venv e a presença exclusiva do pip. `seal` verifica os
+  relatórios, hashes e wheel de cada kit.
 - Em cada job, o Python do wheel mínimo instalado pelo pip gera
   `aag-initialize-skill-<versão>.zip` e `aag-skills-<versão>.zip`.
   A primeira distribuição contém a [skill autônoma](initialize-aag.md).

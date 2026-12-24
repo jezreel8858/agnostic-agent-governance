@@ -6,8 +6,9 @@ from threading import Barrier
 
 import pytest
 
-from aag.contracts import validation
-from aag.contracts.validation import CONTRACT_KINDS, ContractError, schema, validate
+import aag.contracts
+from aag.contracts import validate, validation
+from aag.contracts.validation import CONTRACT_KINDS, ContractError, schema
 from aag.domain.errors import GovernanceError
 
 
@@ -27,6 +28,21 @@ def checked(monkeypatch):
     monkeypatch.setattr(validation, "_bundle", validation._Bundle())
     monkeypatch.setattr(validation.Draft202012Validator, "check_schema", record)
     return seen
+
+
+def test_public_validate_uses_the_same_checked_contract(checked):
+    assert aag.contracts.validate is validate is validation.validate
+    payload = {
+        "schema_version": "1",
+        "anchor": ".",
+        "discovery": "ide",
+        "workspace_id": "wsp-" + "0" * 32,
+    }
+    result = validate(kind="workspace", payload=payload)
+    assert result == payload and result is not payload
+    with pytest.raises(ContractError):
+        aag.contracts.validate("workspace", dict(payload, anchor="other"))
+    assert checked == ["urn:aag:contracts:v1:workspace"]
 
 
 def test_every_packaged_schema_is_recognized_and_checked_once(checked):

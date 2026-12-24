@@ -54,6 +54,17 @@ de versão não implica publicação automática em um registry.
 
 ### Instalação e compatibilidade
 
+- **Instalação offline.** Os kits Windows e o bootstrap com wheel e
+  wheelhouse voltam a funcionar em um Python com venv e pip, sem exigir
+  a instalação prévia das bibliotecas do AAG.
+- **Launcher Windows ([#60, F01](https://github.com/jezreel8858/agnostic-agent-governance/issues/60)).**
+  `distribution`, `doctor` e o onboarding reconhecem a entrada da instalação
+  mesmo quando o script de console remove `.exe`. O plano omite a proposta
+  MCP se o executável selecionado estiver ausente ou tiver identidade divergente.
+  A prévia usa a arquitetura nativa do Windows mesmo sem as variáveis
+  `PROCESSOR_*`. Se não conseguir identificá-la, o onboarding retorna
+  `architecture_unavailable` antes de aplicar mudanças ou iniciar o probe.
+
 - Use Python 3.12 ou 3.13. O pack `software-engineering` mantém a versão
   1.8.0. Preserve o perfil e os dados ao [atualizar ou reverter](docs/how-to/installation.md).
   Relatórios v1 coerentes continuam legíveis. A comparação com a 0.3.0 exige

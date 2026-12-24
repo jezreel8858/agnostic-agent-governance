@@ -11,10 +11,11 @@ import shutil
 import sqlite3
 import subprocess
 import sys
-import tempfile
 from contextlib import closing
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
+
+from bootstrap_check import clean_python, proof_directory
 
 
 def _release(wheel: Path, work: Path, *, relocated: bool = False) -> Path:
@@ -56,15 +57,34 @@ def _release(wheel: Path, work: Path, *, relocated: bool = False) -> Path:
 SHELLS = ("cmd", "windows-powershell", "pwsh", "git-bash", "bash", "zsh")
 
 
-def _bootstrap(args, scripts, home, env):
+def _bootstrap(args, scripts, home, env, *, interpreter):
     """Keep every path out of shell syntax. Require a witness emitted by the chosen interpreter."""
-    python = [sys.executable, "-I", "-B", scripts / "install.py", "--home", home,
-              "--wheel", args.wheel, "--wheelhouse", args.wheelhouse]
+    python = [
+        interpreter,
+        "-I",
+        "-B",
+        scripts / "install.py",
+        "--home",
+        home,
+        "--wheel",
+        args.wheel,
+        "--wheelhouse",
+        args.wheelhouse,
+    ]
     if args.with_mcp:
         python.append("--with-mcp")
     if args.powershell:
-        python = [scripts / "install.ps1", "-Python", sys.executable, "-Home", home,
-                  "-Wheel", args.wheel, "-Wheelhouse", args.wheelhouse]
+        python = [
+            scripts / "install.ps1",
+            "-Python",
+            interpreter,
+            "-Home",
+            home,
+            "-Wheel",
+            args.wheel,
+            "-Wheelhouse",
+            args.wheelhouse,
+        ]
         if args.with_mcp:
             python.append("-WithMcp")
     return shell_command(python, scripts, env, args.shell, wrapper=args.powershell)
@@ -196,12 +216,17 @@ def exercise_projects(run, entry: Path, work: Path, home: Path, env: dict) -> di
 
 def exercise(args, work: Path) -> None:
     work = work.resolve(strict=True)
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("AAG_", "PYTHON", "PIP_"))}
+    with clean_python(work, env) as consumer:
+        _exercise(args, work, env, consumer)
+
+
+def _exercise(args, work, env, consumer):
     scripts = work / "bootstrap"
     scripts.mkdir()
     for filename in ("install.py", "install.ps1"):
         shutil.copy2(Path(__file__).with_name(filename), scripts)
     home = work / "AAG ação"
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("AAG_", "PYTHON", "PIP_"))}
     env.update(PYTHONNOUSERSITE="1", PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1",
                AAG_CONFIG_FILE=str(home / "config" / "config.toml"),
                AAG_RUNTIME_DIR=str(home / "runtime"))
@@ -217,7 +242,7 @@ def exercise(args, work: Path) -> None:
                                             result.stdout, result.stderr)
             return json.loads(result.stdout)
 
-    command, witness = _bootstrap(args, scripts, home, env)
+    command, witness = _bootstrap(args, scripts, home, env, interpreter=consumer)
 
     def install():
         if witness:
@@ -233,6 +258,7 @@ def exercise(args, work: Path) -> None:
     assert result["changed"] and result["active"]["mcp"] == args.with_mcp
     entry = Path(result["executable"])
     first = result["active"]
+    assert first["sha256"] == hashlib.sha256(args.wheel.read_bytes()).hexdigest()
     config = Path(result["config"])
     config.write_bytes(config.read_bytes() + b"# preserved\n")
     before = config.read_bytes()
@@ -336,5 +362,7 @@ if __name__ == "__main__":
     options = parser.parse_args()
     options.wheel = options.wheel.resolve(strict=True)
     options.wheelhouse = options.wheelhouse.resolve(strict=True)
-    with tempfile.TemporaryDirectory(prefix="aag-") as directory:
+    if not __debug__:
+        parser.error("Verification requires Python assertions")
+    with proof_directory() as directory:
         exercise(options, Path(directory))

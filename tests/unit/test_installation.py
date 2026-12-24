@@ -24,6 +24,38 @@ from aag.domain.errors import GovernanceError
 from aag.interfaces.cli import main
 
 
+def test_bootstrap_without_site_packages(tmp_path):
+    source = Path(__file__).resolve().parents[2] / "src"
+    home = tmp_path / "operação local"
+    probe = """
+import sys
+from pathlib import Path
+
+sys.path.insert(0, sys.argv[1])
+assert not any("site-packages" in Path(p).parts for p in sys.path)
+from aag.adapters.installation import manage
+from aag.adapters.storage.paths import direct, private_path
+from aag.contracts.managed import managed_selector, parse_selector
+
+home = Path(sys.argv[2])
+assert direct(home.parent) and private_path(home) == home
+active = {"id": "123456abcdef", "mcp": False}
+site = Path("Lib/site-packages")
+assert parse_selector(managed_selector(active, None, site), site) == (active, None)
+plan = manage(command="setup", home=home, dry_run=True, bootstrap=True)
+assert plan["status"] == "planned" and plan["missing"]
+assert "aag.contracts.validation" not in sys.modules
+assert "aag.contracts.distribution" not in sys.modules
+"""
+    subprocess.run(
+        [sys.executable, "-I", "-S", "-B", "-c", probe, source, home],
+        cwd=tmp_path,
+        check=True,
+        timeout=30,
+    )
+    assert not home.exists()
+
+
 def test_setup_checks_without_writing_and_preserves_comments(tmp_path, capsys):
     home = tmp_path / "operação local"
     command = ["setup", "--home", str(home)]

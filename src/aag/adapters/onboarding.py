@@ -14,7 +14,7 @@ from aag.adapters.storage.onboarding import checked, digest, read_file, writable
 from aag.adapters.storage.paths import config_location, parse_settings, private_path, runtime_paths
 from aag.adapters.storage.preflight import inspect_pack
 from aag.contracts.capabilities import groups, tool_names
-from aag.contracts.distribution import embedded_root, identity, provenance, standalone_entry
+from aag.contracts.distribution import invocation, provenance
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
 from aag.domain.work import require
@@ -82,20 +82,22 @@ def _worktree_configuration(raw, settings, destination):
 
 def _launcher(requested):
     # Only the actual CLI or its interpreter is eligible for an active stdio probe.
-    if embedded_root():
-        stable = standalone_entry()
-        require(stable, "executable_mismatch", "Start the active standalone installation or repair it")
-        entry = checked(requested or stable)
-        return entry, [], entry.is_file() and os.access(entry, os.X_OK), entry == stable
-    invocation = Path(sys.argv[0]).absolute()
-    if invocation.name.lower() not in {"aag", "aag.exe"} or not invocation.is_file():
-        invocation = Path(sys.executable)
+    current = invocation()
     interpreter = Path(sys.executable).absolute()
-    entry = interpreter if invocation == interpreter else invocation.resolve(strict=True)
-    if requested:
-        entry = interpreter if requested == interpreter else checked(requested)
-    python = entry == interpreter
-    trusted = entry == invocation.resolve() or python
+    command = current.executable
+    if current.standalone:
+        require(command != interpreter, "executable_mismatch",
+                "Start the active standalone installation or repair it")
+    elif command != interpreter and os.name != "nt":
+        command = command.resolve(strict=True)
+    if current.public_link and requested == current.public_link:
+        checked(requested.parent)
+        requested = command
+    entry = requested or command
+    python = not current.standalone and entry == interpreter
+    if not python and (requested or os.name == "nt" or current.standalone):
+        checked(entry)
+    trusted = entry == command or python
     available = entry.is_file() and os.access(entry, os.X_OK)
     return entry, ["-I", "-B", "-m", "aag"] if python else [], available, trusted
 
@@ -155,8 +157,16 @@ def inspect_environment(options, paths, raw):
     installed = installation_origin(declared=None)
     found = shutil.which("aag")
     matches = bool(found and Path(found).resolve() == command)
+    if sys.platform == "win32":
+        from aag.adapters.windows_architecture import native_architecture
+
+        system, architecture = "Windows", native_architecture()
+    else:
+        system, architecture = platform.system(), platform.machine()
     environment = {
-        "os": platform.system(), "architecture": platform.machine(), "python": identity()["python"],
+        "os": system,
+        "architecture": architecture,
+        "python": sys.version.split()[0],
         "interpreter": sys.executable, "executable": str(command), "available": available,
         "executable_digest": digest(command.read_bytes()) if available and trusted else None,
         "path_matches": matches, "path_status": "match" if matches else "mismatch" if found else "missing",
