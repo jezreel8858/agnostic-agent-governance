@@ -51,8 +51,11 @@ def test_consumer_isolated_from_parent_env_and_cache(check, tmp_path, monkeypatc
     for key in ("PIP_EXTRA_INDEX_URL", "PIP_FIND_LINKS", "UV_INDEX", "UV_DEFAULT_INDEX",
                 "PYTHONPATH", "AAG_RUNTIME_DIR", "PIPX_SHARED_LIBS", "RUNNER_TEMP"):
         monkeypatch.setenv(key, "forbidden")
+    monkeypatch.setenv("PROCESSOR_ARCHITECTURE", "x86")
+    monkeypatch.setenv("PROCESSOR_ARCHITEW6432", "AMD64")
     child = check.environment(tmp_path)
     assert "forbidden" not in child.values()
+    assert {"PROCESSOR_ARCHITECTURE", "PROCESSOR_ARCHITEW6432"}.isdisjoint(child)
     assert child["PIP_CONFIG_FILE"] == os.devnull
     assert child["TMPDIR"] == child["TEMP"] == child["TMP"] == str(tmp_path / "tmp")
     assert not list((tmp_path / "cache").iterdir())
@@ -60,6 +63,27 @@ def test_consumer_isolated_from_parent_env_and_cache(check, tmp_path, monkeypatc
         sys.executable, "-I", "-B", "-c", "import getpass; print(getpass.getuser())", raw=True
     )
     assert user.strip() == "fixture"
+
+
+def test_restricted_windows_plans_require_known_architecture_and_stable_identity(check):
+    plan = {
+        "environment": {"architecture": "AMD64", "interpreter": "python.exe"},
+        "inputs_digest": "a" * 64,
+        "plan_digest": "b" * 64,
+    }
+    check._check_repeated_plan(plan, json.loads(json.dumps(plan)))
+    for architecture in ("", "unknown"):
+        invalid = dict(plan, environment={"architecture": architecture})
+        with pytest.raises(AssertionError):
+            check._check_repeated_plan(invalid, invalid)
+    for change in (
+        {"environment": dict(plan["environment"], architecture="ARM64")},
+        {"environment": dict(plan["environment"], interpreter="other.exe")},
+        {"inputs_digest": "c" * 64},
+        {"plan_digest": "d" * 64},
+    ):
+        with pytest.raises(AssertionError):
+            check._check_repeated_plan(plan, dict(plan, **change))
 
 
 def test_matrix_exercises_pinned_and_unpinned_installs(check):

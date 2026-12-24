@@ -157,8 +157,16 @@ def inspect_environment(options, paths, raw):
     installed = installation_origin(declared=None)
     found = shutil.which("aag")
     matches = bool(found and Path(found).resolve() == command)
+    if sys.platform == "win32":
+        from aag.adapters.windows_architecture import native_architecture
+
+        system, architecture = "Windows", native_architecture()
+    else:
+        system, architecture = platform.system(), platform.machine()
     environment = {
-        "os": platform.system(), "architecture": platform.machine(), "python": sys.version.split()[0],
+        "os": system,
+        "architecture": architecture,
+        "python": sys.version.split()[0],
         "interpreter": sys.executable, "executable": str(command), "available": available,
         "executable_digest": digest(command.read_bytes()) if available and trusted else None,
         "path_matches": matches, "path_status": "match" if matches else "mismatch" if found else "missing",

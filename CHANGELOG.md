@@ -58,6 +58,9 @@ de versão não implica publicação automática em um registry.
   `distribution`, `doctor` e o onboarding reconhecem a entrada da instalação
   mesmo quando o script de console remove `.exe`. O plano omite a proposta
   MCP se o executável selecionado estiver ausente ou tiver identidade divergente.
+  A prévia usa a arquitetura nativa do Windows mesmo sem as variáveis
+  `PROCESSOR_*`. Se não conseguir identificá-la, o onboarding retorna
+  `architecture_unavailable` antes de aplicar mudanças ou iniciar o probe.
 
 - Use Python 3.12 ou 3.13. O pack `software-engineering` mantém a versão
   1.8.0. Preserve o perfil e os dados ao [atualizar ou reverter](docs/how-to/installation.md).

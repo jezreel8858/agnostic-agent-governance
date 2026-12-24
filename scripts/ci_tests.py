@@ -52,6 +52,20 @@ def allowed_skip(node, reason, group, system):
                 and reason == "installed SDK simulator"
             )
         )
+    if (
+        group == "suite"
+        and system in {"linux", "darwin"}
+        and module(node) == "tests/integration/test_onboarding.py"
+    ):
+        # Keep the parameter IDs here: only these two managers exercise Windows metadata.
+        test = node.partition("::")[2]
+        if test in {
+            "test_public_copy_needs_receipt_location_and_matching_bytes[pipx]",
+            "test_public_copy_needs_receipt_location_and_matching_bytes[uv]",
+        }:
+            return reason == "Windows console script metadata"
+        if test == "test_user_argument_cannot_prove_windows_invocation":
+            return reason == "Windows wrapper normalization"
     cases = (
         {
             "test_skill_sources.py::test_local_rejects_links_and_special_files": "POSIX FIFO",

@@ -129,6 +129,13 @@ def runner(work, env):
     return run
 
 
+def _check_repeated_plan(first, second):
+    assert first["environment"]["architecture"] in {"AMD64", "ARM64", "x86"}
+    assert second["environment"] == first["environment"]
+    assert second["inputs_digest"] == first["inputs_digest"]
+    assert second["plan_digest"] == first["plan_digest"]
+
+
 def verify_launcher(run, entry, home, manager, mcp, installed):
     """Derive both expected paths from the isolated install, before trusting CLI output."""
     root = home.parent
@@ -158,15 +165,19 @@ def verify_launcher(run, entry, home, manager, mcp, installed):
     for launcher in dict.fromkeys((entry, physical)):
         command = expected if launcher == entry else physical
         cli = launcher, "--workspace", project, "onboard"
+        repeat = manager == "pipx" and mcp and launcher == entry
         for action in ("inspect", "plan"):
             for selection in ((), ("--executable", launcher)):
-                result = run(*cli, action, *flags, *selection)
+                invocation = *cli, action, *flags, *selection
+                result = run(*invocation)
                 env = result["environment"]
                 assert not result["conflicts"] and env["available"] and env["mcp"] == mcp
                 assert Path(env["executable"]) == command and Path(env["interpreter"]) == python
                 assert env["executable_digest"] == _digest(command)
                 server = tomllib.loads(result["mcp_proposal"])["mcp_servers"]["aag"]
                 assert Path(server["command"]) == command and server["args"] == args
+                if repeat and action == "plan" and selection:
+                    _check_repeated_plan(result, run(*invocation))
     # The consumer and runner may use byte-identical Python binaries.
     refused = run(entry, "--workspace", project, "onboard", "plan", *flags,
                   "--executable", sys.executable, code=1)

@@ -51,6 +51,18 @@ argumentos permanecem na proposta MCP. Versão ou hash iguais em outra
 instalação não autorizam a troca. Um executável ausente ou recusado fica
 sem digest e sem proposta, bloqueia a aplicação e impede o probe.
 
+No Windows, `environment.architecture` identifica a arquitetura nativa do
+sistema, mesmo com Python emulado ou sem as variáveis `PROCESSOR_*`.
+Esse campo faz parte do `plan_digest`. Se a arquitetura ou outra entrada
+material mudar, `apply` recusa a prévia com `onboarding_changed`. Gere e
+revise outro plano antes de autorizar a aplicação.
+
+Com `architecture_unavailable`, o onboarding interrompe a inspeção, o
+planejamento, a aplicação e a verificação antes de iniciar um probe.
+Use `aag distribution` para conferir a instalação e verifique com o
+administrador o acesso às APIs nativas do Windows e a compatibilidade do
+sistema. Depois repita `onboard inspect` e `onboard plan`.
+
 Confira a sintaxe com `aag onboard inspect --help`. As opções globais
 precedem `onboard`. Passe `--home` **depois da ação**. Em JetBrains,
 `--mcp-file ABS` identifica o arquivo confirmado no editor oficial.

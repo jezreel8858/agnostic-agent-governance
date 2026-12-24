@@ -7,10 +7,13 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 from test_workspace_discovery import inventory, repository
 
+from aag.adapters import onboarding as adapter
 from aag.adapters.hosts import managed_instructions, onboarding
 from aag.adapters.storage.onboarding import OnboardingFiles, digest
 from aag.adapters.storage.paths import portable_path
@@ -88,6 +91,123 @@ def test_console_identity_and_plan_binding(session, console, monkeypatch):
     entry.write_bytes(b"changed")
     assert apply(plan, "--executable", entry, status=2) == "onboarding_changed"
     assert not home.exists()
+
+
+@pytest.fixture
+def windows_host(monkeypatch, console):
+    import ctypes
+
+    # Simulate only the adapter's OS view, leaving the real filesystem and CLI intact.
+    monkeypatch.setattr(adapter, "sys", SimpleNamespace(**(vars(sys) | {"platform": "win32"})))
+    machine = Mock(side_effect=["AMD64", ""])
+    monkeypatch.setattr(
+        adapter, "platform", SimpleNamespace(system=lambda: "Windows", machine=machine)
+    )
+    kernel = SimpleNamespace(
+        GetCurrentProcess=Mock(return_value=-1), GetNativeSystemInfo=Mock(), IsWow64Process2=Mock()
+    )
+    monkeypatch.setattr(ctypes, "WinDLL", lambda name: kernel, raising=False)
+
+    def identify(native, process=0):
+        def query(handle, guest, host):
+            assert handle == -1
+            guest.contents.value = process
+            host.contents.value = native
+            return True
+
+        kernel.IsWow64Process2.side_effect = query
+
+    identify(0x8664)
+    return kernel, machine, identify
+
+
+def test_windows_restricted_plans_are_repeatable(session, windows_host, monkeypatch):
+    run, _, _, _, _ = session
+    _, machine, _ = windows_host
+    for key in ("PROCESSOR_ARCHITEW6432", "PROCESSOR_ARCHITECTURE"):
+        monkeypatch.delenv(key, raising=False)
+    first, second = run("plan"), run("plan")
+    assert first["inputs_digest"] == second["inputs_digest"]
+    assert first["environment"]["architecture"] == second["environment"]["architecture"] == "AMD64"
+    assert first["plan_digest"] == second["plan_digest"]
+    assert first == second
+    machine.side_effect = TimeoutError("WMI timeout")
+    monkeypatch.setenv("PROCESSOR_ARCHITECTURE", "x86")
+    monkeypatch.setenv("PROCESSOR_ARCHITEW6432", "ARM64")
+    assert run("plan") == first
+    machine.assert_not_called()
+
+
+@pytest.mark.parametrize("native, expected", [(0x8664, "AMD64"), (0xAA64, "ARM64")])
+def test_emulated_process_reports_host(session, windows_host, native, expected):
+    run, *_ = session
+    kernel, _, identify = windows_host
+    identify(native, process=0x014C)
+    assert run("inspect")["environment"]["architecture"] == expected
+    kernel.GetNativeSystemInfo.assert_not_called()
+
+
+def test_windows_legacy_api_only_when_modern_entry_absent(session, windows_host):
+    run, *_ = session
+    kernel, _, _ = windows_host
+    del kernel.IsWow64Process2
+
+    def native_info(info):
+        info.contents.wProcessorArchitecture = 9
+
+    kernel.GetNativeSystemInfo.side_effect = native_info
+    assert run("inspect")["environment"]["architecture"] == "AMD64"
+    kernel.GetNativeSystemInfo.side_effect = None
+    assert run("plan", status=2) == "architecture_unavailable"
+
+
+def test_changed_native_architecture_requires_review(session, windows_host):
+    run, apply, user, workspace, home = session
+    _, _, identify = windows_host
+    plan = run("plan")
+    identify(0x014C)
+    changed = run("plan")
+    assert changed["environment"]["architecture"] == "x86"
+    assert changed["inputs_digest"] == plan["inputs_digest"]
+    assert changed["plan_digest"] != plan["plan_digest"]
+    assert apply(plan, status=2) == "onboarding_changed"
+    assert not home.exists() and not list(user.iterdir()) and not list(workspace.iterdir())
+
+
+@pytest.mark.parametrize("failure", ["query", "unknown", "load"])
+def test_unavailable_architecture_stops_effects(session, windows_host, monkeypatch, failure):
+    import ctypes
+
+    run, apply, user, workspace, home = session
+    kernel, _, identify = windows_host
+    plan = run("plan")
+    if failure == "query":
+        kernel.IsWow64Process2.side_effect = None
+        kernel.IsWow64Process2.return_value = False
+    elif failure == "unknown":
+        identify(0xFFFF)
+    else:
+        monkeypatch.setattr(ctypes, "WinDLL", Mock(side_effect=OSError()))
+    monkeypatch.setattr("aag.interfaces.mcp.probe_window", lambda *_: pytest.fail("unsafe probe"))
+    for action in ("inspect", "plan"):
+        assert run(action, status=2) == "architecture_unavailable"
+    assert apply(plan, status=2) == "architecture_unavailable"
+    assert run("verify", "--probe", status=2) == "architecture_unavailable"
+    kernel.GetNativeSystemInfo.assert_not_called()
+    assert not home.exists() and not list(user.iterdir()) and not list(workspace.iterdir())
+
+
+@pytest.mark.parametrize("system, machine", [("Linux", "x86_64"), ("Darwin", "arm64")])
+def test_posix_machine_unchanged(session, console, monkeypatch, system, machine):
+    run, *_ = session
+    monkeypatch.setattr(
+        adapter, "sys", SimpleNamespace(**(vars(sys) | {"platform": system.lower()}))
+    )
+    monkeypatch.setattr(
+        adapter, "platform", SimpleNamespace(system=lambda: system, machine=lambda: machine)
+    )
+    env = run("inspect")["environment"]
+    assert (env["os"], env["architecture"]) == (system, machine)
 
 
 def test_module_and_explicit_interpreter_keep_python(session, console, monkeypatch):

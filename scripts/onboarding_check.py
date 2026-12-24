@@ -82,6 +82,8 @@ asyncio.run(main())
 
 
 def exercise(entry, root):
+    # Windows validates the public launcher itself. POSIX requires its physical target.
+    entry = entry.absolute() if os.name == "nt" else entry.resolve(strict=True)
     root.mkdir()
     user = root / "shared user"
     user.mkdir()
@@ -216,4 +218,4 @@ if __name__ == "__main__":
         print(json.dumps(report if options.details else report["exceptions"]))
         raise SystemExit(int(bool(report["exceptions"])))
     with tempfile.TemporaryDirectory(prefix="aag-consumer-") as temporary:
-        exercise(options.executable.absolute(), Path(temporary).resolve() / "fixture")
+        exercise(options.executable, Path(temporary).resolve() / "fixture")
