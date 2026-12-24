@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import tomllib
 from contextlib import contextmanager
 from email.parser import BytesParser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -128,6 +129,56 @@ def runner(work, env):
     return run
 
 
+def verify_launcher(run, entry, home, manager, mcp, installed):
+    """Derive both expected paths from the isolated install, before trusting CLI output."""
+    root = home.parent
+    prefix = {
+        "pip": root / "venv",
+        "pipx": root / "pipx/venvs" / NAME,
+        "uv": root / "uv" / NAME,
+        "managed": home / "entry",
+    }[manager]
+    physical = prefix / "Scripts/aag.exe"
+    python = physical.with_name("python.exe")
+    expected = physical if manager == "pipx" and entry.is_symlink() else entry
+    assert physical.is_file() and _digest(entry) == _digest(physical)
+    if manager in {"pip", "managed"}:
+        assert entry == physical
+    if entry.is_symlink():
+        assert manager == "pipx" and entry.resolve(strict=True) == physical
+    assert Path(installed["prefix"]) == prefix and Path(installed["interpreter"]) == python
+    assert Path(installed["executable"]) == expected
+    project, user = root / "projeto café", root / "test user"
+    project.mkdir(exist_ok=True)
+    user.mkdir(exist_ok=True)
+    flags = "--host", "codex", "--home", home, "--user-home", user
+    args = ["--workspace", str(project), "--config", str(home / "config/config.toml"),
+            "--runtime-dir", str(home / "runtime"), "mcp", "--window", "default",
+            "--skill-scope", "user"]
+    for launcher in dict.fromkeys((entry, physical)):
+        command = expected if launcher == entry else physical
+        cli = launcher, "--workspace", project, "onboard"
+        for action in ("inspect", "plan"):
+            for selection in ((), ("--executable", launcher)):
+                result = run(*cli, action, *flags, *selection)
+                env = result["environment"]
+                assert not result["conflicts"] and env["available"] and env["mcp"] == mcp
+                assert Path(env["executable"]) == command and Path(env["interpreter"]) == python
+                assert env["executable_digest"] == _digest(command)
+                server = tomllib.loads(result["mcp_proposal"])["mcp_servers"]["aag"]
+                assert Path(server["command"]) == command and server["args"] == args
+    # The consumer and runner may use byte-identical Python binaries.
+    refused = run(entry, "--workspace", project, "onboard", "plan", *flags,
+                  "--executable", sys.executable, code=1)
+    assert "executable_mismatch" in refused["conflicts"]
+    assert refused["environment"]["executable_digest"] is None and refused["mcp_proposal"] is None
+    if entry.is_symlink():
+        alias = user / CLI
+        alias.symlink_to(physical)
+        run(entry, "--workspace", project, "onboard", "plan", *flags, "--executable", alias,
+            code=2, error="discovery_link_rejected")
+
+
 def verify(run, entry, home, build, mcp, manager):
     assert run(entry, "--version") == {"version": build["version"]}
     assert "doctor" in run(entry, "--help", raw=True)
@@ -136,6 +187,8 @@ def verify(run, entry, home, build, mcp, manager):
     assert Path(installed["prefix"]).resolve().is_relative_to(home.parent)
     expected = "unknown" if manager == "pip" else manager
     assert installed["installation"]["manager"] == expected, installed["installation"]
+    if os.name == "nt":
+        verify_launcher(run, entry, home, manager, mcp, installed)
     if manager == "pip":
         assert run(entry, "distribution", "--manager", "pip")["installation"]["manager"] == "pip"
     # Inspect the distribution loaded in the executable's own environment.
@@ -164,6 +217,7 @@ print(json.dumps([d.version, *(importlib.util.find_spec(n) is not None
     assert config.read_bytes() == saved
     doctor = entry, "--config", config, "doctor", "--probe"
     report = run(*doctor, *(["--mcp"] if mcp else []))
+    assert report["installation"]["executable"] == installed["executable"]
     assert report["probe"]["status"] == "passed"
     if mcp:
         assert not {"work_context", "memory_query"}.intersection(report["mcp_tools"])
@@ -273,6 +327,7 @@ def maintain(run, scripts, original, home, first, retained):
         assert _digest(entry) == executable and active["mcp"] == mcp
         assert run(entry, "--version")["version"] == active["version"]
         assert run(entry, "upgrade", "--check")["active"] == active
+        assert Path(run(entry, "distribution")["executable"]) == entry
         assert all(path.read_bytes() == data for path, data in retained.items())
 
     # Keep the trusted bootstrap intact and change only the declared ABI.

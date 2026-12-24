@@ -43,6 +43,14 @@ a instalação AAG e `--user-home` para a base pessoal do cliente.
 caminhos absolutos. Em ecossistema informe `--anchor ABS`. Sem ecossistema
 ou workspace explícito usa-se a âncora informada ou o diretório atual.
 
+Em `inspect` e `plan`, `environment.executable_digest` identifica por SHA-256
+os bytes do executável aceito. Para um link público comprovado do pipx no
+Windows, o comando e o digest correspondem ao destino físico. Com
+`python -I -B -m aag`, o comando é o próprio interpretador e os quatro
+argumentos permanecem na proposta MCP. Versão ou hash iguais em outra
+instalação não autorizam a troca. Um executável ausente ou recusado fica
+sem digest e sem proposta, bloqueia a aplicação e impede o probe.
+
 Confira a sintaxe com `aag onboard inspect --help`. As opções globais
 precedem `onboard`. Passe `--home` **depois da ação**. Em JetBrains,
 `--mcp-file ABS` identifica o arquivo confirmado no editor oficial.

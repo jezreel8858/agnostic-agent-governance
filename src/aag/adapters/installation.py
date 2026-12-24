@@ -27,6 +27,7 @@ from zipfile import BadZipFile, ZipFile
 from aag.adapters.installation_files import record_environment, uninstall
 from aag.adapters.storage.locking import WorkspaceLock
 from aag.adapters.storage.schema import inspect_state
+from aag.contracts.managed import managed_selector, parse_selector
 from aag.domain.errors import GovernanceError
 
 # Advance this compatibility identifier if a release cannot safely use older
@@ -230,28 +231,18 @@ def _prepare_entry(home: Path, package: dict, wheel: Path, work: Path, pending: 
 
 
 def _selection(active: dict, previous: dict | None) -> str:
-    if not re.fullmatch("[0-9a-f]{12}", active["id"]):
-        raise _conflict()
-    data = json.dumps({"active": active, "previous": previous}, sort_keys=True, ensure_ascii=True)
-    # Process the installed distribution's own .pth files (notably pywin32).
-    # Only a validated hexadecimal id enters this fixed, ASCII-only instruction.
-    relative = (Path("..") / "versions" / active["id"] / _SITE).as_posix()
-    return (f"# {data}\nimport os, site, sys; "
-            f"p = os.path.abspath(os.path.join(sys.prefix, '{relative}')); "
-            "p in sys.path or site.addsitedir(p)\n")
+    try:
+        return managed_selector(active, previous, _SITE)
+    except ValueError as exc:
+        raise _conflict() from exc
 
 
 def _current(home: Path, pointer: Path) -> tuple[dict, dict | None]:
     try:
-        content = pointer.read_text(encoding="ascii")
-        data = json.loads(content.splitlines()[0][2:])
-        for item in [data["active"]] + ([data["previous"]] if data["previous"] else []):
-            if not re.fullmatch("[0-9a-f]{12}", item["id"]) or type(item["mcp"]) is not bool:
-                raise _conflict()
+        active, previous = parse_selector(pointer.read_text(encoding="ascii"), _SITE)
+        for item in [active] + ([previous] if previous else []):
             _local(home, home / "versions" / item["id"] / _SITE)
-        if content != _selection(data["active"], data["previous"]):
-            raise _conflict()
-        return data["active"], data["previous"]
+        return active, previous
     except (IndexError, KeyError, ValueError, TypeError) as exc:
         raise _conflict() from exc
 
@@ -308,24 +299,8 @@ def _check_state(home: Path, config: Path | None, runtime: Path | None,
         inspect_state(state)
 
 
-def _manager_receipt(prefix: Path) -> str | None:
-    """Recognize local manager receipts, without executing a tool or returning URLs."""
-    pipx = prefix / "pipx_metadata.json"
-    uv = prefix / "uv-receipt.toml"
-    if pipx.is_file() and not uv.exists() and pipx.stat().st_size <= 1_048_576:
-        package = json.loads(pipx.read_bytes())["main_package"]
-        if package["package"] == _PACKAGE and {"aag", "aag.exe"}.intersection(package["apps"]):
-            return "pipx"
-    if uv.is_file() and not pipx.exists() and uv.stat().st_size <= 1_048_576:
-        tool = tomllib.loads(uv.read_text(encoding="utf-8"))["tool"]
-        if (any(item.get("name") == _PACKAGE for item in tool["requirements"])
-                and any(item.get("name") in ("aag", "aag.exe") for item in tool["entrypoints"])):
-            return "uv"
-    return None
-
-
 def installation_origin(*, declared: str | None) -> dict:
-    from aag.contracts.distribution import standalone_entry
+    from aag.contracts.distribution import manager_receipt, standalone_entry
 
     prefix = Path(sys.prefix).resolve()
     manager, evidence = "unknown", "No matching local tool receipt"
@@ -339,7 +314,7 @@ def installation_origin(*, declared: str | None) -> dict:
             if Path(__file__).resolve().is_relative_to(selected):
                 manager, evidence = "managed", "Active AAG selector and loaded package"
         elif Path(__file__).resolve().is_relative_to(prefix / _SITE):
-            tool = _manager_receipt(prefix)
+            tool, _ = manager_receipt(prefix)
             if tool:
                 manager, evidence = tool, "Matching local tool receipt and loaded package"
             elif (distribution(_PACKAGE).read_text("INSTALLER") or "").strip() == "pip":

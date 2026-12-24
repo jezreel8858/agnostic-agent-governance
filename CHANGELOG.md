@@ -54,6 +54,11 @@ de versão não implica publicação automática em um registry.
 
 ### Instalação e compatibilidade
 
+- **Launcher Windows ([#60, F01](https://github.com/jezreel8858/agnostic-agent-governance/issues/60)).**
+  `distribution`, `doctor` e o onboarding reconhecem a entrada da instalação
+  mesmo quando o script de console remove `.exe`. O plano omite a proposta
+  MCP se o executável selecionado estiver ausente ou tiver identidade divergente.
+
 - Use Python 3.12 ou 3.13. O pack `software-engineering` mantém a versão
   1.8.0. Preserve o perfil e os dados ao [atualizar ou reverter](docs/how-to/installation.md).
   Relatórios v1 coerentes continuam legíveis. A comparação com a 0.3.0 exige

@@ -59,6 +59,10 @@ ambiguidades entre uv e standalone com o operador. Mantenha o PATH global.
 Para uma build de teste, confira a [origem, o commit e o SHA-256 do instalador](windows-installer.md).
 Registre a procedência como não verificada quando faltar evidência.
 
+Repita a seleção de `--executable` em `inspect`, `plan`, `apply` e `verify`.
+No Windows, confira o [destino do launcher](installation.md#configurar-a-ide-e-os-projetos)
+na proposta MCP. Se o executável mudar, revise uma nova prévia antes de autorizar.
+
 Consulte `onboard windows` antes de sugerir uma janela nova. Se houver mais
 de uma correspondência, escolha pelo objetivo e pelos projetos. Nomear a
 janela preserva o perfil que identifica a entrada do host. Alterar o perfil
