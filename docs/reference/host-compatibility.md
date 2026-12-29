@@ -8,7 +8,7 @@ O [piloto do Codex Desktop no Windows](../roadmap.md#evidências-da-040)
 teve aceite para uso assistido no cenário da R8. A W04 foi parcial. O
 resultado não cobre Codex CLI, outros clientes ou políticas corporativas.
 
-## Onboarding no AAG 0.4.0
+## Onboarding no AAG 0.5.0
 
 As [projeções pessoais e os formatos de cada cliente](../how-to/host-bundles.md)
 usam um destino de descoberta por vez. No processo vinculado,
