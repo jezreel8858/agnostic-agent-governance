@@ -1,0 +1,6 @@
+{
+  "schema_version": "1",
+  "id": "investigate-rules",
+  "kind": "skill",
+  "guidance": "Se ainda não leu technical-investigation, consulte essa orientação com module_read ou aag modules inspect technical-investigation.\n\nFixe ator e condição. Reúna validações, ordem de precedência, exceções e valores limítrofes. Compare regra declarada com o ramo que implementa a decisão e seu consumidor. Mostre uma tabela mínima de entrada e saída, inclusive a exceção."
+}

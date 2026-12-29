@@ -3,8 +3,9 @@
 from importlib.resources import files
 
 OFFICIAL = {
-    "aag-agents": "3fe106bd0994bd580b07165600d8aa3df790f3232818ee8bcb85a757295274d4",
-    "aag-workflows": "4c7e942c0612144b694deb9a8c56a0a4b2e500af2360c12590c5969e1b7f0934",
+    "aag-jira": "d7930cdc24f0a1a9883befe57b7f369716d7b61e538766bdcdef6457012f62c9",
+    "aag-agents": "5c5a77ea1c394bf06db2b9188c1e99d770e4ba742ba31eb7f374b5f8982619b6",
+    "aag-workflows": "8ae3812a2a32a8c0ea48d25161f15efa85e78b819e6228633c73286f16e8c724",
     "aag-prompts": "264648102ff0e042605710628f54dca28931c91e636485bd300e06fd6a229841",
 }
 

@@ -1,0 +1,6 @@
+{
+  "schema_version": "1",
+  "id": "write-rules",
+  "kind": "skill",
+  "guidance": "Se ainda não leu technical-writing, consulte essa orientação com module_read ou aag modules inspect technical-writing.\n\nDefina termos, atores, condições, precedência e exceções. Inclua tabela de decisão e caso de fronteira, cada um com fonte e revisão. Identifique contradições sem escolher uma política por conta própria."
+}

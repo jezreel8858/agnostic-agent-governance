@@ -9,6 +9,35 @@ from aag.domain.modules import PROFILES, closure, render_prompt, resolve, select
 from aag.domain.serialization import canonical_digest, canonical_json, json_copy
 from aag.domain.work import require
 
+_GUIDES = {"off": (), "read": ("jira-reading",),
+           "draft": ("jira-reading", "jira-writing-patterns"),
+           "publish": ("jira-reading", "jira-writing-patterns", "jira-writing")}
+
+
+def _mode(selected, enabled):
+    # A module, alias or projection cannot activate a connection. Retain the
+    # operator's explicit ceiling only with the original official resources.
+    return selected if selected in _GUIDES and all(
+        enabled.get(key) == "aag-jira/" + key for key in _GUIDES[selected]) else "off"
+
+
+def work_item_mode(report):
+    if report.get("source") != "project" or "next_offset" in report:
+        return "off"
+    return _mode(report.get("work_item_mode"), {row["id"]: row["reference"] for row in report["enabled"]})
+
+
+def _select_jira(state, mode, agents, indexes):
+    require(mode in _GUIDES and set(agents) <= {"reader", "publisher"}
+            and (not agents or mode != "off") and ("publisher" not in agents or mode == "publish"),
+            "module_profile", "Choose a compatible Jira mode and optional specialists")
+    state["selected"] = [r for r in state["selected"] if not r.startswith("aag-jira/")]
+    targets = ["aag-jira/" + key for key in _GUIDES[mode]]
+    targets += ["aag-jira/aag-jira-" + name for name in agents]
+    state["selected"] = select(state["selected"], "enable", None, targets, indexes)
+    state["work_item_mode"] = mode
+    return targets
+
 
 def _empty():
     return dict(schema_version="1", profile="essential", imports={}, selected=[], replacements={}, hosts=[])
@@ -22,7 +51,7 @@ def _selection_digest(state):
 
 class Modules:
     def __init__(self, *, workspace, scope, files, paths, official, installed, acquire,
-                 project, capabilities, capability_scope, allowed, refresh):
+                 project, capabilities, capability_scope, allowed, refresh, preview_work_items=None):
         self.workspace = workspace
         self.scope = scope
         self.files = files
@@ -35,6 +64,7 @@ class Modules:
         self.capability_scope = capability_scope
         self.allowed = allowed
         self.refresh = refresh
+        self.preview_work_items = preview_work_items
         self.libraries = {}
         self.failures = {}
         self.checked = []
@@ -142,6 +172,7 @@ class Modules:
                       failures=self.failures, loaded=[], host_loading="unknown")
         if not binding:
             report["capability_scope"] = self.capability_scope
+            report["work_item_mode"] = _mode(state.get("work_item_mode"), enabled) if source == "project" else "off"
         if resource in self.libraries and not binding:
             return dict(report, manifest=self.libraries[resource].manifest)
         if resource:
@@ -205,7 +236,12 @@ class Modules:
                 if library.resources[resource]["kind"] != "agent":
                     continue
                 stamp = stamps.get(key, digest)
-                path, data = self.project(self.workspace, host, key, ref, library.manifest["version"], stamp)
+                role = None
+                if (self.official.get(name) == library.digest and resource == key
+                        and state["pins"].get(name) == library.digest):
+                    role = library.resources[resource]["responsibility"]
+                path, data = self.project(self.workspace, host, key, ref,
+                                          library.manifest["version"], stamp, role=role)
                 desired[path] = data
                 current = self.files.read(path)
                 rows.append(dict(host=host, id=key, path=str(path), generated=True, projection_digest=stamp,
@@ -297,13 +333,14 @@ class Modules:
         return self._profiles(before, state, state["resolved"], stage=True, retained=retained)
 
     def stage(self, action, *, profile=None, selectors=(), replace=None, host=None,
-              source=None, module=None, digest=None):
+              source=None, module=None, digest=None, jira_mode=None, jira_agent=None):
         before, origin = self._state()
         state = json_copy(before)
         # Approval and installation are local decisions. A project starts with a
         # snapshot of the current personal selection on first explicit override.
         if origin != self.scope:
             state.update(hosts=[], native=[])
+            state.pop("work_item_mode", None)
             for entry in state["imports"].values():
                 entry["inherited"] = True
         imports = state["imports"]
@@ -350,6 +387,7 @@ class Modules:
                 require(profile in PROFILES and action == "enable" and (profile == "custom" or not selectors),
                         "module_profile", "Use custom for individual choices")
                 state["replacements"] = {}
+                state.pop("work_item_mode", None)
             for key in selectors:
                 if action == "disable" and key.split("/")[0] not in indexes:
                     require(any(r == key or r.startswith(key + "/") for r in state["selected"]),
@@ -365,6 +403,11 @@ class Modules:
                 if replace in state["selected"]:
                     state["selected"].remove(replace)
                 state["replacements"][selectors[0]] = replace
+        if jira_mode is not None or jira_agent:
+            require(action == "enable" and not replace and not any(
+                r.partition("/")[0] == "aag-jira" for r in selectors), "module_profile",
+                "Use one Jira mode instead of manual Jira selectors")
+            selectors = [*selectors, *_select_jira(state, jira_mode, jira_agent or (), indexes)]
         state["replacements"] = {k: v for k, v in state["replacements"].items() if k in state["selected"]}
         if host is not None:
             require(self.scope == "project", "module_scope", "Install native profiles in the selected project")
@@ -375,13 +418,26 @@ class Modules:
         if action == "approve":
             requested.update(r for r in state["selected"] if r.partition("/")[0] == module)
         retained, missing = self._resolve_change(before, state, indexes, requested)
+        # Personal guidance is portable. A connection must be selected in
+        # this project, including after copying a user's initial selection.
+        mode = _mode(state.get("work_item_mode"), state["resolved"]) if self.scope == "project" else "off"
+        if mode == "off":
+            state.pop("work_item_mode", None)
         hosts = self._native(before if origin == self.scope else {}, state, retained)
         self.files.add(self.paths[self.scope], canonical_json(state).encode(), "selection")
         conflicts = ["module_capability_missing"] if missing else []
         pending = self.files.pending(self.paths[self.scope], touched=self.files.targets)
         if pending:
             conflicts.append("module_recovery_required")
+        preview = {}
+        if jira_mode is not None and self.preview_work_items:
+            preview["work_items"] = self.preview_work_items(mode)
+            if self.scope == "user" and jira_mode != "off":
+                preview["work_items"]["limitation"] = (
+                    "O escopo pessoal só seleciona orientações. Ative a conexão com --scope project."
+                )
         return dict(profile=state["profile"], source=self.scope, previous=origin, enabled=state["resolved"],
+                    work_item_mode=mode, **preview,
                     capabilities=sorted(self.capabilities), capability_scope=self.capability_scope, allowed=self.allowed,
                     selection_digest=_selection_digest(state), missing=missing, hosts=hosts,
                     retained=sorted(retained), failures=self.failures,
@@ -398,6 +454,9 @@ class Modules:
             if self.paths[self.scope] in selections or agents:
                 state, source = self._state(selections)
                 report["effective"] = dict(source=source, profile=state["profile"],
+                                           work_item_mode=(_mode(state.get("work_item_mode"),
+                                                                 state.get("resolved", {}))
+                                                           if source == "project" else "off"),
                                            identity=self.paths[source].stem if source != "default" else None,
                                            selection_digest=_selection_digest(state),
                                            enabled=state.get("resolved", {}))

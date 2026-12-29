@@ -3,7 +3,8 @@
 `manifest.json` identifies the policy, common instructions, two workflow definitions
 and independent Agent Skills. These files are the canonical sources for host projections.
 
-Pack 1.8.0 adds [initialize-aag](skills/initialize-aag/SKILL.md). Its standalone
+Pack 1.9.0 refines planning, implementation, review and [initialize-aag](skills/initialize-aag/SKILL.md).
+The optional engineering and Jira libraries remain separate. The standalone
 ZIP works before AAG is installed. Both skill archives use the **distribution**
 version and contain canonical directories. Use onboarding to install personal
 copies with scoped names. A compact optional `responsibility` in each manifest

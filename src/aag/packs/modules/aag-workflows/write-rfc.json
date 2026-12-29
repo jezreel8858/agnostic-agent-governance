@@ -1,0 +1,6 @@
+{
+  "schema_version": "1",
+  "id": "write-rfc",
+  "kind": "skill",
+  "guidance": "Se ainda não leu technical-writing, consulte essa orientação com module_read ou aag modules inspect technical-writing.\n\nExplique a mudança em debate, motivação, casos concretos, alternativas com custos, compatibilidade, perguntas ao público e como registrar consenso. Não atribua consenso ou prazo não informado."
+}

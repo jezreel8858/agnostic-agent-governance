@@ -22,12 +22,15 @@ returned context. Give the operator ready-to-run local steps for decisions.
    Before switching sessions, `view=handoff` returns a compact reference.
    Pass it back as `handoff` in the same view after context loss. Check changes
    and fetch only affected facts. A saved reference never proves freshness.
-2. Confirm the cause. Apply the smallest complete solution and preserve other
+2. Trace the symptom to its cause. When permitted and feasible, reproduce
+   the defect on the baseline and repeat the same case after the fix.
+   Otherwise explain the gap. Apply the smallest complete solution and preserve other
    changes. Use authorized native tools for host work. For a governed task,
    follow `bounded-change` and its exact approvals. Never switch to a native
    edit or command to evade a required AAG control.
 3. Add regressions for material risks and run focused checks within permission.
-   Identify changed files, revision or manifest, results, gaps and next steps.
+   Identify changed files, exact tested revision or manifest, results, gaps
+   and next steps. Distinguish received reports from tests directly observed.
    Distinguish native work from AAG-observed checks. For registered plans use
    `plan_record` for progress and implementation evidence.
 4. Request review of the exact content when required or justified by risk. Use

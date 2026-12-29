@@ -1,0 +1,6 @@
+{
+  "schema_version": "1",
+  "id": "write-adr",
+  "kind": "skill",
+  "guidance": "Se ainda não leu technical-writing, consulte essa orientação com module_read ou aag modules inspect technical-writing.\n\nIndique estado proposto, contexto, forças em conflito, opções, escolha sugerida, consequências e relação com decisões anteriores. Exemplo de proposta para revisão — ordenar por identificador estável evita duplicatas entre páginas. Registre o custo do índice como hipótese até medir. Aceitação depende do responsável."
+}

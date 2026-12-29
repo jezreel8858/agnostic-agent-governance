@@ -1,0 +1,6 @@
+{
+  "schema_version": "1",
+  "id": "investigate-solution",
+  "kind": "skill",
+  "guidance": "Se ainda não leu technical-investigation, consulte essa orientação com module_read ou aag modules inspect technical-investigation.\n\nConverta a proposta em premissas verificáveis, com resultado esperado. Procure no código um contraexemplo para cada premissa decisiva. Preserve restrições explícitas. Compare a opção proposta e uma alternativa material sob os mesmos critérios e explicite bloqueios."
+}

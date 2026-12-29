@@ -1,0 +1,6 @@
+{
+  "schema_version": "1",
+  "id": "investigate-support",
+  "kind": "skill",
+  "guidance": "Se ainda não leu technical-investigation, consulte essa orientação com module_read ou aag modules inspect technical-investigation.\n\nIsole objetivo e versão. Comece pela menor referência local que discrimine o comportamento e confirme a condição de uso. Responda diretamente com uma orientação verificável e uma limitação pertinente. Aprofunde só se sobrar ambiguidade material."
+}

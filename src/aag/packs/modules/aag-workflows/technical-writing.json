@@ -1,0 +1,6 @@
+{
+  "schema_version": "1",
+  "id": "technical-writing",
+  "kind": "skill",
+  "guidance": "Comece pelo leitor, pela ação desejada e pelo texto já existente. Uma resposta direta pode bastar. Se precisar de estrutura, leia só write-ID via module_read com seleção atual ou aag modules inspect write-ID. Sem acesso a esse modelo adapte o rascunho ao objetivo, sem afirmar que o consultou.\n\nadr — registrar decisão de arquitetura. rfc — solicitar comentários. prd — definir necessidade de produto. solution — descrever solução técnica. plan — preparar plano de entrega. rules — documentar regras de negócio. integration — documentar integração. runbook — orientar resposta operacional. postincident — analisar pós-incidente. readme — atualizar readme. tutorial — ensinar uma tarefa. guide — escrever guia operacional.\n\nIdentifique a origem, revisão, público e limites das afirmações. Consulte external-evidence para fontes externas se estiver ativo. Separe fatos, inferências, propostas e decisões aceitas. Preserve decisões anteriores, referências, formatação e conteúdo fora do recorte. Mostre alterações por seção e verifique exemplos contra suas fontes. Omita campos sem fundamento, indique lacunas relevantes e não invente resultados. A entrega é um rascunho. Gravação local e publicação são efeitos distintos, cada um requer sua própria permissão."
+}

@@ -1,0 +1,76 @@
+{
+  "schema_version": "1",
+  "id": "aag-jira",
+  "version": "1.0.0",
+  "origin": "aag",
+  "revision": "1",
+  "compatibility": "aag-v1",
+  "resources": [
+    {
+      "id": "aag-jira-reader",
+      "kind": "agent",
+      "version": "1.0.0",
+      "responsibility": "Coleta itens e evidências do Jira somente para leitura no recorte autorizado",
+      "skills": [
+        "planning"
+      ],
+      "requires": [
+        "jira-reading"
+      ],
+      "capabilities": [],
+      "digest": "d94afb901ffef3d3aec409fd59bc75aaed4f3a878f338add615ba6e309e9692a"
+    },
+    {
+      "id": "aag-jira-publisher",
+      "kind": "agent",
+      "version": "1.0.0",
+      "responsibility": "Prepara prévias e confere publicações governadas de um único item ou comentário no Jira",
+      "skills": [
+        "planning"
+      ],
+      "requires": [
+        "jira-writing"
+      ],
+      "capabilities": [],
+      "digest": "d0a0f27bcdc2b48281f49c0b501b6cc34b86444b26ef9880d253f87966e9ff3e"
+    },
+    {
+      "id": "jira-reading",
+      "kind": "skill",
+      "version": "1.0.0",
+      "responsibility": "Consultar e correlacionar requisitos e anexos do Jira",
+      "skills": [
+        "planning"
+      ],
+      "requires": [],
+      "capabilities": [],
+      "digest": "66f243e323d0cefb7c254a1570d5fd538b8f521456a848765a492034eceebabd"
+    },
+    {
+      "id": "jira-writing-patterns",
+      "kind": "skill",
+      "version": "1.0.0",
+      "responsibility": "Redigir cards e comentários de entrega a partir de fatos identificados",
+      "skills": [
+        "planning"
+      ],
+      "requires": [],
+      "capabilities": [],
+      "digest": "840c844d35c493e25b09d54d9dba32a5f6baea7b6176d777fcd868c5f94da421"
+    },
+    {
+      "id": "jira-writing",
+      "kind": "skill",
+      "version": "1.0.0",
+      "responsibility": "Conferir proposta, decisão local e resultado de publicação no Jira",
+      "skills": [
+        "planning"
+      ],
+      "requires": [
+        "jira-writing-patterns"
+      ],
+      "capabilities": [],
+      "digest": "f161bff961c2ce028990fec058ef97c5f72c5f419897d6442ec8206181531284"
+    }
+  ]
+}

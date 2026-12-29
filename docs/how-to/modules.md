@@ -16,10 +16,14 @@ prévia. A operação de configuração cabe ao operador.
 | Perfil | Seletor | Recursos além das cinco skills |
 |---|---|---|
 | Essencial | `essential` | Nenhum. É o padrão sem configuração. |
-| Desenvolvimento | `development` | Oito roteiros. |
-| Especialistas | `specialists` | Nove agentes. |
-| Engenharia completa | `engineering` | Agentes, roteiros e onze prompts. |
+| Desenvolvimento | `development` | Nove roteiros, quatro orientações e 22 referências sob demanda. |
+| Especialistas | `specialists` | Dez agentes de engenharia em leitura. |
+| Engenharia completa | `engineering` | Especialistas, desenvolvimento e onze prompts. Jira é uma escolha separada. |
 | Personalizado | `custom` | A lista explícita de módulos e recursos. |
+
+Consulte o [catálogo de engenharia](engineering.md) para escolher o especialista,
+o modo de investigação ou o modelo de texto. Uma biblioteca habilitada
+não comprova que o cliente consultou qualquer um dos recursos.
 
 ```text
 aag modules list

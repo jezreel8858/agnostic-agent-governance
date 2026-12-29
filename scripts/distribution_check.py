@@ -214,7 +214,7 @@ for member in ('aag/contracts/v1/authorization.schema.json',
                'aag/adapters/skills/seeds/mattpocock-tdd.json'):
     assert json.loads(pathlib.Path(d.locate_file(member)).read_bytes())
 from aag.adapters.storage.modules import installed
-for name, count in (('aag-agents', 9), ('aag-workflows', 8), ('aag-prompts', 11)):
+for name, count in (('aag-agents', 10), ('aag-workflows', 35), ('aag-prompts', 11), ('aag-jira', 5)):
     assert len(installed(name, {}).inspect()) == count
 print(json.dumps([d.version, *(importlib.util.find_spec(n) is not None
                               for n in ('mcp', 'pytest', 'ruff'))]))

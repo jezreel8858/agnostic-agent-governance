@@ -180,7 +180,7 @@ Para conferir somente as cópias externas, `skills verify-bundle` aceita o
 | `copilot-jetbrains` | `.github/copilot-instructions.md`, `.github/skills/*/SKILL.md` | `.github/agents/aag-reviewer.agent.md` | `jetbrains-mcp.json`, objeto `servers`, para merge no editor da IDE |
 | `copilot-vscode` | `.github/copilot-instructions.md`, `.github/skills/*/SKILL.md` | `.github/agents/aag-reviewer.agent.md` | `.mcp.json` individual ou `mcp-config.json` de usuário para ecossistema, `mcpServers`, tipo `stdio` |
 
-Os arquivos são candidatos à instalação manual. O pack 1.8.0 distribui cinco
+Os arquivos são candidatos à instalação manual. O pack 1.9.0 distribui cinco
 skills nas projeções de projeto. `planning` acompanha `references/plan-contract.md`
 e `implementation` inclui `references/parallel-work.md`. `code-review` e
 `bounded-change` têm somente o arquivo principal.
