@@ -34,6 +34,35 @@ confiável para aprovar ou recusar. As ferramentas do host e um shell com a mesm
 do operador permanecem fora da barreira de isolamento do processo. Isole a conta e o
 ambiente do publicador se o agente puder executar comandos locais.
 
+## Leitura, interrupção e retomada
+
+Falhas conhecidas na revalidação da conexão ou na coleta encerram a leitura com
+`failed` e um motivo sanitizado. Uma interrupção do processo pode deixar
+`work_item.read` ou `work_item.search` em `running`. O operador usa o `run_id` de
+`pending` em `aag work-item recover-read RUN_ID`. O comando também aceita leituras
+antigas em `needs_reconciliation`. Exige o lock exclusivo fora de outra execução,
+confere a operação, os digests e o vínculo físico com workspace e banco. Grava
+`failed` com `READ_INTERRUPTED` no mesmo diário. Preserva os eventos e dispensa
+conexão, inclusive com o módulo desativado. Não repete a coleta, não resolve escritas
+e não acrescenta ferramenta MCP. Uma leitura posterior é uma nova operação.
+
+Na retomada, uma coleta pode reunir vários campos. A referência é a observação
+mais recente de cada par critério e campo dentro do escopo válido. Os grupos em
+`result.verification.criterion_groups` conservam os vínculos da coleta agregada.
+Sem grupos, valem os campos e critérios do pedido v1 original. Um registro antigo
+que perdeu um vínculo exige nova leitura focal para restabelecê-lo. A janela
+consulta até 20 leituras por item, conserva até 20 grupos de até 32 critérios e
+limita a projeção e os grupos juntos a 262.144 bytes.
+
+O adaptador traduz `issue_type.name` em `item_type` após validar o território.
+Sinais de resposta incompleta limitam a cobertura da coleção e dos campos
+pertinentes. Só valores integralmente observados ou explicitamente vazios
+permitem afirmar igualdade ou mudança. Um prefixo igual entre revisões,
+a perda de cobertura e a primeira observação completa após uma lacuna
+exigem revalidação. `changed_fields` informa mudanças observadas,
+`revalidation_criteria` indica os critérios com comparação insuficiente e
+`affected_criteria` reúne os dois motivos por critério.
+
 ## Prévia e envio
 
 1. Validar o pedido e consultar apenas o necessário ao destino. Para atualização,
@@ -44,6 +73,11 @@ ambiente do publicador se o agente puder executar comandos locais.
 2. A aprovação local vincula o digest completo. A recusa encerra a proposta.
    Um novo conteúdo ou uma proposta vencida exige outro identificador e outra aprovação.
    O mesmo identificador recupera a proposta existente, inclusive após reinício.
+   Aprovar, recusar ou executar uma proposta vencida antes do envio encerra
+   `pending_approval` ou `ready` como `failed` com motivo `EXPIRED`. O diário
+   preserva a aprovação anterior, quando houver. A transição verifica o pedido
+   selado, a capacidade de publicação e o instante observado. Consultar
+   `status` e `pending` mantém o histórico intacto.
 3. Revalidar escopo, configuração, aprovação, permissões e estado. Se os textos já
    corresponderem à prévia, retornar `NO_CHANGE`. Uma mudança material interrompe o envio.
    Uma atualização exige versão condicional atômica demonstrável no provedor.
@@ -51,6 +85,9 @@ ambiente do publicador se o agente puder executar comandos locais.
    e a reserva durável precedem a única chamada de mutação. Registrar o identificador
    retornado antes da releitura e exigir correspondência do conteúdo, projeto e alvo.
    Para um comentário, conferir também identificador e visibilidade.
+   O executor confere a validade novamente após gravar a reserva, antes da chamada.
+   Somente a execução em curso pode afirmar que ainda não iniciou o envio.
+   Uma queda nessa fronteira preserva a pendência mesmo depois do vencimento.
 5. Em perda de resposta, identidade incompleta ou divergência, preservar a pendência.
    A reconciliação lê o alvo conhecido. Sem identidade suficiente, obter evidência
    operacional independente e registrar a resolução local. A declaração do operador
@@ -69,9 +106,7 @@ ambiente do publicador se o agente puder executar comandos locais.
 - Leituras registram projeções sanitizadas no mesmo banco privado. A retomada usa
   instância, projeto, chave, configuração e vínculo local. Uma coleta recente pode ser
   reaproveitada explicitamente por até 60 segundos como histórica. A retomada consulta
-  de novo. A comparação cobre até vinte observações por item e aponta os critérios
-  declarados cujos campos mudaram ou perderam cobertura. A associação e a suficiência
-  semântica continuam sujeitas à revisão humana.
+  de novo. A associação e a suficiência semântica continuam sujeitas à revisão humana.
 - A reversão operacional desliga a seleção, remove os grupos do host e conserva o estado
   privado. Antes de retornar a um binário antigo, reconciliar pendências e guardar uma
   cópia do estado com o processo parado. O binário antigo não entende as novas capacidades.
@@ -81,7 +116,9 @@ ambiente do publicador se o agente puder executar comandos locais.
 
 Os testes de [operações](../../../tests/integration/test_work_items.py) distinguem
 ausência do adaptador, mudança de configuração, adulteração, concorrência, queda e
-reconciliação. A [jornada sintética](../../../tests/integration/test_work_item_journey.py)
+reconciliação. As provas de [recuperação](../../../tests/integration/test_work_item_recovery.py)
+e [continuidade](../../../tests/integration/test_work_item_evidence.py) reabrem o SQLite
+em outro processo. A [jornada sintética](../../../tests/integration/test_work_item_journey.py)
 usa um servidor MCP stdio descartável. Os [comandos](../../how-to/work-items.md)
 e o [contrato do conector](../../how-to/jira-stdio.md) descrevem como repetir a prova
 e quando interromper um piloto. A compatibilidade de um cliente e de uma instância

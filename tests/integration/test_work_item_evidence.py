@@ -6,6 +6,8 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from test_jira_adapter import Peer
+from test_jira_adapter import settings as settings
 from test_work_items import bound as bound
 from test_work_items import call
 
@@ -21,6 +23,37 @@ def read(service, fields, *criteria):
 
 def resume(service):
     return call(service, "resume", **TARGET)
+
+
+@pytest.mark.parametrize("truncation", ["provider", "local"])
+def test_jira_projection_and_sqlite_resume_preserve_field_coverage(bound, settings, tmp_path, truncation):
+    service, provider = bound
+    peer = Peer(settings)
+    provider.policy = settings.policy
+    provider.collect = lambda query: peer.read(*query.fields)
+    prefix = "abc " * 512
+    if truncation == "provider":
+        peer.item.update(description=prefix, complete=False, truncated=True,
+                         coverage={"summary": "read", "issue_type": "read"})
+    else:
+        peer.item["description"] = prefix + "old"
+    first = read(service, ["description"], "AC1")
+    assert first["coverage"] == "partial"
+    assert first["items"][0]["coverage"]["description"] == "truncated"
+    assert first["items"][0]["description"] == prefix
+    read(service, ["item_type", "summary"], "AC2")
+
+    peer.item["updated"] = "2026-01-02T12:00:00Z"
+    if truncation == "local":
+        peer.item["description"] = prefix + "new"
+    again = GovernanceService(service.workspace, tmp_path / "state")
+    result = resume(again)
+    assert result["items"][0]["item_type"] == "Story"
+    assert result["changed_fields"] == []
+    assert result["revalidation_criteria"] == result["affected_criteria"] == ["AC1"]
+    assert len(peer.calls) == 3
+    assert peer.calls[-1][1]["fields"] == "description,issuetype,summary,updated"
+    assert prefix + "new" not in str(again.store.get(result["run_id"]))
 
 
 def test_each_resume_advances_independent_associations_after_restart(bound, tmp_path):

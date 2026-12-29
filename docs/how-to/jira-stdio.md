@@ -55,6 +55,27 @@ em `jira_get_project_fields` antes de pedi-los. Ausência no esquema bloqueia a 
 daquele recorte. Campos padrão ausentes na resposta recebem `absent`, valores
 explicitamente vazios recebem `empty`. O servidor pode omitir valores vazios.
 
+Para consultar somente o tipo de DEMO-1, peça `item_type`. A leitura por chave e
+a busca pedem `issuetype,updated` ao Jira. O adaptador usa `issue_type.name` da
+resposta MCP tanto para conferir o tipo permitido quanto para devolver `item_type`.
+Tipo ausente, malformado ou fora da lista autorizada impede a coleta.
+
+## Interpretar a cobertura
+
+A coleção retorna `partial` se houver uma página ou item explicitamente incompleto.
+Consulte também `coverage` em cada item. Campos lidos integralmente recebem `read`.
+Os estados `partial`, `truncated`, `omitted`, `absent` e `unavailable` indicam limites
+distintos da evidência. Uma página incompleta não prova que todos os itens foram
+listados. Em um item, sinais como `truncated=true` e `complete=false` restringem a
+cobertura dos campos sem informação mais específica. A indicação de leitura completa
+do servidor nunca elimina um corte ou uma omissão feita localmente.
+
+O limite local de projeção de texto permanece em 2.048 caracteres. Se a revisão
+mudar e apenas o prefixo de uma descrição truncada continuar igual, revalide os
+critérios ligados a ela. A igualdade desse trecho deixa o restante desconhecido.
+Use a cobertura individual para distinguir um resumo observado integralmente de
+uma descrição incompleta na mesma resposta.
+
 A pergunta “Quais os critérios de DEMO-1?” precisa somente de `criteria`. O
 adaptador acrescenta tipo para verificar autorização e atualização para continuidade.
 Sem seleção explícita, pede o resumo. Na busca, informe palavras. O adaptador monta
