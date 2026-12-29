@@ -1,0 +1,6 @@
+{
+  "schema_version": "1",
+  "id": "write-tutorial",
+  "kind": "skill",
+  "guidance": "Se ainda não leu technical-writing, consulte essa orientação com module_read ou aag modules inspect technical-writing.\n\nIdentifique o que o leitor aprenderá. Parta de um estado inicial conhecido, use dados sintéticos, intercale passos com resultados observáveis e encerre com verificação e limpeza autorizada."
+}

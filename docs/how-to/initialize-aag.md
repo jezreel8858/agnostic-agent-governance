@@ -4,7 +4,7 @@ O fluxo descrito usa o **AAG 0.4.0**. Confirme a disponibilidade da versão
 e dos ZIPs no canal aprovado. Quem ainda usa a versão 0.2.0
 pode seguir a [instalação manual](installation.md).
 Use a mesma distribuição aprovada para o agente e o runtime. O pack
-`software-engineering` tem versão própria (1.8.0). Seus cinco diretórios
+`software-engineering` tem versão própria (1.9.0). Seus cinco diretórios
 de skills incluem `initialize-aag`. A skill opcional `homologate-aag`
 é distribuída com o [Lab](lab.md), fora desses ZIPs.
 

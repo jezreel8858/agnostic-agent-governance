@@ -118,6 +118,18 @@ Operações, tarefas e planos podem anotar `RunStore` sob `TYPE_CHECKING`. A com
 
 ## Módulos e delegação
 
+Os [procedimentos de engenharia](../how-to/engineering.md) usam os recursos versionados de
+`src/aag/packs/modules/`. A seleção de Jira é separada. Para acompanhar um pedido de
+publicação, comece em `interfaces/work_items.py`, siga a composição em `application/service.py`
+e confira a [decisão 0021](decisions/0021-work-item-operations.md).
+
+| Caminho em `src/aag/` | Responsabilidade |
+| --- | --- |
+| `domain/work_items.py` | Porta, escopo e restrições dos itens. |
+| `domain/evidence.py` | Origem, leitura e validade das evidências externas. |
+| `application/work_items.py` | Prévia, comparação de revisões e efeito observado por Operations. |
+| `adapters/jira/` | Configuração, MCP stdio, pesquisa delimitada, metadados e verificação. |
+
 O [ADR 0018](decisions/0018-modular-capabilities.md) delimita as responsabilidades.
 
 | Local | Responsabilidade |

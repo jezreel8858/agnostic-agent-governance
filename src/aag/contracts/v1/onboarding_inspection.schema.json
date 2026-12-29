@@ -109,7 +109,18 @@
             "profile": {"enum": ["essential", "development", "specialists", "engineering", "custom"]},
             "selection_digest": {"$ref": "urn:aag:contracts:v1:plan#/$defs/digest"},
             "enabled": {"type": "object", "maxProperties": 256, "additionalProperties": {"type": "string"}},
-            "missing": {"type": "array", "items": {"type": "string"}}
+            "missing": {"type": "array", "items": {"type": "string"}},
+            "work_item_mode": {"enum": ["off", "read", "draft", "publish"]},
+            "work_items": {
+              "type": "object", "additionalProperties": false,
+              "required": ["mode", "operations", "limitation"],
+              "properties": {
+                "mode": {"enum": ["off", "read", "draft", "publish"]},
+                "operations": {"type": "array", "uniqueItems": true,
+                               "items": {"enum": ["read", "search", "create", "update", "comment"]}},
+                "limitation": {"type": "string", "minLength": 1, "maxLength": 512}
+              }
+            }
           }
         },
         "action": {

@@ -5,6 +5,13 @@ from pathlib import Path
 from aag.domain.errors import GovernanceError
 
 
+def jira_selection(parser):
+    parser.add_argument("--jira-mode", choices=("off", "read", "draft", "publish"),
+                        help="Restrict the operator's private configuration. Never grants an approval.")
+    parser.add_argument("--jira-agent", action="append", choices=("reader", "publisher"),
+                        help="Repeat with --jira-mode to select optional advisory specialists.")
+
+
 def add_commands(commands, hosts):
     parser = commands.add_parser("modules", help="Preview or change optional guidance")
     actions = parser.add_subparsers(dest="action", required=True)
@@ -21,6 +28,7 @@ def add_commands(commands, hosts):
         if name in {"enable", "disable"}:
             child.add_argument("selectors", nargs="*" if name == "enable" else "+")
         if name == "enable":
+            jira_selection(child)
             child.add_argument("--module-profile", dest="profile",
                                choices=("essential", "development", "specialists", "engineering", "custom"))
             child.add_argument("--replace", metavar="MODULE/RESOURCE")
@@ -50,7 +58,7 @@ def dispatch(args, service):
         return library.read(args.resource, values or None)
     options = {k: v for k, v in vars(args).items()
                if k in {"confirm", "run_id", "profile", "selectors", "replace", "host",
-                        "source", "module", "digest"}}
+                        "source", "module", "digest", "jira_mode", "jira_agent"}}
     if getattr(args, "portable", False):
         if args.host:
             raise GovernanceError("module_scope", "Choose portable or explicit hosts")

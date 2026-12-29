@@ -40,6 +40,8 @@ from aag.application.operations import OperationContext, Operations
 from aag.application.plans import Plans
 from aag.application.project import PROJECT_FILE, check_parameters, initialize, load_project
 from aag.application.tasks import BoundedChange
+from aag.application.work_items import WorkItems
+from aag.application.work_items import capabilities as item_capabilities
 from aag.contracts.capabilities import effective_groups, groups, tool_names
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
@@ -49,6 +51,7 @@ from aag.domain.plans import check_page
 from aag.domain.risk import assess_risk
 from aag.domain.serialization import canonical_digest
 from aag.domain.work import RECOVERY_METHODS, require
+from aag.domain.work_items import ITEM_CAPABILITIES, WRITES, WorkItemProvider
 from aag.packs import load_default_policy, load_workflow, skill_guidance, window_guidance
 
 __all__ = ["Ecosystem", "GovernanceService", "HOST_TARGETS", "bind_legacy_state", "doctor",
@@ -377,11 +380,33 @@ def _connection(workspace: Path, path: Path, connection_id: str) -> Connection:
     return Connection(settings["destination_id"], settings["limits"], provider, catalog)
 
 
+def _work_item_provider(workspace: Path, paths: RuntimePaths) -> WorkItemProvider:
+    from aag.adapters.storage.paths import private_path
+
+    path = private_path(paths.config_file.with_name("work-items.toml"))
+    require(not path.is_relative_to(workspace) and path.is_file(), "work_items_unavailable",
+            "Configure a conexão privada fora do projeto")
+    try:
+        from aag.adapters.jira import load_provider
+
+        return load_provider(path)
+    except (ImportError, OSError, ValueError):
+        raise GovernanceError("work_items_unavailable", "Confira a configuração privada") from None
+
+
+def work_item_capabilities(workspace: Path, paths: RuntimePaths, mode: str) -> dict:
+    try:
+        policy = _work_item_provider(workspace, paths).policy if mode != "off" else None
+    except GovernanceError:
+        policy = None
+    return item_capabilities(mode, policy)
+
+
 def _load_context(workspace: Path, capability: str | None = None) -> OperationContext:
     project, digest = load_project(workspace)
     policy = load_default_policy()
     # Keep the exact local policy snapshot of v2 proposals predating external effects.
-    if capability != KNOWLEDGE_CAPABILITY:
+    if capability != KNOWLEDGE_CAPABILITY and capability not in WRITES:
         policy = replace(policy,
                          allowed_effects=tuple(e for e in policy.allowed_effects if e != KNOWLEDGE_EFFECT),
                          required_controls={k: v for k, v in policy.required_controls.items() if k != KNOWLEDGE_EFFECT},
@@ -574,6 +599,7 @@ def module_library(workspace, paths, scope=None, *, files=None, settings=None, s
                    capabilities=set(groups(settings)) if ecosystem is None else effective_groups(ecosystem, settings),
                    capability_scope="configured_only" if ecosystem is None else "server",
                    allowed=settings.get("modules", {}).get("allowed"),
+                   preview_work_items=lambda mode: work_item_capabilities(workspace, paths, mode),
                    refresh=refresh)
 
 
@@ -617,7 +643,8 @@ def onboard(options, *, probe=None, service=None):
         return skill_library(None, paths=paths).selection(selectors, snapshot=snapshot)
 
     modules = None
-    if options.get("module_profile") or options.get("module") or options["action"] == "rollback":
+    if (options.get("module_profile") or options.get("module") or options.get("jira_mode")
+            or options.get("jira_agent") or options["action"] == "rollback"):
         modules = module_library(anchor, paths, options["scope"], files=files, settings=settings,
                                  ecosystem=bool(options.get("ecosystem")))
     return Onboarding(options, modules=modules, files=files, paths=paths, windows=windows, selection=selection,
@@ -744,6 +771,8 @@ class GovernanceService:
         return self._operations.prepare(request)
 
     def status(self, run_id: str, view: str = "full") -> dict:
+        require(self.store.get(run_id)["request"]["capability"] not in ITEM_CAPABILITIES,
+                "work_item_route_required", "Use work-item status")
         if views.compact(view):
             return views.run_summary(self.store.get(run_id))
         return self._operations.status(run_id)
@@ -765,7 +794,39 @@ class GovernanceService:
 
     @_writer
     def approve(self, run_id: str, expected_digest: str) -> dict:
+        row = self.store.get(run_id)
+        if row["request"]["capability"] in WRITES:
+            items = WorkItems(self._operations, self._item_connection)
+            return replace(self._operations, items=items).approve(run_id, expected_digest)
         return self._operations.approve(run_id, expected_digest)
+
+    def _item_mode(self) -> str:
+        from aag.application.modules import work_item_mode
+
+        return work_item_mode(self.modules().read())
+
+    def _item_connection(self) -> tuple[str, WorkItemProvider]:
+        mode = self._item_mode()
+        require(mode != "off", "work_items_disabled", "Habilite o módulo no projeto")
+        return mode, _work_item_provider(self.workspace, self.paths)
+
+    @_writer
+    def recover_work_item_read(self, run_id: str) -> dict:
+        self.workspace_lock.require_outermost()
+        return WorkItems(self._operations, self._item_connection).recover_read(run_id)
+
+    @_writer
+    def refuse_work_item(self, run_id: str, expected_digest: str) -> dict:
+        items = WorkItems(self._operations, self._item_connection)
+        return replace(self._operations, items=items).refuse_work_item(run_id, expected_digest)
+
+    @_writer
+    def work_items(self, request: dict) -> dict:
+        if request == {"schema_version": "1", "action": "capabilities"}:
+            return {"schema_version": "1", **work_item_capabilities(
+                self.workspace, self.paths, self._item_mode())}
+        items = WorkItems(self._operations, self._item_connection)
+        return items.dispatch(request)
 
     @_writer
     def execute(self, run_id: str) -> dict:

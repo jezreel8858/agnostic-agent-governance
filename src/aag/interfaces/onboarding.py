@@ -4,6 +4,7 @@ from pathlib import Path
 
 from aag.application.service import onboard
 from aag.domain.errors import GovernanceError
+from aag.interfaces.modules import jira_selection
 
 
 def add_commands(commands, hosts):
@@ -16,6 +17,7 @@ def add_commands(commands, hosts):
         child.add_argument("--scope", choices=("user", "project"), default="user")
         child.add_argument("--profile", default="default")
         if action not in {"windows", "rollback"}:
+            jira_selection(child)
             child.add_argument("--module-profile", choices=("essential", "development", "specialists",
                                                            "engineering", "custom"))
             child.add_argument("--module", action="append", metavar="MODULE[/RESOURCE]")

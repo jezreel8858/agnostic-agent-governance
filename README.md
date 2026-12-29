@@ -248,6 +248,15 @@ inclui preimagens, aprovação local da proposta exata e retomada por evidência
 
 ## Escolher recursos opcionais
 
+Para explicar um fluxo, investigar uma falha, refinar requisitos ou preparar um guia,
+consulte os [procedimentos de engenharia e os dez especialistas](docs/how-to/engineering.md).
+É possível ler só a orientação necessária, inclusive sem delegação.
+
+Para consultar um ticket ou redigir um card, veja [como selecionar e usar Jira](docs/how-to/work-items.md).
+A integração começa desativada. O operador separa a coleta da publicação na
+[configuração privada](docs/how-to/jira-stdio.md). Cada envio depende de uma prévia
+e de aprovação local específica.
+
 Sem configuração, o perfil Essencial mantém as cinco skills. Peça a
 `initialize-aag` apenas os roteiros, um revisor ou uma combinação de recursos.
 Consulte o [guia de módulos e delegação](docs/how-to/modules.md) para ver

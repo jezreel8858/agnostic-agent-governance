@@ -1,0 +1,6 @@
+{
+  "schema_version": "1",
+  "id": "write-integration",
+  "kind": "skill",
+  "guidance": "Se ainda não leu technical-writing, consulte essa orientação com module_read ou aag modules inspect technical-writing.\n\nRegistre versão, produtor, consumidor, campos, limite de acesso e falhas. Mostre uma troca sanitizada, tratamento de resposta parcial, idempotência e recuperação. Declare a ponta não observada."
+}

@@ -1,0 +1,6 @@
+{
+  "schema_version": "1",
+  "id": "solution-design",
+  "kind": "skill",
+  "guidance": "Parta dos requisitos e aceites identificados na demanda. Cite o estado atual na revisão selecionada, entradas, contratos e consumidores. Revalide premissas decisivas e registre divergências. Descreva a mudança mínima e compare somente alternativas materiais sob os mesmos critérios de custo, segurança, risco e reversibilidade. Preserve as tecnologias mandatórias e diferencie preferência e sugestão.\n\nAssocie cada decisão ao requisito e aceite, contrato afetado, tarefa, revisão implementada e prova focal ou lacuna. Inclua modos de falha, compatibilidade, implantação, migração e recuperação proporcionais. Em vários projetos use só referências revalidadas de cada alvo. Registre no plano as dependências, o risco residual e a decisão humana que falta. Uma proposta não autoriza efeitos. Quando a fonte mudar, compare as revisões da especificação e reabra apenas os critérios afetados e dependentes."
+}

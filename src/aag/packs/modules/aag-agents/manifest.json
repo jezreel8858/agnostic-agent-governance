@@ -1,118 +1,128 @@
 {
   "schema_version": "1",
   "id": "aag-agents",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "origin": "aag",
-  "revision": "1",
+  "revision": "2",
   "compatibility": "aag-v1",
   "resources": [
     {
       "id": "aag-architect",
       "kind": "agent",
-      "version": "1.0.0",
-      "responsibility": "avaliar fronteiras de arquitetura",
+      "version": "1.1.0",
+      "responsibility": "Compare soluções, contratos e impactos de mudanças arquiteturais",
       "skills": [
         "planning"
       ],
       "requires": [],
       "capabilities": [],
-      "digest": "ce76e2ce886c967fb24744884989acc5a151f2349c041215582254175840c18e"
+      "digest": "3027d1633afb34af8d4fb75e14d1672dc8985e75daccf24a9a051130a77f72fd"
     },
     {
       "id": "aag-planner",
       "kind": "agent",
-      "version": "1.0.0",
-      "responsibility": "decompor trabalho",
+      "version": "1.1.0",
+      "responsibility": "Refine demandas e ligue requisitos e aceites a tarefas e testes",
       "skills": [
         "planning"
       ],
       "requires": [],
       "capabilities": [],
-      "digest": "a54d3248e73502448b7881070f86ccc1e59087774ad43ce17fce92c1c532f655"
+      "digest": "dbc39f3a6eb6b3f933aa95065762b08e52a27bb5df56a1aef893e40dae366395"
     },
     {
       "id": "aag-implementer",
       "kind": "agent",
-      "version": "1.0.0",
-      "responsibility": "preparar implementação delimitada",
+      "version": "1.1.0",
+      "responsibility": "Proponha correção focal e regressão para uma tarefa autorizada",
       "skills": [
         "implementation"
       ],
       "requires": [],
       "capabilities": [],
-      "digest": "4df4eea1ad85df30d6de182fcde9f7dd96e96a015d65ff25b1544bb34bf348a3"
+      "digest": "03245dadf3d8e475f1074c0144a8f72311c9699976ba09834d60da751c1254ad"
     },
     {
       "id": "aag-reviewer",
       "kind": "agent",
-      "version": "1.0.0",
-      "responsibility": "revisar código",
+      "version": "1.1.0",
+      "responsibility": "Revise o diff completo e os aceites com a skill code-review em leitura",
       "skills": [
         "code-review"
       ],
       "requires": [],
       "capabilities": [],
-      "digest": "d217d6dd7760a3afa993554c059f647950a30d3d7f25bf135616b348ac270703"
+      "digest": "03aeb42e5251968636322297bc897505d8580278bccaefd5b4dac5204875b839"
     },
     {
       "id": "aag-tester",
       "kind": "agent",
-      "version": "1.0.0",
-      "responsibility": "investigar cobertura",
+      "version": "1.1.0",
+      "responsibility": "Identifique lacunas de cobertura e desenhe casos de regressão",
       "skills": [
         "bounded-change"
       ],
       "requires": [],
       "capabilities": [],
-      "digest": "04ff28a49a24f5988e9d0dd233fbd7b347ff0bceaef4c292b2ad5f64b329384b"
+      "digest": "82419e26c08acf3783a7de6af4371ee7e8d14781bc73ec2004af0a32947ace79"
     },
     {
       "id": "aag-security",
       "kind": "agent",
-      "version": "1.0.0",
-      "responsibility": "avaliar segurança defensiva",
+      "version": "1.1.0",
+      "responsibility": "Verifique controles de acesso e riscos de exposição de dados",
       "skills": [
         "code-review"
       ],
       "requires": [],
       "capabilities": [],
-      "digest": "bae8395dce24508d0ce8c5e4df050572231485674c2ac5a794ed2b0b1f867a28"
+      "digest": "1db520d4536dfcad8ad6ee763640b8f7e792c301847e3e32cebda97381a10431"
     },
     {
       "id": "aag-performance",
       "kind": "agent",
-      "version": "1.0.0",
-      "responsibility": "medir desempenho",
+      "version": "1.1.0",
+      "responsibility": "Avalie gargalos com carga e medições comparáveis",
       "skills": [
         "implementation"
       ],
       "requires": [],
       "capabilities": [],
-      "digest": "fb96d48faabfd3d5da593adb5c094d5a2830dc114fd37234352faeef67093d4c"
+      "digest": "0d509bcc3ed4b249ceba24c8bd41ebab4fe48ee16c8a02225d24c0a206c11164"
     },
     {
       "id": "aag-database",
       "kind": "agent",
-      "version": "1.0.0",
-      "responsibility": "avaliar evolução de dados",
+      "version": "1.1.0",
+      "responsibility": "Analise integridade, concorrência e reversão de migrações",
       "skills": [
         "planning"
       ],
       "requires": [],
       "capabilities": [],
-      "digest": "6fb7f7b5c086d6156f8672867a2c00d7070056527aa13d26c9a0344b68c9e9df"
+      "digest": "748b8e053868dd9e311122708820efe71a83444a8b598601ccdee3ba9018e8bf"
     },
     {
       "id": "aag-docs",
       "kind": "agent",
-      "version": "1.0.0",
-      "responsibility": "documentar uma interface",
+      "version": "1.1.0",
+      "responsibility": "Redija e revise documentação técnica conforme objetivo e público",
       "skills": [
         "implementation"
       ],
       "requires": [],
       "capabilities": [],
-      "digest": "224c8cd74bd2b9e06b0bf35826409216ccf2881ca790750700c617f38675d38b"
+      "digest": "74736436123999de69c244c50fe223d17b8db4eac1c06fa048bb606414a8603f"
+    },
+    {
+      "id": "aag-investigator",
+      "kind": "agent",
+      "version": "1.0.0",
+      "responsibility": "Investigue incidentes, fluxos e premissas no código em leitura",
+      "skills": [],
+      "requires": [],
+      "capabilities": [],
+      "digest": "73e63fb520ac0c9dde28c9f40bef60240720716de2a2928a4e163f52a7df70eb"
     }
   ]
 }

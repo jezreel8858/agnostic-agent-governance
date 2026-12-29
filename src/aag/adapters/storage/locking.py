@@ -79,6 +79,11 @@ class WorkspaceLock:
         self._depth = 1
         return self
 
+    def require_outermost(self) -> None:
+        """Recovery must not run inside an active effect on the owning thread."""
+        if self._owner != threading.get_ident() or self._depth != 1:
+            raise GovernanceError("workspace_busy", "Recovery requires a separate operation")
+
     def release(self) -> None:
         if self._pid != os.getpid() or self._owner != threading.get_ident() or not self._depth:
             raise GovernanceError("workspace_lock_not_owned", "The current thread does not own this lock")

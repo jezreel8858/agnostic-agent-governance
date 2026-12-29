@@ -1,0 +1,6 @@
+{
+  "schema_version": "1",
+  "id": "investigate-architecture",
+  "kind": "skill",
+  "guidance": "Se ainda não leu technical-investigation, consulte essa orientação com module_read ou aag modules inspect technical-investigation.\n\nMapeie componentes e direção das dependências a partir da composição real. Compare o desenho documentado com um caminho ativo e uma configuração sem o adaptador. Indique fronteiras de confiança, substituição e dependências ainda não verificadas."
+}

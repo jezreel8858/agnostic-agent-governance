@@ -1,0 +1,6 @@
+{
+  "schema_version": "1",
+  "id": "investigate-integration",
+  "kind": "skill",
+  "guidance": "Se ainda não leu technical-investigation, consulte essa orientação com module_read ou aag modules inspect technical-investigation.\n\nCompare a mesma versão do contrato no produtor e consumidor. Verifique serialização, autorização, respostas parciais, limite, timeout e repetição. Se uma ponta estiver ausente, marque a compatibilidade ponta a ponta como UNVERIFIED e reporte apenas o lado inspecionado."
+}

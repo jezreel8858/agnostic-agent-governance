@@ -5,7 +5,8 @@ from __future__ import annotations
 from typing import Any
 
 from .errors import GovernanceError
-from .serialization import canonical_json
+from .serialization import canonical_digest, canonical_json
+from .work_items import WRITES, validate_scope
 
 STATES = frozenset({"pending_approval", "ready", "running", "succeeded", "failed", "needs_reconciliation"})
 TERMINAL_STATES = frozenset({"succeeded", "failed"})
@@ -31,7 +32,20 @@ def _has_evidence(evidence: Any) -> bool:
     return False
 
 
-def transition(current: str, next_state: str, *, evidence: str | dict[str, Any] | None = None) -> str:
+def _expired_proposal(request: dict | None, evidence: Any) -> bool:
+    if (not request or request.get("capability") not in WRITES
+            or request.get("effect") != "external_write" or request.get("targets") != []
+            or "remote" in request or not isinstance(request.get("parameters"), dict)
+            or not isinstance(evidence, dict) or evidence.get("source") != "work_item"
+            or evidence.get("decision") != "expired" or type(evidence.get("observed_at")) is not int
+            or evidence.get("request_digest") != canonical_digest(request)):
+        return False
+    validate_scope(request["capability"], request["parameters"])
+    return evidence["observed_at"] >= request["parameters"]["expires_at"]
+
+
+def transition(current: str, next_state: str, *, evidence: str | dict[str, Any] | None = None,
+               request: dict | None = None) -> str:
     """Validate one forward transition; uncertain effects cannot become executable again.
 
     The application authenticates the source and semantics of reconciliation evidence.
@@ -39,6 +53,16 @@ def transition(current: str, next_state: str, *, evidence: str | dict[str, Any] 
     """
     if type(current) is not str or type(next_state) is not str or current not in STATES or next_state not in STATES:
         raise GovernanceError("unknown_lifecycle_state", "The lifecycle state is not recognized.")
+    if (current == "pending_approval" and next_state == "failed"
+            and type(evidence) is dict and evidence.get("source") == "local_operator"
+            and evidence.get("decision") == "refused"):
+        return next_state
+    if (isinstance(evidence, dict) and evidence.get("source") == "work_item"
+            and evidence.get("decision") == "expired"):
+        if (current in {"pending_approval", "ready"} and next_state == "failed"
+                and _expired_proposal(request, evidence)):
+            return next_state
+        raise GovernanceError("invalid_lifecycle_transition", "Only unsent publications may expire")
     if next_state not in _TRANSITIONS[current]:
         raise GovernanceError("invalid_lifecycle_transition", f"Cannot transition from {current} to {next_state}.")
     if current == "needs_reconciliation" and not _has_evidence(evidence):

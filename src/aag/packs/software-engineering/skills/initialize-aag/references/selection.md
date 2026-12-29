@@ -120,3 +120,27 @@ aag-agents/aag-reviewer` separately in the selected project. Preserve
 personal edits. Confirm discovery and invocation in the host. Otherwise
 use `modules inspect aag-reviewer` and carry a small verified artifact to
 another session. A favorable report cannot establish independence on its own.
+
+### Optional Jira integration
+
+For a Jira request or first setup with integrations, offer these choices in
+the user's language, plus Cancel. Keep a previous choice unless asked.
+
+| Selection | Argument for onboard plan/apply or modules enable |
+|---|---|
+| Off by default | `--jira-mode off` to withdraw |
+| Read authorized items | `--jira-mode read` |
+| Read and draft cards | `--jira-mode draft` |
+| Governed publication | `--jira-mode publish` |
+
+Ask separately about optional specialists. Repeat `--jira-agent reader`
+and/or `--jira-agent publisher` with the mode, or omit both to work alone.
+Use publisher only with publish. Preview project scope, destinations,
+conflicts and limits. The private operator configuration caps each mode.
+Keep the collector read-only and the publisher private to the runtime.
+Do not install a connector, expose credentials, start a process or enable
+MCP groups implicitly. Check `work-item capabilities` after confirmation.
+With no compatible connection, use supplied facts for drafts. Only a local
+operator may approve a specific publication digest. Never retry uncertain
+effects. Use `modules disable --scope project aag-jira` or the original
+rollback receipt to withdraw managed guidance and preserve pending work.

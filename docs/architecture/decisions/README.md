@@ -26,3 +26,4 @@ Mudanças futuras devem atualizar o status ou indicar o registro que as substitu
 | [0018](0018-modular-capabilities.md) | Bibliotecas declarativas, delegação e procedência do parecer. |
 | [0019](0019-lab.md) | Campanhas descartáveis, evidências e orçamento do Lab. |
 | [0020](0020-hybrid-evaluation.md) | Dimensões, revisão privada transitória e calibração independente do Lab. |
+| [0021](0021-work-item-operations.md) | Consulta, prévia, aprovação e recuperação de operações sobre itens de trabalho. |

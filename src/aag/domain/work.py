@@ -3,7 +3,7 @@
 from aag.domain.errors import GovernanceError
 from aag.domain.plans import plan_reference
 
-RECOVERY_METHODS = frozenset({"resolve", "reconcile", "reconcile_task"})
+RECOVERY_METHODS = frozenset({"resolve", "reconcile", "reconcile_task", "recover_work_item_read"})
 
 
 def require(condition: object, code: str, hint: str) -> None:

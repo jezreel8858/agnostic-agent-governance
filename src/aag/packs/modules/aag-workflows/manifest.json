@@ -1,9 +1,9 @@
 {
   "schema_version": "1",
   "id": "aag-workflows",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "origin": "aag",
-  "revision": "1",
+  "revision": "2",
   "compatibility": "aag-v1",
   "resources": [
     {
@@ -85,6 +85,324 @@
       "requires": [],
       "capabilities": [],
       "digest": "1f64efce3ad5d37c8b5f87e0b856061a3a21f4d4c6e5f241aa3d7be236ea7a59"
+    },
+    {
+      "id": "technical-investigation",
+      "kind": "skill",
+      "version": "1.0.0",
+      "responsibility": "Investigar em leitura e contestar premissas",
+      "skills": [],
+      "requires": [],
+      "capabilities": [],
+      "digest": "5a45288b2a9b3b94ef303215239ca3ca972aade4be4f5b485f762218fb3d137c"
+    },
+    {
+      "id": "demand-refinement",
+      "kind": "skill",
+      "version": "1.0.0",
+      "responsibility": "Refinar demanda preservando requisitos e decisões humanas",
+      "skills": [
+        "planning"
+      ],
+      "requires": [],
+      "capabilities": [],
+      "digest": "e9c7eb3cbc578d8178f92d981c708ecc660b4272f2e5d307d15ebab61a0ac6cd"
+    },
+    {
+      "id": "solution-design",
+      "kind": "skill",
+      "version": "1.0.0",
+      "responsibility": "Comparar opções e impactos da alteração",
+      "skills": [
+        "planning"
+      ],
+      "requires": [],
+      "capabilities": [],
+      "digest": "d648d592cff9a86da23ede760b258074b38d7f7185737b64515c6714be2885ca"
+    },
+    {
+      "id": "technical-writing",
+      "kind": "skill",
+      "version": "1.0.0",
+      "responsibility": "Escolher formato e elaborar texto técnico verificável",
+      "skills": [],
+      "requires": [],
+      "capabilities": [],
+      "digest": "05dda29f49822deb8953c33cce3c274772bd314aabe60c659561ba3870ac663c"
+    },
+    {
+      "id": "investigate-incident",
+      "kind": "skill",
+      "version": "1.0.0",
+      "responsibility": "Diagnosticar incidente",
+      "skills": [],
+      "requires": [
+        "technical-investigation"
+      ],
+      "capabilities": [],
+      "digest": "2292b17d4d8b27226c0dca0744a722762fd2d3c8471e18f2f542a9f7f541c2cc"
+    },
+    {
+      "id": "investigate-flow",
+      "kind": "skill",
+      "version": "1.0.0",
+      "responsibility": "Explicar fluxo",
+      "skills": [],
+      "requires": [
+        "technical-investigation"
+      ],
+      "capabilities": [],
+      "digest": "905ec5a3012a13e165ac040a51079c27ba71babcc4e54836662103f59ccf07c2"
+    },
+    {
+      "id": "investigate-impact",
+      "kind": "skill",
+      "version": "1.0.0",
+      "responsibility": "Mapear impacto",
+      "skills": [],
+      "requires": [
+        "technical-investigation"
+      ],
+      "capabilities": [],
+      "digest": "36761fd42e9ac49bbd20a88d950fbd0aeb81eed314ad22a38736be08271647b9"
+    },
+    {
+      "id": "investigate-rules",
+      "kind": "skill",
+      "version": "1.0.0",
+      "responsibility": "Esclarecer regras de negócio",
+      "skills": [],
+      "requires": [
+        "technical-investigation"
+      ],
+      "capabilities": [],
+      "digest": "ae23741fae37313f8b95f66932fcfb074be5083fc52be9ae2a10a4f6d54cedfc"
+    },
+    {
+      "id": "investigate-lineage",
+      "kind": "skill",
+      "version": "1.0.0",
+      "responsibility": "Rastrear linhagem de dados",
+      "skills": [],
+      "requires": [
+        "technical-investigation"
+      ],
+      "capabilities": [],
+      "digest": "5f3d51422de93038ef43d5f5f760666fd15227e1bbea5e4513c6adde95323db3"
+    },
+    {
+      "id": "investigate-integration",
+      "kind": "skill",
+      "version": "1.0.0",
+      "responsibility": "Analisar integração",
+      "skills": [],
+      "requires": [
+        "technical-investigation"
+      ],
+      "capabilities": [],
+      "digest": "6b2a2a642f3ebb509e9e37f899c269aabbcb5035707c33dc07e2a059d179e747"
+    },
+    {
+      "id": "investigate-architecture",
+      "kind": "skill",
+      "version": "1.0.0",
+      "responsibility": "Explicar arquitetura",
+      "skills": [],
+      "requires": [
+        "technical-investigation"
+      ],
+      "capabilities": [],
+      "digest": "953f01f08ff8476acf188b8b8aea97e0f64d12fe5c750a1b408733830c061c0e"
+    },
+    {
+      "id": "investigate-location",
+      "kind": "skill",
+      "version": "1.0.0",
+      "responsibility": "Localizar código",
+      "skills": [],
+      "requires": [
+        "technical-investigation"
+      ],
+      "capabilities": [],
+      "digest": "7a358021d27b83f64bb7b95670244c46711506e8de07a21d7ae833ac5438e263"
+    },
+    {
+      "id": "investigate-solution",
+      "kind": "skill",
+      "version": "1.0.0",
+      "responsibility": "Avaliar proposta de solução",
+      "skills": [],
+      "requires": [
+        "technical-investigation"
+      ],
+      "capabilities": [],
+      "digest": "4719216471c4793dab2f2d81cffa8108befb829535527ccd28523b3d5ebec9ad"
+    },
+    {
+      "id": "investigate-support",
+      "kind": "skill",
+      "version": "1.0.0",
+      "responsibility": "Responder dúvida de suporte",
+      "skills": [],
+      "requires": [
+        "technical-investigation"
+      ],
+      "capabilities": [],
+      "digest": "8dbc2c2c4046596b7125348b440c44dbac58be52172e302ce256087358570c2f"
+    },
+    {
+      "id": "write-adr",
+      "kind": "skill",
+      "version": "1.0.0",
+      "responsibility": "Registrar decisão de arquitetura",
+      "skills": [],
+      "requires": [
+        "technical-writing"
+      ],
+      "capabilities": [],
+      "digest": "cf564e13eac824856f92f857e0b3e4a9d84c5f80d56674a5fa313406b768b906"
+    },
+    {
+      "id": "write-rfc",
+      "kind": "skill",
+      "version": "1.0.0",
+      "responsibility": "Solicitar comentários",
+      "skills": [],
+      "requires": [
+        "technical-writing"
+      ],
+      "capabilities": [],
+      "digest": "ca2845d615224337aed5908e35b7b85e91899f4c0e04b0b1e19fe5ecf9295dd4"
+    },
+    {
+      "id": "write-prd",
+      "kind": "skill",
+      "version": "1.0.0",
+      "responsibility": "Definir necessidade de produto",
+      "skills": [],
+      "requires": [
+        "technical-writing"
+      ],
+      "capabilities": [],
+      "digest": "7e00f0a3141c6b3d100ada54f4bd55e1109345ca3a8d6a2338bdea19333a3138"
+    },
+    {
+      "id": "write-solution",
+      "kind": "skill",
+      "version": "1.0.0",
+      "responsibility": "Descrever solução técnica",
+      "skills": [],
+      "requires": [
+        "technical-writing"
+      ],
+      "capabilities": [],
+      "digest": "5fb029277fafd2c5b216c9946b9d358b25574824fdddb42269976d3c420ee0a6"
+    },
+    {
+      "id": "write-plan",
+      "kind": "skill",
+      "version": "1.0.0",
+      "responsibility": "Preparar plano de entrega",
+      "skills": [],
+      "requires": [
+        "technical-writing"
+      ],
+      "capabilities": [],
+      "digest": "4f6fe7f2001e914016a2a38c64cfba65903e8ca37a9d954ef4e1aca260b56010"
+    },
+    {
+      "id": "write-rules",
+      "kind": "skill",
+      "version": "1.0.0",
+      "responsibility": "Documentar regras de negócio",
+      "skills": [],
+      "requires": [
+        "technical-writing"
+      ],
+      "capabilities": [],
+      "digest": "b4dcd934a4223220a9fb51900c4ba46af02a1d432e4621c475ea903d067638d3"
+    },
+    {
+      "id": "write-integration",
+      "kind": "skill",
+      "version": "1.0.0",
+      "responsibility": "Documentar integração",
+      "skills": [],
+      "requires": [
+        "technical-writing"
+      ],
+      "capabilities": [],
+      "digest": "d72ddb3e23d990ef9f1b0073a81a6b19d10aa9aded6026d2eae1ef19a9e27614"
+    },
+    {
+      "id": "write-runbook",
+      "kind": "skill",
+      "version": "1.0.0",
+      "responsibility": "Orientar resposta operacional",
+      "skills": [],
+      "requires": [
+        "technical-writing"
+      ],
+      "capabilities": [],
+      "digest": "265313f3359b686336c36c9d736c3df16e98bf680abfc729f817380122c68f36"
+    },
+    {
+      "id": "write-postincident",
+      "kind": "skill",
+      "version": "1.0.0",
+      "responsibility": "Analisar pós-incidente",
+      "skills": [],
+      "requires": [
+        "technical-writing"
+      ],
+      "capabilities": [],
+      "digest": "e2a9f977f423d7e82bfbc2a980bcf092b585dbb17b1b5e330ba8f18aa1875e4f"
+    },
+    {
+      "id": "write-readme",
+      "kind": "skill",
+      "version": "1.0.0",
+      "responsibility": "Atualizar README",
+      "skills": [],
+      "requires": [
+        "technical-writing"
+      ],
+      "capabilities": [],
+      "digest": "38f6d99d4c5c21425370b5fc005de13876fbfba52a982401aa62bec2fa45496a"
+    },
+    {
+      "id": "write-tutorial",
+      "kind": "skill",
+      "version": "1.0.0",
+      "responsibility": "Ensinar uma tarefa",
+      "skills": [],
+      "requires": [
+        "technical-writing"
+      ],
+      "capabilities": [],
+      "digest": "c2cd2a0c9bfb8724ac5a4d73eb407a193bc2705c9b13dc97eb980dc080ab9183"
+    },
+    {
+      "id": "write-guide",
+      "kind": "skill",
+      "version": "1.0.0",
+      "responsibility": "Escrever guia operacional",
+      "skills": [],
+      "requires": [
+        "technical-writing"
+      ],
+      "capabilities": [],
+      "digest": "8be64bc04fbc5732b56b3a34506645e266a68fd5785ffcca363ae6032bbdda66"
+    },
+    {
+      "id": "external-evidence",
+      "kind": "workflow",
+      "version": "1.0.0",
+      "responsibility": "Correlacionar fontes, anexos e fatos sanitizados",
+      "skills": [],
+      "requires": [],
+      "capabilities": [],
+      "digest": "8fd3e04fee23d8b301dc3f6554bd9a1f294323d862683e4b8382a2bd945356de"
     }
   ]
 }

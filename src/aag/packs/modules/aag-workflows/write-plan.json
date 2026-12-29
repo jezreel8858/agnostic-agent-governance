@@ -1,0 +1,6 @@
+{
+  "schema_version": "1",
+  "id": "write-plan",
+  "kind": "skill",
+  "guidance": "Se ainda não leu technical-writing, consulte essa orientação com module_read ou aag modules inspect technical-writing.\n\nUse o contrato de planning. Declare revisão, dependências, tarefas com IDs, critério associado, teste e condição de término. Registre bloqueios, ordem e retomada. Um plano não autoriza execução."
+}

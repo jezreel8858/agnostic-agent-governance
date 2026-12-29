@@ -1,0 +1,6 @@
+{
+  "schema_version": "1",
+  "id": "investigate-location",
+  "kind": "skill",
+  "guidance": "Se ainda não leu technical-investigation, consulte essa orientação com module_read ou aag modules inspect technical-investigation.\n\nIdentifique módulo e símbolo qualificado pela assinatura, importação e chamador ativo. Descarte homônimos e arquivos gerados ou históricos. Forneça caminho e símbolo na revisão observada, chamador que demonstra relevância e limite da busca."
+}

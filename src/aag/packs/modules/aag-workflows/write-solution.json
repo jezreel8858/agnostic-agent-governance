@@ -1,0 +1,6 @@
+{
+  "schema_version": "1",
+  "id": "write-solution",
+  "kind": "skill",
+  "guidance": "Se ainda não leu technical-writing, consulte essa orientação com module_read ou aag modules inspect technical-writing.\n\nCompare estado atual com o proposto. Vincule requisitos a decisões, contratos, consumidores, testes e riscos. Acrescente implantação, migração ou reversão se pertinentes. Relacione lacunas à decisão que impedem."
+}

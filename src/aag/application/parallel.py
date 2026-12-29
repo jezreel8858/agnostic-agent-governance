@@ -30,6 +30,11 @@ def _tree(work, request):
 
 
 def _reading(service, method, inputs):
+    if method == "work_items":
+        payload = inputs["request"]
+        return isinstance(payload, dict) and payload.get("action") in (
+            "capabilities", "read", "search", "resume", "status",
+        )
     if method == "delegation_read":
         return True
     if method == "prepare":
