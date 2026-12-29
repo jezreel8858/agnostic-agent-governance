@@ -10,13 +10,18 @@ from aag.domain.work_items import WorkItemQuery, contains_sensitive
 from .config import READ_FIELDS, Settings, require
 from .transport import Channel
 
+# The simplified MCP response differs from the fields requested from Jira.
+_RESPONSE_FIELDS = {"item_type": "issue_type", "dependencies": "issuelinks", "children": "subtasks"}
+_MISSING = ("absent", "omitted", "unavailable")
+
 
 def in_project(key: object, project: str) -> bool:
     return isinstance(key, str) and bool(re.fullmatch(re.escape(project) + r"-[1-9][0-9]{0,18}", key))
 
 
 def issue_type(item: dict) -> str:
-    return item.get("issue_type", {}).get("name", "")
+    value = item.get(_RESPONSE_FIELDS["item_type"])
+    return value.get("name", "") if isinstance(value, dict) else ""
 
 
 def check_item(item: dict, settings: Settings, project: str, key: str = "") -> None:
@@ -92,20 +97,51 @@ def _list(field: str, rows: list, project: str, settings: Settings) -> tuple[lis
     return result, coverage
 
 
+def _incomplete(source: dict) -> str:
+    if source.get("truncated") is True:
+        return "truncated"
+    status = source.get("coverage")
+    if status in (*_MISSING, "truncated", "partial"):
+        return status
+    if source.get("complete") is False or source.get("partial") is True:
+        return "partial"
+    return ""
+
+
+def _field_limit(item: dict, field: str, name: str) -> str:
+    # Per-field signals take precedence. The item fallback applies to requested
+    # content, not the revision metadata used to detect a change of snapshot.
+    reported = item.get("coverage")
+    status = reported.get(name, reported.get(field)) if isinstance(reported, dict) else None
+    if status in _MISSING:
+        return status
+    value = item.get(name)
+    if isinstance(value, dict) and (limit := _incomplete(value)):
+        return limit
+    if status in ("partial", "truncated"):
+        return status
+    return "" if field == "updated" or status in ("read", "empty") else _incomplete(item)
+
+
 def _project(item: dict, fields: tuple, settings: Settings) -> dict:
     project = item["key"].split("-")[0]
     coverage = {}
     result = {"key": item["key"], "coverage": coverage}
     for field in ("updated", *fields):
-        name = settings.custom.get(field, "issuelinks" if field == "dependencies" else
-                                   "subtasks" if field == "children" else field)
+        name = settings.custom.get(field, _RESPONSE_FIELDS.get(field, field))
+        remote = _field_limit(item, field, name)
+        if remote in _MISSING:
+            coverage[field] = remote
+            continue
         if name not in item:
             coverage[field] = "absent"
             continue
         value = item[name]
         if field in settings.custom and isinstance(value, dict):
             value = value.get("value")
-        elif field in {"status", "item_type"} and isinstance(value, dict):
+        elif field == "item_type":
+            value = issue_type(item)
+        elif field == "status" and isinstance(value, dict):
             value = value.get("name")
         elif field == "parent" and value:
             value = value.get("key")
@@ -123,6 +159,9 @@ def _project(item: dict, fields: tuple, settings: Settings) -> dict:
             else:
                 result[field] = text
                 coverage[field] = "read" if text == value else "truncated"
+        # A provider can restrict coverage, never override local sanitization or limits.
+        if remote and coverage[field] not in (*_MISSING, "truncated"):
+            coverage[field] = remote
     return result
 
 
@@ -133,6 +172,7 @@ async def _search(channel: Channel, query: WorkItemQuery, names: set[str]) -> tu
     types = ",".join(f'"{t}"' for t in settings.policy.item_types)
     jql = f'project = "{query.project}" AND issuetype in ({types}) AND text ~ "{query.text}"'
     collected = []
+    complete = True
     seen = set()
     token = ""
     maximum = min(query.limit, settings.limits["items"])
@@ -145,6 +185,7 @@ async def _search(channel: Channel, query: WorkItemQuery, names: set[str]) -> tu
             limit=maximum-len(collected), start_at=0 if token else len(collected),
             **({"page_token": token} if token else {}),
         )
+        complete &= not _incomplete(page)
         rows = page["issues"]
         require(len(collected) + len(rows) <= maximum, "item_limit")
         for row in rows:
@@ -155,7 +196,7 @@ async def _search(channel: Channel, query: WorkItemQuery, names: set[str]) -> tu
         token = page.get("next_page_token", "")
         require(isinstance(token, str) and len(token) <= 2048, "invalid_pagination")
         if not token and (page.get("total", -1) in (-1, len(collected))):
-            return collected, True
+            return collected, complete
         if not rows or len(collected) == maximum:
             break
     return collected, False
@@ -177,6 +218,7 @@ async def collect(channel: Channel, query: WorkItemQuery) -> dict:
         # The search tool has no per-issue comment bound. Keep those for keyed reads.
         rows, complete = await _search(channel, query, names - {"comment"})
     items = [_project(item, fields, settings) for item in rows]
+    complete &= all(not _incomplete(item) for item in rows)
     if not query.key and "comments" in fields:
         for item in items:
             item.pop("comments", None)

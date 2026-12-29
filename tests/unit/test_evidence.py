@@ -5,7 +5,7 @@ from dataclasses import replace
 import pytest
 
 from aag.domain.errors import GovernanceError
-from aag.domain.evidence import Evidence, reuse_evidence
+from aag.domain.evidence import Evidence, compare_field, reuse_evidence
 
 ITEM = Evidence("tenant-a", "45", "r1", "alpha", "lookup", "read",
                 ("O prazo inclui igualdade.",), decisive=True, criteria=("R1/AC1",))
@@ -63,3 +63,16 @@ def test_limits_apply_to_the_whole_record():
         replace(ITEM, facts=("a " * 150,) * 14)
     with pytest.raises(GovernanceError):
         replace(ITEM, state="partial", limitations=())
+
+
+def test_only_sufficient_observations_can_establish_field_equality_or_change():
+    old = {"summary": "fixed", "updated": "r1"}
+    current = dict(old, updated="r2", coverage={"summary": "read"})
+    assert compare_field(old, current, "summary") == "unchanged"
+    assert compare_field(old, dict(current, summary="new"), "summary") == "changed"
+    assert compare_field(old, {"coverage": {"summary": "empty"}}, "summary") == "changed"
+    for gap in ({}, {"summary": "fixed", "coverage": {}},
+                {"coverage": {"summary": "read"}},
+                {"summary": "fixed", "coverage": {"summary": "truncated"}}):
+        assert compare_field(gap, current, "summary") == "revalidate"
+        assert compare_field(old, gap, "summary") == "revalidate"

@@ -117,6 +117,7 @@ class WorkItems:
     operations: Operations
     connect: Callable[[], tuple[str, WorkItemProvider]]
     clock: Callable[[], float] = time.time
+    criterion_groups: tuple[dict, ...] = ()
 
     def _binding(self, policy_digest: str, project_digest: str) -> str:
         return canonical_digest({"workspace": self.operations.store.evidence_scope(),
@@ -250,19 +251,16 @@ class WorkItems:
                         if all(row["request"]["parameters"][k] == v for k, v in scope.items())
                         and row["request_digest"] == canonical_digest(row["request"])
                         and row["result"].get("verification", {}).get("collection", {}).get("items")]
+        groups, baseline = _observations(previous)
         if action == "resume":
             check(previous, "item_reference_unavailable")
-            old = previous[0]["request"]["parameters"]
-            data, criteria = old["query"], old["criteria"]
-            # Recheck previously scoped fields once, without silently broadening a
-            # narrower read to the entire item. Keep the last scope per criterion.
-            selected, linked = set(data.get("fields") or ["summary"]), set(criteria)
-            for prior in previous[1:]:
-                saved = prior["request"]["parameters"]
-                if set(saved["criteria"]) - linked:
-                    selected.update(saved["query"].get("fields") or ["summary"])
-                    linked.update(saved["criteria"])
-            data = {**data, "fields": sorted(selected)}
+            last = previous[0]["request"]["parameters"]["query"]
+            selected = set(last.get("fields") or ["summary"])
+            selected.update(field for _, field in baseline)
+            data = {**last, "fields": sorted(selected)}
+            # This is one aggregate read, not a declaration that all criteria depend
+            # on all fields. Carry the original groups in the private observation.
+            ops = replace(ops, items=replace(self, criterion_groups=tuple(groups)))
         params = {**scope, "query": data, "criteria": criteria}
         request = OperationRequest(str(uuid4()), "work_item." + operation, "read", (), params)
         self.bind(request)
@@ -275,9 +273,11 @@ class WorkItems:
         row = ops.execute(ops.prepare(request.to_dict())["run_id"])
         observed = (row["result"] or {}).get("verification", {})
         collection = observed.get("collection", {"items": []})
-        impact = _impact(policy.instance, ops.store.evidence_scope(), collection, previous)
+        impact = _impact(baseline, collection, data.get("fields") or ["summary"])
+        refs = sorted({criterion for criterion, _ in baseline}) if action == "resume" else criteria
         return {**collection, **_summary(row), "observed_at": observed.get("observed_at"),
-                "reused": False, "instance": policy.instance, "criteria_refs": criteria, **impact}
+                "reused": False, "instance": policy.instance, "criteria_refs": refs, **impact,
+                "previous_run": previous[0]["run_id"] if previous else None}
 
     def perform(self, row: dict, checkpoint: Callable, *, resume: bool) -> dict:
         request = OperationRequest.from_dict(row["request"])
@@ -288,12 +288,17 @@ class WorkItems:
                 provider = self._provider(params, action)
                 query = parse_query(params["query"], action)
                 result = provider.collect(query)
-                check(len(canonical_json(result).encode()) <= 262144, "item_limit")
+                links = {"criterion_groups": list(self.criterion_groups)} if self.criterion_groups else {}
+                size = len(canonical_json(result).encode())
+                if links:
+                    size += len(canonical_json(links).encode())
+                check(size <= 262144, "item_limit")
                 check(type(result["items"]) is list and len(result["items"]) <= query.limit)
                 for item in result["items"]:
                     identifier(item["key"])
                     check(not query.key or query.key == item["key"])
-                return _result("succeeded", "OBSERVED", collection=result, observed_at=int(self.clock()))
+                return _result("succeeded", "OBSERVED", collection=result, observed_at=int(self.clock()),
+                               **links)
             except Exception as error:
                 return _result("failed", _fault(error))
         provider = self._provider(params, action)
@@ -351,31 +356,53 @@ class WorkItems:
         return _result("unknown", "VERIFICATION_REQUIRED", receipt=asdict(receipt))
 
 
-def _impact(instance: str, workspace: str, collection: dict, previous: list[dict]) -> dict:
-    """Revisit only the criteria linked to changed projections of this item."""
-    from aag.domain.evidence import Evidence, reuse_evidence
+def _projection(collection: dict) -> dict:
+    item = collection["items"][0] if collection["items"] else {}
+    if collection.get("coverage") == "partial" and "coverage" not in item:
+        return {**item, "coverage": {}}
+    return item
 
-    fresh = collection["items"][0] if collection["items"] else {}
-    changed, seen, affected = [], set(), set()
+
+def _observations(previous: list[dict]) -> tuple[list[dict], dict]:
+    """Read newest first. One bounded snapshot replaces earlier groups, never their history."""
+    groups, baseline = [], {}
     for row in previous:
         params = row["request"]["parameters"]
-        old = row["result"]["verification"]["collection"]["items"][0]
-        fields = set(params["query"].get("fields") or ["summary"])
-        criteria = set(params["criteria"]) - seen
-        if not criteria:
+        fields = params["query"].get("fields") or ["summary"]
+        observation = row["result"]["verification"]
+        item = _projection(observation["collection"])
+        # Ordinary reads and legacy v1 records declare one group in the sealed request.
+        saved = observation.get("criterion_groups")
+        for group in saved or [{"criteria": params["criteria"], "fields": fields}]:
+            if not group["criteria"] or group in groups:
+                continue
+            check(set(group["fields"]) <= set(fields) and len(group["criteria"]) <= 32,
+                  "invalid_item_receipt")
+            groups.append(group)
+            for criterion in group["criteria"]:
+                for field in group["fields"]:
+                    baseline.setdefault((criterion, field), item)
+            if len(groups) == 20:
+                return groups, baseline
+        if saved is not None:
+            break
+    return groups, baseline
+
+
+def _impact(baseline: dict, collection: dict, fields: list[str]) -> dict:
+    """Report observed changes separately from gaps affecting only the requested fields."""
+    from aag.domain.evidence import compare_field
+
+    fresh = _projection(collection)
+    changed, affected, revalidate = set(), set(), set()
+    for (criterion, field), old in baseline.items():
+        if field not in fields:
             continue
-        seen.update(criteria)
-        revised = [k for k in fields if k not in fresh or fresh[k] != old.get(k)
-                   or fresh.get("coverage", {}).get(k) != old.get("coverage", {}).get(k)]
-        if not revised and fields and fresh.get("updated"):
-            continue
-        # Compact evidence records carry at most 16 criterion IDs each.
-        for offset in range(0, len(criteria), 16):
-            ref = Evidence(origin=instance, identifier=old["key"], project_id=workspace,
-                           scope=params["query"]["project"], state="read", revision=canonical_digest(old),
-                           decisive=True, criteria=tuple(sorted(criteria)[offset:offset+16]))
-            selection = reuse_evidence(workspace, (ref,), {ref.identity: canonical_digest(fresh)})
-            affected.update(selection.affected_criteria)
-        changed.extend(revised)
-    return {"affected_criteria": sorted(affected), "changed_fields": sorted(set(changed)),
-            "previous_run": previous[0]["run_id"] if previous else None}
+        comparison = compare_field(old, fresh, field)
+        if comparison == "changed":
+            changed.add(field)
+            affected.add(criterion)
+        elif comparison == "revalidate":
+            revalidate.add(criterion)
+    return {"affected_criteria": sorted(affected | revalidate), "changed_fields": sorted(changed),
+            "revalidation_criteria": sorted(revalidate)}

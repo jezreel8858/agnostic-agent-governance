@@ -74,6 +74,118 @@ def test_publication_and_collection_have_distinct_policy_identities(settings):
     assert settings.policy.connection_id == "publisher"
 
 
+@pytest.mark.parametrize("text", ["", "feature"], ids=["key", "search"])
+def test_focal_item_type_uses_authorized_response_field(settings, text):
+    peer = Peer(settings)
+    if text:
+        peer.result = {"total": 1, "issues": [peer.item]}
+    result = peer.read("item_type", text=text)
+    assert result["items"] == [{
+        "key": "DEMO-1", "updated": ITEM["updated"], "item_type": "Story",
+        "coverage": {"updated": "read", "item_type": "read"},
+    }]
+    assert result["coverage"] == "complete"
+    assert len(peer.calls) == 1 and peer.calls[0][1]["fields"] == "issuetype,updated"
+    peer.item["item_type"] = "Spoofed"
+    assert peer.read("item_type", text=text)["items"][0]["item_type"] == "Story"
+
+
+@pytest.mark.parametrize("text", ["", "feature"], ids=["key", "search"])
+@pytest.mark.parametrize("invalid", ["missing", None, {}, {"name": "Unauthorized"}])
+def test_response_type_must_be_present_and_authorized(settings, text, invalid):
+    peer = Peer(settings)
+    peer.item["item_type"] = "Story"
+    if invalid == "missing":
+        peer.item.pop("issue_type")
+    else:
+        peer.item["issue_type"] = invalid
+    if text:
+        peer.result = {"total": 1, "issues": [peer.item]}
+    with pytest.raises(WorkItemError, match="outside_item_scope"):
+        peer.read("item_type", text=text)
+
+
+@pytest.mark.parametrize("text", ["", "feature"], ids=["key", "search"])
+@pytest.mark.parametrize("signal,expected", [
+    ({"truncated": True, "complete": False}, "truncated"),
+    ({"complete": False}, "partial"),
+    ({"coverage": "partial"}, "partial"),
+])
+def test_provider_incompleteness_propagates_to_requested_fields(settings, text, signal, expected):
+    peer = Peer(settings)
+    peer.item.update(signal)
+    if text:
+        peer.result = {"total": 1, "issues": [peer.item]}
+    result = peer.read("summary", text=text)
+    assert result["coverage"] == "partial"
+    assert result["items"][0]["coverage"]["summary"] == expected
+    item = peer.read("item_type", text=text)["items"][0]
+    assert item["item_type"] == "Story"
+    assert item["coverage"] == {"updated": "read", "item_type": expected}
+
+
+@pytest.mark.parametrize("signal", [{"truncated": True}, {"complete": False}])
+@pytest.mark.parametrize("rows", [[], [ITEM]])
+def test_search_page_limits_survive_even_when_total_matches(settings, signal, rows):
+    peer = Peer(settings)
+    peer.result = {"total": len(rows), "issues": rows, **signal}
+    assert peer.read("summary", text="feature")["coverage"] == "partial"
+
+
+@pytest.mark.parametrize("state", ["partial", "truncated", "absent", "omitted", "unavailable"])
+def test_incomplete_field_does_not_downgrade_independent_evidence(settings, state):
+    peer = Peer(settings)
+    peer.item["coverage"] = {"description": state}
+    result = peer.read("description", "summary")
+    assert result["coverage"] == "partial"
+    row = result["items"][0]
+    assert row["coverage"] == {"description": state, "summary": "read", "updated": "read"}
+    if state in {"absent", "omitted", "unavailable"}:
+        assert "description" not in row
+    peer.item.pop("coverage")
+    assert peer.read("description", "summary")["coverage"] == "complete"
+
+
+def test_remote_completeness_cannot_upgrade_local_losses(settings):
+    peer = Peer(settings)
+    peer.item["description"] = "word " * 512
+    peer.item["summary"] = "Bearer sensitive-value"
+    peer.item["coverage"] = {"description": "read", "summary": "read"}
+    row = peer.read("description", "summary")["items"][0]
+    assert row["coverage"]["description"] == "truncated" and len(row["description"]) == 2048
+    assert row["coverage"]["summary"] == "omitted" and "summary" not in row
+
+
+def test_explicit_field_coverage_locates_incomplete_provider_response(settings):
+    peer = Peer(settings)
+    peer.item.update(complete=False, coverage={"summary": "read", "description": "truncated"})
+    result = peer.read("summary", "description")
+    assert result["coverage"] == "partial"
+    assert result["items"][0]["coverage"] == {
+        "updated": "read", "summary": "read", "description": "truncated",
+    }
+    assert peer.read("summary")["coverage"] == "partial"
+
+
+def test_nested_field_incompleteness_is_retained(settings):
+    peer = Peer(settings)
+    peer.item["status"]["truncated"] = True
+    row = peer.read("summary", "status")["items"][0]
+    assert row["coverage"]["status"] == "truncated"
+    assert row["coverage"]["summary"] == "read"
+
+
+def test_jira_field_names_and_response_aliases_are_bound(settings):
+    peer = Peer(settings)
+    peer.item.update(issuelinks=[{"inward_issue": {"key": "DEMO-3"}}],
+                     subtasks=[{"key": "DEMO-4"}], comments=[{"id": "1", "body": "Note"}])
+    row = peer.read("dependencies", "children", "comments", "attachments", "item_type")["items"][0]
+    assert peer.calls[0][1]["fields"] == "attachment,comment,issuelinks,issuetype,subtasks,updated"
+    assert row["dependencies"] == ["DEMO-3"] and row["children"] == ["DEMO-4"]
+    assert row["comments"] == [{"id": "1", "body": "Note"}]
+    assert row["attachments"][0]["id"] == "8" and row["item_type"] == "Story"
+
+
 def test_read_only_data_minimized_links_and_no_download(settings):
     peer = Peer(settings)
     peer.item.update({

@@ -9,6 +9,21 @@ from .work import require
 State = Literal["listed", "received", "read", "partial", "omitted", "unavailable"]
 Identity = tuple[str, str]
 
+
+def compare_field(before: dict, after: dict, name: str) -> Literal["changed", "unchanged", "revalidate"]:
+    """An equal prefix cannot establish equality, even when both excerpts are available."""
+    def observed(item):
+        # Older providers omit coverage entirely. Preserve a present value, never infer
+        # a known empty field from an absent key or from an incomplete coverage map.
+        if "coverage" not in item:
+            return name in item
+        coverage = item["coverage"].get(name)
+        return coverage == "empty" or (coverage == "read" and name in item)
+
+    if not observed(before) or not observed(after):
+        return "revalidate"
+    return "unchanged" if before.get(name) == after.get(name) else "changed"
+
 # Defence in depth for summaries. The producer must still minimise and redact
 # proprietary data before building a record. Never put input text in errors.
 _UNSAFE = re.compile(
