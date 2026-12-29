@@ -5,7 +5,7 @@ de software. Ele registra decisões, propostas e resultados localmente para
 que você possa retomar o trabalho em outra conversa. A CLI e o servidor MCP
 opcional usam os mesmos controles de escopo, aprovação e execução.
 
-**AAG 0.4.0 · preparação para distribuição `standard`.** Antes de instalar,
+**AAG 0.5.0 · preparação para distribuição `standard`.** Antes de instalar,
 confirme a versão e a procedência no canal aprovado pela sua organização.
 Consulte também as [releases no GitHub](https://github.com/jezreel8858/agnostic-agent-governance/releases)
 e o [pacote no PyPI](https://pypi.org/project/agnostic-agent-governance/).
@@ -19,12 +19,12 @@ A preparação desta versão não garante sua disponibilidade nesses canais.
 
 ## Começar
 
-Os guias abaixo apontam para a revisão integrada da 0.4.0 enquanto a
-documentação em `main` pode descrever a versão anterior.
+Os guias de instalação abaixo correspondem à versão 0.5.0. Para outra
+versão, consulte a documentação da tag instalada.
 
 ### Comece pela IDE
 
-1. Obtenha `aag-initialize-skill-0.4.0.zip` no canal aprovado. Confira o
+1. Obtenha `aag-initialize-skill-0.5.0.zip` no canal aprovado. Confira o
    SHA-256 por uma fonte independente e instale a pasta `initialize-aag`
    com suas referências conforme o [guia da skill][inicializar].
 2. Abra a raiz do projeto e peça “Use a skill initialize-aag para configurar
@@ -49,9 +49,9 @@ Com Python 3.12 ou 3.13 e a versão disponível no índice autorizado, escolha
 virtual dedicado. Para a CLI mínima, remova `[mcp]` e omita `--mcp` no diagnóstico.
 
 ~~~console
-uv tool install "agnostic-agent-governance[mcp]==0.4.0"
-pipx install "agnostic-agent-governance[mcp]==0.4.0"
-python -m pip install "agnostic-agent-governance[mcp]==0.4.0"
+uv tool install "agnostic-agent-governance[mcp]==0.5.0"
+pipx install "agnostic-agent-governance[mcp]==0.5.0"
+python -m pip install "agnostic-agent-governance[mcp]==0.5.0"
 ~~~
 
 Confira o executável selecionado e use uma pasta privada gravável.
@@ -79,7 +79,7 @@ a referência independente conforme o [procedimento do kit][kit].
 Com Python 3.12 e o kit MCP verificado, use PowerShell.
 
 ~~~powershell
-& 'D:/Python aprovado/python.exe' -I -B 'D:/Pacotes/aag-0.4.0-windows-x64-py312-mcp.zip' --home D:/aag
+& 'D:/Python aprovado/python.exe' -I -B 'D:/Pacotes/aag-0.5.0-windows-x64-py312-mcp.zip' --home D:/aag
 $aag = 'D:\aag\entry\Scripts\aag.exe'
 $config = 'D:\aag\config\config.toml'
 & $aag --version
@@ -91,11 +91,11 @@ $config = 'D:\aag\config\config.toml'
 O [instalador gráfico](docs/how-to/windows-installer.md) fica fora do perfil
 `standard`. O EXE de desenvolvimento sem assinatura é exclusivo para ensaio.
 
-[inicializar]: https://github.com/jezreel8858/agnostic-agent-governance/blob/67588f67f4f86650173dbaa59d9b5163ff0c3445/docs/how-to/initialize-aag.md
-[selecionar]: https://github.com/jezreel8858/agnostic-agent-governance/blob/67588f67f4f86650173dbaa59d9b5163ff0c3445/docs/how-to/workspace-discovery.md
-[prontidao]: https://github.com/jezreel8858/agnostic-agent-governance/blob/67588f67f4f86650173dbaa59d9b5163ff0c3445/docs/how-to/operational-readiness.md
-[instalar]: https://github.com/jezreel8858/agnostic-agent-governance/blob/67588f67f4f86650173dbaa59d9b5163ff0c3445/docs/how-to/installation.md#a-instalar-pelo-nome-com-conexão
-[kit]: https://github.com/jezreel8858/agnostic-agent-governance/blob/67588f67f4f86650173dbaa59d9b5163ff0c3445/docs/how-to/installation.md#b-instalar-o-kit-corporativo-offline
+[inicializar]: https://github.com/jezreel8858/agnostic-agent-governance/blob/fc92990a169359e837522146fcd51466d333429b/docs/how-to/initialize-aag.md
+[selecionar]: https://github.com/jezreel8858/agnostic-agent-governance/blob/fc92990a169359e837522146fcd51466d333429b/docs/how-to/workspace-discovery.md
+[prontidao]: https://github.com/jezreel8858/agnostic-agent-governance/blob/fc92990a169359e837522146fcd51466d333429b/docs/how-to/operational-readiness.md
+[instalar]: https://github.com/jezreel8858/agnostic-agent-governance/blob/fc92990a169359e837522146fcd51466d333429b/docs/how-to/installation.md#a-instalar-pelo-nome-com-conexão
+[kit]: https://github.com/jezreel8858/agnostic-agent-governance/blob/fc92990a169359e837522146fcd51466d333429b/docs/how-to/installation.md#b-instalar-o-kit-corporativo-offline
 
 ### Do plano à revisão
 

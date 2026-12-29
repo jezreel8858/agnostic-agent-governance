@@ -2,9 +2,10 @@
 
 O Lab é opcional. Para instalar o AAG para uso diário, siga o
 [guia de instalação](installation.md). Para qualificação, mantenha as
-[evidências de cada rodada](../roadmap.md#evidências-da-040) vinculadas ao
-artefato escolhido. A preparação da 0.4.0 mantém suspensas as campanhas
-comerciais. As instruções de SDK exigem autorização específica.
+evidências de cada rodada vinculadas ao artefato escolhido. Preserve os
+[resultados da 0.4.0](../roadmap.md#evidências-da-040) separadamente.
+As campanhas comerciais permanecem suspensas e o uso de SDKs exige
+autorização específica.
 
 No Windows, comece pela [instalação isolada em CMD ou Git Bash](lab-windows.md).
 Use a venv dedicada, Python 3.12 ou 3.13 e Git local. Nos exemplos `python` e
@@ -13,7 +14,7 @@ Use a venv dedicada, Python 3.12 ou 3.13 e Git local. Nos exemplos `python` e
 e o runtime privado definido, a sequência mínima é a seguinte.
 
 ```console
-python -m pip install "./agnostic_agent_governance-0.4.0-py3-none-any.whl[lab]"
+python -m pip install "./agnostic_agent_governance-0.5.0-py3-none-any.whl[lab]"
 aag --version
 aag distribution
 aag lab doctor
