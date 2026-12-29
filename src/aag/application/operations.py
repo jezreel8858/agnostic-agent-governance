@@ -6,7 +6,7 @@ import getpass
 import json
 import uuid
 from collections.abc import Callable
-from contextlib import AbstractContextManager
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
@@ -39,6 +39,11 @@ class QueryEffect(Protocol):
 
     def bind(self, request: OperationRequest) -> OperationRequest: ...
     def perform(self, row: dict, checkpoint: Callable[[dict, dict], None], *, resume: bool) -> dict: ...
+
+
+class ItemEffect(QueryEffect, Protocol):
+    def clock(self) -> float: ...
+    def check_current(self, row: dict) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -95,7 +100,7 @@ class Operations:
     observe: Callable[[list[str]], dict]
     query: QueryEffect | None = None
     query_host: HostCapabilities | None = None
-    items: QueryEffect | None = None
+    items: ItemEffect | None = None
 
     def _host(self, request: OperationRequest) -> HostCapabilities:
         if request.capability in ITEM_CAPABILITIES:
@@ -114,7 +119,7 @@ class Operations:
             raise GovernanceError("knowledge_unavailable", "No consultation support")
         return self.query
 
-    def _item_effect(self) -> QueryEffect:
+    def _item_effect(self) -> ItemEffect:
         if self.items is None:
             raise GovernanceError("work_item_route_required", "Use the dedicated work item interface")
         return self.items
@@ -201,13 +206,43 @@ class Operations:
         decision = evaluate(request, context.policy, self._host(request), authorization)
         _require_decision(decision, pending_allowed=authorization is None)
 
-    def approve(self, run_id: str, expected_digest: str) -> dict:
+    def _expire_item(self, row: dict) -> dict | None:
+        """Only a still-unsent, sealed publication can expire on an explicit decision."""
+        if row["request"]["capability"] not in WRITES or row["status"] not in {"pending_approval", "ready"}:
+            return None
+        check(row["request_digest"] == canonical_digest(row["request"]), "stored_request_mismatch")
+        observed_at = int(self._item_effect().clock())
+        if observed_at < row["request"]["parameters"]["expires_at"]:
+            return None
+        return self.store.advance(
+            row["run_id"], row["revision"], "failed",
+            result={"schema_version": "1", "outcome": "failed", "reason": "EXPIRED"},
+            evidence={"source": "work_item", "decision": "expired", "observed_at": observed_at,
+                      "request_digest": row["request_digest"]},
+        )
+
+    @contextmanager
+    def _decision_lock(self, run_id: str):
+        """A seal can expire while revalidating the connection, before entering running."""
         with self.lock:
+            try:
+                yield
+            except GovernanceError as error:
+                if self.items is not None and error.code == "item_proposal_expired":
+                    self._expire_item(self.store.get(run_id))
+                raise
+
+    def approve(self, run_id: str, expected_digest: str) -> dict:
+        with self._decision_lock(run_id):
             if self.store.task_for_run(run_id) is not None:
                 raise GovernanceError("task_operation_managed", "Approve the complete task proposal")
             row = self.store.get(run_id)
             if row["request_digest"] != expected_digest:
                 raise GovernanceError("approval_digest_mismatch", "Review the exact prepared request")
+            if row["request"]["capability"] in WRITES:
+                if self._expire_item(row):
+                    raise GovernanceError("item_proposal_expired", "Prepare a new proposal")
+                self._item_effect().check_current(row)
             if row["status"] != "pending_approval":
                 self._review(row)
                 if row["status"] == "ready":
@@ -224,9 +259,12 @@ class Operations:
     def refuse_work_item(self, run_id: str, expected_digest: str) -> dict:
         with self.lock:
             row = self.store.get(run_id)
-            check(row["request"]["capability"] in WRITES and row["status"] == "pending_approval"
+            check(row["request"]["capability"] in WRITES
                   and row["request_digest"] == canonical_digest(row["request"]) == expected_digest,
                   "approval_not_pending")
+            if expired := self._expire_item(row):
+                return expired
+            check(row["status"] == "pending_approval", "approval_not_pending")
             return self.store.advance(
                 run_id, row["revision"], "failed",
                 result={"schema_version": "1", "outcome": "failed", "reason": "REFUSED"},
@@ -237,7 +275,7 @@ class Operations:
     def execute(self, run_id: str, *, owner: tuple[str, int] | None = None,
                 task_inputs: dict | None = None) -> dict:
         """A task keeps the same reentrant lock across every effect and final observation."""
-        with self.lock:
+        with self._decision_lock(run_id):
             link = self.store.task_for_run(run_id)
             actual = (link["task_id"], link["proposal_revision"]) if link else None
             if actual != owner:
@@ -247,8 +285,12 @@ class Operations:
                 self._item_effect()
             if row["status"] in TERMINAL_STATES:
                 return row
+            if expired := self._expire_item(row):
+                return expired
             if row["status"] != "ready":
                 raise GovernanceError("run_not_ready", row["status"])
+            if row["request"]["capability"] in WRITES:
+                self._item_effect().check_current(row)
             request, context = self._request(row["request"], self._current(row))
             self._authorize_effect(row, request, context)
             return self._perform(row, request, task_inputs)
@@ -306,8 +348,11 @@ class Operations:
         except GovernanceError as exc:
             if resume:
                 raise
-            result = {**(row["result"] or {}), "schema_version": "1", "outcome": "unknown",
-                      "error": {"code": exc.code, "message": "Observation interrupted"}}
+            if row["request"]["capability"] in READS:
+                result = {"schema_version": "1", "outcome": "failed", "reason": "READ_FAILED"}
+            else:
+                result = {**(row["result"] or {}), "schema_version": "1", "outcome": "unknown",
+                          "error": {"code": exc.code, "message": "Observation interrupted"}}
         source = "work_item_adapter" if row["request"]["capability"] in ITEM_CAPABILITIES else "knowledge_adapter"
         verification = result.get("verification", {})
         if row["request"]["capability"] in READS:
@@ -351,6 +396,7 @@ class Operations:
         """Record an explicit local-operator recovery; never exposed as an agent tool."""
         with self.lock:
             row = self.store.get(run_id)
+            check(row["request"]["capability"] not in READS, "work_item_route_required")
             if (row["request_digest"] != expected_digest or outcome not in {"succeeded", "failed"}
                     or not isinstance(note, str) or not note.strip() or len(note) > 4096):
                 raise GovernanceError("invalid_resolution", "Exact digest, final outcome and note are required")

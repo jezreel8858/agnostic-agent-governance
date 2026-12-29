@@ -4,6 +4,7 @@ import sqlite3
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from functools import partial
 
 import pytest
 
@@ -11,6 +12,8 @@ from aag.application import service as composition
 from aag.application.service import GovernanceService, initialize_project
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
+from aag.domain.lifecycle import transition
+from aag.domain.serialization import canonical_digest
 from aag.domain.work_items import MutationReceipt, TargetState, WorkItemPolicy
 
 
@@ -127,6 +130,221 @@ def test_local_refusal_final(bound):
     with pytest.raises(GovernanceError):
         service.approve(preview["run_id"], preview["request_digest"])
     assert call(service, "execute")["reason"] == "REFUSED"
+    assert not provider.calls
+
+
+@pytest.mark.parametrize("action, target", [("read", {"key": "DEMO-1"}), ("search", {"text": "subject"})])
+@pytest.mark.parametrize("failure", ["unavailable", "configuration", "collection"])
+def test_failed_read_is_terminal_and_sanitized(bound, monkeypatch, action, target, failure):
+    service, provider = bound
+    connections = 0
+
+    def connect(*args):
+        nonlocal connections
+        connections += 1
+        if connections == 2:
+            if failure == "unavailable":
+                raise GovernanceError("work_items_unavailable", "password=private")
+            if failure == "configuration":
+                provider.policy = replace(provider.policy, fingerprint="changed")
+        return provider
+
+    def unavailable(query):
+        raise ConnectionError("password=private")
+
+    with monkeypatch.context() as m:
+        m.setattr(composition, "_work_item_provider", connect)
+        if failure == "collection":
+            m.setattr(provider, "collect", unavailable)
+        result = call(service, action, project="DEMO", **target)
+    assert result["status"] == "failed" and result["items"] == []
+    assert result["reason"] in {"item_provider_unavailable", "item_configuration_changed", "work_items_unavailable"}
+    run_id = result["run_id"]
+    assert "private" not in str((result, service.store.get(run_id), service.store.events(run_id)))
+    assert not service.pending()["items"] and not provider.reads
+    assert call(service, action, project="DEMO", **target)["status"] == "succeeded"
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    now = [1_800_000_000]
+    monkeypatch.setattr(composition, "WorkItems", partial(composition.WorkItems, clock=lambda: now[0]))
+    return now
+
+
+def test_active_read_rejects_reentrant_recovery(bound, monkeypatch):
+    service, provider = bound
+    collect = provider.collect
+
+    def reenter(query):
+        [active] = service.pending()["items"]
+        with pytest.raises(GovernanceError) as exc:
+            service.recover_work_item_read(active["run_id"])
+        assert exc.value.code == "workspace_busy"
+        return collect(query)
+
+    monkeypatch.setattr(provider, "collect", reenter)
+    assert call(service, "read", project="DEMO", key="DEMO-1")["status"] == "succeeded"
+
+
+def test_recovery_checks_physical_binding_even_with_a_matching_request_digest(bound, monkeypatch):
+    service, provider = bound
+
+    def interrupt(query):
+        raise SystemExit
+
+    monkeypatch.setattr(provider, "collect", interrupt)
+    with pytest.raises(SystemExit):
+        call(service, "read", project="DEMO", key="DEMO-1")
+    [pending] = service.pending()["items"]
+    run_id = pending["run_id"]
+    request = service.store.get(run_id)["request"]
+    request["parameters"]["binding"] = "0" * 64
+    with sqlite3.connect(service.store.database) as conn:
+        conn.execute("UPDATE runs SET request_json=?, request_digest=? WHERE run_id=?",
+                     (json.dumps(request), canonical_digest(request), run_id))
+    with pytest.raises(GovernanceError) as exc:
+        service.recover_work_item_read(run_id)
+    assert exc.value.code == "item_binding_changed"
+    assert service.pending()["items"] == [pending]
+
+
+def test_expiration_evidence_is_specific_to_sealed_unsent_publications(bound, clock):
+    service, _ = bound
+    row = approve(service)
+    request = row["request"]
+    expiry = {"source": "work_item", "decision": "expired", "observed_at": clock[0] + 900,
+              "request_digest": row["request_digest"]}
+    for status in ("running", "needs_reconciliation"):
+        with pytest.raises(GovernanceError):
+            transition(status, "failed", evidence=expiry, request=request)
+    for other in ("knowledge.query", "file.write", "work_item.search"):
+        foreign = {**request, "capability": other}
+        with pytest.raises(GovernanceError):
+            transition("ready", "failed", evidence={**expiry, "request_digest": canonical_digest(foreign)},
+                       request=foreign)
+    for invalid in ({"observed_at": clock[0]}, {"request_digest": "a" * 64}):
+        with pytest.raises(GovernanceError):
+            transition("ready", "failed", evidence={**expiry, **invalid}, request=request)
+
+
+@pytest.mark.parametrize("action", ["approve", "execute"])
+def test_expiry_during_configuration_recheck_closes_the_proposal(bound, clock, monkeypatch, action):
+    service, provider = bound
+    row = call(service, "prepare", change=COMMENT)
+    if action == "execute":
+        service.approve(row["run_id"], row["request_digest"])
+
+    def recheck(*args):
+        clock[0] += 901
+        return provider
+
+    monkeypatch.setattr(composition, "_work_item_provider", recheck)
+    with pytest.raises(GovernanceError) as exc:
+        if action == "approve":
+            service.approve(row["run_id"], row["request_digest"])
+        else:
+            call(service, "execute")
+    assert exc.value.code == "item_proposal_expired"
+    assert call(service, "status")["reason"] == "EXPIRED"
+    assert not service.pending()["items"] and not provider.calls
+
+
+@pytest.mark.parametrize("action", ["approve", "execute", "refuse"])
+def test_expiry_is_terminal_audited_and_requires_a_new_approval(bound, clock, tmp_path, action):
+    service, provider = bound
+    preview = call(service, "prepare", change=COMMENT)
+    run_id, digest = preview["run_id"], preview["request_digest"]
+    if action != "approve":
+        service.approve(run_id, digest)
+    original = service.store.get(run_id)
+    clock[0] = preview["preview"]["expires_at"]
+    again = GovernanceService(service.workspace, tmp_path / "state")
+    assert call(again, "status")["status"] == original["status"]
+    assert any(item.get("run_id") == run_id for item in again.pending()["items"])
+    if action == "approve":
+        with pytest.raises(GovernanceError) as exc:
+            again.approve(run_id, digest)
+        assert exc.value.code == "item_proposal_expired"
+    elif action == "execute":
+        assert call(again, "execute")["reason"] == "EXPIRED"
+    else:
+        assert again.refuse_work_item(run_id, digest)["result"]["reason"] == "EXPIRED"
+    row = again.store.get(run_id)
+    validate("run", row)
+    assert row["status"] == "failed" and row["result"]["reason"] == "EXPIRED"
+    assert row["authorization"] == original["authorization"] and not again.pending()["items"]
+    events = again.store.events(run_id)
+    assert events[-1]["payload"]["decision"] == "expired"
+    assert events[-1]["payload"]["request_digest"] == digest
+    assert [e["kind"] for e in events].count("ready") == int(action != "approve")
+    assert call(again, "prepare", change=COMMENT)["reason"] == "EXPIRED"
+    assert call(again, "execute")["status"] == "failed"
+    new = call(again, "prepare", request_id="replacement", change=COMMENT)
+    assert new["status"] == "pending_approval" and new["request_digest"] != digest
+    with pytest.raises(GovernanceError):
+        again.approve(new["run_id"], digest)
+    with pytest.raises(GovernanceError):
+        call(again, "execute", request_id="replacement")
+    assert not provider.calls
+
+
+@pytest.mark.parametrize("phase", ["inspection", "reservation"])
+def test_expiry_at_the_last_check_never_sends(bound, clock, monkeypatch, phase):
+    service, provider = bound
+    row = approve(service)
+    owner, name = (provider, "inspect") if phase == "inspection" else (service.store, "checkpoint")
+    original = getattr(owner, name)
+
+    def finish(*args, **kwargs):
+        result = original(*args, **kwargs)
+        clock[0] += 901
+        return result
+
+    monkeypatch.setattr(owner, name, finish)
+    result = call(service, "execute")
+    assert result["status"] == "failed" and result["reason"] == "EXPIRED"
+    assert not service.pending()["items"] and not provider.calls
+    assert service.store.get(row["run_id"])["authorization"] == row["authorization"]
+
+
+def test_expiry_cannot_clear_an_uncertain_send(bound, clock, tmp_path):
+    service, provider = bound
+    sent = approve(service, CREATE)
+    other = call(service, "prepare", request_id="other", change=COMMENT)
+    service.approve(other["run_id"], other["request_digest"])
+    provider.failure = "after"
+    assert call(service, "execute")["status"] == "needs_reconciliation"
+    clock[0] += 901
+    again = GovernanceService(service.workspace, tmp_path / "state")
+    assert call(again, "execute", request_id="other")["reason"] == "EXPIRED"
+    with pytest.raises(GovernanceError):
+        again.refuse_work_item(sent["run_id"], sent["request_digest"])
+    with pytest.raises(GovernanceError):
+        call(again, "execute")
+    assert call(again, "reconcile")["reason"] == "IDENTITY_REQUIRED"
+    assert [entry["run_id"] for entry in again.pending()["items"]] == [sent["run_id"]]
+    assert provider.calls == 1
+
+
+def test_concurrent_expiry_is_recorded_once(bound, clock, tmp_path):
+    service, provider = bound
+    row = approve(service)
+    again = GovernanceService(service.workspace, tmp_path / "state")
+    clock[0] += 901
+    barrier = threading.Barrier(2)
+
+    def attempt(svc):
+        barrier.wait()
+        try:
+            return call(svc, "execute")["reason"]
+        except GovernanceError as error:
+            return error.code
+
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(attempt, (service, again)))
+    assert "EXPIRED" in results and set(results) <= {"EXPIRED", "workspace_busy"}
+    assert [event["kind"] for event in service.store.events(row["run_id"])].count("failed") == 1
     assert not provider.calls
 
 

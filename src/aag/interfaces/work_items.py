@@ -27,6 +27,10 @@ def add_commands(commands):
     refuse = actions.add_parser("refuse", help="Operator only. Refuse the exact proposal.")
     refuse.add_argument("run_id")
     refuse.add_argument("--digest", required=True)
+    recover = actions.add_parser(
+        "recover-read", help="Operator only. Mark an interrupted read or search failed without repeating it.",
+    )
+    recover.add_argument("run_id", help="Run identifier from pending")
 
 
 def _request(action, **data):
@@ -46,6 +50,8 @@ def decision_receipt(row):
 
 
 def dispatch(args, service, load):
+    if args.action == "recover-read":
+        return service.recover_work_item_read(args.run_id)
     if args.action == "refuse":
         return decision_receipt(service.refuse_work_item(args.run_id, args.digest))
     data = {k: v for k, v in vars(args).items()

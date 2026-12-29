@@ -318,7 +318,12 @@ class RunStore:
                 raise GovernanceError("run_not_found", run_id)
             if row["revision"] != expected_revision:
                 raise GovernanceError("revision_conflict", "Execution changed concurrently")
-            transition(row["status"], next_state, evidence=evidence)
+            proposal = None
+            if next_state == "failed" and row["status"] in {"pending_approval", "ready"}:
+                proposal = json.loads(row["request_json"])
+                if canonical_digest(proposal) != row["request_digest"]:
+                    raise GovernanceError("stored_request_mismatch", "Stored request digest differs")
+            transition(row["status"], next_state, evidence=evidence, request=proposal)
             if next_state == "running":
                 bound = conn.execute(
                     "SELECT task_id,proposal_revision FROM task_runs WHERE run_id=?", (run_id,),

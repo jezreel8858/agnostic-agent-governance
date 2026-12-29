@@ -797,7 +797,6 @@ class GovernanceService:
         row = self.store.get(run_id)
         if row["request"]["capability"] in WRITES:
             items = WorkItems(self._operations, self._item_connection)
-            items.check_current(row)
             return replace(self._operations, items=items).approve(run_id, expected_digest)
         return self._operations.approve(run_id, expected_digest)
 
@@ -812,8 +811,14 @@ class GovernanceService:
         return mode, _work_item_provider(self.workspace, self.paths)
 
     @_writer
+    def recover_work_item_read(self, run_id: str) -> dict:
+        self.workspace_lock.require_outermost()
+        return WorkItems(self._operations, self._item_connection).recover_read(run_id)
+
+    @_writer
     def refuse_work_item(self, run_id: str, expected_digest: str) -> dict:
-        return self._operations.refuse_work_item(run_id, expected_digest)
+        items = WorkItems(self._operations, self._item_connection)
+        return replace(self._operations, items=items).refuse_work_item(run_id, expected_digest)
 
     @_writer
     def work_items(self, request: dict) -> dict:

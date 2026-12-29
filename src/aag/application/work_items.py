@@ -43,6 +43,10 @@ def capabilities(mode: str, policy: WorkItemPolicy | None) -> dict:
 
 
 def _fault(error: Exception) -> str:
+    if isinstance(error, GovernanceError) and error.code in {
+        "work_items_unavailable", "work_items_disabled", "item_configuration_changed", "item_not_allowed",
+    }:
+        return error.code
     # Adapters own the wire format. Do not forward server diagnostics or exception chains.
     if isinstance(error, WorkItemError):
         code = str(error)
@@ -114,6 +118,32 @@ class WorkItems:
     connect: Callable[[], tuple[str, WorkItemProvider]]
     clock: Callable[[], float] = time.time
 
+    def _binding(self, policy_digest: str, project_digest: str) -> str:
+        return canonical_digest({"workspace": self.operations.store.evidence_scope(),
+                                 "policy": policy_digest, "project": project_digest})
+
+    def recover_read(self, run_id: str) -> dict:
+        """Close a stopped collection under the operator lock, even with the module off."""
+        store = self.operations.store
+        row = store.get(run_id)
+        request = row["request"]
+        check(row["status"] in {"running", "needs_reconciliation"}
+              and request.get("capability") in READS and request.get("effect") == "read"
+              and request.get("request_id") == row["request_id"] and request.get("targets") == []
+              and "remote" not in request and store.task_for_run(run_id) is None,
+              "read_recovery_not_allowed")
+        check(row["request_digest"] == canonical_digest(request)
+              and row["policy_digest"] == canonical_digest(row["policy"]),
+              "stored_request_mismatch")
+        self.bind(OperationRequest.from_dict(request))
+        check(request["parameters"]["binding"] == self._binding(row["policy_digest"], row["project_digest"]),
+              "item_binding_changed")
+        return _summary(store.advance(
+            run_id, row["revision"], "failed", result=_result("failed", "READ_INTERRUPTED"),
+            evidence={"source": "local_operator", "decision": "read_interrupted",
+                      "request_digest": row["request_digest"]},
+        ))
+
     def _scope(self, policy: WorkItemPolicy, mode: str, action: str) -> dict:
         capability = "work_item." + action
         context = self.operations.context(capability)
@@ -125,10 +155,7 @@ class WorkItems:
                 "item_types": list(policy.item_types), "operations": list(policy.operations),
                 "fields": list(policy.fields),
             }),
-            "binding": canonical_digest({
-                "workspace": self.operations.store.evidence_scope(), "policy": context.policy_digest,
-                "project": context.project_digest,
-            }),
+            "binding": self._binding(context.policy_digest, context.project_digest),
         }
 
     def _allowed(self, action: str, project: str, mode: str, policy: WorkItemPolicy,
@@ -186,10 +213,10 @@ class WorkItems:
         check(row, "work_item_not_found")
         if action == "status" or row["status"] in ("failed", "succeeded"):
             return _summary(row)
-        params = row["request"]["parameters"]
-        self._provider(params, params["change"]["action"])
-        method = ops.execute if action == "execute" else ops.reconcile
-        return _summary(method(row["run_id"]))
+        if action == "execute":
+            return _summary(ops.execute(row["run_id"]))
+        self.check_current(row)
+        return _summary(ops.reconcile(row["run_id"]))
 
     def _prepare(self, ops: Operations, request_id: str, change: WorkItemChange) -> dict:
         mode, provider = self.connect()
@@ -246,7 +273,7 @@ class WorkItems:
                         "instance": policy.instance, "observed_at": prior["observed_at"],
                         "validity": "historical", "affected_criteria": []}
         row = ops.execute(ops.prepare(request.to_dict())["run_id"])
-        observed = row["result"]["verification"]
+        observed = (row["result"] or {}).get("verification", {})
         collection = observed.get("collection", {"items": []})
         impact = _impact(policy.instance, ops.store.evidence_scope(), collection, previous)
         return {**collection, **_summary(row), "observed_at": observed.get("observed_at"),
@@ -256,10 +283,10 @@ class WorkItems:
         request = OperationRequest.from_dict(row["request"])
         params = request.parameters
         action = request.capability.split(".")[1]
-        provider = self._provider(params, action)
         if request.capability in READS:
-            query = parse_query(params["query"], action)
             try:
+                provider = self._provider(params, action)
+                query = parse_query(params["query"], action)
                 result = provider.collect(query)
                 check(len(canonical_json(result).encode()) <= 262144, "item_limit")
                 check(type(result["items"]) is list and len(result["items"]) <= query.limit)
@@ -269,6 +296,7 @@ class WorkItems:
                 return _result("succeeded", "OBSERVED", collection=result, observed_at=int(self.clock()))
             except Exception as error:
                 return _result("failed", _fault(error))
+        provider = self._provider(params, action)
         change = parse_change(params["change"])
         if resume:
             last = (row["result"] or {}).get("verification", {})
@@ -284,17 +312,20 @@ class WorkItems:
             return self._verify(provider, change, receipt)
         try:
             current = provider.inspect(change)
+            self.bind(request)
             if change.action == "update" and current.fields == change.fields:
                 return _result("succeeded", "NO_CHANGE")
             if _state(current) != params["before"]:
                 return _result("failed", "STALE")
-            self.bind(request)
             self._provider(params, action)
-        except GovernanceError:
-            return _result("failed", "STALE")
+        except GovernanceError as error:
+            return _result("failed", "EXPIRED" if error.code == "item_proposal_expired" else "STALE")
         except Exception as error:
             return _result("failed", _fault(error))
         checkpoint(_result("unknown", "RESERVED"), {"source": "work_item", "phase": "reserved"})
+        # Only this live execution knows the reserved call has not yet started.
+        if self.clock() >= params["expires_at"]:
+            return _result("failed", "EXPIRED")
         try:
             receipt = provider.mutate(change, current)
             identifier(receipt.key)
