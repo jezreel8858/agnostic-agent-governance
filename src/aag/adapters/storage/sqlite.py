@@ -21,6 +21,7 @@ from aag.domain.lifecycle import transition
 from aag.domain.models import Authorization
 from aag.domain.serialization import canonical_digest, canonical_json, json_copy
 from aag.domain.tasks import task_identity as _task_identity
+from aag.domain.work_items import WRITES
 
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 _TASK_OPERATION_FIELDS = frozenset({
@@ -238,6 +239,24 @@ class RunStore:
             raise GovernanceError("run_not_found", run_id)
         return self._decode(row)
 
+    def by_request(self, request_id: str) -> dict | None:
+        with self._read_connection() as conn:
+            row = conn.execute("SELECT * FROM runs WHERE request_id=?", (request_id,)).fetchone()
+        return self._decode(row) if row is not None else None
+
+    def item_history(self, instance: str, project: str, key: str) -> list[dict]:
+        """Use immutable read runs as snapshots in this workspace's existing journal."""
+        with self._read_connection() as conn:
+            rows = conn.execute(
+                """SELECT * FROM runs WHERE status='succeeded'
+                   AND json_extract(request_json, '$.capability')='work_item.read'
+                   AND json_extract(request_json, '$.parameters.instance')=?
+                   AND json_extract(request_json, '$.parameters.query.project')=?
+                   AND json_extract(request_json, '$.parameters.query.key')=?
+                   ORDER BY rowid DESC LIMIT 20""", (instance, project, key)
+            ).fetchall()
+        return [self._decode(r) for r in rows]
+
     def prepare(self, *, request: dict, request_digest: str, policy: dict,
                 policy_digest: str, project_digest: str, host: dict, status: str) -> dict:
         with self._transaction() as conn:
@@ -272,6 +291,11 @@ class RunStore:
         for row in rows:
             if local and row["status"] == "needs_reconciliation":
                 request = json.loads(row["request_json"])
+                if (request.get("capability") in WRITES
+                        and request.get("effect") == "external_write"
+                        and request.get("targets") == [] and "remote" not in request
+                        and canonical_digest(request) == row["request_digest"]):
+                    continue
                 if (request.get("capability") == KNOWLEDGE_CAPABILITY
                         and request.get("effect") == KNOWLEDGE_EFFECT
                         and request.get("targets") == []

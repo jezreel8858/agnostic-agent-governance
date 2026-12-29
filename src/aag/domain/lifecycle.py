@@ -39,6 +39,10 @@ def transition(current: str, next_state: str, *, evidence: str | dict[str, Any] 
     """
     if type(current) is not str or type(next_state) is not str or current not in STATES or next_state not in STATES:
         raise GovernanceError("unknown_lifecycle_state", "The lifecycle state is not recognized.")
+    if (current == "pending_approval" and next_state == "failed"
+            and type(evidence) is dict and evidence.get("source") == "local_operator"
+            and evidence.get("decision") == "refused"):
+        return next_state
     if next_state not in _TRANSITIONS[current]:
         raise GovernanceError("invalid_lifecycle_transition", f"Cannot transition from {current} to {next_state}.")
     if current == "needs_reconciliation" and not _has_evidence(evidence):

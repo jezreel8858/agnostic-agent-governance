@@ -1,0 +1,350 @@
+"""One scoped operation at a time. Connections are supplied by trusted composition."""
+from __future__ import annotations
+
+import difflib
+import time
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, replace
+from uuid import uuid4
+
+from aag.application.operations import Operations
+from aag.domain.errors import GovernanceError
+from aag.domain.models import OperationRequest
+from aag.domain.serialization import canonical_digest, canonical_json, json_copy
+from aag.domain.work_items import (
+    READS,
+    WRITES,
+    MutationReceipt,
+    TargetState,
+    WorkItemChange,
+    WorkItemError,
+    WorkItemPolicy,
+    WorkItemProvider,
+    check,
+    identifier,
+    parse_change,
+    parse_query,
+    validate_scope,
+)
+
+_VALIDITY_SECONDS = 900
+
+
+def capabilities(mode: str, policy: WorkItemPolicy | None) -> dict:
+    possible = ("read", "search") if mode in ("draft", "read", "publish") else ()
+    if mode == "publish":
+        possible += ("create", "update", "comment")
+    allowed = [op for op in possible if policy and op in policy.operations]
+    return {
+        "mode": mode, "operations": allowed,
+        "limitation": ("A conexão e as garantias de cada destino serão verificadas no uso."
+                       if allowed else "Sem acesso remoto configurado para esta seleção."),
+    }
+
+
+def _fault(error: Exception) -> str:
+    # Adapters own the wire format. Do not forward server diagnostics or exception chains.
+    if isinstance(error, WorkItemError):
+        code = str(error)
+        if code in {
+            "access_denied", "authentication_failed", "rate_limited", "timeout",
+            "incompatible_server", "unavailable", "unsupported_visibility",
+            "conditional_update_required", "unsupported_format", "invalid_metadata",
+            "permission_denied", "invalid_parent", "invalid_fields", "invalid_type",
+            "provider_unavailable", "provider_disabled", "provider_credentials_missing",
+            "incompatible_tool_set", "incompatible_tool_arguments", "connections_not_isolated",
+            "field_unavailable", "outside_item_scope", "outside_field_scope",
+            "invalid_search_terms", "call_limit", "volume_limit", "item_limit",
+            "invalid_pagination", "unknown_item_type", "missing_required_fields",
+            "invalid_parent_type", "unsafe_item_format", "incomplete_item_fields",
+            "permission_unverified", "audience_unverified", "tool_schema_changed",
+            "missing_target_revision", "unsupported_response", "invalid_provider_response",
+            "connection_disabled", "mcp_extra_missing",
+        }:
+            return code
+    if isinstance(error, TimeoutError):
+        return "timeout"
+    return "item_provider_unavailable"
+
+
+def _state(state: TargetState) -> dict:
+    # Only the previous text that will actually be replaced belongs in the private preview.
+    return {"fields": state.fields, "revision": state.revision, "atomic": state.atomic,
+            "metadata": {"digest": canonical_digest(state.metadata)}}
+
+
+def _result(outcome: str, reason: str, **verification) -> dict:
+    return {"schema_version": "1", "outcome": outcome, "reason": reason,
+            "verification": {"kind": "work_item", **verification}}
+
+
+def _summary(row: dict) -> dict:
+    result = {k: row[k] for k in ("run_id", "request_id", "status", "request_digest")}
+    if row["result"]:
+        observation = row["result"]
+        result["reason"] = observation.get("reason", observation["outcome"])
+        verification = observation.get("verification", {})
+        if verification.get("kind") == "operator_report":
+            result.update(reason="OPERATOR_REPORT", independently_verified=False)
+        if "receipt" in verification:
+            result["receipt"] = verification["receipt"]
+        if row["status"] in ("running", "needs_reconciliation"):
+            result["recovery"] = ("Reconciliar por leitura. Sem identidade, conferir no destino "
+                                  "e usar resolução local por digest. Nunca reenviar.")
+    return {"schema_version": "1", **result}
+
+
+def _preview(row: dict) -> dict:
+    params = row["request"]["parameters"]
+    change = params["change"]
+    diff = {}
+    for field, old in params["before"]["fields"].items():
+        diff[field] = list(difflib.unified_diff(
+            old.splitlines(keepends=True), change["fields"][field].splitlines(keepends=True),
+            fromfile=f"antes/{field}", tofile=f"depois/{field}",
+        ))
+    return {**_summary(row), "preview": {**params, "diff": diff,
+            "policy_digest": row["policy_digest"], "project_digest": row["project_digest"]}}
+
+
+@dataclass(frozen=True)
+class WorkItems:
+    """A short-lived effect adapter for Operations, scoped to one service call."""
+    operations: Operations
+    connect: Callable[[], tuple[str, WorkItemProvider]]
+    clock: Callable[[], float] = time.time
+
+    def _scope(self, policy: WorkItemPolicy, mode: str, action: str) -> dict:
+        capability = "work_item." + action
+        context = self.operations.context(capability)
+        connection = policy.reader_id if capability in READS and policy.reader_id else policy.connection_id
+        return {
+            "instance": policy.instance, "connection_id": connection,
+            "configuration": canonical_digest({
+                "fingerprint": policy.fingerprint, "mode": mode, "projects": list(policy.projects),
+                "item_types": list(policy.item_types), "operations": list(policy.operations),
+                "fields": list(policy.fields),
+            }),
+            "binding": canonical_digest({
+                "workspace": self.operations.store.evidence_scope(), "policy": context.policy_digest,
+                "project": context.project_digest,
+            }),
+        }
+
+    def _allowed(self, action: str, project: str, mode: str, policy: WorkItemPolicy,
+                 change: WorkItemChange | None = None) -> None:
+        check(action in capabilities(mode, policy)["operations"] and project in policy.projects,
+              "item_not_allowed")
+        if change:
+            check(set(change.fields) <= set(policy.fields)
+                  and (not change.item_type or change.item_type in policy.item_types),
+                  "item_not_allowed")
+
+    def bind(self, request: OperationRequest) -> OperationRequest:
+        validate_scope(request.capability, request.parameters)
+        if request.capability in WRITES:
+            check(self.clock() < request.parameters["expires_at"], "item_proposal_expired")
+        return request
+
+    def _provider(self, params: dict, action: str) -> WorkItemProvider:
+        mode, provider = self.connect()
+        current = self._scope(provider.policy, mode, action)
+        check(all(params[k] == v for k, v in current.items()), "item_configuration_changed")
+        change = parse_change(params["change"]) if "change" in params else None
+        project = change.project if change else params["query"]["project"]
+        self._allowed(action, project, mode, provider.policy, change)
+        return provider
+
+    def check_current(self, row: dict) -> None:
+        check(row["request_digest"] == canonical_digest(row["request"]), "stored_request_mismatch")
+        params = row["request"]["parameters"]
+        self._provider(params, params["change"]["action"])
+
+    def dispatch(self, request: dict) -> dict:
+        check(type(request) is dict and request.get("schema_version") == "1")
+        data = json_copy(request)
+        del data["schema_version"]
+        action = data.pop("action", None)
+        ops = replace(self.operations, items=self)
+        if action in ("read", "search", "resume"):
+            return self._read(ops, action, data)
+        request_id = identifier(data.get("request_id"))
+        row = ops.store.by_request(request_id)
+        if row:
+            check(row["request"]["capability"] in WRITES and row["request"]["request_id"] == request_id
+                  and row["request_digest"] == canonical_digest(row["request"]), "idempotency_conflict")
+        if action == "prepare":
+            check(data.keys() == {"request_id", "change"})
+            change = parse_change(data["change"])
+            if row:
+                params = row["request"]["parameters"]
+                check(params["change"] == asdict(change), "idempotency_conflict")
+                self._provider(params, change.action)
+                return _preview(row)
+            return _preview(self._prepare(ops, request_id, change))
+        check(data.keys() == {"request_id"} and action in ("status", "execute", "reconcile"))
+        check(row, "work_item_not_found")
+        if action == "status" or row["status"] in ("failed", "succeeded"):
+            return _summary(row)
+        params = row["request"]["parameters"]
+        self._provider(params, params["change"]["action"])
+        method = ops.execute if action == "execute" else ops.reconcile
+        return _summary(method(row["run_id"]))
+
+    def _prepare(self, ops: Operations, request_id: str, change: WorkItemChange) -> dict:
+        mode, provider = self.connect()
+        self._allowed(change.action, change.project, mode, provider.policy, change)
+        scope = self._scope(provider.policy, mode, change.action)
+        try:
+            state = provider.inspect(change)
+        except Exception as error:
+            raise GovernanceError(_fault(error), "Prévia indisponível. Nenhum envio.") from None
+        request = OperationRequest(request_id, "work_item." + change.action, "external_write", (), {
+            **scope, "change": asdict(change), "before": _state(state),
+            "expires_at": int(self.clock()) + _VALIDITY_SECONDS,
+        }, required_controls=("single_attempt",))
+        return ops.prepare(request.to_dict())
+
+    def _read(self, ops: Operations, action: str, data: dict) -> dict:
+        mode, provider = self.connect()
+        policy = provider.policy
+        scope = self._scope(policy, mode, "read" if action == "resume" else action)
+        criteria = data.pop("criteria", [])
+        reuse = data.pop("reuse", False)
+        check(type(reuse) is bool)
+        if action == "resume":
+            check(data.keys() == {"project", "key"} and not reuse and not criteria)
+        operation = "read" if action == "resume" else action
+        query = parse_query(data, operation)
+        self._allowed(operation, query.project, mode, policy)
+        previous = []
+        if query.key:
+            previous = [row for row in ops.store.item_history(policy.instance, query.project, query.key)
+                        if all(row["request"]["parameters"][k] == v for k, v in scope.items())
+                        and row["request_digest"] == canonical_digest(row["request"])
+                        and row["result"].get("verification", {}).get("collection", {}).get("items")]
+        if action == "resume":
+            check(previous, "item_reference_unavailable")
+            old = previous[0]["request"]["parameters"]
+            data, criteria = old["query"], old["criteria"]
+            # Recheck previously scoped fields once, without silently broadening a
+            # narrower read to the entire item. Keep the last scope per criterion.
+            selected, linked = set(data.get("fields") or ["summary"]), set(criteria)
+            for prior in previous[1:]:
+                saved = prior["request"]["parameters"]
+                if set(saved["criteria"]) - linked:
+                    selected.update(saved["query"].get("fields") or ["summary"])
+                    linked.update(saved["criteria"])
+            data = {**data, "fields": sorted(selected)}
+        params = {**scope, "query": data, "criteria": criteria}
+        request = OperationRequest(str(uuid4()), "work_item." + operation, "read", (), params)
+        self.bind(request)
+        if reuse and previous and previous[0]["request"]["parameters"] == params:
+            prior = previous[0]["result"]["verification"]
+            if 0 <= self.clock() - prior["observed_at"] < 60:
+                return {**prior["collection"], **_summary(previous[0]), "reused": True,
+                        "instance": policy.instance, "observed_at": prior["observed_at"],
+                        "validity": "historical", "affected_criteria": []}
+        row = ops.execute(ops.prepare(request.to_dict())["run_id"])
+        observed = row["result"]["verification"]
+        collection = observed.get("collection", {"items": []})
+        impact = _impact(policy.instance, ops.store.evidence_scope(), collection, previous)
+        return {**collection, **_summary(row), "observed_at": observed.get("observed_at"),
+                "reused": False, "instance": policy.instance, "criteria_refs": criteria, **impact}
+
+    def perform(self, row: dict, checkpoint: Callable, *, resume: bool) -> dict:
+        request = OperationRequest.from_dict(row["request"])
+        params = request.parameters
+        action = request.capability.split(".")[1]
+        provider = self._provider(params, action)
+        if request.capability in READS:
+            query = parse_query(params["query"], action)
+            try:
+                result = provider.collect(query)
+                check(len(canonical_json(result).encode()) <= 262144, "item_limit")
+                check(type(result["items"]) is list and len(result["items"]) <= query.limit)
+                for item in result["items"]:
+                    identifier(item["key"])
+                    check(not query.key or query.key == item["key"])
+                return _result("succeeded", "OBSERVED", collection=result, observed_at=int(self.clock()))
+            except Exception as error:
+                return _result("failed", _fault(error))
+        change = parse_change(params["change"])
+        if resume:
+            last = (row["result"] or {}).get("verification", {})
+            if "receipt" not in last:
+                return _result("unknown", "IDENTITY_REQUIRED")
+            check(any(
+                event["kind"] == "checkpoint"
+                and event["payload"].get("phase") == "returned"
+                and event["payload"].get("receipt_digest") == canonical_digest(last["receipt"])
+                for event in self.operations.store.events(row["run_id"])
+            ), "invalid_item_receipt")
+            receipt = MutationReceipt(**last["receipt"])
+            return self._verify(provider, change, receipt)
+        try:
+            current = provider.inspect(change)
+            if change.action == "update" and current.fields == change.fields:
+                return _result("succeeded", "NO_CHANGE")
+            if _state(current) != params["before"]:
+                return _result("failed", "STALE")
+            self.bind(request)
+            self._provider(params, action)
+        except GovernanceError:
+            return _result("failed", "STALE")
+        except Exception as error:
+            return _result("failed", _fault(error))
+        checkpoint(_result("unknown", "RESERVED"), {"source": "work_item", "phase": "reserved"})
+        try:
+            receipt = provider.mutate(change, current)
+            identifier(receipt.key)
+            check(not change.key or receipt.key == change.key)
+            if change.action == "comment":
+                identifier(receipt.comment_id)
+            else:
+                check(receipt.comment_id == "")
+        except Exception:
+            return _result("unknown", "IDENTITY_REQUIRED")
+        progress = _result("unknown", "VERIFY", receipt=asdict(receipt))
+        checkpoint(progress, {"source": "work_item", "phase": "returned",
+                              "receipt_digest": canonical_digest(asdict(receipt))})
+        return self._verify(provider, change, receipt)
+
+    @staticmethod
+    def _verify(provider, change, receipt):
+        try:
+            if provider.verify(change, receipt) is True:
+                return _result("succeeded", "CONFIRMED", receipt=asdict(receipt))
+        except Exception:
+            pass
+        return _result("unknown", "VERIFICATION_REQUIRED", receipt=asdict(receipt))
+
+
+def _impact(instance: str, workspace: str, collection: dict, previous: list[dict]) -> dict:
+    """Revisit only the criteria linked to changed projections of this item."""
+    from aag.domain.evidence import Evidence, reuse_evidence
+
+    fresh = collection["items"][0] if collection["items"] else {}
+    changed, seen, affected = [], set(), set()
+    for row in previous:
+        params = row["request"]["parameters"]
+        old = row["result"]["verification"]["collection"]["items"][0]
+        fields = set(params["query"].get("fields") or ["summary"])
+        criteria = set(params["criteria"]) - seen
+        if not criteria:
+            continue
+        seen.update(criteria)
+        revised = [k for k in fields if k not in fresh or fresh[k] != old.get(k)
+                   or fresh.get("coverage", {}).get(k) != old.get("coverage", {}).get(k)]
+        if not revised and fields and fresh.get("updated"):
+            continue
+        # Compact evidence records carry at most 16 criterion IDs each.
+        for offset in range(0, len(criteria), 16):
+            ref = Evidence(origin=instance, identifier=old["key"], project_id=workspace,
+                           scope=params["query"]["project"], state="read", revision=canonical_digest(old),
+                           decisive=True, criteria=tuple(sorted(criteria)[offset:offset+16]))
+            selection = reuse_evidence(workspace, (ref,), {ref.identity: canonical_digest(fresh)})
+            affected.update(selection.affected_criteria)
+        changed.extend(revised)
+    return {"affected_criteria": sorted(affected), "changed_fields": sorted(set(changed)),
+            "previous_run": previous[0]["run_id"] if previous else None}

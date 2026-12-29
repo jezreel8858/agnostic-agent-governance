@@ -7,6 +7,7 @@ from .knowledge import KNOWLEDGE_CAPABILITY, KNOWLEDGE_EFFECT, normalize_remote_
 from .models import Authorization, Decision, HostCapabilities, OperationRequest, Policy
 from .scope import is_protected_target, validate_relative_target
 from .serialization import canonical_digest
+from .work_items import ITEM_CAPABILITIES, READS, validate_scope
 
 _AUTHORIZATION_REQUIRED = frozenset({"write", "execute", "external_write"})
 
@@ -25,7 +26,12 @@ def evaluate(request: OperationRequest, policy: Policy, host: HostCapabilities,
     if request.capability not in host.capabilities:
         return Decision("deny", ("capability_unavailable",))
     try:
-        if request.capability == KNOWLEDGE_CAPABILITY:
+        if request.capability in ITEM_CAPABILITIES:
+            expected = "read" if request.capability in READS else "external_write"
+            if request.effect != expected or request.targets or request.remote is not None:
+                return Decision("deny", ("invalid_item_scope",))
+            validate_scope(request.capability, request.parameters)
+        elif request.capability == KNOWLEDGE_CAPABILITY:
             if request.effect != KNOWLEDGE_EFFECT:
                 return Decision("deny", ("capability_effect_mismatch",))
             if request.targets:
@@ -59,6 +65,8 @@ def evaluate(request: OperationRequest, policy: Policy, host: HostCapabilities,
             return Decision("deny", ("invalid_authorization",))
         if authorization.request_digest != canonical_digest(request.to_dict()):
             return Decision("deny", ("authorization_request_mismatch",))
+        if request.capability in ITEM_CAPABILITIES and authorization.source != "local_operator":
+            return Decision("deny", ("untrusted_item_authorization",))
     needs_approval = request.effect in _AUTHORIZATION_REQUIRED or request.effect in policy.approval_effects
     if needs_approval and authorization is None:
         return Decision("require_approval", ("authorization_required",), ("trusted_authorization",))

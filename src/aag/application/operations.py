@@ -18,6 +18,7 @@ from aag.domain.lifecycle import TERMINAL_STATES
 from aag.domain.models import Authorization, Decision, HostCapabilities, OperationRequest, Policy
 from aag.domain.policy import evaluate
 from aag.domain.serialization import canonical_digest
+from aag.domain.work_items import ITEM_CAPABILITIES, READS, WRITES, check, safe_text
 
 if TYPE_CHECKING:
     from aag.adapters.storage.sqlite import RunStore
@@ -94,8 +95,15 @@ class Operations:
     observe: Callable[[list[str]], dict]
     query: QueryEffect | None = None
     query_host: HostCapabilities | None = None
+    items: QueryEffect | None = None
 
     def _host(self, request: OperationRequest) -> HostCapabilities:
+        if request.capability in ITEM_CAPABILITIES:
+            self._item_effect()
+            return replace(self.host, capabilities=ITEM_CAPABILITIES, controls=(
+                "target_scope", "remote_scope", "source_provenance", "response_budget",
+                "result_observation", "single_attempt",
+            ))
         # A local command allowlist cannot attest to a remote control, or vice versa.
         if request.capability == KNOWLEDGE_CAPABILITY and self.query_host is not None:
             return self.query_host
@@ -106,7 +114,15 @@ class Operations:
             raise GovernanceError("knowledge_unavailable", "No consultation support")
         return self.query
 
+    def _item_effect(self) -> QueryEffect:
+        if self.items is None:
+            raise GovernanceError("work_item_route_required", "Use the dedicated work item interface")
+        return self.items
+
     def _context(self, payload: dict) -> OperationContext:
+        if payload["capability"] in ITEM_CAPABILITIES:
+            self._item_effect()
+            return self.context(payload["capability"])
         if payload["capability"] == KNOWLEDGE_CAPABILITY:
             return self.context(KNOWLEDGE_CAPABILITY)
         return self.context()
@@ -117,11 +133,13 @@ class Operations:
         if context is None:
             context = self._context(payload)
         request = context.bind(OperationRequest.from_dict(payload))
+        if request.capability in ITEM_CAPABILITIES:
+            request = self._item_effect().bind(request)
         if request.capability == KNOWLEDGE_CAPABILITY:
             request = self._query().bind(request)
         if len(json.dumps(request.to_dict(), ensure_ascii=False).encode("utf-8")) > 4_194_304:
             raise GovernanceError("request_too_large", "Maximum normalized request size is 4 MiB")
-        if request.capability != KNOWLEDGE_CAPABILITY:
+        if request.capability != KNOWLEDGE_CAPABILITY and request.capability not in ITEM_CAPABILITIES:
             self.executor.validate_operation(self.workspace, request, prospective_targets=prospective_targets)
         return request, context
 
@@ -171,6 +189,8 @@ class Operations:
     def _review(self, row: dict, *, bind: bool = True) -> tuple[OperationRequest, OperationContext]:
         context = self._current(row)
         request = OperationRequest.from_dict(row["request"])
+        if bind and request.capability in ITEM_CAPABILITIES:
+            request = self._item_effect().bind(request)
         if bind and request.capability == KNOWLEDGE_CAPABILITY:
             request = self._query().bind(request)
         return request, context
@@ -195,9 +215,24 @@ class Operations:
                 raise GovernanceError("approval_not_pending", row["status"])
             authorization = Authorization(str(uuid.uuid4()), expected_digest, getpass.getuser(), "local_operator")
             self.check_approval(row, authorization)
+            evidence = {"source": "local_operator", "request_digest": expected_digest}
+            if row["request"]["capability"] in WRITES:
+                evidence["authorization_digest"] = canonical_digest(authorization.to_dict())
             return self.store.advance(run_id, row["revision"], "ready",
-                                      authorization=authorization.to_dict(),
-                                      evidence={"source": "local_operator", "request_digest": expected_digest})
+                                      authorization=authorization.to_dict(), evidence=evidence)
+
+    def refuse_work_item(self, run_id: str, expected_digest: str) -> dict:
+        with self.lock:
+            row = self.store.get(run_id)
+            check(row["request"]["capability"] in WRITES and row["status"] == "pending_approval"
+                  and row["request_digest"] == canonical_digest(row["request"]) == expected_digest,
+                  "approval_not_pending")
+            return self.store.advance(
+                run_id, row["revision"], "failed",
+                result={"schema_version": "1", "outcome": "failed", "reason": "REFUSED"},
+                evidence={"source": "local_operator", "decision": "refused",
+                          "request_digest": expected_digest, "actor": getpass.getuser()},
+            )
 
     def execute(self, run_id: str, *, owner: tuple[str, int] | None = None,
                 task_inputs: dict | None = None) -> dict:
@@ -208,6 +243,8 @@ class Operations:
             if actual != owner:
                 raise GovernanceError("task_operation_managed", "Execute through the owning task")
             row = self.store.get(run_id)
+            if row["request"]["capability"] in ITEM_CAPABILITIES:
+                self._item_effect()
             if row["status"] in TERMINAL_STATES:
                 return row
             if row["status"] != "ready":
@@ -217,6 +254,12 @@ class Operations:
             return self._perform(row, request, task_inputs)
 
     def _authorize_effect(self, row: dict, request: OperationRequest, context: OperationContext) -> None:
+        if request.capability in WRITES:
+            check(row["authorization"] and any(
+                event["kind"] == "ready" and event["payload"].get("authorization_digest")
+                == canonical_digest(row["authorization"])
+                for event in self.store.events(row["run_id"])
+            ), "invalid_item_approval")
         auth = Authorization.from_dict(row["authorization"]) if row["authorization"] else None
         _require_decision(evaluate(request, context.policy, self._host(request), auth))
 
@@ -227,8 +270,10 @@ class Operations:
                 raise GovernanceError("task_inputs_changed", "Check inputs differ from the approved proposal")
         run_id = row["run_id"]
         running = self.store.advance(run_id, row["revision"], "running")
+        if request.capability in ITEM_CAPABILITIES:
+            return self._observe_remote(running, self._item_effect(), resume=False)
         if request.capability == KNOWLEDGE_CAPABILITY:
-            return self._observe_query(running, resume=False)
+            return self._observe_remote(running, self._query(), resume=False)
         try:
             result = self.executor.execute(self.workspace, request, self.temporary)
             if task_inputs is not None:
@@ -247,7 +292,7 @@ class Operations:
         return self.store.advance(run_id, running["revision"], result["outcome"],
                                   result=result, evidence=evidence)
 
-    def _observe_query(self, row: dict, *, resume: bool) -> dict:
+    def _observe_remote(self, row: dict, effect: QueryEffect, *, resume: bool) -> dict:
         # The worker may be on a different thread. The caller already owns the workspace
         # lock. Only acquire a short SQLite transaction in the synchronous callback.
         run_id = row["run_id"]
@@ -257,13 +302,17 @@ class Operations:
             row = self.store.checkpoint(run_id, row["revision"], result=result, evidence=evidence)
 
         try:
-            result = self._query().perform(row, checkpoint, resume=resume)
+            result = effect.perform(row, checkpoint, resume=resume)
         except GovernanceError as exc:
             if resume:
                 raise
             result = {**(row["result"] or {}), "schema_version": "1", "outcome": "unknown",
                       "error": {"code": exc.code, "message": "Observation interrupted"}}
-        evidence = {"source": "knowledge_adapter", "verification": result.get("verification", {})}
+        source = "work_item_adapter" if row["request"]["capability"] in ITEM_CAPABILITIES else "knowledge_adapter"
+        verification = result.get("verification", {})
+        if row["request"]["capability"] in READS:
+            verification = {"kind": "collection", "digest": canonical_digest(verification)}
+        evidence = {"source": source, "verification": verification}
         if resume and result["outcome"] == "unknown":
             checkpoint(result, evidence)
             return {**row, "reconciliation": result}
@@ -273,16 +322,24 @@ class Operations:
     def reconcile(self, run_id: str) -> dict:
         with self.lock:
             row = self.store.get(run_id)
+            is_item = row["request"]["capability"] in ITEM_CAPABILITIES
+            if is_item:
+                self._item_effect()
             if row["status"] in TERMINAL_STATES:
                 return row
             if row["status"] == "running":
-                raise GovernanceError("execution_may_be_active", "Use operator resolve after stopping the executor")
+                if not is_item:
+                    raise GovernanceError("execution_may_be_active", "Use operator resolve after stopping the executor")
+                # Acquiring the same exclusive lock proves the previous sender left.
+                row = self.store.advance(run_id, row["revision"], "needs_reconciliation",
+                                         evidence={"source": "interrupted_item_run"})
             if row["status"] != "needs_reconciliation":
                 raise GovernanceError("reconciliation_not_required", row["status"])
-            if row["request"]["capability"] == KNOWLEDGE_CAPABILITY:
+            if is_item or row["request"]["capability"] == KNOWLEDGE_CAPABILITY:
                 request, context = self._review(row, bind=False)
                 self._authorize_effect(row, request, context)
-                return self._observe_query(row, resume=True)
+                effect = self._item_effect() if is_item else self._query()
+                return self._observe_remote(row, effect, resume=True)
             result = self.executor.reconcile(self.workspace, OperationRequest.from_dict(row["request"]))
             if result["outcome"] == "unknown":
                 return {**row, "reconciliation": result}
@@ -297,6 +354,8 @@ class Operations:
             if (row["request_digest"] != expected_digest or outcome not in {"succeeded", "failed"}
                     or not isinstance(note, str) or not note.strip() or len(note) > 4096):
                 raise GovernanceError("invalid_resolution", "Exact digest, final outcome and note are required")
+            if row["request"]["capability"] in ITEM_CAPABILITIES:
+                safe_text(note, 4096)
             if row["status"] == "running":
                 row = self.store.advance(run_id, row["revision"], "needs_reconciliation",
                                          evidence={"source": "local_operator", "note": note})
@@ -306,4 +365,6 @@ class Operations:
                         "request_digest": expected_digest}
             result = {"schema_version": "1", "outcome": outcome, "evidence": [evidence],
                       "verification": {"kind": "operator_report", "independently_verified": False}}
+            if row["request"]["capability"] in ITEM_CAPABILITIES:
+                result["reason"] = "OPERATOR_REPORT"
             return self.store.advance(run_id, row["revision"], outcome, result=result, evidence=evidence)
