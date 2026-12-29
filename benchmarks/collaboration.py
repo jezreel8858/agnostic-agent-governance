@@ -15,9 +15,11 @@ from time import perf_counter_ns
 
 from policy import package_version
 
+from aag.adapters.storage.modules import installed
 from aag.application.service import Ecosystem, GovernanceService, initialize_project
 from aag.domain.serialization import canonical_digest, canonical_json
 from aag.packs import load_manifest, read_pack_file
+from aag.packs.lab import engineering
 
 # Capture the CLI's UTF-8 payload before sending it over a local pipe. The monotonic
 # clock is shared by processes on supported Python versions. No model is contacted.
@@ -67,6 +69,33 @@ def instruction_sets(cases: list[dict]) -> dict:
         "pack_version": manifest["version"], "pack_digest": canonical_digest(manifest),
         "essential_bytes": essential, "resource_sha256": digests, "scenarios": scenarios,
     }
+
+
+def engineering_metrics() -> dict:
+    """Count only requested resource bodies. The selection is scripted, never inferred."""
+    data = engineering()
+    libraries = {name: installed(name, {}) for name in ("aag-workflows", "aag-agents")}
+    for key, digest in data["baseline"].items():
+        if libraries["aag-workflows"].resources[key]["digest"] != digest:
+            raise ValueError("Baseline resource no longer identical to the reference")
+
+    def measure(keys):
+        sizes = {}
+        for key in keys:
+            lib = libraries["aag-agents" if key.startswith("aag-") else "aag-workflows"]
+            sizes[key] = len(canonical_json(lib.body(key)).encode())
+        return {"body_reads": len(keys), "body_bytes": sum(sizes.values())}
+
+    scenarios = {}
+    for case in data["cases"]:
+        if (case["id"] in scenarios or not case["prompt"] or not case["expected"]
+                or not set(case["reference"]) <= data["baseline"].keys()):
+            raise ValueError("Invalid engineering scenario")
+        scenarios[case["id"]] = {k: measure(case[k]) for k in ("reference", "candidate")}
+    return {"reference": data["reference"], "corpus_sha256": canonical_digest(data),
+            "scenarios": scenarios, "semantic_support": "not_evaluated",
+            "unobserved": ["factual_accuracy", "counterexamples", "coverage",
+                           "unnecessary_questions", "host_calls", "model_context"]}
 
 
 def cli_resume(arguments: list[str]) -> tuple[dict, dict]:
@@ -291,6 +320,7 @@ def main() -> int:
         },
         "corpus": corpus["id"], "corpus_sha256": hashlib.sha256(raw).hexdigest(),
         "instructions": instructions,
+        "engineering": engineering_metrics(),
         "handoff": {"scenario": "resume", "sample_count": len(samples), "samples": samples},
         "ecosystems": ecosystems(args.temp_dir, corpus["fixture"]["cache.py"], args.samples),
         "limitations": [

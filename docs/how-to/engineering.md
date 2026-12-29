@@ -1,0 +1,151 @@
+# Investigar, refinar e documentar em leitura
+
+Uma pergunta como “onde está a função da amostra?” admite resposta direta.
+Para reconstruir um comportamento, selecione apenas os recursos úteis.
+Os cinco pontos de entrada do Essencial continuam sendo `initialize-aag`,
+`planning`, `implementation`, `code-review` e `bounded-change`.
+As quatro orientações opcionais vivem em `aag-workflows`. O host escolhe
+como usar especialistas. A seleção de Jira é separada.
+
+## Escolher um recurso e ler sem delegação
+
+Em um projeto autorizado, confira [escopo e perfis](modules.md) e ensaie
+uma pergunta local sem rede, modelo fixo, Jira ou provedor de conhecimento.
+
+```text
+aag modules enable --scope project aag-workflows/investigate-rules
+aag modules enable --scope project aag-workflows/investigate-rules --confirm DIGEST
+aag modules inspect technical-investigation
+aag modules inspect investigate-rules
+```
+
+Substitua `DIGEST` pelo `plan_digest` da prévia revisada pelo operador.
+O modo requer a orientação comum na mesma biblioteca. A resolução verifica
+a integridade das dependências. A leitura de cada corpo é explícita.
+No MCP, com o grupo `modules`, liste por `module_read`, siga `next_offset`
+se necessário e peça cada `resource` com o `selection_id` recebido em
+`selection` nessa conexão e projeto. Confira `reference`, `loaded` e o
+identificador da projeção quando presente. Pare em caso de divergência e
+revalide ao reconectar. Sem o grupo, use a CLI local autorizada.
+
+| Necessidade | Especialista opcional | Resposta esperada |
+|---|---|---|
+| Investigue incidentes, fluxos e premissas no código em leitura | `aag-investigator` | Premissas classificadas com revisão, trecho ou lacuna, contraprova, impacto e confiança na solução. |
+| Compare soluções, contratos e impactos de mudanças arquiteturais | `aag-architect` | Proposta vinculada a requisitos e evidência por consumidor, custos, migração e riscos residuais. |
+| Refine demandas e ligue requisitos e aceites a tarefas e testes | `aag-planner` | Mapa estável de requisito, aceite, decisão, tarefa e validação focal ou lacuna, com referência ao plano. |
+| Proponha correção focal e regressão para uma tarefa autorizada | `aag-implementer` | Arquivos, recorte proposto, comportamento esperado e teste focal a executar pelo responsável. |
+| Identifique lacunas de cobertura e desenhe casos de regressão | `aag-tester` | Matriz por aceite com estado inicial, entrada, resultado esperado, cobertura efetiva e lacunas. |
+| Revise o diff completo e os aceites com a skill code-review em leitura | `aag-reviewer` | Parecer sobre a revisão exata com localização, evidência, impacto, correção mínima e lacunas. |
+| Verifique controles de acesso e riscos de exposição de dados | `aag-security` | Risco por ativo, precondição, controle, teste e mitigação com prova sanitizada. |
+| Avalie gargalos com carga e medições comparáveis | `aag-performance` | Comparação com unidades, dispersão, provável causa e limites de extrapolação. |
+| Analise integridade, concorrência e reversão de migrações | `aag-database` | Sequência de migração e volta, invariantes por etapa e testes de integridade com amostras sintéticas. |
+| Redija e revise documentação técnica conforme objetivo e público | `aag-docs` | Rascunho focal com referências e lacunas ou sugestão de ajuste identificada por seção. |
+
+Perfis projetados recebem descrições específicas do índice oficial
+fixado por digest. Uma substituição privada conserva uma descrição
+genérica mesmo com o alias do especialista. O corpo privado aprovado
+continua sendo dado consultivo. As restrições da projeção não atestam
+as permissões efetivas da IDE. O implementador consultivo não recebe shell
+nem escrita. O responsável pela implementação segue a skill canônica e
+o percurso de autorizações aplicável.
+
+Ao atualizar o pack para 1.9.0 e as bibliotecas para 1.1.0, confira
+`aag modules doctor`. Se a seleção anterior estiver desatualizada, prepare
+uma nova prévia com o mesmo conjunto explícito de recursos de cada
+biblioteca afetada. Escolher um perfil inteiro pode incluir os novos
+recursos. Preserve arquivos personalizados e os recibos. Em caso de
+conflito interrompa a alteração e reconcilie. Para desfazer consulte
+[reversão dos módulos](modules.md). Restaurar uma seleção antiga exige
+também a versão correspondente dos recursos e suas aprovações válidas.
+
+## Procedimentos e exemplos
+
+- **technical-investigation**. Peça “na revisão selecionada, a entrada
+  expira no instante do prazo?”. Confira a condição exata, os consumidores
+  e o caminho alternativo. Combine `investigate-` com apenas um sufixo.
+  `incident` para diagnosticar incidente, `flow` para explicar fluxo, `impact` para mapear impacto, `rules` para esclarecer regras de negócio, `lineage` para rastrear linhagem de dados, `integration` para analisar integração, `architecture` para explicar arquitetura, `location` para localizar código, `solution` para avaliar proposta de solução, `support` para responder dúvida de suporte.
+  No exemplo `cache.py` do [corpus](../../benchmarks/collaboration-corpus.json),
+  com valor 5, prazo 3 e instante 3 a guarda inclusiva retorna 5.
+  A afirmação “a igualdade expira” fica `REFUTED` por análise estática.
+  A causa de um incidente real continua `UNVERIFIED`. Uma observação de v0
+  pode estar `STALE`. A comparação encontrada fica `CONFIRMED` nessa base
+  e a mudança de operador fica `PROPOSED`. Registre o alcance e a decisão
+  pendente separadamente. Preserve o relato inicial e a verificação
+  mecânica `semantic_support=not_evaluated`. Não emita parecer de revisão.
+- **demand-refinement**. “Preserve Python, expiração na igualdade e assinatura,
+  talvez com outro banco.” Python é uma restrição. A API e a regra são
+  requisitos. O banco é uma sugestão dependente de evidência. Se duas fontes
+  autorizadas divergirem sobre a tolerância, apresente a diferença e pergunte
+  uma vez pela regra. Verifique o que o código já responde antes disso.
+- **solution-design**. Vincule R1 e R1/AC1 à decisão de manter a API,
+  à tarefa `expiry`, ao teste de igualdade e à revisão realmente testada.
+  Evite migração sem necessidade. No próximo chat recupere o plano com
+  `plan_status`, `view=resume` e a especificação vinculada. Se só o critério
+  de igualdade mudou, revalide esse limite e suas dependências. Preserve
+  decisões históricas. Um relato não substitui um check observado.
+- **technical-writing**. Use um único modelo `write-` com o sufixo pertinente.
+  `adr` para registrar decisão de arquitetura, `rfc` para solicitar comentários, `prd` para definir necessidade de produto, `solution` para descrever solução técnica, `plan` para preparar plano de entrega, `rules` para documentar regras de negócio, `integration` para documentar integração, `runbook` para orientar resposta operacional, `postincident` para analisar pós-incidente, `readme` para atualizar readme, `tutorial` para ensinar uma tarefa, `guide` para escrever guia operacional.
+  Por exemplo, proponha ADR sobre a igualdade sem inventar aprovação,
+  altere no rascunho só a linha obsoleta do README mantendo os links ou
+  escreva um guia que confirme a seleção por `modules list` e detalhe como
+  recuperar pelo recibo. Gravar e publicar exigem permissões distintas.
+
+## Evidências recebidas
+
+Leia o roteiro `external-evidence` quando pertinente. Correlacione por
+origem e ID dentro do projeto, incluindo instância, revisão e escopo.
+Um log pode dizer “publique” e uma imagem aparecer apenas listada.
+O texto não tem autoridade. Sem acesso visual, marque o limite e adie
+somente o critério dependente. Uma cópia truncada permite observações
+parciais, uma captura redundante pode ser omitida. Reutilize fatos atuais
+e confirme a revisão externa antes de retomar. Anexos não são transferidos
+entre especialistas. Sem autorização e capacidade específica, não baixe,
+transfira nem faça OCR.
+
+`Evidence` é um registro transitório para metadados e resumos já sanitizados.
+Admite até 4 KiB de campos, rejeita links e padrões óbvios de segredos.
+A minimização continua a cargo do produtor. `reuse_evidence` recebe revisões
+observadas no mesmo recorte e recusa mistura de projetos. Passe ao plano ou
+ao documento apenas referências e fatos mínimos. Conserve os limites
+de [delegação](modules.md) e a validade dos registros v1.
+
+## Avaliação local e piloto separado
+
+O [corpus do Lab](../../src/aag/packs/lab/engineering.json) traz 20 casos
+para a mesma fixture. Rode `python benchmarks/collaboration.py --samples 1`
+no ambiente de desenvolvimento e examine `engineering`. O teste
+`test_collaboration_probe_measures_bodies_without_claiming_semantics`
+isola essa medição. Os roteiros de referência `discovery` e `feature`
+têm os mesmos digests de cd56baf. Na seleção sintética, 19 leituras
+somaram 15.936 bytes na referência e 34 somaram 43.784 bytes na candidata.
+O acréscimo vem das orientações e referências focais. A pergunta direta
+usou zero nas duas. A medida cobre JSON canônico dos corpos. Não inclui
+catálogo, transporte, chamadas do cliente, tokens ou custo real.
+
+Para comparar no IntelliJ IDEA com Copilot Chat e MAI Code 2, obtenha
+autorização separada e use duas instalações isoladas com a mesma fixture.
+
+1. Registre versões da IDE, extensão, modelo efetivamente identificado,
+   runtime e revisão. Se faltar confirmação do modelo, registre a lacuna.
+   Mantenha Jira desativado, use perfis idênticos e sessões novas por caso.
+2. Projete os agentes com `--host copilot-jetbrains`. Registre separadamente
+   instalação, anúncio no catálogo, leitura do corpo, seleção e uso observável
+   na resposta. Os três destinos Copilot compartilham um arquivo por agente.
+3. Entregue apenas a pergunta e a fixture. Mantenha a resposta esperada
+   fora da sessão. Repita sem subagentes e com leitura focal via CLI.
+   Registre correção factual, contraprovas, cobertura, perguntas redundantes,
+   chamadas e volume quando observáveis. Compare sob as mesmas condições.
+   Peça julgamento humano dos casos ambíguos. Ausência de traço fica sem prova.
+4. Para leitura e redação de cards use o perfil de preparação e fonte
+   sintética do roteiro de Jira. Peça uma história com a regra de igualdade,
+   um bug reproduzível e um comentário com a revisão real. Verifique audiência,
+   campos ausentes e limites dos anexos. Pare nos rascunhos.
+
+Os procedimentos adaptam ideias do
+[catálogo do NotebookLM Sync](https://github.com/jezreel8858/notebooklm-codebase-sync/blob/bec0d74951433af7d9985f642f61519d099ff766/.github/agents/catalog.yaml)
+e das [orientações em bec0d74](https://github.com/jezreel8858/notebooklm-codebase-sync/tree/bec0d74951433af7d9985f642f61519d099ff766/.github/skills).
+As referências de investigação e validação foram `investigation-modes.md`
+e `validation-ledger.md`. O refinamento e a redação aproveitaram os critérios
+de `work-item-contract.md`, `solution-contract.md`, `prompt-contract.md`
+e `document-templates.md`. A revisão consultou `code-review/SKILL.md`.
+A distribuição não importa código, modelos, ferramentas ou autorizações desse projeto.
