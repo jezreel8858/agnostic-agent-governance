@@ -123,6 +123,15 @@ substituíveis de forma independente conforme o
 
 ## Bibliotecas opcionais
 
+A biblioteca de engenharia oferece investigação, refinamento, desenho e escrita
+sob demanda. Um perfil ajuda o host a escolher o especialista. Usar a orientação
+diretamente também é possível. Veja o [guia de engenharia](../how-to/engineering.md).
+
+A biblioteca `aag-jira` separa orientação de acesso. O modo do projeto restringe
+a configuração do operador. A [decisão 0021](../architecture/decisions/0021-work-item-operations.md)
+descreve como as operações sobre itens compartilham a política e o diário com as
+demais capacidades. A ausência da integração mantém os fluxos locais disponíveis.
+
 A composição do [ADR 0018](../architecture/decisions/0018-modular-capabilities.md)
 carrega orientação declarativa por recurso. A delegação reaproveita as
 observações de plano, contexto de trabalho e registros otimistas. O host

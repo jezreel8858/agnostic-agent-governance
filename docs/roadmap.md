@@ -91,6 +91,13 @@ no IntelliJ IDEA e no VS Code, inclusive medições de contexto e consumo reais.
 
 ## Bibliotecas e delegação
 
+Os épicos [#64](https://github.com/jezreel8858/agnostic-agent-governance/issues/64)
+e [#65](https://github.com/jezreel8858/agnostic-agent-governance/issues/65)
+acrescentam [investigação e especialização](how-to/engineering.md) e uma
+[integração opcional com Jira](how-to/work-items.md). A validação sintética cobre
+os contratos do runtime. A seleção natural no cliente e as garantias de cada servidor
+dependem de pilotos separados.
+
 A [issue #32](https://github.com/jezreel8858/agnostic-agent-governance/issues/32)
 acrescenta [módulos opcionais](how-to/modules.md), seleção por escopo e
 continuidade por artefato. O custo local e os pilotos de modelos têm
