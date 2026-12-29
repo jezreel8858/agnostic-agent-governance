@@ -1,7 +1,7 @@
 # Instalar o AAG no Windows x64
 
 **Em desenvolvimento.** A versão 0.2.0 foi publicada sem este EXE.
-Na 0.4.0, a [distribuição `standard`](releases.md) exclui o instalador.
+Na 0.5.0, a [distribuição `standard`](releases.md) exclui o instalador.
 Para instalação offline com Python aprovado, use o
 [kit Windows x64](installation.md#b-instalar-o-kit-corporativo-offline).
 Somente o perfil separado `windows-signed` pode incluir o EXE oficial assinado.

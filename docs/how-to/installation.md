@@ -1,6 +1,6 @@
 # Instalar e escolher os caminhos locais
 
-Para instalar o AAG 0.4.0, confirme primeiro a versão e a procedência no
+Para instalar o AAG 0.5.0, confirme primeiro a versão e a procedência no
 canal aprovado. Com CPython 3.12 ou 3.13, escolha o [índice autorizado](#a-instalar-pelo-nome-com-conexão)
 ou o [kit Windows x64](#b-instalar-o-kit-corporativo-offline). Para usar o
 servidor MCP, selecione o extra `mcp` ou o kit `mcp`. Os ZIPs de skills
@@ -10,7 +10,7 @@ servem para orientar o agente e podem ser instalados antes do executável.
 
 Se seu canal aprovado disponibiliza uma versão com onboarding, use a
 [skill initialize-aag](initialize-aag.md). O bootstrap funciona antes do AAG
-e da conexão MCP. O perfil `standard` da versão 0.4.0 inclui os ZIPs de skills.
+e da conexão MCP. O perfil `standard` da versão 0.5.0 inclui os ZIPs de skills.
 A release original v0.2.0 foi publicada sem esses arquivos.
 
 1. Obtenha `aag-initialize-skill-<versão>.zip` no canal aprovado da release
@@ -51,10 +51,10 @@ disponíveis. O transporte stdio e o cliente JetBrains opcional usam o extra.
 ~~~console
 uv tool install agnostic-agent-governance
 uv tool install "agnostic-agent-governance[mcp]"
-uv tool install "agnostic-agent-governance[mcp]==0.4.0"
+uv tool install "agnostic-agent-governance[mcp]==0.5.0"
 pipx install agnostic-agent-governance
 pipx install "agnostic-agent-governance[mcp]"
-pipx install "agnostic-agent-governance[mcp]==0.4.0"
+pipx install "agnostic-agent-governance[mcp]==0.5.0"
 ~~~
 
 ### Início rápido no Windows com diretórios autorizados
@@ -74,7 +74,7 @@ $env:UV_PYTHON_INSTALL_DIR = 'D:/aag-tools/python'
 $env:TEMP = 'D:/aag-tools/tmp'
 $env:TMP = $env:TEMP
 New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
-& 'D:/Ferramentas/uv.exe' --no-config --no-python-downloads tool install --python $python --default-index $indice "agnostic-agent-governance[mcp]==0.4.0"
+& 'D:/Ferramentas/uv.exe' --no-config --no-python-downloads tool install --python $python --default-index $indice "agnostic-agent-governance[mcp]==0.5.0"
 $aag = "$env:UV_TOOL_BIN_DIR/aag.exe"
 ~~~
 
@@ -95,7 +95,7 @@ $env:PIPX_HOME = 'D:/aag-tools/pipx'
 $env:PIPX_BIN_DIR = 'D:/aag-tools/pipx-bin'
 $env:PIP_CACHE_DIR = 'D:/aag-tools/pip-cache'
 $env:PIP_INDEX_URL = $indice
-& 'D:/Ferramentas/pipx.exe' install --backend pip --fetch-python never --python $python --index-url $indice "agnostic-agent-governance[mcp]==0.4.0"
+& 'D:/Ferramentas/pipx.exe' install --backend pip --fetch-python never --python $python --index-url $indice "agnostic-agent-governance[mcp]==0.5.0"
 $aag = "$env:PIPX_BIN_DIR/aag.exe"
 ~~~
 
@@ -105,7 +105,7 @@ Dispensa ativação e instalação global.
 ~~~powershell
 & $python -m venv D:/aag-tools/venv
 $venv = 'D:/aag-tools/venv/Scripts/python.exe'
-& $venv -m pip install --index-url $indice "agnostic-agent-governance[mcp]==0.4.0"
+& $venv -m pip install --index-url $indice "agnostic-agent-governance[mcp]==0.5.0"
 $aag = 'D:/aag-tools/venv/Scripts/aag.exe'
 ~~~
 
@@ -116,7 +116,7 @@ No CMD, use `set "PIP_INDEX_URL=https://pacotes.example.org/simple/"` e
 
 ~~~console
 "D:/Python aprovado/python.exe" -m venv D:/aag-tools/venv
-"D:/aag-tools/venv/Scripts/python.exe" -m pip install "agnostic-agent-governance[mcp]==0.4.0"
+"D:/aag-tools/venv/Scripts/python.exe" -m pip install "agnostic-agent-governance[mcp]==0.5.0"
 "D:/aag-tools/venv/Scripts/aag.exe" setup --home D:/aag
 "D:/aag-tools/venv/Scripts/aag.exe" --config D:/aag/config/config.toml doctor --mcp --probe
 "D:/aag-tools/venv/Scripts/aag.exe" self-test --offline
@@ -126,7 +126,7 @@ Em Bash e Zsh no Linux ou macOS com índice aprovado já configurado, use
 
 ~~~sh
 python3 -m venv "$HOME/aag-tools/venv"
-"$HOME/aag-tools/venv/bin/python" -m pip install "agnostic-agent-governance[mcp]==0.4.0"
+"$HOME/aag-tools/venv/bin/python" -m pip install "agnostic-agent-governance[mcp]==0.5.0"
 aag="$HOME/aag-tools/venv/bin/aag"
 "$aag" setup --home "$HOME/aag"
 "$aag" --config "$HOME/aag/config/config.toml" doctor --mcp --probe
@@ -253,7 +253,7 @@ entre a verificação e a execução. Em PowerShell
 
 ~~~powershell
 $python = 'D:/Python aprovado/python.exe'
-$kit = 'D:/Pacotes/aag-0.4.0-windows-x64-py312-mcp.zip'
+$kit = 'D:/Pacotes/aag-0.5.0-windows-x64-py312-mcp.zip'
 $esperado = (Read-Host 'SHA-256 externo aprovado').Trim()
 if ($esperado -notmatch '^[0-9a-fA-F]{64}$' -or (Get-FileHash -Algorithm SHA256 -LiteralPath $kit -ErrorAction Stop).Hash -ne $esperado) { throw 'ZIP não confirmado' }
 & $python -I -B $kit --home D:/aag
@@ -269,8 +269,8 @@ manualmente com o valor externo. Só depois de confirmar a igualdade execute
 o segundo comando, sem depender de scripts PowerShell.
 
 ~~~console
-"D:/Python aprovado/python.exe" -I -c "import hashlib; print(hashlib.file_digest(open('D:/Pacotes/aag-0.4.0-windows-x64-py312-mcp.zip','rb'),'sha256').hexdigest())"
-"D:/Python aprovado/python.exe" -I -B D:/Pacotes/aag-0.4.0-windows-x64-py312-mcp.zip --home D:/aag
+"D:/Python aprovado/python.exe" -I -c "import hashlib; print(hashlib.file_digest(open('D:/Pacotes/aag-0.5.0-windows-x64-py312-mcp.zip','rb'),'sha256').hexdigest())"
+"D:/Python aprovado/python.exe" -I -B D:/Pacotes/aag-0.5.0-windows-x64-py312-mcp.zip --home D:/aag
 ~~~
 
 Não é necessário extrair o ZIP. Se o canal aprovado já entregou a pasta

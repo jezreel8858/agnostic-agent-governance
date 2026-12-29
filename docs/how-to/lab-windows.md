@@ -18,17 +18,17 @@ Preserve `D:\AAG-HML` e mantenha o candidato fora do PATH global.
    O job final só disponibiliza o candidato após conferir as provas da mesma
    tentativa e o wheel do Windows com Python 3.13. Os arquivos `ci-wheel-*` e
    `ci-proof-*` são intermediários e não servem para homologação.
-2. Em `Artifacts`, baixe `aag-0.4.0-lab-candidate-<run_id>-<run_attempt>`.
+2. Em `Artifacts`, baixe `aag-0.5.0-lab-candidate-<run_id>-<run_attempt>`.
    Confira a execução e a tentativa que produziram o arquivo. A candidata
-   0.4.0 é um build `development` de qualificação sem assinatura ou publicação
+   0.5.0 é um build `development` de qualificação sem assinatura ou publicação
    oficial. Aceite somente o workflow, o código e a origem que você revisou.
-3. Use uma pasta nova, privada, fora dos checkouts. Se `D:\AAG-LAB-040`
+3. Use uma pasta nova, privada, fora dos checkouts. Se `D:\AAG-LAB-050`
    já existir, pare e confira seu conteúdo antes de escolher outro caminho.
    Em um terminal novo, execute **um** dos roteiros abaixo, por etapas.
    Extraia pelo Explorador apenas os três arquivos do ZIP diretamente em
    `packages` na pausa indicada.
 4. Antes de instalar, confira `candidate.json`. Exija o wheel indicado abaixo,
-   versão 0.4.0, `kind=development`, `purpose=qualification`, `run_id` e
+   versão 0.5.0, `kind=development`, `purpose=qualification`, `run_id` e
    `run_attempt` corretos.
    Em PR, `pr_head_sha` identifica a ponta da branch e `tested_sha` identifica
    o commit de merge sintético testado pelo Actions. Compare cada um com
@@ -40,7 +40,7 @@ Os exemplos usam o launcher `py -3.13`. Para 3.12 troque por `py -3.12`.
 Se não houver launcher, informe o caminho do `python.exe` autorizado.
 Instalar os extras pode exigir acesso ao índice de pacotes da organização.
 Para provisionar sem rede, obtenha antes todas as dependências compatíveis e
-acrescente `--no-index --find-links "D:/AAG-LAB-040/packages"` ao `pip install`.
+acrescente `--no-index --find-links "D:/AAG-LAB-050/packages"` ao `pip install`.
 Depois da instalação, a campanha offline e o simulador dispensam rede e login.
 
 ## CMD
@@ -48,13 +48,13 @@ Depois da instalação, a campanha offline e o simulador dispensam rede e login.
 ```bat
 git --version
 py -3.13 --version
-mkdir D:\AAG-LAB-040
-cd /d D:\AAG-LAB-040
+mkdir D:\AAG-LAB-050
+cd /d D:\AAG-LAB-050
 mkdir packages runtime
-set "AAG_LAB_HOME=D:\AAG-LAB-040\runtime"
-set "PY=D:\AAG-LAB-040\venv\Scripts\python.exe"
-set "AAG=D:\AAG-LAB-040\venv\Scripts\aag.exe"
-set "WHEEL=D:\AAG-LAB-040\packages\agnostic_agent_governance-0.4.0-py3-none-any.whl"
+set "AAG_LAB_HOME=D:\AAG-LAB-050\runtime"
+set "PY=D:\AAG-LAB-050\venv\Scripts\python.exe"
+set "AAG=D:\AAG-LAB-050\venv\Scripts\aag.exe"
+set "WHEEL=D:\AAG-LAB-050\packages\agnostic_agent_governance-0.5.0-py3-none-any.whl"
 ```
 
 Extraia os três arquivos em `packages` e confira os metadados e o hash.
@@ -88,13 +88,13 @@ echo %AAG%
 ```bash
 git --version
 py -3.13 --version
-mkdir /d/AAG-LAB-040
-cd /d/AAG-LAB-040
+mkdir /d/AAG-LAB-050
+cd /d/AAG-LAB-050
 mkdir packages runtime
-export AAG_LAB_HOME='D:/AAG-LAB-040/runtime'
-PY='D:/AAG-LAB-040/venv/Scripts/python.exe'
-AAG='D:/AAG-LAB-040/venv/Scripts/aag.exe'
-WHEEL='D:/AAG-LAB-040/packages/agnostic_agent_governance-0.4.0-py3-none-any.whl'
+export AAG_LAB_HOME='D:/AAG-LAB-050/runtime'
+PY='D:/AAG-LAB-050/venv/Scripts/python.exe'
+AAG='D:/AAG-LAB-050/venv/Scripts/aag.exe'
+WHEEL='D:/AAG-LAB-050/packages/agnostic_agent_governance-0.5.0-py3-none-any.whl'
 ```
 
 Extraia os três arquivos em `packages` e confira os metadados e o hash.
@@ -125,7 +125,7 @@ echo "$AAG"
 ## Conferir e prosseguir
 
 Confirme que o interpretador, o módulo e o executável vêm de `venv`. Espere
-`0.4.0`, `development`, Git e MCP presentes, a skill `homologate-aag` e,
+`0.5.0`, `development`, Git e MCP presentes, a skill `homologate-aag` e,
 no corpus desta candidata, 31/31 casos aplicáveis aprovados. Confira o ID,
 `context.version` e `metrics` em `result`. A ausência dos SDKs é esperada.
 Se a política desabilitar o Lab, respeite-a. O produto pode operar sem o Lab.
@@ -210,6 +210,6 @@ Se o Lab recusar a limpeza, preserve a pasta e [verifique sua integridade](lab.m
 Após a limpeza, remova os perfis descartáveis na IDE e feche o terminal para
 descartar as variáveis da sessão. Confira os caminhos e, pelo Explorador,
 exclua apenas `venv`, `runtime` e `packages` desta instalação quando não houver
-outros arquivos ou campanhas a manter. Retire a pasta vazia `D:\AAG-LAB-040`.
+outros arquivos ou campanhas a manter. Retire a pasta vazia `D:\AAG-LAB-050`.
 Nenhuma reversão exige modificar Git, credenciais, MCP real, perfis pessoais
 ou a instalação corporativa.

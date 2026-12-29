@@ -5,17 +5,17 @@ manual em `main` protegida. Um PR permite revisar e testar o mecanismo.
 A criação de tag e a publicação dependem de autorização própria. O operador
 deve conferir as proteções reais abaixo antes do primeiro disparo.
 
-## Distribuição prevista para a 0.4.0
+## Distribuição prevista para a 0.5.0
 
 O perfil escolhido é `standard`. Confira os 11 arquivos esperados pelo
 [verificador da release](../../scripts/release.py) antes da promoção.
 
 | Conteúdo | Arquivos |
 | --- | --- |
-| Wheel para o PyPI e GitHub Releases | `agnostic_agent_governance-0.4.0-py3-none-any.whl` |
-| Kits Windows x64 para CPython 3.12 | `aag-0.4.0-windows-x64-py312-minimal.zip` e `aag-0.4.0-windows-x64-py312-mcp.zip` |
-| Kits Windows x64 para CPython 3.13 | `aag-0.4.0-windows-x64-py313-minimal.zip` e `aag-0.4.0-windows-x64-py313-mcp.zip` |
-| Inicialização e pack completo de cinco skills | `aag-initialize-skill-0.4.0.zip` e `aag-skills-0.4.0.zip` |
+| Wheel para o PyPI e GitHub Releases | `agnostic_agent_governance-0.5.0-py3-none-any.whl` |
+| Kits Windows x64 para CPython 3.12 | `aag-0.5.0-windows-x64-py312-minimal.zip` e `aag-0.5.0-windows-x64-py312-mcp.zip` |
+| Kits Windows x64 para CPython 3.13 | `aag-0.5.0-windows-x64-py313-minimal.zip` e `aag-0.5.0-windows-x64-py313-mcp.zip` |
+| Inicialização e pack completo de cinco skills | `aag-initialize-skill-0.5.0.zip` e `aag-skills-0.5.0.zip` |
 | Evidência, identificação, notas e integridade | `compatibility.json`, `release.json`, `release-notes.md` e `SHA256SUMS` |
 
 Somente o workflow protegido produz o wheel oficial com proveniência

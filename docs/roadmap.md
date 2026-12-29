@@ -1,5 +1,16 @@
 # Estado e evolução
 
+## 0.5.0 — Engenharia e Jira
+
+Os [perfis e procedimentos de engenharia](how-to/engineering.md) e a
+[integração opcional com Jira](how-to/work-items.md) foram integrados
+nos PRs [#66](https://github.com/jezreel8858/agnostic-agent-governance/pull/66)
+e [#67](https://github.com/jezreel8858/agnostic-agent-governance/pull/67).
+Os ensaios com dados sintéticos cobrem os controles de leitura e publicação.
+A qualidade das perguntas de refinamento e dos documentos gerados ainda
+depende de avaliação humana. Os pilotos em IntelliJ com Copilot e em Jira
+real exigem autorização e evidências próprias para esta versão.
+
 ## 0.4.0 — Preparação para distribuição standard
 
 **Implementado.** O [épico #42](https://github.com/jezreel8858/agnostic-agent-governance/issues/42)

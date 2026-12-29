@@ -2,7 +2,7 @@
 
 O AAG aplica governança a operações explícitas e registra a evidência que cada
 integração consegue produzir. Esta documentação distingue implementação,
-testes disponíveis e homologação operacional. Para a 0.4.0, confira a
+testes disponíveis e homologação operacional. Para a 0.5.0, confira a
 [composição do perfil `standard`](how-to/releases.md) e confirme a versão
 no canal aprovado antes de instalar.
 

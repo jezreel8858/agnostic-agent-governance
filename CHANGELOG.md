@@ -3,6 +3,26 @@
 O histórico registra alterações observáveis e limites relevantes. Uma seção
 de versão não implica publicação automática em um registry.
 
+## 0.5.0 — Engenharia e integração opcional com Jira
+
+- **[Skills e agentes](docs/how-to/engineering.md) (#64).** Os cinco pontos
+  de entrada essenciais foram mantidos. Agora é possível escolher por projeto
+  os procedimentos de investigação, refinamento, desenho e escrita técnica.
+  Os dez perfis de engenharia são consultivos. Os procedimentos também
+  funcionam sem delegação.
+- **Evidências e retomada.** A origem, a revisão e os campos observados
+  permitem identificar quais critérios precisam de nova verificação.
+  O Lab inclui 20 casos sintéticos de engenharia.
+- **[Jira](docs/how-to/work-items.md) (#65).** A integração começa desligada.
+  O operador pode habilitar leitura, preparação de rascunhos ou publicação.
+  Criar ou editar um item e enviar um comentário exigem aprovação local
+  da prévia exata, separada da autorização para alterar código. Um resultado
+  incerto fica pendente de verificação, sem reenvio automático.
+- **Atualização.** Execute `aag modules doctor` e confira a prévia antes de
+  renovar seleções desatualizadas. Preserve personalizações. Para usar o
+  [adaptador Jira por MCP stdio](docs/how-to/jira-stdio.md), configure
+  separadamente o servidor e as permissões de cada conexão.
+
 ## 0.4.0 — Seleção de projetos e AAG Lab
 
 ### Trabalhar na janela certa
