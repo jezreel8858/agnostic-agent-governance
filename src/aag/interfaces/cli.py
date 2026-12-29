@@ -33,7 +33,7 @@ from aag.contracts.capabilities import PLAN_STATUS_VIEWS
 from aag.contracts.distribution import VERSION, identity, provenance
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
-from aag.interfaces import documents, hosts, installation, modules, onboarding, parallel
+from aag.interfaces import documents, hosts, installation, modules, onboarding, parallel, work_items
 from aag.interfaces.observations import Observation
 from aag.interfaces.presentation import human
 
@@ -73,6 +73,7 @@ def _parser() -> argparse.ArgumentParser:
     installation.add_commands(commands)
     onboarding.add_commands(commands, HOST_TARGETS)
     modules.add_commands(commands, HOST_TARGETS)
+    work_items.add_commands(commands)
     delegation = commands.add_parser("delegation", help="Share bounded advisory artifacts")
     actions = delegation.add_subparsers(dest="action", required=True)
     for action in ("prepare", "verify", "read", "consolidate", "record"):
@@ -281,7 +282,7 @@ def _dispatch(args: argparse.Namespace) -> dict | None:
 
         if args.project or args.command not in {
             "modules", "onboard", "delegation", "plan", "next", "explain", "pending", "task",
-            "consultation", "evaluate", "risk",
+            "consultation", "evaluate", "risk", "work-item",
             "prepare", "approve", "execute", "reconcile", "resolve", "status",
         }:
             raise GovernanceError("ambiguous_workspace", "Use one work context for a project command")
@@ -387,6 +388,8 @@ def _dispatch(args: argparse.Namespace) -> dict | None:
 
 
 def _project_command(args: argparse.Namespace, service: GovernanceService) -> dict:
+    if args.command == "work-item":
+        return work_items.dispatch(args, service, _load)
     if args.command == "modules":
         return modules.dispatch(args, service)
     if args.command == "delegation":
@@ -459,9 +462,10 @@ def _project_command(args: argparse.Namespace, service: GovernanceService) -> di
     if args.command == "prepare":
         return service.prepare(_load(args.file))
     if args.command == "approve":
-        return service.approve(args.run_id, args.digest)
+        return work_items.decision_receipt(service.approve(args.run_id, args.digest))
     if args.command == "resolve":
-        return service.resolve(args.run_id, args.digest, args.outcome, args.note)
+        return work_items.decision_receipt(
+            service.resolve(args.run_id, args.digest, args.outcome, args.note))
     if args.command == "status" and args.view == "compact":
         return service.status(args.run_id, view=args.view)
     return getattr(service, args.command)(args.run_id)

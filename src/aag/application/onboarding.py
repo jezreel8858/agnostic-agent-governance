@@ -222,11 +222,15 @@ class Onboarding:
             self.files.add(path, content, kind)
         module_info = {}
         if self.modules:
-            preview = self.modules.stage("enable", profile=o.get("module_profile") or "custom",
-                                         selectors=o.get("module") or [])
+            profile = o.get("module_profile") or ("custom" if o.get("module") else None)
+            preview = self.modules.stage("enable", profile=profile, selectors=o.get("module") or [],
+                                         jira_mode=o.get("jira_mode"), jira_agent=o.get("jira_agent"))
             conflicts.extend(preview["conflicts"])
             module_info["modules"] = {k: preview[k] for k in
-                                      ("source", "profile", "selection_digest", "enabled", "missing")}
+                                      ("source", "profile", "selection_digest", "enabled", "missing",
+                                       "work_item_mode")}
+            if "work_items" in preview:
+                module_info["modules"]["work_items"] = preview["work_items"]
         self.files.track_profile(unobserved_mcp=not any(kind == "mcp" for _, _, kind in host.targets),
                                  instructions_home=host.instructions_home,
                                  instructions_confirmed=o["instructions_file"] is not None,
