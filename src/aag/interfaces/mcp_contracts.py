@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 
+from aag.contracts.capabilities import WORK_ITEM_FIELDS
 from aag.contracts.validation import schema
 from aag.domain.errors import GovernanceError
 
@@ -161,6 +162,24 @@ def _context() -> dict:
     }
 
 
+def _change() -> dict:
+    source = schema("operation_request")
+    change = _summary(source["$defs"]["item"]["properties"]["change"], source)
+    fields = change["properties"]["fields"]
+    fields["minProperties"] = 1
+    change["properties"]["audience"]["enum"] = ["internal", "public"]
+    change["oneOf"] = [
+        {"required": ["item_type"], "propertyNames": {"enum": ["action", "project", "item_type", "fields", "parent"]},
+         "properties": {"action": {"const": "create"}, "fields": {"required": ["summary"],
+                        "not": {"required": ["body"]}}}},
+        {"required": ["key"], "propertyNames": {"enum": ["action", "project", "key", "fields"]},
+         "properties": {"action": {"const": "update"}, "fields": {"not": {"required": ["body"]}}}},
+        {"required": ["key", "audience"], "propertyNames": {"enum": ["action", "project", "key", "fields", "audience"]},
+         "properties": {"action": {"const": "comment"}, "fields": {"required": ["body"], "maxProperties": 1}}},
+    ]
+    return change
+
+
 def project_input(name: str, original_schema: dict, enabled: set[str], bound: bool) -> dict:
     """Enrich the SDK envelope without changing its copy or exposing a bound window."""
     result = deepcopy(original_schema)
@@ -183,6 +202,12 @@ def project_input(name: str, original_schema: dict, enabled: set[str], bound: bo
             fields["work_context"] = {"anyOf": [_context(), {"type": "null"}], "default": None}
     if name == "work_context":
         fields["request"] = _work_request(enabled, bound)
+    if name == "work_item_prepare":
+        fields["change"] = _change()
+    if name in {"work_item_read", "work_item_search"}:
+        fields["fields"] = {"anyOf": [{"type": "array", "items": {"enum": list(WORK_ITEM_FIELDS)},
+                                       "uniqueItems": True, "maxItems": len(WORK_ITEM_FIELDS)},
+                                      {"type": "null"}], "default": None}
     for key, kind in CONTRACTS.get(name, {}).items():
         if name == "plan_status":
             shape = _handoff(enabled) if key == "handoff" else _documents(enabled)
@@ -191,7 +216,13 @@ def project_input(name: str, original_schema: dict, enabled: set[str], bound: bo
             source = schema(kind)
             fields[key] = _summary(source, source)
             if kind == "operation_request":
-                fields[key]["allOf"] = source["allOf"]
+                # The sealed work-item envelope is internal to the dedicated
+                # service. Never advertise its construction through prepare.
+                rules = deepcopy(source["allOf"])
+                external = rules[0]["else"]
+                rules[0]["else"] = {"not": external["not"], **external["else"]}
+                fields[key]["allOf"] = rules
+                fields[key]["properties"]["capability"]["not"] = {"pattern": r"^work_item\."}
             if kind == "plan_record":
                 fields[key]["unevaluatedProperties"] = source["unevaluatedProperties"]
     return result

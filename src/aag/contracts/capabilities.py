@@ -3,9 +3,11 @@
 from typing import Literal, get_args
 
 from aag.domain.errors import GovernanceError
+from aag.domain.work_items import READ_FIELDS
 
 PlanStatusView = Literal["full", "resume", "resume_with_reuse", "guidance", "handoff"]
 PLAN_STATUS_VIEWS = get_args(PlanStatusView)
+WORK_ITEM_FIELDS = tuple(sorted(READ_FIELDS))
 
 GROUPS = {
     "modules": ("module_read",),
@@ -17,12 +19,18 @@ GROUPS = {
     "ecosystem": ("ecosystem_projects", "project_resolve"),
     "knowledge": ("consultation_prepare", "consultation_status", "consultation_execute",
                   "consultation_reconcile", "consultation_verify"),
+    "work_items": ("work_item_capabilities", "work_item_read", "work_item_search", "work_item_resume"),
+    "work_item_publication": ("work_item_prepare", "work_item_status", "work_item_execute",
+                              "work_item_reconcile"),
 }
+
+# New groups require an operator decision. Keep the legacy inventory and order.
+_DEFAULT = ("operations", "tasks", "collaboration", "ecosystem", "knowledge")
 
 
 def groups(settings: dict) -> list[str]:
     if "mcp" not in settings:
-        return [name for name in GROUPS if name not in {"documents", "parallel", "modules"}]
+        return list(_DEFAULT)
     value = settings["mcp"]
     if (not isinstance(value, dict) or set(value) != {"capabilities"}
             or not isinstance(value["capabilities"], list) or not value["capabilities"]

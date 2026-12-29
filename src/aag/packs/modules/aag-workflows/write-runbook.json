@@ -1,0 +1,6 @@
+{
+  "schema_version": "1",
+  "id": "write-runbook",
+  "kind": "skill",
+  "guidance": "Se ainda não leu technical-writing, consulte essa orientação com module_read ou aag modules inspect technical-writing.\n\nComece pelo sintoma, pré-condições e permissões. Ordene diagnóstico, ação autorizada, confirmação de recuperação, condição de parada e escalonamento. Defina como voltar ao estado anterior e o que preservar para análise."
+}

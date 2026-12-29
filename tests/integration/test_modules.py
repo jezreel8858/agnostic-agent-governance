@@ -14,7 +14,7 @@ from aag.domain.errors import GovernanceError
 from aag.interfaces.cli import main
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "examples/modules/team-java"
-OFFICIAL = {"aag-agents": 9, "aag-workflows": 8, "aag-prompts": 11}
+OFFICIAL = {"aag-agents": 10, "aag-workflows": 35, "aag-prompts": 11}
 REVIEWER = "aag-agents/aag-reviewer"
 PROMPT = "aag-prompts/prepare-implementation"
 FLOW = "aag-workflows/feature"
@@ -566,7 +566,7 @@ def test_rollback_preview_pins_inherited_selection(service):
     assert stale.value.code == "module_preview_changed"
     assert service.modules().read()["profile"] == "development"
     apply(service, "rollback", run_id=run)
-    assert len(service.modules().read()["enabled"]) == 28
+    assert len(service.modules().read()["enabled"]) == sum(OFFICIAL.values())
 
 
 @pytest.mark.parametrize("fault", ["body", "manifest", "source", "capability", "restricted", "revoked", "valid"])

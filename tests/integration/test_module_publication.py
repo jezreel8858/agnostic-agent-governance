@@ -125,7 +125,7 @@ def test_expiration_keeps_original_receipt_across_restart(tmp_path, capsys, monk
     assert not apply(owner, "rollback", run_id=run_id)["restored"]
     assert not cli(capsys, diagnostics).get("pending")
     complete = apply(owner, "enable", profile="specialists", host=["codex"])
-    assert len(list(folder.iterdir())) == 9
+    assert len(list(folder.iterdir())) == 10
     apply(owner, "rollback", run_id=complete["run_id"])
     assert not list(folder.iterdir()) and owner.modules().read()["source"] == "default"
 
@@ -547,7 +547,7 @@ def test_final_receipt_failure_is_recoverable(session, capsys, monkeypatch, remo
     flags = ["--module-profile", "essential" if remove else "specialists"]
     plan = run("plan", *flags, **opts)
     agents = [Path(row["path"]) for row in plan["changes"] if row["kind"] == "agent"]
-    assert len(agents) == (1 if remove else 9)
+    assert len(agents) == (1 if remove else 10)
     original = {p: p.read_bytes() if p.exists() else None for p in agents}
     failures = []
     replace, write = Path.replace, onboarding._write

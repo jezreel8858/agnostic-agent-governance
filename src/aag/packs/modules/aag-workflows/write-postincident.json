@@ -1,0 +1,6 @@
+{
+  "schema_version": "1",
+  "id": "write-postincident",
+  "kind": "skill",
+  "guidance": "Se ainda não leu technical-writing, consulte essa orientação com module_read ou aag modules inspect technical-writing.\n\nRegistre impacto verificado, linha do tempo com fuso, detecção, contenção, fatores contribuintes e recuperação. Separe hipótese de causa confirmada. Proponha prevenção verificável sem atribuir responsáveis fictícios."
+}

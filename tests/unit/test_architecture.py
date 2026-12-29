@@ -29,6 +29,7 @@ _ALLOWED = {
 }
 _ALLOWED["aag.interfaces.mcp"] = _ALLOWED["aag.interfaces"] + ("mcp", "pydantic")
 _ALLOWED["aag.adapters.lab.transport"] = _ALLOWED["aag.adapters"] + ("mcp",)
+_ALLOWED["aag.adapters.jira.transport"] = _ALLOWED["aag.adapters"] + ("mcp", "jsonschema")
 for provider, sdk in (("copilot", "copilot"), ("codex", "openai_codex"), ("claude", "claude_agent_sdk")):
     _ALLOWED[f"aag.adapters.lab.{provider}"] = _ALLOWED["aag.adapters"] + (sdk,)
 _ALLOWED["aag.adapters.knowledge.notebooklm"] = _ALLOWED["aag.adapters"] + ("mcp", "httpx")

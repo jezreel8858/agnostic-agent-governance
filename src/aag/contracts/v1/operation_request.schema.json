@@ -30,8 +30,23 @@
     "if": {"properties": {"capability": {"const": "knowledge.query"}}, "required": ["capability"]},
     "then": {"required": ["remote"],
              "properties": {"effect": {"const": "external_write"}, "targets": {"maxItems": 0}}},
-    "else": {"not": {"required": ["remote"]},
-             "properties": {"effect": {"not": {"const": "external_write"}}}}
+    "else": {
+      "not": {"required": ["remote"]},
+      "if": {"properties": {"capability": {"enum": [
+        "work_item.read", "work_item.search", "work_item.create", "work_item.update", "work_item.comment"
+      ]}}},
+      "then": {
+        "properties": {"targets": {"maxItems": 0}, "parameters": {"$ref": "#/$defs/item"}},
+        "if": {"properties": {"capability": {"enum": ["work_item.read", "work_item.search"]}}},
+        "then": {"properties": {"effect": {"const": "read"}, "parameters": {
+          "required": ["query", "criteria"], "maxProperties": 6
+        }}},
+        "else": {"properties": {"effect": {"const": "external_write"}, "parameters": {
+          "required": ["change", "before", "expires_at"], "maxProperties": 7
+        }}}
+      },
+      "else": {"properties": {"effect": {"not": {"const": "external_write"}}}}
+    }
   }, {
     "if": {"properties": {"capability": {"const": "workspace.read"}}},
     "then": {"properties": {"parameters": {
@@ -39,6 +54,50 @@
     }}}
   }],
   "$defs": {
+    "item": {
+      "type": "object", "additionalProperties": false,
+      "required": ["instance", "connection_id", "configuration", "binding"],
+      "properties": {
+        "instance": {"$ref": "#/$defs/text"}, "connection_id": {"$ref": "#/$defs/text"},
+        "configuration": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "binding": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "criteria": {"$ref": "#/$defs/strings"},
+        "query": {
+          "type": "object", "required": ["project"], "additionalProperties": false,
+          "properties": {
+            "project": {"$ref": "#/$defs/text"}, "key": {"type": "string"},
+            "text": {"type": "string"}, "fields": {"$ref": "#/$defs/strings"},
+            "limit": {"type": "integer", "minimum": 1, "maximum": 25}
+          }
+        },
+        "expires_at": {"type": "integer", "minimum": 1},
+        "before": {
+          "type": "object", "additionalProperties": false,
+          "required": ["revision", "fields", "metadata", "atomic"],
+          "properties": {
+            "revision": {"type": "string"}, "fields": {"type": "object"},
+            "metadata": {"type": "object"}, "atomic": {"type": "boolean"}
+          }
+        },
+        "change": {
+          "type": "object", "additionalProperties": false,
+          "required": ["action", "project", "fields"],
+          "properties": {
+            "action": {"enum": ["create", "update", "comment"]},
+            "project": {"$ref": "#/$defs/text"}, "key": {"type": "string"},
+            "item_type": {"type": "string"}, "parent": {"type": "string"},
+            "audience": {"enum": ["", "internal", "public"]},
+            "fields": {
+              "type": "object", "minProperties": 1, "additionalProperties": false,
+              "properties": {
+                "summary": {"$ref": "#/$defs/text"}, "description": {"$ref": "#/$defs/text"},
+                "body": {"$ref": "#/$defs/text"}
+              }
+            }
+          }
+        }
+      }
+    },
     "remote_id": {"type": "string", "minLength": 1, "maxLength": 512,
                   "not": {"pattern": "[\\s\u0000-\u001f\u007f]"}},
     "text": {"type": "string", "minLength": 1, "pattern": "\\S", "not": {"pattern": "\u0000"}},

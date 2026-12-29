@@ -14,6 +14,11 @@ def benchmark():
     return json.loads(_resource("mcp-agent-corpus.json").read_bytes())
 
 
+def engineering():
+    """Read-only cases for the offline collaboration benchmark and human assessment."""
+    return json.loads(_resource("engineering.json").read_bytes())
+
+
 def corpus():
     data = json.loads(_resource("corpus.json").read_bytes())
     source = benchmark()

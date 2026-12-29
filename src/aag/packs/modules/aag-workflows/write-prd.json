@@ -1,0 +1,6 @@
+{
+  "schema_version": "1",
+  "id": "write-prd",
+  "kind": "skill",
+  "guidance": "Se ainda não leu technical-writing, consulte essa orientação com module_read ou aag modules inspect technical-writing.\n\nDescreva público e problema, objetivo, escopo, exclusões, comportamentos verificáveis e forma de medir o resultado. Assinale decisões abertas e retire metas numéricas sem fonte."
+}

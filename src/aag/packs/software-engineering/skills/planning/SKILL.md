@@ -18,6 +18,12 @@ For a substantial change, confirm the objective, repository, baseline revision,
 scope, requirements and acceptance criteria. Read the applicable instructions,
 contracts, code and tests. Cite evidence behind the architectural decisions.
 Identify affected files and interfaces, assumptions and unresolved limits.
+Separate requirements and constraints from preferences, suggestions and
+proposed criteria. Keep mandated technologies. Check recoverable questions
+locally before asking for material human decisions. If enabled, request only
+the relevant guidance (`demand-refinement` or `solution-design`) through
+`module_read` with a fresh selection or `aag modules inspect ID`.
+Link each requirement and criterion to a decision, task and check or gap.
 
 In an ecosystem, confirm each authorized target before investigating. Use
 `ecosystem_projects` if needed and pass its exact `project_ref` to project tools.

@@ -12,7 +12,7 @@ def test_modules_matrix_permutation_and_singletons(monkeypatch):
     # CI also measures the full 195-resource corpus. Keep this permutation check small.
     monkeypatch.setattr(modules, "KINDS", dict.fromkeys(modules.KINDS, 1))
     profiles = modules.PROFILES
-    counts = {"essential": 0, "disabled": 0, "partial": 3, "engineering": 28, "private": 4, "large": 4}
+    counts = {"essential": 0, "disabled": 0, "partial": 3, "engineering": 56, "private": 4, "large": 4}
 
     async def measure(order):
         data = await modules.matrix(ecosystems=(False,), profiles=order)

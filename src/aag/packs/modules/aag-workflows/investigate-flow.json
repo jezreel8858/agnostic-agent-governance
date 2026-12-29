@@ -1,0 +1,6 @@
+{
+  "schema_version": "1",
+  "id": "investigate-flow",
+  "kind": "skill",
+  "guidance": "Se ainda não leu technical-investigation, consulte essa orientação com module_read ou aag modules inspect technical-investigation.\n\nSiga uma entrada concreta até a saída observável. Em cada transição indique símbolo qualificado, guarda, transformação e efeito. Confira a rota de erro ou retorno antecipado. Destaque o que depende de configuração e onde termina a observação."
+}
