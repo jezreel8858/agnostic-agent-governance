@@ -157,9 +157,13 @@ def test_implementer_checks_acceptance_before_recommending_a_change(service):
     assert len(rows) == 1
     description = header(rows[0])["description"]
     assert "aceite" in description and "divergência" in description
+    assert "quem chama" in description and "fornecedor" in description
     assert description in Path(rows[0]["path"]).read_text(encoding="utf-8").split("---", 2)[2]
     resource = installed("aag-agents", {}).body(name)
     assert all(token in resource["outputs"][0] for token in ("esperado", "atual", "veredito"))
+    evidence = " ".join(resource["outputs"]).lower()
+    assert all(token in evidence for token in ("consumidor", "linha da chamada", "fornecedor"))
+    assert not any(example in evidence for example in ("lookup", "cache.py", "ide-050"))
     assert "preserve o teste" in resource["completion"]
 
 

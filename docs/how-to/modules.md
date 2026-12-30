@@ -186,10 +186,12 @@ ensaio ainda pede a delegação. Quando ela é opcional, o principal pode
 responder diretamente.
 
 Os especialistas mantêm o filtro de leitura. Habilite `run_subagent`
-apenas no principal. Reabra **Configure Tools** no **Agent** e compare
-toda a seleção com o registro inicial. No ensaio com o plugin 1.23.1-261,
-depois da delegação o principal também exibiu só as quatro leituras locais,
-as duas leituras MCP e a opção de delegar. O rótulo **Agent** sozinho não
+apenas no principal. Logo após **Apply**, reabra **Configure Tools** no
+**Agent** e compare toda a seleção com o registro inicial. Em um ensaio
+com o plugin 1.23.1-261, ao voltar do especialista para **Agent**, havia
+14 ferramentas locais marcadas. Ao aplicar a opção de delegar e reabrir
+o painel, antes de enviar a solicitação, apareceram apenas as quatro
+leituras locais, as duas leituras MCP e a delegação. O rótulo **Agent** sozinho não
 garante que a lista anterior foi preservada. Ao fim do ensaio, restaure
 as opções originais no mesmo modo e confira novamente. Evite marcar
 ferramentas em bloco sem saber quais estavam habilitadas.

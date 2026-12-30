@@ -81,6 +81,10 @@ Um arquivo e suas linhas localizam a fonte. Sem evidência de versão, a revisã
 do código continua desconhecida. Nos testes, identifique quem chama a operação
 e quais fornecedores ela consulta. Se o teste injeta uma implementação por
 argumento, diferencie o teste que chama a operação da dependência injetada.
+No parecer de implementação, cite as duas linhas que demonstram o sentido
+das chamadas. Uma contém a chamada do consumidor à operação e a outra, o
+acesso da operação ao fornecedor. Se só encontrou a declaração de uma
+dependência, indique que faltam evidências para identificar um chamador.
 No plano, registre entrada, retorno esperado no limite e verificação.
 Para medir a operação inteira, indique o
 trecho até o retorno ou a chamada externa. Localize à parte cada custo interno.
