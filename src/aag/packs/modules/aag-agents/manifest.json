@@ -1,9 +1,9 @@
 {
   "schema_version": "1",
   "id": "aag-agents",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "origin": "aag",
-  "revision": "3",
+  "revision": "4",
   "compatibility": "aag-v1",
   "resources": [
     {
@@ -33,14 +33,14 @@
     {
       "id": "aag-implementer",
       "kind": "agent",
-      "version": "1.1.1",
-      "responsibility": "Proponha correção focal e regressão para uma tarefa autorizada",
+      "version": "1.1.2",
+      "responsibility": "Verifique o aceite no teste e na base. Só proponha correção se comprovar divergência. Preserve a asserção",
       "skills": [
         "implementation"
       ],
       "requires": [],
       "capabilities": [],
-      "digest": "fded6dc9c1ddb49f343116297024ea82f98a4152f95551e59e8f31e4aa6db9f4"
+      "digest": "bbead5320eb682933fa1659fda4d908d6c0bbd5c3743acf8f23e67dceed01e03"
     },
     {
       "id": "aag-reviewer",

@@ -83,6 +83,11 @@ def test_real_catalog_and_first_read_in_each_mode(profiles, ecosystem, bound):
             if bound and project:
                 assert "work_context" in tool["description"]
         assert "linked=false" in tools["workspace_inventory"]["description"]
+        for key in ("workspace_inventory", "workspace_roots"):
+            discovery_schema = tools[key]["inputSchema"]
+            assert ("window" in discovery_schema["properties"]) == (not bound)
+            assert Validator(discovery_schema).is_valid({})
+            assert Validator(discovery_schema).is_valid({"window": "catalog"}) == (not bound)
         assert "validity=historical" in tools["pending"]["description"]
         assert "work_id" in tools["work_context"]["description"]
         work = Validator(tools["work_context"]["inputSchema"])

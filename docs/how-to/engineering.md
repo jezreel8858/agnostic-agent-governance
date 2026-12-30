@@ -65,7 +65,7 @@ as permissões efetivas da IDE. O implementador consultivo não recebe shell
 nem escrita. O responsável pela implementação segue a skill canônica e
 o percurso de autorizações aplicável.
 
-Ao atualizar para `aag-agents` 1.1.1, confira
+Ao atualizar para `aag-agents` 1.1.2, confira
 `aag modules doctor`. Se a seleção anterior estiver desatualizada, prepare
 uma nova prévia com o mesmo conjunto explícito de recursos de cada
 biblioteca afetada. Escolher um perfil inteiro pode incluir os novos
@@ -84,6 +84,15 @@ regressão pode justificar uma contraprova sem exigir alteração. Se duas
 fontes exigem resultados incompatíveis, apresente o impacto e peça a
 decisão de quem responde pelo contrato.
 
+O implementador deve partir da asserção e indicar a entrada, o resultado
+esperado, o retorno atual e o veredito. Um pedido condicional sobre uma
+regressão pode descrever o comportamento a evitar. Para qualificar esse
+papel, repita o mesmo enunciado em chats novos com uma base correta e
+uma cópia com defeito controlado. Registre a primeira resposta de cada
+caso antes de pedir esclarecimento. Exija preservação da asserção nos dois
+casos e correção apenas na cópia defeituosa. A orientação é consultiva.
+
+Separe o ID simples de `enabled[].id` da referência em `loaded`.
 Use `project_ref` para identificar o projeto. Se não houver evidência de
 commit no escopo, declare a limitação. Registre a primeira resposta e
 qualquer comparação assistida em separado. Observe no cliente quais

@@ -209,9 +209,10 @@ def project_input(name: str, original_schema: dict, enabled: set[str], bound: bo
     result.pop("title", None)
     for field in fields.values():
         field.pop("title", None)
-    if bound and "window" in fields:
-        fields["window"].pop("default", None)
-        fields["window"]["description"] = "Omit this field on a bound server. Never send null or guess a window."
+    if bound and name in {"workspace_inventory", "workspace_roots"}:
+        # Do not invite clients to populate an unused selector. The original
+        # handler still validates explicit bindings from older clients.
+        fields.pop("window", None)
     if "project_ref" in fields:
         fields["project_ref"] = schema("workspace_context")["properties"]["project_ref"]
     if "work_context" in fields:
@@ -224,9 +225,14 @@ def project_input(name: str, original_schema: dict, enabled: set[str], bound: bo
     if name == "work_context":
         fields["request"] = _work_request(enabled, bound)
     if name == "plan_status":
-        result["allOf"] = _plan_options()
-        fields["task_id"]["description"] = "Task ID from the plan. Omit for resume and resume_with_reuse."
-        fields["record_id"]["description"] = "Recorded fact ID in full view."
+        # Contract checks can project just the document shapes. Without a
+        # view selector, the full SDK's inter-field rules do not apply.
+        if "view" in fields:
+            result["allOf"] = _plan_options()
+        if "task_id" in fields:
+            fields["task_id"]["description"] = "Task ID from the plan. Omit for resume and resume_with_reuse."
+        if "record_id" in fields:
+            fields["record_id"]["description"] = "Recorded fact ID in full view."
     if name == "module_read":
         fields["resource"].update(description="Use enabled[].id, never reference.", pattern="^[^/]+$")
         fields["selection_id"]["description"] = "Exact selection from this connection's listing."

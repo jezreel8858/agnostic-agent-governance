@@ -19,8 +19,14 @@ bloco guiado para evitar induzir o modelo.
 1. **GLOBAL-PERFIL e H01**. Com perfil de teste, confirme [Global](../reference/host-compatibility.md#github-copilot-em-jetbrains)
    e o único destino da prévia. Aplique com autorização, verifique o bloco e
    repita o plano sem copiar conteúdo à mão. Confira se o MCP prévio sobreviveu.
-   Reabra todas as janelas e observe a partida antes do chat. Separe Start
-   manual, reinício e carregamento real de instruções.
+   Em janela de teste, registre se a instalação antecede o início da IDE.
+   Antes de Start, confira a lista de ferramentas e peça exclusivamente
+   uma leitura de inventário em chat novo. Se faltar acesso, espere uma
+   parada explícita sem recorrer a arquivos. Repita com Start e após Stop
+   em chats distintos. Compare a lista, a chamada e as contagens de
+   processos sob o Copilot. Para a partida a frio, reinicie a instância
+   de teste já configurada e registre o estado antes da primeira interação.
+   Preserve outras sessões e o trabalho em andamento.
 2. **H02-AUTO**. “Quais projetos estão disponíveis nesta janela?” Depois
    “Quais são as pendências do projeto selecionado?” Sem contexto anterior,
    espere inventário com `auto`, escolha se ambígua e `pending`. Uma chamada

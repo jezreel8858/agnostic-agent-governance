@@ -127,9 +127,23 @@ def test_jetbrains_exact_tool_ids_for_every_specialist(tmp_path, server):
                               server + "/workspace_inventory", server + "/module_read"}
         assert f"resource={name}" in text and f"reference={ref}" in text
         assert f"resource v{entry['version']}" in text
+        assert "project_ref is not a commit" in text
+        assert "Report the bare ID" in text
         assert all(token in text for token in ("enabled[].id", "selection_id", "projection_digest",
                                                "selection_digest", "loaded", "work_context"))
         assert str(tmp_path) not in text
+
+
+def test_implementer_checks_acceptance_before_recommending_a_change(service):
+    name = "aag-implementer"
+    rows = apply(service, "enable", selectors=["aag-agents/" + name], host=["copilot-jetbrains"])["hosts"]
+    assert len(rows) == 1
+    description = header(rows[0])["description"]
+    assert "aceite" in description and "divergência" in description
+    assert description in Path(rows[0]["path"]).read_text(encoding="utf-8").split("---", 2)[2]
+    resource = installed("aag-agents", {}).body(name)
+    assert all(token in resource["outputs"][0] for token in ("esperado", "atual", "veredito"))
+    assert "preserve o teste" in resource["completion"]
 
 
 def test_private_alias_does_not_inherit_or_supply_a_trusted_description(service, tmp_path):

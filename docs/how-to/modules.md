@@ -95,6 +95,13 @@ expor `workspace_inventory` e `module_read` pelos grupos `parallel` e
 editor. O vínculo prova a configuração observada durante a instalação.
 Revalide o servidor ativo após cada reconexão.
 
+O filtro do Copilot seleciona ferramentas por nome. Ele não limita os
+argumentos aceitos pelo servidor. Nos turnos de leitura, confira no
+cartão de inventário se `refresh` está ausente ou falso. Um pedido
+explícito de `refresh=true` com a observação desligada pode publicar
+uma sincronização. Se o cartão for incompleto, registre a limitação.
+Não use o perfil como garantia de isolamento por argumento.
+
 Sem recibo, uma nova seleção fica em modo assistido. Recibo anterior à
 introdução do vínculo, revertido, de outro projeto ou com arquivo alterado
 exige nova verificação. Não edite o recibo. Use `--portable` para retirar

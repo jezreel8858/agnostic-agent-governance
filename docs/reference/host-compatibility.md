@@ -35,10 +35,25 @@ por recibo encerrou os processos do ensaio. Para testar indisponibilidade
 real, confirme a ausência da ferramenta na sessão. O estado visual sozinho
 não comprova revogação de acesso.
 
+No reteste, o Copilot já tinha iniciado um processo AAG antes do primeiro
+Start. O painel exibia `Stopped` sem listar ferramentas. Tanto o Agent
+quanto o especialista relataram falta de acesso ao inventário. Start
+abriu outro processo sob o mesmo cliente. Ao iniciar com um especialista
+selecionado, o diálogo chegou a marcar todas as ferramentas recém-listadas.
+Feche sem aplicar a seleção em massa e confira o filtro ao reabrir.
+Verifique as quatro ferramentas locais e apenas as duas leituras MCP do
+perfil antes de usar o especialista.
+
 As [projeções pessoais e os formatos de cada cliente](../how-to/host-bundles.md)
 usam um destino de descoberta por vez. No processo vinculado,
 `workspace_inventory()` usa a janela selecionada pelo operador e
-`refresh=false`. Operações de projeto exigem o contexto válido retornado
+`refresh=false`. Nesse modo, o catálogo de `workspace_inventory` e
+`workspace_roots` omite o seletor `window`. O servidor ainda valida clientes
+antigos que o enviam explicitamente. Um nome diferente continua bloqueado.
+Na leitura do inventário, um tipo inválido recebe orientação de omissão e
+somente o tipo JSON recebido, sem ecoar o conteúdo. Um cartão resumido
+pelo cliente pode omitir argumentos e não permite inferir o tipo sozinho.
+Operações de projeto exigem o contexto válido retornado
 para o alvo. O MCP só orienta a leitura da skill pertinente. O teste do
 [piloto](../how-to/onboarding-pilot.md) cobre o que depende do cliente,
 inclusive a superfície Copilot ativa, descoberta e permissões.

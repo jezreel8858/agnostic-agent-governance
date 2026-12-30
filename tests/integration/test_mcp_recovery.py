@@ -127,12 +127,18 @@ def test_stdio_raw_inputs_keep_safe_errors_and_one_final_metric(profiles, tmp_pa
                 visible = {"observe": "auto", "refresh": False, "modules": modules}
                 observed = await client.call_tool("workspace_inventory", visible)
                 assert not observed.isError and observed.structuredContent["window"] == "editor"
-                for invalid in (None, 123):
+                for invalid, kind in ((None, "null"), (123, "number"), (False, "boolean"),
+                                      ([SECRET], "array"), ({"extra": SECRET}, "object")):
                     rejected = error_of(await client.call_tool("workspace_inventory", {
                         **visible, "window": invalid}))
                     assert rejected["code"] == "invalid_contract"
                     assert "Omit arguments.window" in rejected["remediation"]
+                    assert f"Received {kind}." in rejected["message"]
+                    assert SECRET not in json.dumps(rejected)
                     assert not rejected["retryable"] and not rejected["operator_action_required"]
+            # Older clients can continue sending the original explicit binding.
+            matching = await client.call_tool("workspace_inventory", {"observe": "auto", "window": "editor"})
+            assert not matching.isError and matching.structuredContent["window"] == "editor"
             other = error_of(await client.call_tool("workspace_inventory", {
                 "observe": "auto", "window": "other"}))
             assert other["code"] == "window_mismatch" and other["operator_action_required"]

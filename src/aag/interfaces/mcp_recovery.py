@@ -79,7 +79,12 @@ def _contract_hint(exc: ContractError, tool: str, inputs: dict, enabled: set[str
     field, rule, choices = exc.field, exc.rule, exc.expected
     if (bound and tool == "workspace_inventory" and exc.contract == "arguments"
             and field == "window" and is_read(tool, inputs)):
-        return ('Omit arguments.window entirely on this bound server, including null. '
+        # Some clients hide the offending argument in the card. Report only
+        # its JSON kind, never the input, a nested key or a client type name.
+        kind = {type(None): "null", int: "number", float: "number", bool: "boolean",
+                list: "array", dict: "object", str: "string"}.get(type(inputs.get("window")))
+        detail = f"Received {kind}. " if "window" in inputs and kind else ""
+        return (f'{detail}Omit arguments.window entirely on this bound server, including null. '
                 'For discovery use workspace_inventory(observe="auto"). '
                 'Stop if the original window or project cannot be confirmed.')
     if exc.contract in {"workspace_context", "work_context"} or (
@@ -110,6 +115,8 @@ def _contract_hint(exc: ContractError, tool: str, inputs: dict, enabled: set[str
             return "Status requires work_id. Discover it with list. An empty list is valid."
     elif exc.contract == "arguments":
         key = "arguments"
+        if bound and tool in {"workspace_inventory", "workspace_roots"} and rule in _EXTRA:
+            choices = tuple(k for k in choices if k != "window")
     else:
         key = next((k for k, kind in CONTRACTS.get(tool, {}).items() if kind == exc.contract), None)
         if key is None:

@@ -33,7 +33,8 @@ def agent_profile(workspace, host, name, resource, version, digest, *, role=None
                 "module_mcp_binding", "Confirm the JetBrains server or use --portable")
         source += (f"Use only {server} for MCP. Start with workspace_inventory(observe=\"auto\"). "
                    "Match the authorized project and window. Pass its context unchanged as work_context "
-                   "and matching project_ref if required. ")
+                   "and matching project_ref if required. project_ref is not a commit. "
+                   f"Report the bare ID {name} separately from its loaded reference. ")
     elif host.startswith("copilot-"):
         source += "Assisted mode. Without a verified MCP binding, request guidance from the operator. "
     instruction = (
