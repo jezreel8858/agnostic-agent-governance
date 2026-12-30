@@ -174,11 +174,18 @@ do perfil, o projeto, o recorte e a evidência que deseja receber.
 Expanda o cartão do especialista no chat do **Agent**. Na versão testada,
 o cartão exibe o nome do perfil e `finished execution`. Confira dentro dele
 o inventário, a listagem, a leitura com `resource` igual ao nome pedido e
-o resultado do especialista. Compare as linhas citadas com os arquivos
-e confira se o principal preservou a conclusão. Um resumo do
-principal, uma leitura de `module_read` ou outro chat com o mesmo nome
-não comprovam a execução de um subagente. Se o cliente ocultar a
-identidade ou as chamadas internas, marque esses itens como não verificados.
+o resultado do especialista. Se uma busca por caminho absoluto vier vazia,
+confira a pasta e tente um padrão relativo ao projeto.
+
+Espere o principal concluir e reabra o cartão se as citações parecerem
+incompletas. Compare as linhas com os arquivos e confira se o resumo
+preservou as ressalvas e a autoria. Por exemplo, se o especialista diz
+que não delegou, isso se refere apenas ao trabalho dele. O principal já
+fez uma delegação ao chamá-lo. Um resumo, uma leitura de `module_read` ou
+outro chat com o mesmo nome não comprovam a execução de um subagente.
+Se o cliente ocultar a identidade ou as chamadas internas, marque esses
+itens como não verificados.
+
 Para testar a escolha do perfil, peça em outro chat que o Copilot delegue
 a análise de lacunas de cobertura a um especialista AAG, sem dar o nome.
 Compare o cartão com a responsabilidade esperada (`aag-tester`). Esse
@@ -191,10 +198,12 @@ apenas no principal. Logo após **Apply**, reabra **Configure Tools** no
 com o plugin 1.23.1-261, ao voltar do especialista para **Agent**, havia
 14 ferramentas locais marcadas. Ao aplicar a opção de delegar e reabrir
 o painel, antes de enviar a solicitação, apareceram apenas as quatro
-leituras locais, as duas leituras MCP e a delegação. O rótulo **Agent** sozinho não
-garante que a lista anterior foi preservada. Ao fim do ensaio, restaure
-as opções originais no mesmo modo e confira novamente. Evite marcar
-ferramentas em bloco sem saber quais estavam habilitadas.
+leituras locais, as duas leituras MCP e a delegação. Em outra rodada,
+as 14 ferramentas locais permaneceram marcadas junto com a delegação.
+Confira o painel do principal separadamente do filtro do especialista.
+Ao fim do ensaio, restaure as opções originais no mesmo modo e confira
+novamente. Evite marcar ferramentas em bloco sem saber quais estavam
+habilitadas.
 
 ## Importar uma biblioteca privada
 
