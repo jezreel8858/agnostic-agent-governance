@@ -65,7 +65,7 @@ as permissões efetivas da IDE. O implementador consultivo não recebe shell
 nem escrita. O responsável pela implementação segue a skill canônica e
 o percurso de autorizações aplicável.
 
-Ao atualizar para `aag-agents` 1.1.2, confira
+Ao atualizar para `aag-agents` 1.1.3, confira
 `aag modules doctor`. Se a seleção anterior estiver desatualizada, prepare
 uma nova prévia com o mesmo conjunto explícito de recursos de cada
 biblioteca afetada. Escolher um perfil inteiro pode incluir os novos
@@ -75,6 +75,14 @@ conflito interrompa a alteração e reconcilie. Para desfazer consulte
 também a versão correspondente dos recursos e suas aprovações válidas.
 
 ## Distinguir hipóteses e fatos
+
+Na investigação de uma fronteira, cite a condição e o resultado na igualdade.
+Um arquivo e suas linhas localizam a fonte. Sem evidência de versão, a revisão
+do código continua desconhecida. Nos testes, identifique quem chama a operação
+e quais fornecedores ela consulta. Para medir a operação inteira, indique o
+trecho até o retorno ou a chamada externa. Localize à parte cada custo interno.
+No inventário, `cached=false` indica que a observação não reutilizou o cache.
+A configuração do cache não se deduz dessa resposta.
 
 Ao comparar uma proposta com o contrato vigente, acompanhe uma mesma
 entrada de fronteira no código atual, na proposta e no teste. Separe o

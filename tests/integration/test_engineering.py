@@ -128,10 +128,25 @@ def test_jetbrains_exact_tool_ids_for_every_specialist(tmp_path, server):
         assert f"resource={name}" in text and f"reference={ref}" in text
         assert f"resource v{entry['version']}" in text
         assert "project_ref is not a commit" in text
+        assert "cached=false" in text and "no reuse" in text and "cache settings" in text
         assert "Report the bare ID" in text
         assert all(token in text for token in ("enabled[].id", "selection_id", "projection_digest",
                                                "selection_digest", "loaded", "work_context"))
         assert str(tmp_path) not in text
+
+
+@pytest.mark.parametrize("role, distinctions", [
+    ("investigator", ("igualdade", "revisão desconhecida", "fonte")),
+    ("tester", ("chama", "consumidor", "fornecedor")),
+    ("performance", ("operação completa", "chamada interna", "linhas")),
+])
+def test_specialists_explain_evidence_boundaries(role, distinctions):
+    library = installed("aag-agents", {})
+    body = library.body("aag-" + role)
+    guidance = " ".join([*body["constraints"], body["completion"]]).lower()
+    assert all(word in guidance for word in distinctions)
+    assert "somente leitura" in guidance
+    assert not any(example in guidance for example in ("lookup", "cache.py", "ide-050"))
 
 
 def test_implementer_checks_acceptance_before_recommending_a_change(service):
