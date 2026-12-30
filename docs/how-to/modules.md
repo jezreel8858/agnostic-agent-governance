@@ -153,6 +153,47 @@ Se a delegação estiver desabilitada ou ausente, leia `aag modules inspect
 aag-reviewer` na sessão principal ou encaminhe o mesmo artefato a outra
 sessão. Autorrevisão continua sendo autorrevisão.
 
+### Chamar um especialista como subagente no IntelliJ
+
+O seletor de chat abre o próprio especialista como agente principal.
+Para testar delegação, mantenha **Agent** como principal. Confira a
+[opção de subagentes do Copilot](https://docs.github.com/en/copilot/how-tos/copilot-in-your-ide/use-copilot-agents/use-subagents?tool=jetbrains).
+No plugin 1.23.1-261, abra **Tools → GitHub Copilot → Edit Settings →
+Chat → Agent → Enable Subagent**. A tela sinaliza reinício se a opção mudar.
+Em **This computer → Local → Configure Tools**, verifique também
+`run_subagent` no principal e o estado do servidor. Registre os valores
+originais antes de mudar uma preferência.
+
+Em um chat novo, peça uma única análise de leitura com o nome completo
+do perfil, o projeto, o recorte e a evidência que deseja receber.
+
+> Use o subagente aag-tester para comparar a regra de expiração com os
+> testes neste projeto. Só leitura. Peça o ID, a referência carregada
+> e as linhas que justificam a conclusão. Se não puder delegar, pare.
+
+Expanda o cartão do especialista no chat do **Agent**. Na versão testada,
+o cartão exibe o nome do perfil e `finished execution`. Confira dentro dele
+o inventário, a listagem, a leitura com `resource` igual ao nome pedido e
+o resultado do especialista. Compare as linhas citadas com os arquivos
+e confira se o principal preservou a conclusão. Um resumo do
+principal, uma leitura de `module_read` ou outro chat com o mesmo nome
+não comprovam a execução de um subagente. Se o cliente ocultar a
+identidade ou as chamadas internas, marque esses itens como não verificados.
+Para testar a escolha do perfil, peça em outro chat que o Copilot delegue
+a análise de lacunas de cobertura a um especialista AAG, sem dar o nome.
+Compare o cartão com a responsabilidade esperada (`aag-tester`). Esse
+ensaio ainda pede a delegação. Quando ela é opcional, o principal pode
+responder diretamente.
+
+Os especialistas mantêm o filtro de leitura. Habilite `run_subagent`
+apenas no principal. Reabra **Configure Tools** no **Agent** e compare
+toda a seleção com o registro inicial. No ensaio com o plugin 1.23.1-261,
+depois da delegação o principal também exibiu só as quatro leituras locais,
+as duas leituras MCP e a opção de delegar. O rótulo **Agent** sozinho não
+garante que a lista anterior foi preservada. Ao fim do ensaio, restaure
+as opções originais no mesmo modo e confira novamente. Evite marcar
+ferramentas em bloco sem saber quais estavam habilitadas.
+
 ## Importar uma biblioteca privada
 
 Copie a [biblioteca de exemplo](../../examples/modules/team-java/manifest.json)
