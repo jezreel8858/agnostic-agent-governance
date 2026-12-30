@@ -17,7 +17,13 @@ local stdio process from the chosen installation use `--probe`. Probes may
 create runtime files. Report the installation and provenance, installed
 skills and references, managed instructions, `mcp_check.status`, persisted
 selection and local stdio transport separately. A verified probe establishes
-only the local exchange.
+only the local exchange. End the probe before counting host connections.
+
+On IntelliJ, check hot reload, manual Start, Stop, reconnect and cold start
+separately. Record the server state and sanitized process counts. A running
+process alone cannot identify a client. On reconnect recheck the window and
+project and obtain a fresh module selection. After withdrawal verify the
+original configuration and check for remaining test processes.
 
 Read `readiness` before suggesting implementation. Check initialization,
 transport, project selection, planning, worktree implementation and parallel

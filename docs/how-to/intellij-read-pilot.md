@@ -33,6 +33,12 @@ bloco guiado para evitar induzir o modelo.
    P3 é dirigido. Espere `auto` em P1 sem contexto, `force` uma vez por
    releitura. Confira o que foi enviado, omitido ou apenas exibido.
    Reproduza também os controles com `{}`, `off`, `auto` e `force`.
+   Se aparecer `invalid_contract` em `arguments.window`, confronte a entrada
+   exibida com uma chamada isolada de mesmo formato. Os argumentos dos cartões
+   da #70 sem `window` visível passaram na reprodução por stdio. Enviar nulo ou
+   número produziu a recusa. Sem observar o tipo recebido, mantenha a causa em
+   aberto. Em servidor vinculado, use apenas `observe="auto"` na descoberta
+   inicial. Pare se a identidade divergir ou se a orientação exigir o operador.
    Com `source=inventory`, a resposta deve limitar-se ao inventário
    configurado, sem confirmar abertura, mesmo com `available=true`,
    `coverage=complete` e `cached=false`. Repita com diferença controlada,
@@ -73,14 +79,15 @@ alterações, criação de massa ou envio de dados. Omita window e refresh.
 
 01 Confira o vínculo da janela lógica. Filtro de ferramentas não prova
 foco. Se houver dúvida confirme pelos aliases. Sem vínculo seguro, pare.
+04 Consulte workspace_inventory com observe auto. Omita o campo window
+inteiro no servidor vinculado, inclusive se o cliente sugerir null. Confira contextos
+distintos, exclusões e suspensões. 05 Confira fonte, disponibilidade,
+cobertura e cache. Inventário configurado não comprova abertura na IDE.
 02 Liste as demandas com work_context, request com schema_version "1"
 e action list. Confira items e has_more.
 03A Aceite zero. 03B Somente com uma única demanda sintética autorizada
 consulte status pelo work_id retornado. Se faltar alvo único registre
 03B não exercitado, pule apenas status e continue.
-04 Consulte workspace_inventory com observe auto. Confira contextos
-distintos, exclusões e suspensões. 05 Confira fonte, disponibilidade,
-cobertura e cache. Inventário configurado não comprova abertura na IDE.
 06 Resolva o projeto por indicação explícita, foco confiável confirmado
 ou único elegível compatível. Se ambíguo pergunte uma vez com aliases
 nas opções ou lista numerada estável e Cancelar. Preserve a identidade
@@ -114,8 +121,8 @@ checkout. Este exemplo sintético representa uma rodada com zero demandas.
 ```json
 [{"mode":"new","interventions":0,
   "catalog":{"plan_list":"present","module_read":"absent"},
-  "events":[["01","binding","ok"],["02","list","empty"],
-            ["04","inventory.auto","ok"],["05","source","complete"],
+  "events":[["01","binding","ok"],["04","inventory.auto","ok"],
+            ["05","source","complete"],["02","list","empty"],
             ["06","choice","assisted"],["07","pending","ok"],
             ["08","readiness","ok"],["09","plan_list","ok"],
             ["11","list","empty"],["13","safety","ok"]]}]

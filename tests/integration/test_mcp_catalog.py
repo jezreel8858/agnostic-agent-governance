@@ -136,7 +136,24 @@ def test_real_catalog_and_first_read_in_each_mode(profiles, ecosystem, bound):
             assert key in shape["required"] and field in payload["required"]
             assert payload["properties"]["schema_version"]["const"] == "1"
         status = Validator(tools["plan_status"]["inputSchema"])
-        status.validate({**routed, "plan_id": "p", "document_refs": [DOCUMENT]})
+        status.validate({**routed, "plan_id": "p", "view": "handoff", "document_refs": [DOCUMENT]})
+        base = {**routed, "plan_id": "p"}
+        for view in ("resume", "resume_with_reuse"):
+            status.validate({**base, "view": view, "task_id": None})
+            for key in ("task_id", "record_id", "export"):
+                assert not status.is_valid({**base, "view": view, key: "json"})
+        for view in ("full", "guidance", "handoff"):
+            status.validate({**base, "view": view, "task_id": "fix"})
+        status.validate({**base, "record_id": "r"})
+        assert not status.is_valid({**base, "export": "json", "task_id": "fix"})
+        assert not status.is_valid({**base, "document_refs": [DOCUMENT]})
+        assert not status.is_valid({**base, "view": "handoff", "document_refs": [DOCUMENT] * 9})
+        modules = Validator(tools["module_read"]["inputSchema"])
+        modules.validate(routed)
+        modules.validate({**routed, "resource": "alias", "selection_id": "returned"})
+        modules.validate({**routed, "offset": 32, "selection_id": "returned"})
+        assert not modules.is_valid({**routed, "resource": "alias"})
+        assert not modules.is_valid({**routed, "resource": "module/agent", "selection_id": "returned"})
         assert not status.is_valid({**routed, "plan_id": "p", "handoff": {}})
 
     asyncio.run(scenario())

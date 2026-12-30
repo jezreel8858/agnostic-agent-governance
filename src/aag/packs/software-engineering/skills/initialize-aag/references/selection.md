@@ -115,6 +115,12 @@ source, permissions, changes and rollback. Show the plan digest. Never
 change operator restrictions to make a choice work. A local operator
 confirms each write. Use `modules list` to check effective guidance.
 
+For Copilot JetBrains, add `--mcp-run RUN_ID` to the project modules enable
+preview and confirmation for native MCP reads. Use the applied project
+onboarding receipt. Verify the window and the server in `hosts[].mcp_binding`.
+Never guess a server name. Use assisted or portable guidance if unbound or
+sharing incompatible Copilot destinations. Check both tool IDs in the client.
+
 For a native reviewer, preview `modules enable --scope project --host HOST
 aag-agents/aag-reviewer` separately in the selected project. Preserve
 personal edits. Confirm discovery and invocation in the host. Otherwise

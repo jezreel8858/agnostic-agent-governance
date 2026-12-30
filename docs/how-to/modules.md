@@ -67,14 +67,52 @@ precisam de arquivo e de todas as suas dependências. Isso inclui agentes
 privados e agentes exigidos por outro recurso. Os corpos de roteiros e
 prompts independentes ficam fora dessa verificação. Mantenha os índices
 disponíveis para identificar os tipos. Os três destinos Copilot compartilham
-um arquivo. Acrescentar outra superfície que já usa esse arquivo dispensa
-nova publicação. `--portable` retira as projeções gerenciadas e conserva a orientação.
+um arquivo. Só acrescente uma superfície se puder usar a mesma lista de
+ferramentas. `--portable` retira as projeções gerenciadas e conserva a orientação.
 O perfil indica o recurso e a seleção de sua publicação. Confira
 `projection_digest` quando presente, ou `selection_digest` para uma
 publicação da seleção corrente. No MCP use sempre o identificador da
 listagem atual da conexão. Um arquivo editado ou de outra origem causa
 conflito. Preserve a edição e reconcilie o conteúdo antes de aplicar.
 O `render` continua gerando seu revisor legado em um bundle separado.
+
+### Vincular os especialistas ao Copilot no IntelliJ
+
+Use o `run_id` de um `onboard apply` de projeto concluído com o arquivo MCP
+observado. Repita os mesmos argumentos globais de workspace, configuração
+e runtime. Confira a janela e o perfil antes de confirmar a seleção.
+
+```text
+aag modules enable --scope project --module-profile engineering --host copilot-jetbrains --mcp-run RUN_ID
+aag modules enable --scope project --module-profile engineering --host copilot-jetbrains --mcp-run RUN_ID --confirm DIGEST
+```
+
+O recibo privado vincula a identidade física do projeto, o arquivo MCP e seu
+hash. O perfil padrão usa `aag`. Um perfil nomeado usa `aag-PERFIL`. Só o
+nome do servidor entra nos IDs de ferramentas do projeto. O host precisa
+expor `workspace_inventory` e `module_read` pelos grupos `parallel` e
+`modules`. Verifique `hosts[].mcp_binding` na prévia e a lista efetiva no
+editor. O vínculo prova a configuração observada durante a instalação.
+Revalide o servidor ativo após cada reconexão.
+
+Sem recibo, uma nova seleção fica em modo assistido. Recibo anterior à
+introdução do vínculo, revertido, de outro projeto ou com arquivo alterado
+exige nova verificação. Não edite o recibo. Use `--portable` para retirar
+os agentes e consultar `modules inspect ID` localmente. A combinação de
+JetBrains vinculado com CLI ou VS Code é recusada para evitar publicar as
+ferramentas de uma sessão em outro destino. Atualize arquivos compartilhados
+apenas após conferir os clientes que leem a pasta. Para desfazer, use
+`modules rollback --scope project --run-id ID_DA_SELECAO`, confira a prévia,
+confirme com o digest e só depois retire a instalação do host.
+
+Em uma janela vinculada, liste com `module_read` e o contexto conferido.
+Para a próxima página use `offset=next_offset` e `selection_id=selection`.
+Para o corpo, envie `resource` igual a `enabled[].id`, inclusive para aliases,
+e a mesma `selection_id`. Compare `reference` com a entrada escolhida e
+`loaded` com a lista de uma única referência. Compare o carimbo como descrito
+acima. A versão da biblioteca pode diferir da versão do recurso. Uma referência
+com barra no campo de ID é recusada. Uma seleção expirada exige parar e
+revalidar a conexão. A orientação não concede permissões.
 
 Numa worktree gerenciada, use `--work-context CONTEXTO.json` antes de
 `modules` com a reserva geral de implementação do destino. A prévia

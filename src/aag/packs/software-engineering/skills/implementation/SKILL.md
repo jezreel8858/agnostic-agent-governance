@@ -22,7 +22,12 @@ returned context. Give the operator ready-to-run local steps for decisions.
    Before switching sessions, `view=handoff` returns a compact reference.
    Pass it back as `handoff` in the same view after context loss. Check changes
    and fetch only affected facts. A saved reference never proves freshness.
-2. Trace the symptom to its cause. When permitted and feasible, reproduce
+2. Separate a hypothetical regression from observed behavior. Trace a boundary
+   input through the dependency and the public result. Compare the baseline
+   and proposal against the same acceptance test. If the baseline already
+   satisfies it, preserve the behavior and test. Resolve conflicting acceptance
+   criteria with the operator. A project_ref identifies a project, never a commit.
+   Trace the symptom to its cause. When permitted and feasible, reproduce
    the defect on the baseline and repeat the same case after the fix.
    Otherwise explain the gap. Apply the smallest complete solution and preserve other
    changes. Use authorized native tools for host work. For a governed task,
@@ -33,7 +38,9 @@ returned context. Give the operator ready-to-run local steps for decisions.
    and next steps. Distinguish received reports from tests directly observed.
    Distinguish native work from AAG-observed checks. For registered plans use
    `plan_record` for progress and implementation evidence.
-4. Request review of the exact content when required or justified by risk. Use
+4. For joint review, record one implementation on the task covering the whole
+   manifest. Hand off the plan ID, revision, task ID, record_id and binding_digest.
+   Request review of the exact content when required or justified by risk. Use
    the host's available reviewer or hand off to a separate session. Address
    material findings within scope, revalidate and request a fresh verdict on
    the corrected content. Label any self-review explicitly.

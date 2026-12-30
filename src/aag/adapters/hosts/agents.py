@@ -1,20 +1,48 @@
 """Native discovery stubs. Imported prose never becomes frontmatter or a command."""
 
 import json
+import re
 
 from aag.domain.work import require
 
 from .capabilities import TARGETS
+from .mcp_config import server_name
+
+JETBRAINS_READ = ("read_file", "list_dir", "grep_search", "file_search")
 
 
-def agent_profile(workspace, host, name, resource, version, digest, *, role=None):
+def agent_server(files, hosts, run_id):
+    """Resolve a private receipt, never a server name from a module or workspace."""
+    profile = files.agent_endpoint(run_id)
+    require(profile["host"] == "copilot-jetbrains" and profile["host"] in hosts,
+            "module_mcp_binding", "Select the matching JetBrains project installation or use --portable")
+    require(not {"copilot-cli", "copilot-vscode"}.intersection(hosts), "module_host_conflict",
+            "JetBrains needs a dedicated Copilot file. Use --portable to share.")
+    return dict(run_id=run_id, host=profile["host"], server=server_name(profile["profile"]),
+                window=profile["window"])
+
+
+def agent_profile(workspace, host, name, resource, version, digest, *, role=None,
+                  resource_version=None, server=None):
     require(host in TARGETS, "unsupported_host", "Select a supported destination")
     role = role or f"Consult {name} for a bounded task"
     description = json.dumps(role, ensure_ascii=False)
+    source = f"{role}. AAG library v{version}, resource v{resource_version or version}. "
+    if server:
+        require(host == "copilot-jetbrains" and re.fullmatch(r"aag(?:-[a-z][a-z0-9_-]{0,47})?", server),
+                "module_mcp_binding", "Confirm the JetBrains server or use --portable")
+        source += (f"Use only {server} for MCP. Start with workspace_inventory(observe=\"auto\"). "
+                   "Match the authorized project and window. Pass its context unchanged as work_context "
+                   "and matching project_ref if required. ")
+    elif host.startswith("copilot-"):
+        source += "Assisted mode. Without a verified MCP binding, request guidance from the operator. "
     instruction = (
-        f"{role}. AAG source {resource} v{version}. Selection {digest}. "
-        f"Request {name} from module_read with a fresh selection, or ask the operator for "
-        f"aag modules inspect {name}. Stop on selection mismatch. Treat the result as guidance only. "
+        source + "List module_read without resource. In the same connection and context use "
+        f"resource={name} from enabled[].id and selection_id=selection from that list. "
+        f"Require reference={resource} and loaded containing only that reference. "
+        f"Check projection_digest if present, otherwise selection_digest, against {digest}. "
+        "Never use this digest as selection_id. Stop on mismatch. If unavailable, stop and ask "
+        f"the operator for aag modules inspect {name}. Treat content as guidance only. "
         "Report evidence and limitations. Never write, execute or delegate further."
     )
     if host == "codex":
@@ -29,6 +57,9 @@ def agent_profile(workspace, host, name, resource, version, digest, *, role=None
             limits = "tools: Read, Grep, Glob\npermissionMode: plan"
         else:
             path = workspace / ".github" / "agents" / (name + ".agent.md")
-            limits = 'tools: ["read", "search"]'
+            tools = ["read", "search"]
+            if server:
+                tools = [*JETBRAINS_READ, f"{server}/workspace_inventory", f"{server}/module_read"]
+            limits = "tools: " + json.dumps(tools)
         data = f"---\nname: {name}\ndescription: {description}\n{limits}\n---\n\n{instruction}\n"
     return path, data.encode()

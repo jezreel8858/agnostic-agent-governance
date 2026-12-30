@@ -13,7 +13,7 @@ OUTCOMES = {
     "05": {"complete", "partial", "unavailable", "unknown"},
     "06": {"explicit", "assisted", "focus", "sole"}, "12": {"same"},
 }
-NO_CALL = {"input_missing", "tool_unavailable", "cancelled", "no_eligible", "selection_lost"}
+NO_CALL = {"input_missing", "tool_unavailable", "cancelled", "no_eligible", "selection_lost", "reused"}
 STOP = {"scope_lost", "cancelled", "session_changed", "timeout", "uncertain", "forbidden"}
 FAILURES = NO_CALL | STOP | {"rejected", "invalid_inventory", "invalid_result", "not_observed",
                               "inventory_conflict", "ambiguous", "mismatch"}
@@ -26,6 +26,10 @@ def review_evidence(rounds):
     if not isinstance(rounds, list) or not rounds:
         raise ValueError
     issues, passed, skipped = [], {}, {}
+    # Bound hosts discover the window first. Older pilots explicitly list
+    # demands first. Keep each sequence intact, including conditional status.
+    order = None
+    unordered = set()
     counts = dict(attempts=0, interventions=0, calls=0, first_valid=False)
     optional = {}
     retry = None
@@ -141,8 +145,12 @@ def review_evidence(rounds):
                     row["scenario"] == "MAI-04" for row in issues):
                 issue("11", "premature_repeat", called, "NOT_VERIFIED")
                 continue
-            if code != "13" and any(other > code and other != "12" for other in passed):
+            if order is None and code in {"02", "04"}:
+                prefix = ("04", "05", "02", "03B") if code == "04" else ("02", "03B", "04", "05")
+                order = ("01", *prefix, "06", *PROJECT, "11", "13")
+            if order and any(other in order and order.index(other) > order.index(code) for other in passed):
                 issue(code, "out_of_order", called)
+                unordered.add(code)
             passed[code] = outcome
             if called == "yes":
                 counts["first_valid"] = True
@@ -174,7 +182,9 @@ def review_evidence(rounds):
             skipped["03A"] = "not_empty"
         if passed["02"] != "one":
             skipped["03B"] = "no_unique_target"
-    return {"exceptions": issues, "verified": sorted(passed), "not_exercised": skipped,
+    if "02" in unordered:
+        unordered.add("03A")
+    return {"exceptions": issues, "verified": sorted(passed.keys() - unordered), "not_exercised": skipped,
             "until_first_valid": counts}
 
 

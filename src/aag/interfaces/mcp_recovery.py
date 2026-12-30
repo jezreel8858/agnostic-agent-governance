@@ -16,6 +16,10 @@ _STOP = {
     "unknown_tool": "Use the active catalog. Ask the operator if a required capability is unavailable.",
     "collaboration_disabled": "Plan access requires the operator to enable collaboration.",
     "documents_disabled": "Document references require the operator to enable documents.",
+    "module_disabled": "Stop. Confirm the enabled resource ID and scope with the operator.",
+    "module_selection_changed": "Stop. Revalidate the project, connection and selection with the operator.",
+    "plan_task_not_found": "Stop. Check the plan and task_id with the operator. Facts use record_id in full.",
+    "invalid_plan_selection": "Stop. Check the view, selectors and document limits with the operator.",
 }
 _OMIT = "Omit unavailable fields. Follow the active variant in the catalog."
 _EXTRA = {"additionalProperties", "propertyNames", "unevaluatedProperties"}
@@ -73,6 +77,11 @@ def _inventory_hint(tool: str, inputs: dict, bound: bool) -> str | None:
 
 def _contract_hint(exc: ContractError, tool: str, inputs: dict, enabled: set[str], bound: bool) -> str | None:
     field, rule, choices = exc.field, exc.rule, exc.expected
+    if (bound and tool == "workspace_inventory" and exc.contract == "arguments"
+            and field == "window" and is_read(tool, inputs)):
+        return ('Omit arguments.window entirely on this bound server, including null. '
+                'For discovery use workspace_inventory(observe="auto"). '
+                'Stop if the original window or project cannot be confirmed.')
     if exc.contract in {"workspace_context", "work_context"} or (
         exc.contract == "arguments" and field == "work_context"
     ):
@@ -147,6 +156,24 @@ def recovery(
     hint = None
     if isinstance(exc, ContractError):
         hint = _contract_hint(exc, tool, inputs, enabled, bound)
+    elif tool == "module_read" and inputs.get("context") is None and (
+            code == "module_selection_required" or
+            (code == "module_disabled" and isinstance(inputs.get("resource"), str)
+             and "/" in inputs["resource"])):
+        hint = ("List module_read in the same context and connection. Use resource=enabled[].id, "
+                "never reference, and selection_id=selection. Stop on mismatch or ambiguity.")
+    elif tool == "plan_status" and code == "invalid_plan_selection" and (
+            inputs.get("handoff") is None and inputs.get("document_refs") is None):
+        if inputs.get("view") in ("resume", "resume_with_reuse") and any(
+                inputs.get(k) is not None for k in ("task_id", "record_id", "export")):
+            hint = ("Omit selectors and export for resume or resume_with_reuse. In full use task_id "
+                    "for a task or record_id for a fact. Stop if the intended selection is unclear.")
+        elif inputs.get("export") is not None and (
+                inputs.get("view", "full") != "full" or inputs.get("task_id") is not None
+                or inputs.get("record_id") is not None):
+            hint = "Export only in full without task_id or record_id. Stop if the requested scope is unclear."
+        elif inputs.get("record_id") is not None and inputs.get("view", "full") != "full":
+            hint = "Use record_id only in full. Stop if the intended view is unclear."
     elif code == "work_context_required" and "workspace_inventory" in enabled:
         window = "omit window" if bound else "supply the original window explicitly"
         hint = (f'Select the intended project context from workspace_inventory with observe="auto" ({window}) '
@@ -162,6 +189,11 @@ def recovery(
         error.update(message=hint, remediation=hint, operator_action_required=False)
     elif code in _STOP:
         error.update(remediation=_STOP[code])
+        # Some clients summarize only message. Keep the stop and the field
+        # visible there too, without relaxing the operator requirement.
+        if (tool == "plan_status" and code in {"plan_task_not_found", "invalid_plan_selection"}
+                or tool == "module_read" and code in {"module_disabled", "module_selection_changed"}):
+            error["message"] = error["remediation"]
     elif code in {"inventory_conflict", "workspace_busy", "needs_reconciliation", "operation_error"}:
         error.update(retryable=False, operator_action_required=True,
                      remediation="Stop. Inspect the original state with the operator and reconcile any uncertain "

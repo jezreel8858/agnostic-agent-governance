@@ -35,6 +35,10 @@ or policy calls for review. Include compatibility, migration and rollback only
 as relevant. Leave enough context for another session to act without repeating
 the investigation.
 
+Define the review unit before implementation. For a joint verdict across
+tasks, plan a review task covering all relevant files and dependencies.
+Separate implementation records alone cannot establish a joint manifest.
+
 For a portable handoff, use the [plan contract](references/plan-contract.md).
 Share the exact revision and any open decisions. A plan confers no permission
 to execute or publish.

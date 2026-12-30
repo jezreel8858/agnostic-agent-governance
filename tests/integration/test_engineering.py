@@ -110,6 +110,28 @@ def test_all_hosts_use_pinned_descriptions_and_read_only_permissions(service):
         assert row["discovered"] == row["invoked"] == "unknown"
 
 
+@pytest.mark.parametrize("server", ["aag", "aag-lab"])
+def test_jetbrains_exact_tool_ids_for_every_specialist(tmp_path, server):
+    from aag.adapters.hosts.agents import agent_profile
+
+    official = installed("aag-agents", {})
+    assert len(official.resources) == 10
+    for name, entry in official.resources.items():
+        ref = "aag-agents/" + name
+        _, raw = agent_profile(tmp_path, "copilot-jetbrains", name, ref, official.manifest["version"],
+                               "f" * 64, resource_version=entry["version"], server=server)
+        text = raw.decode()
+        tools = yaml.safe_load(text.split("---")[1])["tools"]
+        assert len(tools) == 6
+        assert set(tools) == {"read_file", "list_dir", "grep_search", "file_search",
+                              server + "/workspace_inventory", server + "/module_read"}
+        assert f"resource={name}" in text and f"reference={ref}" in text
+        assert f"resource v{entry['version']}" in text
+        assert all(token in text for token in ("enabled[].id", "selection_id", "projection_digest",
+                                               "selection_digest", "loaded", "work_context"))
+        assert str(tmp_path) not in text
+
+
 def test_private_alias_does_not_inherit_or_supply_a_trusted_description(service, tmp_path):
     import shutil
 

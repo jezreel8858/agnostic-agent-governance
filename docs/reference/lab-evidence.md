@@ -1,5 +1,14 @@
 # Evidências do AAG Lab
 
+Na janela vinculada a sequência nominal é 01 → 04 → 05 → 02 → 03B quando
+aplicável → 06 a 11 → 13. A etapa 03A decorre da lista vazia. O avaliador
+também lê o roteiro anterior com 02 e eventual 03B antes de 04 e 05.
+Mantenha o veredito histórico ao reavaliar uma cópia. Uma chamada válida
+pode contar em `until_first_valid` e ficar fora de `verified` por ordem
+incorreta. Marque a reutilização de resposta em 11 como `reused`. Exija
+duas chamadas observadas na mesma janela. Mudança de sessão encerra a
+sequência e a recuperação 12 continua limitada a um conflito.
+
 A evidência desta entrega se refere ao wheel de desenvolvimento no Windows,
 Python 3.12 e MCP 1.x. O teste instalado força um defeito em MAI-11, compara
 a primeira tentativa e a correção e exige a remoção da pasta da campanha.

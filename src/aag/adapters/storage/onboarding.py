@@ -366,10 +366,33 @@ class OnboardingFiles:
                        "files": [], "intent": self.changes(), "status": "partial"}
         if self.onboard:
             self.record["onboard"] = self.onboard
+            # Bind even a pre-existing, exactly matching entry. Assisted snippets
+            # have no observed file and cannot be used to grant native tools.
+            if self.project:
+                for path, (data, kind) in self.targets.items():
+                    if kind == "mcp" and data is not None:
+                        self.record["agent_endpoint"] = dict(project=self.agent_binding,
+                                                            path=str(path), sha256=digest(data))
         if any(row["kind"] == "agent" for row in self.record["intent"]):
             self.record["agent_binding"] = self.agent_binding
         self._save()
         return run_id
+
+    def agent_endpoint(self, run_id):
+        """Read a completed project installation under the same receipt lock."""
+        record = json.loads(self.read(self._receipt(run_id)) or b"{}")
+        profile = record.get("onboard", {})
+        endpoint = record.get("agent_endpoint", {})
+        hint = "Confirm the original project onboarding run and MCP file or use --portable"
+        require(self.agent_binding and record.get("status") == "applied" and record.get("run_id") == run_id
+                and profile.get("scope") == "project"
+                and endpoint.get("project") == self.agent_binding,
+                "module_mcp_binding", hint)
+        path = checked(Path(endpoint["path"]))
+        private_path(path)
+        require(not path.is_relative_to(self.project) and digest(self.read(path)) == endpoint["sha256"],
+                "module_mcp_binding", hint)
+        return profile
 
     def recheck(self):
         self.check_destinations()

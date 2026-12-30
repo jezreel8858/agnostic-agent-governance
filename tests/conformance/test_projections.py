@@ -99,7 +99,9 @@ def test_task_bundle_keeps_reviewer_restricted_and_operator_approval_separate(tm
     output = tmp_path / target
     project_bundle(workspace, target, output)
     profile = (output / ".github/agents/aag-reviewer.agent.md").read_text(encoding="utf-8")
-    assert 'tools: ["read", "search"]' in profile
+    expected = {"read_file", "list_dir", "file_search", "grep_search"} \
+        if target == "copilot-jetbrains" else {"read", "search"}
+    assert set(json.loads(profile.split("tools: ")[1].splitlines()[0])) == expected
     bundle = (output / "BUNDLE.md").read_text(encoding="utf-8")
     for name in ("task_prepare", "task_execute", "task_status", "task_reconcile"):
         assert f"`{name}`" in bundle

@@ -69,6 +69,22 @@ A seleção é a mesma do status completo. A releitura usa o lock existente e
 confere alterações concorrentes da revisão e dos fatos. Um conflito exige
 reler o estado antes de registrar outro fato.
 
+| Objetivo no MCP | Argumentos além do plano e contexto |
+|---|---|
+| Retomar | `view=resume` ou `resume_with_reuse`, sem seletores nem exportação |
+| Detalhar uma tarefa | `view=full`, `task_id` do plano |
+| Conferir um fato | `view=full`, `record_id` retornado pelo registro |
+| Exportar | `view=full`, `export=json` ou `markdown`, sem seletores |
+| Conferir elegibilidade | `view=guidance`, foco opcional por tarefa |
+| Criar referência | `view=handoff`, tarefa opcional e até oito documentos distintos quando habilitados |
+| Conferir referência | `view=handoff`, mesmo `plan_id` e `handoff` recebido, sem revisão ou outros seletores |
+
+Conserve a primeira recusa na evidência. Confira `code`, `message`,
+`remediation` e as duas flags no cartão da ferramenta. O resumo do cliente
+pode omitir a orientação de parada. Corrija apenas uma leitura de intenção
+inequívoca. Se `operator_action_required` estiver ativo, pare. A correção de
+argumentos de leitura nunca autoriza repetir uma operação com efeito.
+
 - `pending` identifica trabalho pendente. Examine `evidence` e `attention`,
   inclusive para implementação desatualizada e checks indisponíveis.
 - `blocked` pede intervenção sobre o impedimento indicado. Uma tarefa com

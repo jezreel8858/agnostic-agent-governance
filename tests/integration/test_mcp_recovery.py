@@ -39,7 +39,7 @@ def test_stdio_raw_inputs_keep_safe_errors_and_one_final_metric(profiles, tmp_pa
     from mcp.client.stdio import stdio_client
 
     root, _, config = profiles
-    configure(config, ["operations", "tasks", "parallel", "collaboration", "documents"])
+    configure(config, ["operations", "tasks", "parallel", "collaboration", "documents", "modules"])
     with config.open("a", encoding="utf-8") as stream:
         stream.write("\n[observability]\nenabled=true\n")
     setup(profiles, "editor")
@@ -85,6 +85,8 @@ def test_stdio_raw_inputs_keep_safe_errors_and_one_final_metric(profiles, tmp_pa
                 ("pending", {"work_context": {**VERSION, "window": "editor"}}, "invalid_contract", "work_context"),
                 ("pending", {"limit": SECRET + "sdk"}, "invalid_contract", "limit"),
                 ("workspace_inventory", {"refresh": "true"}, "invalid_contract", "boolean"),
+                ("workspace_inventory", {"window": None}, "invalid_contract", "Omit arguments.window"),
+                ("workspace_inventory", {"window": 1}, "invalid_contract", "Omit arguments.window"),
                 ("task_prepare", {"request": task}, "invalid_contract", "request.changes[].content"),
                 ("task_prepare", {"request": {**task, "changes": [{**task["changes"][0], "content": SECRET}],
                                               "checks": [{"name": SECRET}]}},
@@ -118,6 +120,23 @@ def test_stdio_raw_inputs_keep_safe_errors_and_one_final_metric(profiles, tmp_pa
             validate("operation_request", remote)
             validate("work_request", {**work, "window": "editor"})
             assert not (await client.call_tool("work_context", {"request": LIST})).isError
+            # Discovery never emits metrics, even when rejected before dispatch.
+            # Both shapes shown in the client are valid on the wire. A card
+            # without a window field cannot establish that the key was omitted.
+            for modules in (False, True):
+                visible = {"observe": "auto", "refresh": False, "modules": modules}
+                observed = await client.call_tool("workspace_inventory", visible)
+                assert not observed.isError and observed.structuredContent["window"] == "editor"
+                for invalid in (None, 123):
+                    rejected = error_of(await client.call_tool("workspace_inventory", {
+                        **visible, "window": invalid}))
+                    assert rejected["code"] == "invalid_contract"
+                    assert "Omit arguments.window" in rejected["remediation"]
+                    assert not rejected["retryable"] and not rejected["operator_action_required"]
+            other = error_of(await client.call_tool("workspace_inventory", {
+                "observe": "auto", "window": "other"}))
+            assert other["code"] == "window_mismatch" and other["operator_action_required"]
+            assert not other["retryable"]
 
     with captures.open("wb") as log:
         asyncio.run(run(log))
@@ -128,6 +147,90 @@ def test_stdio_raw_inputs_keep_safe_errors_and_one_final_metric(profiles, tmp_pa
     for row, error in zip(errors, failures, strict=True):
         assert row["correlation_id"] == error["correlation_id"] and row["code"] == error["code"]
         assert row["size"] == len(json.dumps(error, ensure_ascii=False).encode())
+
+
+def test_window_omission_hint_is_restricted_to_bound_inventory_reads():
+    from aag.contracts.validation import ContractError
+
+    error = ContractError("arguments", "type or range", "window")
+    for name, inputs, bound in (("workspace_inventory", {}, False),
+                                ("workspace_inventory", {"refresh": True}, True),
+                                ("workspace_roots", {}, True)):
+        result = recovery(error, "trace", name, inputs, {name}, bound=bound)
+        assert "Omit arguments.window" not in result["remediation"]
+    wrong = recovery(GovernanceError("window_mismatch", SECRET), "trace",
+                     "workspace_inventory", {}, {"workspace_inventory"}, bound=True)
+    assert wrong["operator_action_required"] and not wrong["retryable"]
+
+
+def test_stdio_read_selection_and_safe_remediation(profiles):
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+    from test_plans import fact, plan
+
+    from aag.application.service import GovernanceService
+
+    root, _, config = profiles
+    configure(config, ["parallel", "modules", "collaboration"])
+    setup(profiles, "editor", multi=False)
+    service = GovernanceService(root, config_file=config)
+    (root / "answer.txt").write_text("answer", encoding="utf-8")
+    preview = service.modules("project").change("enable", profile="engineering")
+    service.modules("project").change("enable", profile="engineering", confirm=preview["plan_digest"])
+    service.register_plan(plan())
+    service.record_plan(fact(record_id="both"))
+    params = StdioServerParameters(
+        command=sys.executable, args=["-B", "-m", "aag", "--workspace", str(root),
+                                     "--config", str(config), "mcp", "--window", "editor"],
+        env={"PYTHONPATH": str(Path(__file__).resolve().parents[2] / "src")})
+
+    async def scenario():
+        async with stdio_client(params) as streams, ClientSession(*streams) as client:
+            await client.initialize()
+            inventory = await client.call_tool("workspace_inventory", {"observe": "auto"})
+            context = inventory.structuredContent["projects"][0]["context"]
+
+            async def read(tool, **kwargs):
+                return await client.call_tool(tool, {"work_context": context, **kwargs})
+
+            first = (await read("module_read")).structuredContent
+            sel = first["selection"]
+            second = (await read("module_read", selection_id=sel, offset=first["next_offset"])).structuredContent
+            assert [len(row["enabled"]) for row in (first, second)] == [32, 24]
+            for row in (r for r in first["enabled"] if r["kind"] == "agent"):
+                body = (await read("module_read", selection_id=sel, resource=row["id"])).structuredContent
+                assert body["loaded"] == [row["reference"]] and body["authority"] == "guidance_only"
+            for args, code, operator in (
+                ({"resource": "aag-investigator"}, "module_selection_required", False),
+                ({"resource": SECRET + "/aag-investigator", "selection_id": sel}, "module_disabled", False),
+                ({"resource": SECRET, "selection_id": sel}, "module_disabled", True),
+                ({"resource": "aag-investigator", "selection_id": first["selection_digest"]},
+                 "module_selection_changed", True),
+            ):
+                error = error_of(await read("module_read", **args))
+                assert error["code"] == code and error["operator_action_required"] is operator
+                assert not error["retryable"]
+                if not operator:
+                    assert "enabled[].id" in error["message"] == error["remediation"]
+                else:
+                    assert "Stop." in error["message"] == error["remediation"]
+            for view in ("resume", "resume_with_reuse"):
+                assert not (await read("plan_status", plan_id="answer", view=view)).isError
+                error = error_of(await read("plan_status", plan_id="answer", view=view, task_id="fix"))
+                assert error["code"] == "invalid_plan_selection" and not error["operator_action_required"]
+                assert "record_id" in error["message"] == error["remediation"] and not error["retryable"]
+            for args in ({"record_id": "both"}, {"task_id": "fix"}):
+                assert not (await read("plan_status", plan_id="answer", **args)).isError
+            wrong = error_of(await read("plan_status", plan_id="answer", task_id="both"))
+            assert wrong["code"] == "plan_task_not_found" and not wrong["retryable"]
+            assert wrong["operator_action_required"] and "record_id" in wrong["message"] == wrong["remediation"]
+            assert "Stop." in wrong["message"]
+            bad = error_of(await read("plan_status", plan_id="answer", task_id="fix", export="json"))
+            assert "Export only" in bad["remediation"] and not bad["retryable"]
+            missing = error_of(await read("plan_status", plan_id="missing"))
+            assert missing["code"] == "plan_not_found" and missing["operator_action_required"]
+
+    asyncio.run(scenario())
 
 
 def test_invalid_inputs_precede_workspace_resolution_storage_git_and_providers(profiles, monkeypatch):

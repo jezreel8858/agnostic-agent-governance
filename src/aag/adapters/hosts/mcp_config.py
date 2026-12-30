@@ -286,10 +286,16 @@ def _other_sources(host: str, workspace: Path) -> list[tuple[Path, str]]:
     return sources
 
 
+def server_name(profile: str) -> str:
+    if not re.fullmatch(r"[a-z][a-z0-9_-]{0,47}", profile):
+        raise GovernanceError("invalid_profile", "Use a short portable profile")
+    return "aag" if profile == "default" else f"aag-{profile}"
+
+
 def project_mcp(result, host: str, profile: str, workspace: Path, path: Path | None,
                 command: str, args: list[str], tools: list[str], read, owned, *,
                 surface: str | None = None) -> None:
-    name = "aag" if profile == "default" else f"aag-{profile}"
+    name = server_name(profile)
     check = result.mcp_check = {"status": "unknown_target", "entry": name, "differences": []}
     if surface is not None and (host != "copilot-vscode" or surface not in {"copilot-global", "vscode-local"}):
         raise GovernanceError("invalid_mcp_surface", "Confirm the VS Code MCP surface in the editor.")

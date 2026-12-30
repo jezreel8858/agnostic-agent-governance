@@ -7,6 +7,16 @@ itens observados naquela combinação de versões e permissões.
 
 ## Preparar a comparação
 
+Defina a unidade de revisão antes de produzir os registros. Para dois pareceres,
+registre e confira cada tarefa separadamente. Para um parecer conjunto, reserve
+uma tarefa cujo escopo contenha os dois arquivos e registre nela uma implementação
+com o manifesto completo. Consulte o fato por `plan_id`, `plan_revision` e
+`record_id` em `full`. Exija `record_current`, a tarefa correta e o vínculo com
+`implementation_id` e `binding_digest`. Em outro chat, altere uma entrada na
+fixture autorizada, confira a invalidação e exija nova implementação e novo
+parecer. Preserve o histórico. Diferencie testes relatados, observados e a
+confirmação de independência pelo operador.
+
 Use uma conta autorizada para o ensaio e somente dados sintéticos. Escolha
 os modelos de planejamento, implementação e revisão e fixe permissões,
 prompts, casos, repetições e critérios antes de começar. Compare dois braços

@@ -896,6 +896,130 @@ def test_partial_recovery_and_changed_file(session, monkeypatch):
     assert apply(run("plan"))["status"] == "applied"
 
 
+def test_jetbrains_rebind_retained_agent_and_refuse_stale_restore(session):
+    from aag.application.service import GovernanceService
+
+    run, apply, home, workspace, tools = session
+    mcp = home / "mcp.json"
+    flags = ["--home", tools, "--user-home", home, "--host", "copilot-jetbrains",
+             "--scope", "project", "--mcp-file", mcp, "--root", workspace]
+    config = tools / "config/config.toml"
+    config.parent.mkdir(parents=True)
+    config.write_text("runtime_dir='../runtime'\n[mcp]\ncapabilities=['parallel','modules']\n", encoding="utf-8")
+    service = GovernanceService(workspace, tools / "runtime", config)
+
+    def change(action="enable", **options):
+        return service.modules("project").change(action, **options)
+
+    def publish(**options):
+        preview = change(**options)
+        assert not preview["conflicts"] and len(preview["changes"]) == 2
+        result = change(**options, confirm=preview["plan_digest"])
+        assert result["status"] == "applied"
+        return result
+
+    def connect(name):
+        arguments = flags + ["--profile", name, "--window", name]
+        return apply(run("plan", flags=arguments), flags=arguments)["run_id"]
+
+    first = connect("alpha")
+    local = publish(host=["copilot-jetbrains"], selectors=["aag-agents/aag-investigator"])
+    path = Path(local["hosts"][0]["path"])
+    assert "Assisted mode" in path.read_text(encoding="utf-8")
+    publish(mcp_run=first)
+    assert "aag-alpha/module_read" in path.read_text(encoding="utf-8")
+    second = connect("beta")
+    with pytest.raises(GovernanceError) as stale:
+        change(mcp_run=first)
+    assert stale.value.code == "module_mcp_binding"
+    switched = publish(mcp_run=second)
+    content = path.read_text(encoding="utf-8")
+    assert "aag-beta/module_read" in content and "aag-alpha" not in content
+    assert not change(mcp_run=second)["changes"]
+    undo = change("rollback", run_id=switched["run_id"])
+    with pytest.raises(GovernanceError) as invalid:
+        change("rollback", run_id=switched["run_id"], confirm=undo["plan_digest"])
+    assert invalid.value.code == "module_mcp_binding"
+    assert path.read_text(encoding="utf-8") == content
+    publish(host=[])
+    assert not path.exists()
+
+
+@pytest.mark.parametrize("profile,server", [("default", "aag"), ("lab", "aag-lab")])
+def test_agent_binding_uses_only_applied_project_receipt(session, profile, server):
+    from test_modules import EXAMPLE, install
+
+    from aag.application.service import GovernanceService
+
+    run, apply, home, workspace, tools = session
+    flags = ["--home", tools, "--user-home", home, "--host", "copilot-jetbrains",
+             "--scope", "project", "--mcp-file", home / "mcp.json", "--profile", profile,
+             "--root", workspace, "--window", "pilot"]
+    original = b'{"servers":{"other":{"command":"fixture","args":[]}}}'
+    (home / "mcp.json").write_bytes(original)
+    config = tools / "config/config.toml"
+    config.parent.mkdir(parents=True)
+    config.write_text("runtime_dir='../runtime'\n[mcp]\ncapabilities=['parallel','modules']\n", encoding="utf-8")
+    result = apply(run("plan", flags=flags), flags=flags)
+    service = GovernanceService(workspace, tools / "runtime", tools / "config/config.toml")
+
+    def change(action="enable", **args):
+        return service.modules("project").change(action, **args)
+
+    host = ["copilot-jetbrains"]
+    options = dict(host=host, profile="engineering", mcp_run=result["run_id"])
+    assisted = change(host=host, profile="engineering")
+    assert all(row["mcp_binding"] == {"status": "unbound"} for row in assisted["hosts"])
+    preview = change(**options)
+    assert len(preview["hosts"]) == 10 and not preview["conflicts"]
+    assert preview["plan_digest"] != assisted["plan_digest"]
+    with pytest.raises(GovernanceError) as old:
+        change(**options, confirm=assisted["plan_digest"])
+    assert old.value.code == "module_preview_changed"
+    with pytest.raises(GovernanceError, match="portable"):
+        change(**dict(options, host=[*host, "copilot-vscode"]))
+    with pytest.raises(GovernanceError):
+        change(**dict(options, mcp_run="0" * 32))
+    published = change(**options, confirm=preview["plan_digest"])
+    assert published["status"] == "applied"
+    assert not change(**options)["changes"]
+    for row in published["hosts"]:
+        data = Path(row["path"]).read_text(encoding="utf-8")
+        assert server + "/module_read" in data and server + "/workspace_inventory" in data
+        assert row["mcp_binding"]["window"] == "pilot"
+        assert "other/" not in data and str(home) not in data and result["run_id"] not in data
+    mcp = home / "mcp.json"
+    saved = mcp.read_bytes()
+    mcp.write_bytes(original)
+    with pytest.raises(GovernanceError) as stale:
+        change(**options)
+    assert stale.value.code == "module_mcp_binding"
+    assert change(host=[])["changes"]
+    mcp.write_bytes(saved)
+    undo = change("rollback", run_id=published["run_id"])
+    assert change("rollback", run_id=published["run_id"], confirm=undo["plan_digest"])["status"] == "rolled_back"
+    assert all(not Path(row["path"]).exists() for row in published["hosts"])
+    assert mcp.read_bytes() == saved
+    install(service, EXAMPLE)
+    alias = dict(host=host, selectors=["team-java/java-review"], replace="aag-agents/aag-reviewer",
+                 mcp_run=result["run_id"])
+    offered = change(**alias)
+    applied = change(**alias, confirm=offered["plan_digest"])
+    path = Path(applied["hosts"][0]["path"])
+    text = path.read_text(encoding="utf-8")
+    assert "resource=aag-reviewer " in text and "reference=team-java/java-review " in text
+    assert server + "/module_read" in text
+    path.write_text("operator edit", encoding="utf-8")
+    with pytest.raises(GovernanceError) as conflict:
+        change(**alias)
+    assert conflict.value.code == "module_file_conflict"
+    assert path.read_text(encoding="utf-8") == "operator edit"
+    config.write_text("runtime_dir='../runtime'\n[mcp]\ncapabilities=['parallel']\n", encoding="utf-8")
+    with pytest.raises(GovernanceError) as disabled:
+        change(**options)
+    assert disabled.value.code == "module_capability_missing"
+
+
 def test_assisted_inventory_focal_repair_and_stale_selection(session):
     run, apply, home, workspace, tools = session
     extra = workspace.parent / "other"

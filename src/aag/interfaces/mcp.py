@@ -523,8 +523,10 @@ def create_server(
                         context: dict[str, Any] | None = None,
                         offset: Annotated[int, Field(strict=True, ge=0, le=256)] = 0,
                         detail: str | None = None) -> dict[str, Any]:
-            """List guidance. Pass resource id and returned selection as selection_id for one body.
-            For another page pass next_offset as offset with the same selection_id.
+            """List guidance first without resource. For one body use resource=enabled[].id (never reference)
+            and selection_id=selection from this connection and context. For another page use next_offset
+            as offset with the same selection_id. Check reference, loaded and, for a native profile,
+            projection_digest if present, otherwise selection_digest. Neither digest is a selection_id.
             Alternatively revalidate a delegation context, optionally with detail skill/ID, decision/INDEX or record/ID.
             """
             current_session = session()
@@ -666,9 +668,10 @@ def create_server(
     ) -> dict[str, Any]:
         """Resume a plan. Check is_current, version and next_task_id before continuing.
 
-        Use resume_with_reuse for resume and verification coverage in one call.
-        Full supports task_id, record_id or export. Guidance explains eligibility.
-        Handoff creates a reference. Pass it as handoff in the same view to recheck.
+        Use resume or resume_with_reuse (includes verification coverage) without selectors.
+        In full use task_id for a plan task, record_id for a recorded fact, or export alone.
+        Guidance and new handoff allow a task focus. Only handoff takes document_refs.
+        Recheck a handoff with just plan_id, view=handoff and the returned handoff.
         """
         check_plan_access(handoff, document_refs, enabled)
         return invoke(project_ref, lambda svc: svc.plan_status(

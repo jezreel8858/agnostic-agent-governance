@@ -14,6 +14,7 @@ from aag.domain.errors import GovernanceError
 from aag.domain.serialization import canonical_digest
 from aag.packs import load_manifest, read_pack_file, window_guidance
 
+from .agents import JETBRAINS_READ
 from .capabilities import compatibility_report
 from .inspection import check_inventory, file_state, inspect_bundle, redirected
 from .inventory import ProjectionHistory
@@ -123,10 +124,13 @@ def _render(
         )
     else:
         files[".github/copilot-instructions.md"] = projected_instructions
+        # The standalone reviewer reads the canonical skill from disk. It has
+        # no verified onboarding receipt and needs no module or MCP tool.
+        reviewer_tools = JETBRAINS_READ if target == "copilot-jetbrains" else ("read", "search")
         files[".github/agents/aag-reviewer.agent.md"] = (
             "---\nname: aag-reviewer\n"
             "description: Review explicit source targets with the canonical AAG code-review skill.\n"
-            'tools: ["read", "search"]\n---\n\n' + reviewer_instructions
+            f"tools: {json.dumps(reviewer_tools)}\n---\n\n" + reviewer_instructions
         )
         if target in {"copilot-cli", "copilot-vscode"}:
             vscode = target == "copilot-vscode"

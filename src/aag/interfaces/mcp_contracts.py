@@ -180,6 +180,26 @@ def _change() -> dict:
     return change
 
 
+def _plan_options() -> list[dict]:
+    # Omitted view means full. SDK clients can also send explicit nulls for optional fields.
+    def empty(*keys):
+        return {"properties": {key: {"type": "null"} for key in keys}}
+
+    def present(key):
+        return {"required": [key], "properties": {key: {"not": {"type": "null"}}}}
+
+    return [
+        {"if": {"properties": {"view": {"const": "full"}}},
+         "else": empty("record_id", "export")},
+        {"if": {"required": ["view"], "properties": {"view": {"enum": ["resume", "resume_with_reuse"]}}},
+         "then": empty("task_id")},
+        {"if": present("export"), "then": empty("task_id", "record_id")},
+        {"if": {"required": ["view"], "properties": {"view": {"const": "handoff"}}},
+         "else": empty("handoff", "document_refs")},
+        {"if": present("handoff"), "then": empty("task_id", "plan_revision", "document_refs")},
+    ]
+
+
 def project_input(name: str, original_schema: dict, enabled: set[str], bound: bool) -> dict:
     """Enrich the SDK envelope without changing its copy or exposing a bound window."""
     result = deepcopy(original_schema)
@@ -191,6 +211,7 @@ def project_input(name: str, original_schema: dict, enabled: set[str], bound: bo
         field.pop("title", None)
     if bound and "window" in fields:
         fields["window"].pop("default", None)
+        fields["window"]["description"] = "Omit this field on a bound server. Never send null or guess a window."
     if "project_ref" in fields:
         fields["project_ref"] = schema("workspace_context")["properties"]["project_ref"]
     if "work_context" in fields:
@@ -202,6 +223,22 @@ def project_input(name: str, original_schema: dict, enabled: set[str], bound: bo
             fields["work_context"] = {"anyOf": [_context(), {"type": "null"}], "default": None}
     if name == "work_context":
         fields["request"] = _work_request(enabled, bound)
+    if name == "plan_status":
+        result["allOf"] = _plan_options()
+        fields["task_id"]["description"] = "Task ID from the plan. Omit for resume and resume_with_reuse."
+        fields["record_id"]["description"] = "Recorded fact ID in full view."
+    if name == "module_read":
+        fields["resource"].update(description="Use enabled[].id, never reference.", pattern="^[^/]+$")
+        fields["selection_id"]["description"] = "Exact selection from this connection's listing."
+        result["allOf"] = [
+            {"if": {"required": ["resource"], "properties": {"resource": {"type": "string"}}},
+             "then": {"required": ["selection_id"], "properties": {
+                 "selection_id": {"type": "string", "minLength": 1}, "offset": {"const": 0},
+                 "context": {"type": "null"}, "detail": {"type": "null"}}}},
+            {"if": {"required": ["offset"], "properties": {"offset": {"minimum": 1}}},
+             "then": {"required": ["selection_id"], "properties": {
+                 "selection_id": {"type": "string", "minLength": 1}, "context": {"type": "null"}}}},
+        ]
     if name == "work_item_prepare":
         fields["change"] = _change()
     if name in {"work_item_read", "work_item_search"}:

@@ -10,6 +10,31 @@ resultado não cobre Codex CLI, outros clientes ou políticas corporativas.
 
 ## Onboarding no AAG 0.5.0
 
+Na candidata da [#70](https://github.com/jezreel8858/agnostic-agent-governance/issues/70),
+os perfis JetBrains vinculados declaram `read_file`, `list_dir`,
+`file_search`, `grep_search` e somente
+`SERVIDOR/workspace_inventory` e `SERVIDOR/module_read`. O revisor separado
+do bundle usa apenas as quatro ferramentas locais. Na janela qualificada,
+`semantic_search` não apareceu no filtro efetivo dos especialistas e ficou
+fora da lista. Confira os nomes na versão instalada. O filtro não atesta a
+execução nem isola o modo Agent padrão.
+Consulte o [procedimento de vínculo e retirada](../how-to/modules.md#vincular-os-especialistas-ao-copilot-no-intellij).
+
+Ao qualificar a conexão, termine primeiro as sondagens locais. Separe recarga
+a quente, Start manual, Stop, reconexão, partida a frio e remoção. Compare
+contagens e processo pai sem exportar argumentos pessoais. Revalide janela,
+projeto e seleção em cada conexão. Ao retirar o teste confira o hash do
+arquivo anterior e a ausência de processos do ensaio. Registre como pendente
+qualquer etapa que exija interromper uma sessão pessoal em uso.
+
+Na revalidação da #70 em IntelliJ, a inclusão a quente exibiu `Stopped`
+até o Start manual. Depois de Stop e fechamento do diálogo com Cancel,
+uma nova pergunta conseguiu ler o AAG e o painel voltou a `Running`.
+Com o chat ocioso ainda havia um processo do servidor após Stop. A retirada
+por recibo encerrou os processos do ensaio. Para testar indisponibilidade
+real, confirme a ausência da ferramenta na sessão. O estado visual sozinho
+não comprova revogação de acesso.
+
 As [projeções pessoais e os formatos de cada cliente](../how-to/host-bundles.md)
 usam um destino de descoberta por vez. No processo vinculado,
 `workspace_inventory()` usa a janela selecionada pelo operador e

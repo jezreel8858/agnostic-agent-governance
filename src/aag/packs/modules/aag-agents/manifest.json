@@ -1,22 +1,22 @@
 {
   "schema_version": "1",
   "id": "aag-agents",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "origin": "aag",
-  "revision": "2",
+  "revision": "3",
   "compatibility": "aag-v1",
   "resources": [
     {
       "id": "aag-architect",
       "kind": "agent",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "responsibility": "Compare soluções, contratos e impactos de mudanças arquiteturais",
       "skills": [
         "planning"
       ],
       "requires": [],
       "capabilities": [],
-      "digest": "3027d1633afb34af8d4fb75e14d1672dc8985e75daccf24a9a051130a77f72fd"
+      "digest": "e7c41709f429e46125c70723ba75979ff0edb141eeeea1ba64bc575cc84ae40c"
     },
     {
       "id": "aag-planner",
@@ -33,14 +33,14 @@
     {
       "id": "aag-implementer",
       "kind": "agent",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "responsibility": "Proponha correção focal e regressão para uma tarefa autorizada",
       "skills": [
         "implementation"
       ],
       "requires": [],
       "capabilities": [],
-      "digest": "03245dadf3d8e475f1074c0144a8f72311c9699976ba09834d60da751c1254ad"
+      "digest": "fded6dc9c1ddb49f343116297024ea82f98a4152f95551e59e8f31e4aa6db9f4"
     },
     {
       "id": "aag-reviewer",

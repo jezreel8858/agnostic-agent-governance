@@ -399,6 +399,15 @@ def test_module_read_respects_connection_groups(tmp_path, ecosystem, bound):
         assert ("java-review" in [r["id"] for r in listing["enabled"]]) == ecosystem
         request = dict(args, selection_id=listing["selection"])
         await call(server, "module_read", resource="feature", **request)
+        other = create_server(**dict(options, window=options["window"] if bound else None))
+        await call(other, "module_read", "module_selection_changed", resource="feature", **request)
+        fresh = await call(other, "module_read", **args)
+        token = fresh.get("result", fresh)["selection"]
+        assert token != listing["selection"]
+        await call(other, "module_read", resource="feature", selection_id=token, **args)
+        if bound:
+            wrong = dict(request, work_context=dict(args["work_context"], window="other"))
+            await call(server, "module_read", "window_mismatch", resource="feature", **wrong)
         if ecosystem:
             assert (await call(server, "module_read", resource="java-review", **request))["result"]["body"]
         else:

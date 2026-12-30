@@ -26,6 +26,22 @@ def errors(*rounds):
     return [(row["scenario"], row["reason"]) for row in review_evidence(list(rounds))["exceptions"]]
 
 
+@pytest.mark.parametrize("size", ["one", "empty"])
+def test_discovery_before_demands_is_one_explicit_sequence(size):
+    trace = batch(size)
+    events = trace["events"]
+    start = 3 if size == "one" else 2
+    events[1:start + 2] = events[start:start + 2] + events[1:start]
+    assert errors(trace) == []
+    events[2], events[3] = events[3], events[2]
+    result = review_evidence([trace])
+    assert errors(trace) == [("MAI-05", "out_of_order")]
+    assert "05" not in result["verified"] and result["until_first_valid"]["first_valid"]
+    events[-2][2] = "reused"
+    result = review_evidence([trace])
+    assert result["exceptions"][-1]["called"] == "no" and "11" not in result["verified"]
+
+
 @pytest.mark.parametrize("size", ["empty", "one", "many"])
 def test_required_repeat_including_conditional_status(size):
     trace = batch(size)

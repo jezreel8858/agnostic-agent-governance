@@ -51,7 +51,8 @@ def _selection_digest(state):
 
 class Modules:
     def __init__(self, *, workspace, scope, files, paths, official, installed, acquire,
-                 project, capabilities, capability_scope, allowed, refresh, preview_work_items=None):
+                 project, capabilities, capability_scope, allowed, refresh, preview_work_items=None,
+                 agent_server=None):
         self.workspace = workspace
         self.scope = scope
         self.files = files
@@ -60,6 +61,7 @@ class Modules:
         self.installed = installed
         self.acquire = acquire
         self.project = project
+        self.agent_server = agent_server
         self.capabilities = capabilities
         self.capability_scope = capability_scope
         self.allowed = allowed
@@ -240,14 +242,20 @@ class Modules:
                 if (self.official.get(name) == library.digest and resource == key
                         and state["pins"].get(name) == library.digest):
                     role = library.resources[resource]["responsibility"]
-                path, data = self.project(self.workspace, host, key, ref,
-                                          library.manifest["version"], stamp, role=role)
+                binding = state.get("agent_server", {})
+                server = binding.get("server") if binding.get("host") == host else None
+                path, data = self.project(self.workspace, host, key, ref, library.manifest["version"],
+                                          stamp, role=role, resource_version=library.resources[resource]["version"],
+                                          server=server)
+                require(path not in desired or data == desired[path], "module_host_conflict",
+                        "Select compatible hosts or use --portable")
                 desired[path] = data
                 current = self.files.read(path)
                 rows.append(dict(host=host, id=key, path=str(path), generated=True, projection_digest=stamp,
                                  installed=current == data, discovered="unknown", invoked="unknown",
                                  tools="unknown", permissions="unknown", skills="unknown", mcp="unknown",
                                  delegation="unknown", host_version="unknown"))
+                rows[-1]["mcp_binding"] = binding if server else {"status": "unbound"}
         if stage:
             for old in sorted(previous - set(state["native"])):
                 desired[self.workspace / old] = None
@@ -279,14 +287,15 @@ class Modules:
         # A new host needs the resolved agents (including indirect ones), not
         # every portable root. Copilot surfaces can share one physical file.
         added = set(state["hosts"]) - set(before["hosts"])
-        if added:
+        rebind = bool(state["hosts"]) and state.get("agent_server") != before.get("agent_server")
+        if added or rebind:
             prior_paths = {self.workspace / path for path in before.get("native", ())}
             for key, ref in enabled.items():
                 name, resource = ref.split("/")
                 if name in indexes and indexes[name][resource]["kind"] != "agent":
                     continue
-                if any(self.project(self.workspace, host, key, ref, "", "")[0] not in prior_paths
-                       for host in added):
+                if rebind or any(self.project(self.workspace, host, key, ref, "", "")[0] not in prior_paths
+                                 for host in added):
                     require(name in indexes, "module_unavailable", "Restore the index to identify native agents")
                     requested.add(ref)
         active, missing = resolve(selected, indexes, state["replacements"], self.allowed, self.capabilities,
@@ -319,7 +328,8 @@ class Modules:
                     name, resource = ref.split("/")
                     if self.libraries[name].resources[resource]["kind"] != "agent":
                         continue
-                    if (relative in prior and before["resolved"].get(key) == ref
+                    if (relative in prior and before.get("agent_server") == state.get("agent_server")
+                            and before["resolved"].get(key) == ref
                             and before["pins"][name] == state["pins"][name]):
                         stamps[key] = before.get("agent_selections", {}).get(key, previous)
                 paths.add(relative)
@@ -333,7 +343,7 @@ class Modules:
         return self._profiles(before, state, state["resolved"], stage=True, retained=retained)
 
     def stage(self, action, *, profile=None, selectors=(), replace=None, host=None,
-              source=None, module=None, digest=None, jira_mode=None, jira_agent=None):
+               source=None, module=None, digest=None, jira_mode=None, jira_agent=None, mcp_run=None):
         before, origin = self._state()
         state = json_copy(before)
         # Approval and installation are local decisions. A project starts with a
@@ -412,6 +422,14 @@ class Modules:
         if host is not None:
             require(self.scope == "project", "module_scope", "Install native profiles in the selected project")
             state["hosts"] = sorted(set(host))
+        if mcp_run is not None:
+            require(action == "enable" and self.scope == "project" and state["hosts"],
+                    "module_mcp_binding", "Select the matching host and project or use --portable")
+            state["agent_server"] = self.agent_server(state["hosts"], mcp_run)
+        if state.get("agent_server", {}).get("host") not in state["hosts"]:
+            state.pop("agent_server", None)
+        if "agent_server" in state and action in {"enable", "approve"}:
+            self._check_server(state)
         requested = set()
         if action == "enable":
             requested = {r for r in state["selected"] if profile or r in selectors or r.partition("/")[0] in selectors}
@@ -469,6 +487,13 @@ class Modules:
         report.update(conflicts=conflicts, restore={str(k): v[0] for k, v in snapshot.items()})
         return report
 
+    def _check_server(self, state):
+        binding = state["agent_server"]
+        require({"parallel", "modules"} <= self.capabilities, "module_capability_missing",
+                "Confirm workspace_inventory and module_read or use --portable")
+        require(self.agent_server(state["hosts"], binding["run_id"]) == binding, "module_mcp_binding",
+                "Review the host installation or use --portable")
+
     def validate_restore(self, selections, agents):
         """Recheck only approvals, resources and native files that would become active again."""
         path = self.paths[self.scope]
@@ -479,6 +504,8 @@ class Modules:
                 "module_recovery_required", self._guidance())
         current, origin = self._state()
         state, source = self._state(selections)
+        if agents and "agent_server" in state:
+            self._check_server(state)
         changed = set()
         for key, ref in state.get("resolved", {}).items():
             name = ref.partition("/")[0]

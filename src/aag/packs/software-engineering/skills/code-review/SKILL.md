@@ -11,8 +11,14 @@ A model name or a participant's assertion cannot establish independence.
 Prior investigation of a proposal cannot serve as review of an implementation.
 Changed content invalidates the previous verdict.
 
-Inspect known findings via `plan_status` with a record or task ID. Revalidate
-evidence against the exact revision. Reuse a valid `project_ref` or select
+Resume without selectors. Inspect findings via `plan_status` in full view
+with the exact plan revision and record_id. Verify record_current, task_id,
+latest implementation_id and binding_digest. For a joint verdict require one
+implementation covering the entire manifest. Never combine separate receipts.
+If the binding is stale, report it. To explain the change, read the authorized
+files and compare them with the reviewed evidence. A stale digest alone cannot
+identify a changed line. Avoid repeating status calls for the same evidence.
+Revalidate evidence against the exact revision. Reuse a valid `project_ref` or select
 the target via `ecosystem_projects` when needed. Scope each review to that project and its applicable `AGENTS.md`.
 Check relevant cross-project dependencies with `ecosystem_plan_status`.
 Never transfer findings or evidence solely on matching task IDs.

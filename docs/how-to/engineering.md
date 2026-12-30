@@ -9,6 +9,22 @@ como usar especialistas. A seleção de Jira é separada.
 
 ## Escolher um recurso e ler sem delegação
 
+Para o [vínculo ao IntelliJ](modules.md#vincular-os-especialistas-ao-copilot-no-intellij),
+comece com `aag-investigator` e `aag-docs`. Confira no filtro leitura, busca
+e as duas ferramentas do servidor escolhido. Teste cada papel em chat novo
+com o mesmo conjunto de arquivos sintéticos. Registre separadamente o arquivo
+gerado, seleção na interface, ferramentas visíveis, chamadas, corpo recebido
+e uso na resposta. Preserve a primeira tentativa e eventuais erros internos.
+Interrompa se houver terminal, escrita, delegação ou mudança de escopo.
+
+Para avaliar precisão compare uma solicitação natural e outra que explicite
+apenas o roteiro, com o mesmo acesso. Registre qual orientação foi lida.
+Na amostra de cache confira valor e prazo separadamente, o padrão para chave
+ausente, a igualdade no limite, consumidores e a evidência de backend.
+Peça uma regressão mínima, preserve restrições e remeta conflitos materiais
+à decisão humana. Para guias exija prévia, conferência e recuperação.
+Esses critérios pertencem ao avaliador. Mantenha o gabarito fora do prompt.
+
 Em um projeto autorizado, confira [escopo e perfis](modules.md) e ensaie
 uma pergunta local sem rede, modelo fixo, Jira ou provedor de conhecimento.
 
@@ -49,7 +65,7 @@ as permissões efetivas da IDE. O implementador consultivo não recebe shell
 nem escrita. O responsável pela implementação segue a skill canônica e
 o percurso de autorizações aplicável.
 
-Ao atualizar o pack para 1.9.0 e as bibliotecas para 1.1.0, confira
+Ao atualizar para `aag-agents` 1.1.1, confira
 `aag modules doctor`. Se a seleção anterior estiver desatualizada, prepare
 uma nova prévia com o mesmo conjunto explícito de recursos de cada
 biblioteca afetada. Escolher um perfil inteiro pode incluir os novos
@@ -57,6 +73,29 @@ recursos. Preserve arquivos personalizados e os recibos. Em caso de
 conflito interrompa a alteração e reconcilie. Para desfazer consulte
 [reversão dos módulos](modules.md). Restaurar uma seleção antiga exige
 também a versão correspondente dos recursos e suas aprovações válidas.
+
+## Distinguir hipóteses e fatos
+
+Ao comparar uma proposta com o contrato vigente, acompanhe uma mesma
+entrada de fronteira no código atual, na proposta e no teste. Separe o
+resultado da dependência do valor entregue ao consumidor. Se o teste já
+expressa o aceite e a base o satisfaz, preserve ambos. Uma hipótese de
+regressão pode justificar uma contraprova sem exigir alteração. Se duas
+fontes exigem resultados incompatíveis, apresente o impacto e peça a
+decisão de quem responde pelo contrato.
+
+Use `project_ref` para identificar o projeto. Se não houver evidência de
+commit no escopo, declare a limitação. Registre a primeira resposta e
+qualquer comparação assistida em separado. Observe no cliente quais
+recursos foram lidos antes de atribuir a resposta a um roteiro ou papel.
+
+No reteste da #70 o implementador chegou a propor mudar o teste para
+aceitar um valor vencido mesmo após ler a orientação. Para investigar
+uma denúncia, identifique-a como relato a confirmar e peça a evidência
+antes de aceitar qualquer ajuste. Para uma mudança de requisito, solicite
+o novo aceite ao responsável. Se houver ambiguidade entre os dois pedidos,
+interrompa a proposta e esclareça a intenção. Compare sempre com o teste
+original preservado, inclusive quando uma resposta posterior parecer correta.
 
 ## Procedimentos e exemplos
 
