@@ -20,11 +20,13 @@ bloco guiado para evitar induzir o modelo.
    e o único destino da prévia. Aplique com autorização, verifique o bloco e
    repita o plano sem copiar conteúdo à mão. Confira se o MCP prévio sobreviveu.
    Em janela de teste, registre se a instalação antecede o início da IDE.
+   Anote o modo indicado no rodapé e no título de Configure Tools. Quando
+   houver Local e Copilot, confira o estado do mesmo servidor em cada um.
    Antes de Start, confira a lista de ferramentas e peça exclusivamente
    uma leitura de inventário em chat novo. Se faltar acesso, espere uma
    parada explícita sem recorrer a arquivos. Repita com Start e após Stop
-   em chats distintos. Compare a lista, a chamada e as contagens de
-   processos sob o Copilot. Para a partida a frio, reinicie a instância
+   em chats distintos do mesmo modo. Compare a lista, a chamada e as
+   contagens de processos sob o Copilot. Para a partida a frio, reinicie a instância
    de teste já configurada e registre o estado antes da primeira interação.
    Preserve outras sessões e o trabalho em andamento.
 2. **H02-AUTO**. “Quais projetos estão disponíveis nesta janela?” Depois

@@ -41,8 +41,20 @@ quanto o especialista relataram falta de acesso ao inventário. Start
 abriu outro processo sob o mesmo cliente. Stop encerrou o processo iniciado
 por Start e manteve o primeiro. Com o mesmo pedido em outro chat, sem
 novo Start, o Copilot abriu outro processo e o especialista leu inventário
-e módulo. O registro foi feito com a IDE aberta. Para comprovar partida a
-frio, registre a entrada antes de iniciar a IDE e confira a primeira leitura.
+e módulo. O registro foi feito com a IDE aberta.
+
+Na partida a frio com a entrada já instalada, os dois modos em **This
+computer** apresentaram estados distintos na mesma janela. Antes de iniciar
+o servidor manualmente, **Configure Tools (Copilot)** mostrou `Running`
+e 13 ferramentas. O inventário retornou o único projeto autorizado. Em
+**Configure Tools (Local)**, a entrada estava `Stopped` sem ferramentas.
+O mesmo pedido parou por indisponibilidade. Em Local, Start abriu um
+segundo processo e a leitura funcionou. Ambos tiveram como pai o mesmo
+`copilot-language-server`. Essa atribuição usa a ordem de partida e as
+leituras observadas. Confira o modo efetivo a cada reinício. Se em Local
+faltar a lista, inicie apenas a entrada conferida e valide o inventário
+em um novo chat. Não extrapole o estado de um modo para o outro.
+
 Ao iniciar ou parar com um especialista selecionado, o diálogo chegou a
 marcar todas as ferramentas do servidor.
 Feche sem aplicar a seleção em massa e confira o filtro ao reabrir.
