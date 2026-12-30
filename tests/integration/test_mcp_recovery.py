@@ -201,6 +201,15 @@ def test_stdio_read_selection_and_safe_remediation(profiles):
 
             first = (await read("module_read")).structuredContent
             sel = first["selection"]
+            error = error_of(await read("module_read", parameters={}, offset=0))
+            assert error["code"] == "module_parameters" and not error["operator_action_required"]
+            assert not error["retryable"] and "omit parameters" in error["message"] == error["remediation"]
+            assert "prompt" in error["message"]
+            for args in ({"parameters": {SECRET: SECRET}},
+                         {"resource": "aag-investigator", "selection_id": sel, "parameters": {}}):
+                error = error_of(await read("module_read", **args))
+                assert error["code"] == "module_parameters" and error["operator_action_required"]
+                assert not error["retryable"] and "prompt" in error["message"] == error["remediation"]
             second = (await read("module_read", selection_id=sel, offset=first["next_offset"])).structuredContent
             assert [len(row["enabled"]) for row in (first, second)] == [32, 24]
             for row in (r for r in first["enabled"] if r["kind"] == "agent"):

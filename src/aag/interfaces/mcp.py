@@ -523,7 +523,8 @@ def create_server(
                         context: dict[str, Any] | None = None,
                         offset: Annotated[int, Field(strict=True, ge=0, le=256)] = 0,
                         detail: str | None = None) -> dict[str, Any]:
-            """List guidance first without resource. For one body use resource=enabled[].id (never reference)
+            """List guidance first with only the project routing fields. Omit parameters (even {})
+            except to render a prompt. For one body use resource=enabled[].id (never reference)
             and selection_id=selection from this connection and context. For another page use next_offset
             as offset with the same selection_id. Check reference, loaded and, for a native profile,
             projection_digest if present, otherwise selection_digest. Neither digest is a selection_id.

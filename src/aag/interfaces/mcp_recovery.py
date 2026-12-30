@@ -163,6 +163,16 @@ def recovery(
     hint = None
     if isinstance(exc, ContractError):
         hint = _contract_hint(exc, tool, inputs, enabled, bound)
+    elif tool == "module_read" and code == "module_parameters":
+        if (inputs.get("parameters") == {} and inputs.get("resource") is None
+                and inputs.get("context") is None and inputs.get("detail") is None
+                and inputs.get("selection_id") is None and inputs.get("offset", 0) == 0):
+            hint = ("For the first listing omit parameters, even {}. Use only the same project routing "
+                    "fields. Supply parameters only to render a prompt.")
+        else:
+            message = ("Stop. Check the selected prompt and its documented parameters with the operator. "
+                       "Omit parameters for listings and agents.")
+            error.update(message=message, remediation=message)
     elif tool == "module_read" and inputs.get("context") is None and (
             code == "module_selection_required" or
             (code == "module_disabled" and isinstance(inputs.get("resource"), str)

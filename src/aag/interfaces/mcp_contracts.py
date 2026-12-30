@@ -234,13 +234,18 @@ def project_input(name: str, original_schema: dict, enabled: set[str], bound: bo
         if "record_id" in fields:
             fields["record_id"]["description"] = "Recorded fact ID in full view."
     if name == "module_read":
-        fields["resource"].update(description="Use enabled[].id, never reference.", pattern="^[^/]+$")
+        fields["resource"].update(description="Omit to list. For a body use enabled[].id, never reference.",
+                                  pattern="^[^/]+$")
         fields["selection_id"]["description"] = "Exact selection from this connection's listing."
+        fields["parameters"]["description"] = (
+            "Only to render a prompt resource. Omit even {} for listings and agents."
+        )
         result["allOf"] = [
             {"if": {"required": ["resource"], "properties": {"resource": {"type": "string"}}},
              "then": {"required": ["selection_id"], "properties": {
                  "selection_id": {"type": "string", "minLength": 1}, "offset": {"const": 0},
-                 "context": {"type": "null"}, "detail": {"type": "null"}}}},
+                 "context": {"type": "null"}, "detail": {"type": "null"}}},
+             "else": {"properties": {"parameters": {"type": "null"}}}},
             {"if": {"required": ["offset"], "properties": {"offset": {"minimum": 1}}},
              "then": {"required": ["selection_id"], "properties": {
                  "selection_id": {"type": "string", "minLength": 1}, "context": {"type": "null"}}}},

@@ -112,7 +112,12 @@ apenas após conferir os clientes que leem a pasta. Para desfazer, use
 `modules rollback --scope project --run-id ID_DA_SELECAO`, confira a prévia,
 confirme com o digest e só depois retire a instalação do host.
 
-Em uma janela vinculada, liste com `module_read` e o contexto conferido.
+Em uma janela vinculada, liste com `module_read` passando apenas o
+`work_context` conferido e, se exigido, o `project_ref` correspondente.
+Omita `parameters`, inclusive `{}`, na listagem e ao ler agentes. Esse campo
+serve para renderizar um recurso do tipo `prompt`. Se a primeira listagem
+for recusada apenas pelo objeto vazio, mantenha o mesmo projeto e retire o
+campo. Em caso de dúvida ou se o retorno exigir o operador, pare.
 Para a próxima página use `offset=next_offset` e `selection_id=selection`.
 Para o corpo, envie `resource` igual a `enabled[].id`, inclusive para aliases,
 e a mesma `selection_id`. Compare `reference` com a entrada escolhida e

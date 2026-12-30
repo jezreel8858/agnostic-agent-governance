@@ -156,6 +156,12 @@ def test_real_catalog_and_first_read_in_each_mode(profiles, ecosystem, bound):
         modules = Validator(tools["module_read"]["inputSchema"])
         modules.validate(routed)
         modules.validate({**routed, "resource": "alias", "selection_id": "returned"})
+        modules.validate({**routed, "resource": "prompt", "selection_id": "returned", "parameters": {}})
+        modules.validate({**routed, "parameters": None, "offset": 0})
+        assert not modules.is_valid({**routed, "parameters": {}, "offset": 0})
+        assert not modules.is_valid({**routed, "resource": None, "parameters": {"x": "y"}})
+        assert not modules.is_valid({**routed, "parameters": {}, "offset": 32, "selection_id": "returned"})
+        assert "prompt" in modules.schema["properties"]["parameters"]["description"]
         modules.validate({**routed, "offset": 32, "selection_id": "returned"})
         assert not modules.is_valid({**routed, "resource": "alias"})
         assert not modules.is_valid({**routed, "resource": "module/agent", "selection_id": "returned"})

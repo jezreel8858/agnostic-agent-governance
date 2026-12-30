@@ -38,8 +38,13 @@ não comprova revogação de acesso.
 No reteste, o Copilot já tinha iniciado um processo AAG antes do primeiro
 Start. O painel exibia `Stopped` sem listar ferramentas. Tanto o Agent
 quanto o especialista relataram falta de acesso ao inventário. Start
-abriu outro processo sob o mesmo cliente. Ao iniciar com um especialista
-selecionado, o diálogo chegou a marcar todas as ferramentas recém-listadas.
+abriu outro processo sob o mesmo cliente. Stop encerrou o processo iniciado
+por Start e manteve o primeiro. Com o mesmo pedido em outro chat, sem
+novo Start, o Copilot abriu outro processo e o especialista leu inventário
+e módulo. O registro foi feito com a IDE aberta. Para comprovar partida a
+frio, registre a entrada antes de iniciar a IDE e confira a primeira leitura.
+Ao iniciar ou parar com um especialista selecionado, o diálogo chegou a
+marcar todas as ferramentas do servidor.
 Feche sem aplicar a seleção em massa e confira o filtro ao reabrir.
 Verifique as quatro ferramentas locais e apenas as duas leituras MCP do
 perfil antes de usar o especialista.
