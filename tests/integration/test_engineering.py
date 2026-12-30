@@ -137,7 +137,9 @@ def test_jetbrains_exact_tool_ids_for_every_specialist(tmp_path, server):
 
 @pytest.mark.parametrize("role, distinctions", [
     ("investigator", ("igualdade", "revisão desconhecida", "fonte")),
-    ("tester", ("chama", "consumidor", "fornecedor")),
+    ("planner", ("fronteira", "entrada", "resultado esperado")),
+    ("implementer", ("chama", "consumidor", "fornecedor", "argumento")),
+    ("tester", ("chama", "consumidor", "fornecedor", "argumento")),
     ("performance", ("operação completa", "chamada interna", "linhas")),
 ])
 def test_specialists_explain_evidence_boundaries(role, distinctions):
