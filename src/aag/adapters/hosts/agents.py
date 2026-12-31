@@ -23,6 +23,19 @@ COPILOT_DELEGATION = (
 )
 
 
+def copilot_guidance(host: str, *, modules: bool) -> str:
+    if host != "copilot-jetbrains" or not modules:
+        return COPILOT_DELEGATION
+    return (
+        "For architecture, ambiguous symbols or data flow, consult technical-investigation. "
+        "For disputed premises or requirements use demand-refinement. For guides use technical-writing. "
+        "First list module_read with routing only. Read just the relevant enabled IDs without a slash, "
+        "using selection_id from selection. If absent, state the gap. "
+        "Cite the signature for ambiguous symbols. A method call does not establish a concrete type. "
+        "Check how dependencies are supplied before claiming exclusivity.\n\n"
+    ) + COPILOT_DELEGATION
+
+
 def agent_server(files, hosts, run_id):
     """Resolve a private receipt, never a server name from a module or workspace."""
     profile = files.agent_endpoint(run_id)

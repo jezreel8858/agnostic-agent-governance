@@ -14,7 +14,7 @@ from aag.domain.errors import GovernanceError
 from aag.domain.serialization import canonical_digest
 from aag.packs import load_manifest, read_pack_file, window_guidance
 
-from .agents import COPILOT_DELEGATION, JETBRAINS_READ
+from .agents import JETBRAINS_READ, copilot_guidance
 from .capabilities import compatibility_report
 from .inspection import check_inventory, file_state, inspect_bundle, redirected
 from .inventory import ProjectionHistory
@@ -123,7 +123,8 @@ def _render(
             "tools: Read, Grep, Glob\npermissionMode: plan\n---\n\n" + reviewer_instructions
         )
     else:
-        files[".github/copilot-instructions.md"] = projected_instructions + "\n" + COPILOT_DELEGATION + "\n"
+        copilot = copilot_guidance(target, modules="module_read" in tools)
+        files[".github/copilot-instructions.md"] = projected_instructions + "\n" + copilot + "\n"
         # The standalone reviewer reads the canonical skill from disk. It has
         # no verified onboarding receipt and needs no module or MCP tool.
         reviewer_tools = JETBRAINS_READ if target == "copilot-jetbrains" else ("read", "search")

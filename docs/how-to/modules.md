@@ -158,6 +158,12 @@ acima. A versão da biblioteca pode diferir da versão do recurso. Uma referênc
 com barra no campo de ID é recusada. Uma seleção expirada exige parar e
 revalidar a conexão. A orientação não concede permissões.
 
+Cada página MCP com recursos traz `resource_hint` junto à lista. Se o item
+anuncia `id` igual a `investigate-architecture` e `reference` igual a
+`aag-workflows/investigate-architecture`, envie o primeiro valor como
+`resource`. A referência serve para conferir o retorno. Não tente obter o ID
+cortando a referência na barra, pois o projeto pode usar outro nome.
+
 Numa worktree gerenciada, use `--work-context CONTEXTO.json` antes de
 `modules` com a reserva geral de implementação do destino. A prévia
 pode ser consultada sem reserva. Confirmação, retirada e reversão que

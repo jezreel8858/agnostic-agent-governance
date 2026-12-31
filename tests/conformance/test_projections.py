@@ -93,6 +93,14 @@ def test_mcp_configs_use_the_documented_host_format_and_bounded_tool_interface(t
                                  "--config", str(config), "mcp"]
 
 
+@pytest.mark.parametrize("tools", [["module_read"], ["pending"]])
+def test_jetbrains_bundle_announces_only_configured_workflow_reads(tmp_path, workspace, tools):
+    output = tmp_path / "bundle"
+    project_bundle(workspace, "copilot-jetbrains", output, tools=tools)
+    guidance = (output / ".github/copilot-instructions.md").read_text(encoding="utf-8")
+    assert ("technical-investigation" in guidance) == ("module_read" in tools)
+
+
 @pytest.mark.parametrize("target", ["copilot-cli", "copilot-jetbrains", "copilot-vscode"])
 def test_task_bundle_keeps_reviewer_restricted_and_operator_approval_separate(tmp_path, target):
     workspace = tmp_path / "workspace"

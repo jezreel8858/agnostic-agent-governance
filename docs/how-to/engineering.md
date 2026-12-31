@@ -19,6 +19,14 @@ sem delegar. Se o catálogo estiver vazio, não deduza que há um recurso ativo.
 Para relatar a consulta preserve separadamente o ID solicitado, a referência
 publicada e o que foi carregado em `loaded`.
 
+No Copilot JetBrains com `module_read`, as instruções do projeto também
+indicam os roteiros de investigação, refinamento e redação. Em uma investigação
+de arquitetura, confira quem fornece cada dependência. A chamada a um método
+estabelece a operação usada, mas sozinha não identifica o tipo concreto.
+Em caso de homônimos, confira o caminho e a assinatura. Essas orientações
+são cooperativas. Só os cartões concluídos permitem registrar a consulta
+de um roteiro no chat.
+
 ## Escolher um recurso e ler sem delegação
 
 Para o [vínculo ao IntelliJ](modules.md#vincular-os-especialistas-ao-copilot-no-intellij),
@@ -30,8 +38,16 @@ e uso na resposta. Preserve a primeira tentativa e eventuais erros internos.
 Interrompa se houver terminal, escrita, delegação ou mudança de escopo.
 Ao comparar com o Agent principal no modo Local, anote a seleção original
 de ferramentas. Para a prova de leitura limite o filtro às leituras e buscas
-locais e às consultas MCP necessárias. Confira o filtro depois de reiniciar
-e restaure as opções ao terminar. O filtro pode alcançar outros chats.
+locais e às consultas MCP necessárias. O filtro pode alcançar outros chats.
+Após reiniciar, confira a janela, o modo Local, o estado do servidor e o
+filtro antes de consultar. Se o servidor aprovado estiver parado, use Start.
+Ao retirar e reinstalar a entrada, confira novamente as ferramentas do MCP.
+O plugin pode marcá-las todas mesmo que tenha mantido o filtro local.
+Restaure as opções originais ao terminar.
+
+Para comprovar a retomada, compare o registro e o digest completo na saída
+de `plan_status` antes e depois. Um prefixo transcrito pelo modelo pode
+perder caracteres. Registre a divergência separadamente do estado do plano.
 
 Para avaliar precisão compare uma solicitação natural e outra que explicite
 apenas o roteiro, com o mesmo acesso. Registre qual orientação foi lida.

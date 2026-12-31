@@ -226,6 +226,14 @@ def test_stdio_read_selection_and_safe_remediation(profiles):
                 assert not error["retryable"] and "prompt" in error["message"] == error["remediation"]
             second = (await read("module_read", selection_id=sel, offset=first["next_offset"])).structuredContent
             assert [len(row["enabled"]) for row in (first, second)] == [32, 24]
+            for page in (first, second):
+                assert "enabled[].id" in page["resource_hint"] and "without a slash" in page["resource_hint"]
+                assert "selection_id" in page["resource_hint"] and "reference" in page["resource_hint"]
+            workflow = next(item for item in first["enabled"] if item["id"] == "investigate-architecture")
+            refused = error_of(await read("module_read", resource=workflow["reference"], selection_id=sel))
+            assert refused["code"] == "module_disabled" and not refused["operator_action_required"]
+            correct = (await read("module_read", resource=workflow["id"], selection_id=sel)).structuredContent
+            assert correct["loaded"] == [workflow["reference"]] and "resource_hint" not in correct
             agents = [r for r in first["enabled"] if r["kind"] == "agent"]
             assert len(agents) == 10 and any(r["id"] == "aag-implementer" for r in agents)
             for row in agents:

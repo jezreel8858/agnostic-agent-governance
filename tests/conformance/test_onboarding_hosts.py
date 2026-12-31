@@ -9,6 +9,7 @@ import pytest
 
 from aag import packs
 from aag.adapters.hosts import TARGETS, managed_instructions, onboarding
+from aag.adapters.hosts.agents import COPILOT_DELEGATION
 from aag.adapters.hosts.inventory import skills_root
 from aag.adapters.hosts.mcp_config import prepare_mcp_undo, restore_mcp
 from aag.contracts.capabilities import GROUPS
@@ -63,6 +64,18 @@ def test_copilot_summary_preserves_the_source_and_limits_of_each_result(tmp_path
     assert "operator intervention" in text and "do not retry" in text
     assert "resource ID, reference and loaded" in text
     assert "run_subagent" not in text
+
+
+@pytest.mark.parametrize("modules", [False, True])
+def test_jetbrains_workflow_routing_respects_the_enabled_surface(tmp_path, modules):
+    tools = list(GROUPS["parallel"]) + (list(GROUPS["modules"]) if modules else [])
+    result = _prepare(tmp_path, scope="project", tools=tools)
+    _, raw = _single(result, "instructions")
+    assert len(raw) <= 4096
+    for marker in ("module_read", "technical-investigation", "demand-refinement", "technical-writing",
+                   "signature", "concrete type", "without a slash"):
+        assert (marker in raw.decode()) == modules
+    assert b"run_subagent" not in raw
 
 
 @pytest.mark.parametrize("host", TARGETS)
@@ -204,7 +217,7 @@ def test_managed_section_keeps_bom_crlf_and_manual_text_on_both_sides(tmp_path, 
     assert "instructions_modified" in _prepare(tmp_path).conflicts
     changed = _prepare(tmp_path, owned=lambda p: p == path)
     expected = (initial + b"\r\n<!-- AAG:BEGIN -->\r\n## Agnostic Agent Governance\r\n\r\n"
-                b"Updated guide\r\n\r\n" + managed_instructions.COPILOT_DELEGATION.encode()
+                b"Updated guide\r\n\r\n" + COPILOT_DELEGATION.encode()
                 + b"\r\n<!-- AAG:END -->\r\n" + tail)
     assert _single(changed, "instructions")[1] == expected
 

@@ -6,7 +6,7 @@ from pathlib import Path
 from aag.domain.errors import GovernanceError
 from aag.packs import skill_guidance
 
-from .agents import COPILOT_DELEGATION
+from .agents import copilot_guidance
 from .inventory import skills_root
 
 _MARKER = re.compile(r"<!-- AAG:(BEGIN|END)(?: ([a-z][a-z0-9_-]{0,47}))? -->")
@@ -68,7 +68,7 @@ def _edit(text: str, guidance: str, profile: str, owned: bool, *, personal: bool
 
 
 def project_instructions(result, host: str, scope: str, profile: str, workspace: Path,
-                         path: Path | None, read, owned, tracks) -> None:
+                         path: Path | None, read, owned, tracks, *, modules: bool = False) -> None:
     guidance = skill_guidance(scope)
     if host == "copilot-jetbrains" and scope == "project":
         guidance += (
@@ -76,7 +76,7 @@ def project_instructions(result, host: str, scope: str, profile: str, workspace:
             f"`{skills_root(host)}/<name>/SKILL.md` for this project only."
         )
     if host.startswith("copilot-"):
-        guidance += "\n\n" + COPILOT_DELEGATION
+        guidance += "\n\n" + copilot_guidance(host, modules=modules)
     if path is None:
         result.assisted["instructions"] = _edit("", guidance, profile, False)
         result.diagnostics.append("instructions_editor_required")

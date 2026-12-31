@@ -563,7 +563,13 @@ def create_server(
                 binding = dict(connection=token, project=svc.store.evidence_scope(),
                                route=selection.get(), project_ref=project_ref)
                 library = svc.modules(ecosystem=ecosystem is not None, expected_settings=settings)
-                return library.read(resource, parameters, expected=selection_id, binding=binding, offset=offset)
+                result = library.read(resource, parameters, expected=selection_id, binding=binding, offset=offset)
+                if resource is None and result.get("enabled"):
+                    result["resource_hint"] = (
+                        "Copy enabled[].id without a slash into resource. Copy selection into selection_id. "
+                        "Use reference only to verify loaded."
+                    )
+                return result
             return invoke(project_ref, deliver)
 
     @project_tool
