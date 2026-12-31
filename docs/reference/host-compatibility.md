@@ -27,21 +27,24 @@ projeto e seleção em cada conexão. Ao retirar o teste confira o hash do
 arquivo anterior e a ausência de processos do ensaio. Registre como pendente
 qualquer etapa que exija interromper uma sessão pessoal em uso.
 
-Na revalidação da #70 em IntelliJ, a inclusão a quente exibiu `Stopped`
-até o Start manual. Depois de Stop e fechamento do diálogo com Cancel,
-uma nova pergunta conseguiu ler o AAG e o painel voltou a `Running`.
-Com o chat ocioso ainda havia um processo do servidor após Stop. A retirada
-por recibo encerrou os processos do ensaio. Para testar indisponibilidade
-real, confirme a ausência da ferramenta na sessão. O estado visual sozinho
-não comprova revogação de acesso.
+No IntelliJ IDEA 2026.3.2 com GitHub Copilot 1.23.1, a opção de partida
+automática em **GitHub Copilot → Model Context Protocol (MCP)** vale para
+o Gateway em todos os projetos. Cada modo de **This computer** administra
+sua própria conexão. Confira o título de **Configure Tools** antes de agir.
 
-No reteste, o Copilot já tinha iniciado um processo AAG antes do primeiro
-Start. O painel exibia `Stopped` sem listar ferramentas. Tanto o Agent
-quanto o especialista relataram falta de acesso ao inventário. Start
-abriu outro processo sob o mesmo cliente. Stop encerrou o processo iniciado
-por Start e manteve o primeiro. Com o mesmo pedido em outro chat, sem
-novo Start, o Copilot abriu outro processo e o especialista leu inventário
-e módulo. O registro foi feito com a IDE aberta.
+| Modo | Cadastro com a IDE aberta | Stop da entrada de teste |
+|---|---|---|
+| Copilot, com partida automática do Gateway ativa | O processo iniciou antes da primeira pergunta. O cliente anunciou 13 ferramentas e dois chats leram o inventário sem Start. | Com apenas esse cliente ativo, a árvore inteira encerrou. O pedido seguinte encontrou a ferramenta indisponível mesmo com o inventário marcado. |
+| Local | A preferência do Gateway exclui Local. A entrada estava parada e sem catálogo. Start abriu outra conexão. | A parada encerrou apenas a árvore do Local. Com a ferramenta selecionada, outra consulta pode reabrir a conexão. |
+
+No controle com os dois modos ativos, o lançador e os dois processos Python
+que permaneceram após Stop no Local eram os mesmos que o Gateway já usava.
+Stop em Copilot levou a contagem a zero. Para operar com um único Stop,
+use só o Gateway e mantenha a entrada parada no Local. Para suspender o uso
+em vários modos, desmarque as ferramentas, pare e aplique em cada um.
+Verifique em conversa nova. Stop não revoga a autorização no servidor.
+O [teste com dois clientes](../../tests/integration/test_parallel_scenario.py)
+confere o isolamento entre conexões stdio.
 
 Na partida a frio com a entrada já instalada, os dois modos em **This
 computer** apresentaram estados distintos na mesma janela. Antes de iniciar
@@ -54,16 +57,6 @@ segundo processo e a leitura funcionou. Ambos tiveram como pai o mesmo
 leituras observadas. Confira o modo efetivo a cada reinício. Se em Local
 faltar a lista, inicie apenas a entrada conferida e valide o inventário
 em um novo chat. Não extrapole o estado de um modo para o outro.
-
-No reteste a quente da #70, **Local** estava parado e sem catálogo, enquanto
-**Copilot** mostrava 13 ferramentas. Parar a entrada de teste em Copilot
-levou a contagem de lançadores do laboratório de um a zero. Com Copilot
-parado, Start e Stop em Local produziram a sequência zero, um, zero.
-Uma consulta em novo chat Local com as ferramentas ainda selecionadas
-abriu um novo processo e recebeu o inventário. Para suspender o uso no
-chat, desmarque as ferramentas dessa entrada, pare e aplique em cada modo
-de teste. Confira cada modo após a mudança. O encerramento de uma conexão
-stdio preserva as outras, como mostra o [teste com dois clientes](../../tests/integration/test_parallel_scenario.py).
 
 Ao iniciar ou parar com um especialista selecionado, o diálogo chegou a
 marcar todas as ferramentas do servidor.

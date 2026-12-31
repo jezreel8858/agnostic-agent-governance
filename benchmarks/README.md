@@ -967,6 +967,40 @@ autônoma sem intervenção. A coleta é declarativa. Os testes usam controles s
 para verificar a pontuação. Modelos reais, tokens e créditos não foram
 avaliados nesta entrega.
 
+## Consumo informado pelo Copilot no IntelliJ
+
+No modo Copilot, use pelo menos duas sessões novas do mesmo cenário com um
+pedido por sessão. Fixe o modelo, o esforço, o projeto, o perfil e o filtro de
+ferramentas. Confira os cartões na IDE para verificar se cada execução cumpriu
+o cenário. Selecione apenas os arquivos locais autorizados dessas sessões.
+
+```console
+python -B benchmarks/copilot_usage.py ensaio-a/events.jsonl ensaio-b/events.jsonl
+```
+
+O leitor funciona offline e recebe os caminhos explicitamente. Mantenha os
+arquivos originais privados e fora do repositório. Compartilhe apenas a saída
+numérica. O leitor compara o texto do pedido, o modelo, o esforço e a sequência
+de ferramentas concluídas com sucesso. Isso separa um controle sem acesso ao
+MCP de uma leitura efetiva, mesmo com a pergunta idêntica. Confira à parte
+os argumentos e resultados nos cartões. O leitor rejeita sessões repetidas
+ou abortadas e exige registros `session.usage_record` do
+Copilot com `aiCreditsStatus=complete`. Confere a sequência das chamadas, as
+quantidades e tarifas por classe em `tokenDetails` e o total acumulado em
+`session.usage_checkpoint` ou `session.shutdown`. Se o cliente mantiver a
+sessão aberta, confira que o turno terminou e que o último checkpoint já
+inclui todas as chamadas. Quando houver fechamento, o leitor também confere
+os tokens de `modelMetrics`.
+
+Em cada amostra, `total_tokens` soma entrada e saída uma vez. Os tokens de
+cache já integram a entrada e os de raciocínio integram a saída. `nano_aiu`
+registra o consumo nativo de `totalNanoAiu`. O relatório não determina o valor
+da fatura. `population_variance` apresenta frações exatas em tokens² e
+nanoAIU² sobre as sessões fornecidas. Com poucas amostras, trate a comparação
+como exploratória. A equivalência do ambiente e o êxito das respostas dependem
+da observação na IDE. Não extrapole os números para o modo Local nem estime
+tokens ou consumo a partir dos créditos arredondados na tela.
+
 ## Experiência e transporte MCP
 
 O [ensaio offline](experience.py) abre processos reais do AAG via SDK MCP

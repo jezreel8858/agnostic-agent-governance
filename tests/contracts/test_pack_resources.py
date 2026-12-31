@@ -152,6 +152,8 @@ def test_selection_and_first_query_stay_in_sync_with_the_contracts():
                                          "mcp_surface_required", "mcpServers", "servers"))
     verify = _bootstrap("references/verification.md")
     assert all(skill["id"] in verify for skill in packs.load_manifest()["skills"])
+    assert "Gateway auto-start" in verify and "excludes Local" in verify
+    assert "Stop acts per client" in verify and "fresh chat" in verify
     example = json.loads(re.search(r"`(\{\"request\":.+?\})`", verify)[1])
     assert "window" not in example["request"]
     request = dict(example["request"], window="bound")

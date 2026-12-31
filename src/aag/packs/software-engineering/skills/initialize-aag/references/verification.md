@@ -21,15 +21,21 @@ skills and references, managed instructions, `mcp_check.status`, persisted
 selection and local stdio transport separately. A verified probe establishes
 only the local exchange. End the probe before counting host connections.
 
-On IntelliJ, check hot reload, manual Start, Stop, reconnect and cold start
-separately. Record the server state and sanitized process counts. A running
-process alone cannot identify a client. Check the selected client's tools
-and a permitted read in a new chat. Registration does not imply discovery.
-Stop may leave another connection or allow reconnection. To suspend use,
-with permission deselect that server's tools before Stop and verify that the
-read is unavailable. On reconnect recheck the window and
-project and obtain a fresh module selection. After withdrawal verify the
-original configuration and check for remaining test processes.
+On IntelliJ, match the chat footer to Configure Tools. For automatic startup
+use Copilot with Gateway auto-start already enabled. This preference spans
+projects and excludes Local. Do not toggle it for a probe. Before manual
+Start, check the catalog and a permitted read in a new chat. In Local, if
+the catalog is missing, report that and use Start on the verified entry
+with permission. Record hot reload and cold start separately.
+
+Stop acts per client. For a single Stop test, keep only the tested client
+connected. Compare sanitized process identities before Stop, while idle
+and after a fresh chat. Distinguish a new connection from one left open.
+To suspend use, with permission deselect the server's tools and stop its
+entry in each active client. Apply and verify that the read is unavailable.
+On reconnect recheck the window and project and obtain a fresh module
+selection. After withdrawal verify the original configuration and check
+for remaining test processes.
 
 Read `readiness` before suggesting implementation. Check initialization,
 transport, project selection, planning, worktree implementation and parallel

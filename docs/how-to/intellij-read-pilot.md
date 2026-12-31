@@ -26,28 +26,35 @@ bloco guiado para evitar induzir o modelo.
    Global e a restauração do estado inicial. Não deduza a precedência
    entre arquivos a partir desse controle.
    Em janela de teste, registre se a instalação antecede o início da IDE.
-   Anote o modo indicado no rodapé e no título de Configure Tools. Quando
-   houver Local e Copilot, confira o estado do mesmo servidor em cada um.
+   Para testar a partida automática ao cadastrar, confira em **Settings →
+   GitHub Copilot → Model Context Protocol (MCP)** se a opção **Automatically
+   start MCP servers in the Gateway** já está ativa. Ela afeta outros
+   projetos e exclui Local. Preserve a escolha do operador. Se estiver
+   desligada, registre essa condição. Quando ativa, escolha **Copilot** em
+   **This computer** antes de cadastrar. Mantenha a entrada parada em Local.
+   Confira o modo no rodapé e no título de Configure Tools.
    Antes de Start, confira a lista de ferramentas e peça exclusivamente
    uma leitura de inventário em chat novo. Se faltar acesso, espere uma
    parada explícita sem recorrer a arquivos. Repita com Start e após Stop
    em chats distintos do mesmo modo. Compare a lista, a chamada e as
-   contagens de processos sob o Copilot. Use o horário de criação dos
-   lançadores para distinguir o que já existia daquele que apareceu com
-   Start. Se Stop encerrar só o segundo, registre o estado de Local e o
-   processo remanescente em separado. O mesmo processo pai não identifica
-   o cliente de cada conexão. Com as ferramentas marcadas, uma nova leitura
-   pode iniciar um processo mesmo após a contagem chegar a zero. Isole os
-   modos parando apenas a entrada de teste em um deles antes de medir o
-   outro. Registre o instante da leitura e o número de processos antes e
-   depois. Ao iniciar uma nova conversa, o cliente
-   pode reabrir a conexão e devolver o estado Running. Compare com a mesma
-   pergunta após desmarcar as ferramentas desse servidor, parar e aplicar.
+   contagens de processos sob o Copilot. Correlacione cada lançador com
+   seu instante de criação e um identificador anônimo. Conte a árvore
+   de cada lançador como uma conexão. Com um só cliente, confira zero
+   processos de teste após Stop, primeiro em repouso e depois da tentativa
+   em chat novo. Como controle, inicie os dois modos em sequência. Pare
+   Local, confira se restou a árvore original do Gateway, pare Copilot e
+   confirme zero. O mesmo processo pai não identifica o cliente de cada
+   conexão. Em Local, uma leitura com a ferramenta marcada pode criar
+   outra conexão mesmo após a contagem chegar a zero. Registre a hora
+   e confira se o lançador é novo. Compare com a mesma pergunta após
+   desmarcar as ferramentas desse servidor, parar e aplicar.
    Stop não revoga acesso. O filtro limita as chamadas do chat observado
    e não substitui a autorização do servidor. Depois de reverter o cadastro, confira se
    restou algum processo daquele runtime. Para a partida a frio, reinicie a instância
    de teste já configurada e registre o estado antes da primeira interação.
    Preserve outras sessões e o trabalho em andamento.
+   Para medir consumo, use [sessões equivalentes do modo Copilot](../../benchmarks/README.md#consumo-informado-pelo-copilot-no-intellij).
+   Separe os controles sem acesso das leituras bem-sucedidas.
 2. **H02-AUTO**. “Quais projetos estão disponíveis nesta janela?” Depois
    “Quais são as pendências do projeto selecionado?” Sem contexto anterior,
    espere inventário com `auto`, escolha se ambígua e `pending`. Uma chamada
