@@ -297,7 +297,8 @@ class Onboarding:
             self.modules.check_pending()
             self.modules.recheck()
         self.files.recheck()
-        run_id = self.files.start(plan["plan_digest"])
+        run_id = self.files.start(plan["plan_digest"], mcp_surface=plan["mcp_check"].get("surface"),
+                                  mcp_tools=self.tools)
         changed = []
         generation = plan["generation"]
         try:

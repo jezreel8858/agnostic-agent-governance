@@ -33,7 +33,7 @@ def add_commands(commands, hosts):
                                choices=("essential", "development", "specialists", "engineering", "custom"))
             child.add_argument("--replace", metavar="MODULE/RESOURCE")
             child.add_argument("--host", choices=hosts, action="append")
-            child.add_argument("--mcp-run", help="Applied project onboarding run for Copilot JetBrains")
+            child.add_argument("--mcp-run", help="Applied Copilot project run for JetBrains or VS Code Global")
             child.add_argument("--portable", action="store_true", help="Withdraw managed native agents")
         if name in {"import", "update"}:
             child.add_argument("--source", type=Path, required=True)

@@ -224,6 +224,19 @@ class Modules:
                     self.failures[name] = getattr(exc, "code", "module_missing")
         return report
 
+    def _projection(self, state, host, key, ref, stamp):
+        name, resource = ref.split("/")
+        library = self.libraries[name]
+        role = None
+        if (self.official.get(name) == library.digest and resource == key
+                and state["pins"].get(name) == library.digest):
+            role = library.resources[resource]["responsibility"]
+        binding = state.get("agent_server", {})
+        server = binding.get("server") if binding.get("host") == host else None
+        return self.project(self.workspace, host, key, ref, library.manifest["version"],
+                            stamp, role=role, resource_version=library.resources[resource]["version"],
+                            server=server)
+
     def _profiles(self, before, state, enabled, *, stage, retained=()):
         rows, desired = [], {}
         previous = set(before.get("native", []))
@@ -238,24 +251,19 @@ class Modules:
                 if library.resources[resource]["kind"] != "agent":
                     continue
                 stamp = stamps.get(key, digest)
-                role = None
-                if (self.official.get(name) == library.digest and resource == key
-                        and state["pins"].get(name) == library.digest):
-                    role = library.resources[resource]["responsibility"]
+                path, data = self._projection(state, host, key, ref, stamp)
+                if path in desired and data != desired[path]:
+                    require(not stage, "module_host_conflict", "Select compatible hosts or use --portable")
+                    # A formerly shared profile can now have different filters. Keep doctor usable.
+                    self.failures.setdefault(name, "module_host_conflict")
                 binding = state.get("agent_server", {})
-                server = binding.get("server") if binding.get("host") == host else None
-                path, data = self.project(self.workspace, host, key, ref, library.manifest["version"],
-                                          stamp, role=role, resource_version=library.resources[resource]["version"],
-                                          server=server)
-                require(path not in desired or data == desired[path], "module_host_conflict",
-                        "Select compatible hosts or use --portable")
                 desired[path] = data
                 current = self.files.read(path)
                 rows.append(dict(host=host, id=key, path=str(path), generated=True, projection_digest=stamp,
                                  installed=current == data, discovered="unknown", invoked="unknown",
                                  tools="unknown", permissions="unknown", skills="unknown", mcp="unknown",
                                  delegation="unknown", host_version="unknown"))
-                rows[-1]["mcp_binding"] = binding if server else {"status": "unbound"}
+                rows[-1]["mcp_binding"] = binding if binding.get("host") == host else {"status": "unbound"}
         if stage:
             for old in sorted(previous - set(state["native"])):
                 desired[self.workspace / old] = None
@@ -266,7 +274,16 @@ class Modules:
                 self.files.add(path, data, "agent")
         return rows
 
-    def _resolve_change(self, before, state, indexes, requested):
+    def _same_projection(self, before, host, key, ref, previous):
+        # Compare the actual publication, not a second rendering with today's adapter.
+        if before.get("resolved", {}).get(key) != ref:
+            return False
+        stamp = before.get("agent_selections", {}).get(key, previous)
+        path, expected = self._projection(before, host, key, ref, stamp)
+        return (str(path.relative_to(self.workspace)) in before.get("native", ())
+                and self.files.read(path) == expected)
+
+    def _resolve_change(self, before, state, indexes, requested, *, select_hosts):
         # Dependencies are local. Carry untouched groups from the approved snapshot
         # so even a missing manifest cannot block withdrawal of another library.
         selected = state["selected"]
@@ -284,19 +301,17 @@ class Modules:
         require(not enabled.keys() & (self.official.keys() | state["imports"].keys()), "module_collision",
                 "Module names cannot shadow individual resources")
         requested.update(v for k, v in rebuilt.items() if prior.get(k) != v)
-        # A new host needs the resolved agents (including indirect ones), not
-        # every portable root. Copilot surfaces can share one physical file.
-        added = set(state["hosts"]) - set(before["hosts"])
-        rebind = bool(state["hosts"]) and state.get("agent_server") != before.get("agent_server")
-        if added or rebind:
-            prior_paths = {self.workspace / path for path in before.get("native", ())}
+        # Explicit reselection also migrates obsolete filters for the same host and path.
+        rebind = state.get("agent_server") != before.get("agent_server")
+        if state["hosts"] and (select_hosts or rebind):
+            previous = _selection_digest(before)
             for key, ref in enabled.items():
                 name, resource = ref.split("/")
                 if name in indexes and indexes[name][resource]["kind"] != "agent":
                     continue
-                if rebind or any(self.project(self.workspace, host, key, ref, "", "")[0] not in prior_paths
-                                 for host in added):
-                    require(name in indexes, "module_unavailable", "Restore the index to identify native agents")
+                require(name in indexes, "module_unavailable", "Restore the index to identify native agents")
+                if rebind or any(not self._same_projection(before, host, key, ref, previous)
+                                 for host in state["hosts"]):
                     requested.add(ref)
         active, missing = resolve(selected, indexes, state["replacements"], self.allowed, self.capabilities,
                                   roots=sorted(requested))
@@ -312,25 +327,28 @@ class Modules:
         state.update(resolved=enabled, pins=pins)
         return retained, missing
 
-    def _native(self, before, state, retained):
-        paths, stamps = set(), {}
+    def _native(self, before, state, retained, *, activating):
+        paths, stamps, templates = set(), {}, {}
         prior = before.get("native", [])
         previous = _selection_digest(before)
         for host in state["hosts"]:
             for key, ref in state["resolved"].items():
-                path = self.project(self.workspace, host, key, ref, "", "")[0]
+                path, template = self.project(self.workspace, host, key, ref, "", "")
                 relative = str(path.relative_to(self.workspace))
                 if key in retained:
                     if relative not in prior:
                         continue
+                    if activating:
+                        require(templates.setdefault(path, template) == template, "module_host_conflict",
+                                "Select compatible hosts or use --portable")
                     stamps[key] = before.get("agent_selections", {}).get(key, previous)
                 else:
                     name, resource = ref.split("/")
                     if self.libraries[name].resources[resource]["kind"] != "agent":
                         continue
                     if (relative in prior and before.get("agent_server") == state.get("agent_server")
-                            and before["resolved"].get(key) == ref
-                            and before["pins"][name] == state["pins"][name]):
+                            and before["pins"].get(name) == state["pins"][name]
+                            and self._same_projection(before, host, key, ref, previous)):
                         stamps[key] = before.get("agent_selections", {}).get(key, previous)
                 paths.add(relative)
         state["native"] = sorted(paths)
@@ -435,13 +453,14 @@ class Modules:
             requested = {r for r in state["selected"] if profile or r in selectors or r.partition("/")[0] in selectors}
         if action == "approve":
             requested.update(r for r in state["selected"] if r.partition("/")[0] == module)
-        retained, missing = self._resolve_change(before, state, indexes, requested)
+        retained, missing = self._resolve_change(before, state, indexes, requested, select_hosts=host is not None)
         # Personal guidance is portable. A connection must be selected in
         # this project, including after copying a user's initial selection.
         mode = _mode(state.get("work_item_mode"), state["resolved"]) if self.scope == "project" else "off"
         if mode == "off":
             state.pop("work_item_mode", None)
-        hosts = self._native(before if origin == self.scope else {}, state, retained)
+        hosts = self._native(before if origin == self.scope else {}, state, retained,
+                             activating=action in {"enable", "approve"})
         self.files.add(self.paths[self.scope], canonical_json(state).encode(), "selection")
         conflicts = ["module_capability_missing"] if missing else []
         pending = self.files.pending(self.paths[self.scope], touched=self.files.targets)

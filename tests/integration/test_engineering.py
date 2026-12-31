@@ -95,36 +95,42 @@ def header(row):
     data = yaml.safe_load(body.split("---")[1])
     if row["host"] == "claude":
         assert data["permissionMode"] == "plan" and data["tools"] == "Read, Grep, Glob"
+    elif row["host"] == "copilot-vscode":
+        assert data["tools"] == ["read/readFile", "search/listDirectory", "search/textSearch", "search/fileSearch"]
     else:
         assert data["tools"] == ["read", "search"]
     return data
 
 
-def test_all_hosts_use_pinned_descriptions_and_read_only_permissions(service):
+@pytest.mark.parametrize("hosts", [sorted(set(HOST_TARGETS) - {"copilot-vscode"}), ["copilot-vscode"]])
+def test_all_hosts_use_pinned_descriptions_and_read_only_permissions(service, hosts):
     official = installed("aag-agents", {})
-    rows = apply(service, "enable", profile="specialists", host=sorted(HOST_TARGETS))["hosts"]
-    assert len(rows) == 50 and len({r["path"] for r in rows}) == 30
+    rows = apply(service, "enable", profile="specialists", host=hosts)["hosts"]
+    assert len(rows) == len(hosts) * 10 and len({r["path"] for r in rows}) == (10 if len(hosts) == 1 else 30)
     assert len({header(row)["description"] for row in rows}) == 10
     for row in rows:
         assert header(row)["description"] == official.resources[row["id"]]["responsibility"]
         assert row["discovered"] == row["invoked"] == "unknown"
 
 
+@pytest.mark.parametrize("host,local", [
+    ("copilot-jetbrains", {"read_file", "list_dir", "grep_search", "file_search"}),
+    ("copilot-vscode", {"read/readFile", "search/listDirectory", "search/textSearch", "search/fileSearch"}),
+])
 @pytest.mark.parametrize("server", ["aag", "aag-lab"])
-def test_jetbrains_exact_tool_ids_for_every_specialist(tmp_path, server):
+def test_copilot_exact_tool_ids_for_every_specialist(tmp_path, server, host, local):
     from aag.adapters.hosts.agents import agent_profile
 
     official = installed("aag-agents", {})
     assert len(official.resources) == 10
     for name, entry in official.resources.items():
         ref = "aag-agents/" + name
-        _, raw = agent_profile(tmp_path, "copilot-jetbrains", name, ref, official.manifest["version"],
+        _, raw = agent_profile(tmp_path, host, name, ref, official.manifest["version"],
                                "f" * 64, resource_version=entry["version"], server=server)
         text = raw.decode()
         tools = yaml.safe_load(text.split("---")[1])["tools"]
         assert len(tools) == 6
-        assert set(tools) == {"read_file", "list_dir", "grep_search", "file_search",
-                              server + "/workspace_inventory", server + "/module_read"}
+        assert set(tools) == local | {server + "/workspace_inventory", server + "/module_read"}
         assert f"resource={name}" in text and f"reference={ref}" in text
         assert f"resource v{entry['version']}" in text
         assert "project_ref is not a commit" in text
@@ -142,6 +148,15 @@ def test_jetbrains_exact_tool_ids_for_every_specialist(tmp_path, server):
         assert all(token in text for token in ("enabled[].id", "selection_id", "projection_digest",
                                                "selection_digest", "loaded", "work_context"))
         assert str(tmp_path) not in text
+
+
+@pytest.mark.parametrize("server", ["*", "aag/*", "aag-lab/other", "other"])
+def test_vscode_profile_refuses_wildcards_and_unrelated_mcp_names(tmp_path, server):
+    from aag.adapters.hosts.agents import agent_profile
+
+    with pytest.raises(GovernanceError) as denied:
+        agent_profile(tmp_path, "copilot-vscode", "aag-reviewer", REVIEWER, "1.0.0", "f" * 64, server=server)
+    assert denied.value.code == "module_mcp_binding"
 
 
 @pytest.mark.parametrize("role, distinctions", [

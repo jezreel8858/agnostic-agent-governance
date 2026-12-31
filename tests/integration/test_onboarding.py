@@ -979,17 +979,21 @@ def test_jetbrains_rebind_retained_agent_and_refuse_stale_restore(session):
     assert not path.exists()
 
 
+@pytest.mark.parametrize("target", ["copilot-jetbrains", "copilot-vscode"])
 @pytest.mark.parametrize("profile,server", [("default", "aag"), ("lab", "aag-lab")])
-def test_agent_binding_uses_only_applied_project_receipt(session, profile, server):
+def test_agent_binding_uses_only_applied_project_receipt(session, profile, server, target):
     from test_modules import EXAMPLE, install
 
     from aag.application.service import GovernanceService
 
     run, apply, home, workspace, tools = session
-    flags = ["--home", tools, "--user-home", home, "--host", "copilot-jetbrains",
+    flags = ["--home", tools, "--user-home", home, "--host", target,
              "--scope", "project", "--mcp-file", home / "mcp.json", "--profile", profile,
              "--root", workspace, "--window", "pilot"]
     original = b'{"servers":{"other":{"command":"fixture","args":[]}}}'
+    if target == "copilot-vscode":
+        flags.extend(["--mcp-surface", "copilot-global"])
+        original = original.replace(b'"servers"', b'"mcpServers"')
     (home / "mcp.json").write_bytes(original)
     config = tools / "config/config.toml"
     config.parent.mkdir(parents=True)
@@ -1000,7 +1004,8 @@ def test_agent_binding_uses_only_applied_project_receipt(session, profile, serve
     def change(action="enable", **args):
         return service.modules("project").change(action, **args)
 
-    host = ["copilot-jetbrains"]
+    host = [target]
+    other = "copilot-vscode" if target == "copilot-jetbrains" else "copilot-jetbrains"
     options = dict(host=host, profile="engineering", mcp_run=result["run_id"])
     assisted = change(host=host, profile="engineering")
     assert all(row["mcp_binding"] == {"status": "unbound"} for row in assisted["hosts"])
@@ -1011,7 +1016,11 @@ def test_agent_binding_uses_only_applied_project_receipt(session, profile, serve
         change(**options, confirm=assisted["plan_digest"])
     assert old.value.code == "module_preview_changed"
     with pytest.raises(GovernanceError, match="portable"):
-        change(**dict(options, host=[*host, "copilot-vscode"]))
+        change(**dict(options, host=[*host, other]))
+    for wrong in ([other], ["copilot-cli"], ["codex"]):
+        with pytest.raises(GovernanceError) as denied:
+            change(**dict(options, host=wrong))
+        assert denied.value.code == "module_mcp_binding"
     with pytest.raises(GovernanceError):
         change(**dict(options, mcp_run="0" * 32))
     published = change(**options, confirm=preview["plan_digest"])
@@ -1052,6 +1061,54 @@ def test_agent_binding_uses_only_applied_project_receipt(session, profile, serve
     with pytest.raises(GovernanceError) as disabled:
         change(**options)
     assert disabled.value.code == "module_capability_missing"
+
+
+@pytest.mark.parametrize("case", ["local", "missing-tool", "user", "legacy", "legacy-tools"])
+def test_vscode_binding_requires_explicit_global_project_receipt_with_both_tools(session, case):
+    from aag.application.service import GovernanceService
+
+    run, apply, home, workspace, tools = session
+    config = tools / "config/config.toml"
+    config.parent.mkdir(parents=True)
+    settings = "runtime_dir='../runtime'\n[mcp]\ncapabilities=['parallel','modules']\n"
+    config.write_text(settings.replace(",'modules'", "") if case == "missing-tool" else settings,
+                      encoding="utf-8")
+    path = home / "mcp.json"
+    surface = "vscode-local" if case == "local" else "copilot-global"
+    flags = ["--home", tools, "--user-home", home, "--host", "copilot-vscode",
+             "--scope", "user" if case == "user" else "project", "--mcp-file", path,
+             "--mcp-surface", surface, "--root", workspace]
+    if case == "local":
+        path.write_text(run("plan", flags=flags)["assisted"]["mcp"], encoding="utf-8")
+        assert run("inspect", flags=flags)["mcp_check"]["status"] == "match"
+    result = apply(run("plan", flags=flags), flags=flags)
+    if case == "missing-tool":
+        config.write_text(settings, encoding="utf-8")
+    service = GovernanceService(workspace, tools / "runtime", config)
+    library = service.modules("project")
+    if case in {"legacy", "legacy-tools"}:
+        receipt = library.files.root / "runs" / result["run_id"] / "receipt.json"
+        record = json.loads(receipt.read_bytes())
+        del record["agent_endpoint"]["mcp_surface" if case == "legacy" else "mcp_tools"]
+        receipt.write_text(json.dumps(record), encoding="utf-8")
+    with pytest.raises(GovernanceError) as denied:
+        library.change("enable", profile="engineering", host=["copilot-vscode"], mcp_run=result["run_id"])
+    assert denied.value.code == "module_mcp_binding"
+    assert not (workspace / ".github/agents").exists()
+
+
+@pytest.mark.parametrize("tools", [
+    None, {"workspace_inventory": True, "module_read": True},
+    ["workspace_inventory", "module_read", {}], ["workspace_inventory", "module_read", "*"],
+])
+def test_vscode_binding_rejects_malformed_tool_lists(tools):
+    from aag.adapters.hosts.agents import agent_server
+
+    profile = dict(host="copilot-vscode", profile="lab", window="pilot", mcp_surface="copilot-global",
+                   mcp_tools=tools)
+    with pytest.raises(GovernanceError) as denied:
+        agent_server(SimpleNamespace(agent_endpoint=lambda run: profile), ["copilot-vscode"], "a" * 32)
+    assert denied.value.code == "module_mcp_binding"
 
 
 def test_assisted_inventory_focal_repair_and_stale_selection(session):

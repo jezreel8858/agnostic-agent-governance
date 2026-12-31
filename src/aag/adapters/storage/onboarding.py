@@ -358,7 +358,7 @@ class OnboardingFiles:
         self.last_digest = digest(data)
         self.record.update(updates)
 
-    def start(self, plan_digest):
+    def start(self, plan_digest, *, mcp_surface=None, mcp_tools=()):
         run_id = uuid4().hex
         self.receipt = self._receipt(run_id)
         self.last_digest = None
@@ -373,6 +373,8 @@ class OnboardingFiles:
                     if kind == "mcp" and data is not None:
                         self.record["agent_endpoint"] = dict(project=self.agent_binding,
                                                             path=str(path), sha256=digest(data))
+                        if mcp_surface:
+                            self.record["agent_endpoint"].update(mcp_surface=mcp_surface, mcp_tools=mcp_tools)
         if any(row["kind"] == "agent" for row in self.record["intent"]):
             self.record["agent_binding"] = self.agent_binding
         self._save()
@@ -392,7 +394,7 @@ class OnboardingFiles:
         private_path(path)
         require(not path.is_relative_to(self.project) and digest(self.read(path)) == endpoint["sha256"],
                 "module_mcp_binding", hint)
-        return profile
+        return profile | {key: endpoint[key] for key in ("mcp_surface", "mcp_tools") if key in endpoint}
 
     def recheck(self):
         self.check_destinations()

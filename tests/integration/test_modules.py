@@ -465,11 +465,17 @@ def test_paginated_mcp_keeps_one_alias_for_shared_dependencies(service, tmp_path
     async def pages():
         server = create_server(service=svc)
         first = await call(server, "module_read")
-        second = await call(server, "module_read", offset=first["next_offset"], selection_id=first["selection"])
-        entries = first["enabled"] + second["enabled"]
+        page, entries = first, []
+        while True:
+            assert 1 <= len(page["enabled"]) <= 32 and page["selection"] == first["selection"]
+            assert len(json.dumps(page, ensure_ascii=False, separators=(",", ":")).encode()) <= 4000
+            entries.extend(page["enabled"])
+            if page["next_offset"] is None:
+                break
+            assert page["next_offset"] == len(entries) < first["total"]
+            page = await call(server, "module_read", offset=page["next_offset"], selection_id=first["selection"])
         assert len(entries) == first["total"] == len(approved["enabled"]) == 36
         assert {v["id"]: v["reference"] for v in entries} == approved["enabled"]
-        assert second["next_offset"] is None
         await call(server, "module_read", "module_disabled", resource="java-review", selection_id=first["selection"])
         assert (await call(server, "module_read", resource="hotfix", selection_id=first["selection"]))["body"]
 
@@ -543,10 +549,59 @@ def test_new_host_only_reads_selected_agents_and_dependencies(service, tmp_path,
     shared = service.workspace / ".github/agents/aag-reviewer.agent.md"
     original = shared.stat().st_ino
     reads.clear()
-    report = apply(service, "enable", host=[*hosts, "copilot-jetbrains", "copilot-vscode"])
+    report = apply(service, "enable", host=[*hosts, "copilot-jetbrains"])
     assert not reads and all(c["kind"] == "selection" for c in report["changes"])
     assert shared.stat().st_ino == original and json.loads(selection.read_bytes())["pins"] == pins
     assert service.modules().read(doctor=True)["failures"]["team-java"] == "module_changed"
+
+
+def test_distinct_filters_cannot_share_or_silently_reuse_the_same_copilot_file(service):
+    apply(service, "enable", selectors=[REVIEWER], host=["copilot-cli"])
+    path = service.workspace / ".github/agents/aag-reviewer.agent.md"
+    original = path.read_bytes()
+    for hosts in (["copilot-cli", "copilot-vscode"], ["copilot-vscode", "copilot-jetbrains"]):
+        with pytest.raises(GovernanceError) as denied:
+            service.modules("project").change("enable", host=hosts)
+        assert denied.value.code == "module_host_conflict"
+        assert path.read_bytes() == original
+    apply(service, "enable", host=["copilot-vscode"])
+    assert b"read/readFile" in path.read_bytes() and b'"search"' not in path.read_bytes()
+    apply(service, "enable", host=["copilot-cli"])
+    assert b'["read", "search"]' in path.read_bytes()
+
+
+@pytest.mark.parametrize("mixed", [False, True])
+def test_reselecting_vscode_migrates_previously_shared_copilot_filters(service, monkeypatch, mixed):
+    from aag.adapters.hosts import agents
+
+    current = agents.agent_profile
+    hosts = ["copilot-vscode"] + (["copilot-cli"] if mixed else [])
+
+    def legacy(workspace, host, *args, **kwargs):
+        return current(workspace, "copilot-cli", *args, **kwargs)
+
+    with monkeypatch.context() as old:
+        old.setattr(agents, "agent_profile", legacy)
+        apply(service, "enable", selectors=[REVIEWER], host=hosts)
+    path = service.workspace / ".github/agents/aag-reviewer.agent.md"
+    original = path.read_bytes()
+    assert b'["read", "search"]' in original
+    report = service.modules().read(doctor=True)
+    assert not next(row["installed"] for row in report["hosts"] if row["host"] == "copilot-vscode")
+    if mixed:
+        assert report["failures"]["aag-agents"] == "module_host_conflict"
+        for options in (dict(host=hosts), dict(selectors=[FLOW])):
+            with pytest.raises(GovernanceError) as denied:
+                service.modules("project").change("enable", **options)
+            assert denied.value.code == "module_host_conflict"
+    assert path.read_bytes() == original
+    selected = apply(service, "enable", host=["copilot-vscode"])
+    assert len(selected["hosts"]) == 1 and not selected["retained"]
+    assert b"read/readFile" in path.read_bytes() and b'"search"' not in path.read_bytes()
+    assert service.modules().read(doctor=True)["hosts"][0]["installed"]
+    assert apply(service, "enable", host=["copilot-vscode"])["status"] == "unchanged"
+    apply(service, "enable", host=[])
+    assert not path.exists()
 
 
 @pytest.mark.parametrize("damage", ["java-review", "team-practices", "hotfix"])

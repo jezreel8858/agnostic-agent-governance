@@ -76,6 +76,36 @@ listagem atual da conexão. Um arquivo editado ou de outra origem causa
 conflito. Preserve a edição e reconcilie o conteúdo antes de aplicar.
 O `render` continua gerando seu revisor legado em um bundle separado.
 
+### Vincular os especialistas ao Copilot no VS Code
+
+Na janela do projeto, confirme o caminho exibido em **Customizations → MCP
+Servers**. No VS Code 1.151.1, o chat Local também pode listar a fonte
+`~/.copilot/mcp-config.json` em **User**. O nome do modo de chat e a origem
+do arquivo são escolhas distintas. Para essa fonte use `--host copilot-vscode`,
+`--scope project` e `--mcp-surface copilot-global` no onboarding. Verifique
+o resultado e guarde o recibo privado da aplicação.
+
+```text
+aag modules enable --scope project --module-profile engineering --host copilot-vscode --mcp-run RUN_ID
+aag modules enable --scope project --module-profile engineering --host copilot-vscode --mcp-run RUN_ID --confirm DIGEST
+```
+
+Repita os argumentos globais do onboarding em cada comando. O recibo precisa
+identificar Copilot Global e as duas leituras. Uma instalação pessoal ou
+uma entrada `servers` da superfície `vscode-local` não fornece esse vínculo.
+Confira a seleção efetiva no cliente antes de depender dos especialistas.
+O modo de chat, a versão do cliente e a origem das ferramentas podem mudar
+a descoberta. Use uma pasta dedicada ao VS Code se outro cliente também
+consumir `.github/agents`. Confira as regras de retirada na seção seguinte.
+
+Para migrar filtros legados, rode `aag modules doctor` e confira os destinos
+registrados. Em um projeto dedicado, use a prévia
+`aag modules enable --scope project --host copilot-vscode` para atualizar
+os perfis que ainda usam os grupos inteiros `read` e `search`. Confira
+também as superfícies removidas pela escolha. Confirme o digest apenas se
+a lista corresponder à intenção. Se o projeto precisa de clientes com
+filtros incompatíveis, prefira a orientação portátil.
+
 ### Vincular os especialistas ao Copilot no IntelliJ
 
 Use o `run_id` de um `onboard apply` de projeto concluído com o arquivo MCP
@@ -106,8 +136,8 @@ Sem recibo, uma nova seleção fica em modo assistido. Recibo anterior à
 introdução do vínculo, revertido, de outro projeto ou com arquivo alterado
 exige nova verificação. Não edite o recibo. Use `--portable` para retirar
 os agentes e consultar `modules inspect ID` localmente. A combinação de
-JetBrains vinculado com CLI ou VS Code é recusada para evitar publicar as
-ferramentas de uma sessão em outro destino. Atualize arquivos compartilhados
+clientes Copilot com filtros incompatíveis é recusada para evitar publicar
+as ferramentas de uma sessão em outro destino. Atualize arquivos compartilhados
 apenas após conferir os clientes que leem a pasta. Para desfazer, use
 `modules rollback --scope project --run-id ID_DA_SELECAO`, confira a prévia,
 confirme com o digest e só depois retire a instalação do host.
@@ -155,6 +185,12 @@ declarar ausência. Enquanto houver outra página, use o mesmo contexto e
 conexão, `offset=next_offset` e `selection_id=selection`, sem `resource`.
 O `resource_hint` de uma página parcial indica o deslocamento seguinte.
 Ao encontrar o ID, omita `offset` na leitura do corpo.
+Se o chat mostrar apenas uma referência de busca no lugar do catálogo,
+confira o resultado MCP e os hooks ativos. Um resumo pode esconder um ID
+presente na resposta original. Não declare o recurso ausente com base nesse
+resumo. O AAG reduz as páginas de listagem pelo tamanho do JSON, mantendo
+entradas inteiras. Não conceda acesso a outros servidores para recuperar
+um resultado truncado.
 Para o corpo, envie `resource` igual a `enabled[].id`, inclusive para aliases,
 e a mesma `selection_id`. Compare `reference` com a entrada escolhida e
 `loaded` com a lista de uma única referência. Compare o carimbo como descrito

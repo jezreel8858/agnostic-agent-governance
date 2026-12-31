@@ -6,6 +6,7 @@ module does not implement the wire protocol or any independent policy decision.
 
 import asyncio
 import inspect
+import json
 import re
 from collections.abc import Callable
 from contextvars import ContextVar
@@ -42,6 +43,48 @@ from aag.interfaces.mcp_contracts import (
 from aag.interfaces.mcp_recovery import is_read, recovery
 from aag.interfaces.observations import Observation
 from aag.interfaces.work_items import register as register_work_items
+
+_MODULE_PAGE_BYTES = 4000
+
+
+def _module_page(reply: dict, offset: int) -> dict:
+    """Fit the complete MCP reply, including routing, without splitting a resource."""
+    listing = reply.get("result", reply)
+    entries = listing["enabled"]
+    if not entries:
+        return reply
+
+    def page(count):
+        rows = entries[:count]
+        modules = {row["reference"].partition("/")[0] for row in rows}
+        following = offset + count if offset + count < listing["total"] else None
+        hint = ("Copy selection verbatim into selection_id. Copy enabled[].id without a slash "
+                "into resource. Use reference only to verify loaded.")
+        if following is not None:
+            hint = (f"Partial list. If the ID is missing, use offset={following} with the same "
+                    "routing and selection_id, omitting resource. " + hint)
+        result = {"resource_hint": hint, **listing, "enabled": rows, "next_offset": following,
+                  "installed": [item for item in listing["installed"] if item["id"] in modules]}
+        return {**reply, "result": result} if listing is not reply else result
+
+    def fits(value):
+        # FastMCP renders text with indent=2. This also covers compact structured JSON.
+        return len(json.dumps(value, ensure_ascii=False, indent=2).encode("utf-8")) <= _MODULE_PAGE_BYTES
+
+    # The final page has a shorter hint. Check it first, then search only partial
+    # prefixes of the application's at-most-32 rows. One whole row guarantees progress.
+    high = len(entries)
+    complete = page(high)
+    if high == 1 or fits(complete):
+        return complete
+    low = 1
+    while high - low > 1:
+        middle = (low + high) // 2
+        if fits(page(middle)):
+            low = middle
+        else:
+            high = middle
+    return page(low)
 
 
 class Service(Protocol):
@@ -571,18 +614,10 @@ def create_server(
                 binding = dict(connection=token, project=svc.store.evidence_scope(),
                                route=selection.get(), project_ref=project_ref)
                 library = svc.modules(ecosystem=ecosystem is not None, expected_settings=settings)
-                result = library.read(resource, parameters, expected=selection_id, binding=binding, offset=offset)
-                if resource is None and result.get("enabled"):
-                    hint = (
-                        "Copy selection verbatim into selection_id. Copy enabled[].id without a slash "
-                        "into resource. Use reference only to verify loaded."
-                    )
-                    if (following := result.get("next_offset")) is not None:
-                        hint = (f"Partial list. If the ID is missing, use offset={following} with the same "
-                                "routing and selection_id, omitting resource. " + hint)
-                    return {"resource_hint": hint, **result}
-                return result
-            return invoke(project_ref, deliver)
+                return library.read(resource, parameters, expected=selection_id, binding=binding, offset=offset)
+
+            reply = invoke(project_ref, deliver)
+            return _module_page(reply, offset) if resource is None and context is None else reply
 
     @project_tool
     def plan_list(project_ref: str, query: str = "",

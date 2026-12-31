@@ -169,6 +169,33 @@ def test_window_omission_hint_is_restricted_to_bound_inventory_reads():
     assert wrong["operator_action_required"] and not wrong["retryable"]
 
 
+def test_module_page_counts_utf8_and_ecosystem_and_keeps_oversized_entries_intact():
+    from aag.interfaces.mcp import _module_page
+
+    def reply(size):
+        rows = [{"id": key, "reference": f"m/{key}", "responsibility": "ç" * size}
+                for key in ("a", "b")]
+        return {"project_ref": "x" * 80, "ecosystem_id": "test",
+                "result": {"enabled": rows, "selection": "f" * 64, "total": 102,
+                           "next_offset": None, "installed": [{"id": "m", "version": "1"}]}}
+
+    source = reply(950)
+    page = _module_page(source, 100)
+    assert len(json.dumps(page, ensure_ascii=False, indent=2).encode()) <= 4000
+    assert page["project_ref"] == source["project_ref"]
+    assert page["result"]["next_offset"] == 101
+    assert "offset=101 " in page["result"]["resource_hint"]
+    assert page["result"]["enabled"] == source["result"]["enabled"][:1]
+    assert len(source["result"]["enabled"]) == 2
+    large = reply(2500)
+    single = _module_page(large, 100)["result"]
+    assert single["next_offset"] == 101 and single["enabled"] == large["result"]["enabled"][:1]
+    large["result"]["enabled"] = large["result"]["enabled"][1:]
+    last = _module_page(large, 101)["result"]
+    assert last["next_offset"] is None and last["enabled"] == large["result"]["enabled"]
+    assert "offset=" not in last["resource_hint"]
+
+
 def test_stdio_read_selection_and_safe_remediation(profiles):
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
@@ -213,7 +240,8 @@ def test_stdio_read_selection_and_safe_remediation(profiles):
             assert error["code"] == "invalid_contract"
             assert "work_context" in error["message"] and "workspace_inventory" in error["remediation"]
             assert not error["retryable"] and not error["operator_action_required"]
-            first = (await read("module_read")).structuredContent
+            response = await read("module_read")
+            first = response.structuredContent
             sel = first["selection"]
             error = error_of(await read("module_read", parameters={}, offset=0))
             assert error["code"] == "module_parameters" and not error["operator_action_required"]
@@ -224,15 +252,31 @@ def test_stdio_read_selection_and_safe_remediation(profiles):
                 error = error_of(await read("module_read", **args))
                 assert error["code"] == "module_parameters" and error["operator_action_required"]
                 assert not error["retryable"] and "prompt" in error["message"] == error["remediation"]
-            second = (await read("module_read", selection_id=sel, offset=first["next_offset"])).structuredContent
-            assert [len(row["enabled"]) for row in (first, second)] == [32, 24]
-            for page in (first, second):
+            entries = []
+            while True:
+                page = response.structuredContent
+                assert page["selection"] == sel and page["total"] == 56
+                assert 1 <= len(page["enabled"]) <= 32
+                assert len(response.content[0].text.encode("utf-8")) <= 4096
+                assert json.loads(response.content[0].text) == page
+                assert len(json.dumps(page, ensure_ascii=False, separators=(",", ":")).encode()) <= 4000
                 assert "enabled[].id" in page["resource_hint"] and "without a slash" in page["resource_hint"]
                 assert "selection_id" in page["resource_hint"] and "reference" in page["resource_hint"]
                 assert "verbatim" in page["resource_hint"]
-            assert "offset=32" in first["resource_hint"] and "offset=" not in second["resource_hint"]
+                assert {r["id"] for r in page["installed"]} == {
+                    r["reference"].partition("/")[0] for r in page["enabled"]}
+                entries.extend(page["enabled"])
+                following = page["next_offset"]
+                if following is None:
+                    assert "offset=" not in page["resource_hint"]
+                    break
+                assert following == len(entries) < 56
+                assert f"offset={following} " in page["resource_hint"]
+                response = await read("module_read", selection_id=sel, offset=following)
+            assert len(entries) == len({r["id"] for r in entries}) == 56
+            assert entries == service.modules().read()["enabled"]
             assert not any(row["id"] == "technical-writing" for row in first["enabled"])
-            writing = next(row for row in second["enabled"] if row["id"] == "technical-writing")
+            writing = next(row for row in entries if row["id"] == "technical-writing")
             loaded = (await read("module_read", selection_id=sel, resource=writing["id"])).structuredContent
             assert loaded["loaded"] == [writing["reference"]] and "resource_hint" not in loaded
             wrong_id = sel[:24] + "?"
@@ -242,7 +286,7 @@ def test_stdio_read_selection_and_safe_remediation(profiles):
             assert "selection_id" in mismatch["message"] == mismatch["remediation"]
             assert "does not prove" in mismatch["message"]
             assert wrong_id not in str(mismatch) and sel not in str(mismatch)
-            workflow = next(item for item in first["enabled"] if item["id"] == "investigate-architecture")
+            workflow = next(item for item in entries if item["id"] == "investigate-architecture")
             refused = error_of(await read("module_read", resource=workflow["reference"], selection_id=sel))
             assert refused["code"] == "module_disabled" and not refused["operator_action_required"]
             correct = (await read("module_read", resource=workflow["id"], selection_id=sel)).structuredContent
@@ -250,7 +294,11 @@ def test_stdio_read_selection_and_safe_remediation(profiles):
             agents = [r for r in first["enabled"] if r["kind"] == "agent"]
             assert len(agents) == 10 and any(r["id"] == "aag-implementer" for r in agents)
             for row in agents:
-                body = (await read("module_read", selection_id=sel, resource=row["id"])).structuredContent
+                response = await read("module_read", selection_id=sel, resource=row["id"])
+                body = response.structuredContent
+                assert len(response.content[0].text.encode("utf-8")) <= 4096
+                assert json.loads(response.content[0].text) == body
+                assert "resource_hint" not in body
                 assert body["loaded"] == [row["reference"]] and body["authority"] == "guidance_only"
             for args, code, operator in (
                 ({"resource": "aag-investigator"}, "module_selection_required", False),

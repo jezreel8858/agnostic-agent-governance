@@ -20,6 +20,17 @@ fora da lista. Confira os nomes na versão instalada. O filtro não atesta a
 execução nem isola o modo Agent padrão.
 Consulte o [procedimento de vínculo e retirada](../how-to/modules.md#vincular-os-especialistas-ao-copilot-no-intellij).
 
+No VS Code, os especialistas de projeto declaram `read/readFile`,
+`search/listDirectory`, `search/textSearch` e `search/fileSearch`. Os grupos
+completos `read` e `search` podem incluir ativação de skills e delegação de
+buscas. O [vínculo do Copilot Global](../how-to/modules.md#vincular-os-especialistas-ao-copilot-no-vs-code)
+acrescenta apenas `SERVIDOR/workspace_inventory` e `SERVIDOR/module_read`.
+Confirme o cliente no rodapé do chat. Um arquivo reconhecido pelo seletor
+não garante que cada ferramenta será resolvida. Teste as leituras locais
+e o MCP separadamente. Confira o agente escolhido, a lista do perfil,
+o cartão com os argumentos e o resultado. Repita com um subagente antes
+de extrapolar o resultado de um chat direto.
+
 Ao qualificar a conexão, termine primeiro as sondagens locais. Separe recarga
 a quente, Start manual, Stop, reconexão, partida a frio e remoção. Compare
 contagens e processo pai sem exportar argumentos pessoais. Revalide janela,
@@ -516,8 +527,37 @@ gerida pelo editor para o ambiente Local legado. O onboarding com
 JSON estrito em destino pessoal explícito. A gravação do formato Local
 fica no editor. A opção `--mcp-surface copilot-global` mantém a projeção
 automática de `mcpServers` para o perfil pessoal. A projeção
-do VS Code não fornece tradução de eventos. Carregamento, permissões e
-chamadas nativas ficam pendentes de piloto.
+do VS Code não fornece tradução de eventos.
+
+#### Conferência no chat do Copilot
+
+No [piloto da #70](https://github.com/jezreel8858/agnostic-agent-governance/issues/70#issuecomment-8249820243)
+com Windows, VS Code 1.151.1 e Copilot Chat 0.79.0, a superfície
+`copilot-global` funcionou com as skills e os agentes do projeto.
+Para repetir a conferência nessa combinação:
+
+1. Sem pasta aberta, confira em *Open Customizations* o caminho de origem
+   das instruções pessoais (`~/.copilot/copilot-instructions.md`) e das
+   skills. O piloto encontrou cópias idênticas em `~/.agents/skills` e
+   `~/.copilot/skills`. A origem exibida variou com o ambiente de chat.
+   Compare respostas em chats novos com e sem uma instrução reversível.
+2. Na pasta de teste, peça ao Agent para iniciar o AAG e confira o cartão
+   *Read skill* de `initialize-aag`. Confira a prévia antes de aplicar pela
+   CLI. Se houver colisão com outra versão pessoal, preserve os arquivos
+   existentes e avalie o escopo de projeto (`.github/skills` e
+   `.github/copilot-instructions.md`).
+3. Em *MCP Servers*, confira a entrada de usuário e teste
+   `workspace_inventory` em um chat novo. Para
+   [Engineering](../how-to/modules.md), confirme o perfil selecionado e
+   a leitura da referência individual por `module_read`. Se o chat só
+   receber um ponteiro, compare o texto entregue com a resposta MCP e
+   confira os hooks de contexto antes de atribuir a falha ao servidor.
+4. Ao desfazer o ensaio, reverta a seleção antes do onboarding. *Stop*
+   pode encerrar só a conexão selecionada. Confira a configuração
+   restaurada e os processos do lançador de teste após a reversão.
+
+O ensaio de instruções também cobriu o chat Local. A evidência de MCP e
+delegação é específica do ambiente Copilot e da candidata testada.
 
 Copilot SDK, Claude Agent SDK, Codex SDK e agentes hospedados não são
 targets desta implementação. Compartilhar um fornecedor ou protocolo não

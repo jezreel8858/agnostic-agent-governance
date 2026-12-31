@@ -9,6 +9,9 @@ from .capabilities import TARGETS
 from .mcp_config import server_name
 
 JETBRAINS_READ = ("read_file", "list_dir", "grep_search", "file_search")
+# The VS Code sets also include skill invocation and search delegation.
+VSCODE_READ = ("read/readFile", "search/listDirectory", "search/textSearch", "search/fileSearch")
+BOUND_READ = {"copilot-jetbrains": JETBRAINS_READ, "copilot-vscode": VSCODE_READ}
 
 COPILOT_DELEGATION = (
     "When reporting delegated work, name each subagent and its task. Preserve its finding, "
@@ -41,10 +44,17 @@ def copilot_guidance(host: str, *, modules: bool) -> str:
 def agent_server(files, hosts, run_id):
     """Resolve a private receipt, never a server name from a module or workspace."""
     profile = files.agent_endpoint(run_id)
-    require(profile["host"] == "copilot-jetbrains" and profile["host"] in hosts,
-            "module_mcp_binding", "Select the matching JetBrains project installation or use --portable")
-    require(not {"copilot-cli", "copilot-vscode"}.intersection(hosts), "module_host_conflict",
-            "JetBrains needs a dedicated Copilot file. Use --portable to share.")
+    host = profile["host"]
+    require(host in BOUND_READ and host in hosts, "module_mcp_binding",
+            "Select the matching Copilot project installation or use --portable")
+    if host == "copilot-vscode":
+        tools = profile.get("mcp_tools")
+        require(profile.get("mcp_surface") == "copilot-global" and isinstance(tools, list)
+                and all(isinstance(name, str) and "*" not in name for name in tools)
+                and {"workspace_inventory", "module_read"} <= set(tools),
+                "module_mcp_binding", "Confirm Copilot Global with both read tools or use --portable")
+    require(not any(other.startswith("copilot-") and other != host for other in hosts),
+            "module_host_conflict", "Use a dedicated Copilot file or --portable to share.")
     return dict(run_id=run_id, host=profile["host"], server=server_name(profile["profile"]),
                 window=profile["window"])
 
@@ -57,8 +67,8 @@ def agent_profile(workspace, host, name, resource, version, digest, *, role=None
     source = f"{role}. AAG library v{version}, resource v{resource_version or version}. "
     listing = "List module_read without resource. "
     if server:
-        require(host == "copilot-jetbrains" and re.fullmatch(r"aag(?:-[a-z][a-z0-9_-]{0,47})?", server),
-                "module_mcp_binding", "Confirm the JetBrains server or use --portable")
+        require(host in BOUND_READ and re.fullmatch(r"aag(?:-[a-z][a-z0-9_-]{0,47})?", server),
+                "module_mcp_binding", "Confirm the Copilot server or use --portable")
         source += (f"Use only {server} for MCP. Start with workspace_inventory(observe=\"auto\") only, "
                    "omit refresh, modules and target. "
                    "Match the authorized project and window. project_ref is not a commit. "
@@ -93,9 +103,9 @@ def agent_profile(workspace, host, name, resource, version, digest, *, role=None
             limits = "tools: Read, Grep, Glob\npermissionMode: plan"
         else:
             path = workspace / ".github" / "agents" / (name + ".agent.md")
-            tools = ["read", "search"]
+            tools = list(VSCODE_READ) if host == "copilot-vscode" else ["read", "search"]
             if server:
-                tools = [*JETBRAINS_READ, f"{server}/workspace_inventory", f"{server}/module_read"]
+                tools = [*BOUND_READ[host], f"{server}/workspace_inventory", f"{server}/module_read"]
             limits = "tools: " + json.dumps(tools)
         data = f"---\nname: {name}\ndescription: {description}\n{limits}\n---\n\n{instruction}\n"
     return path, data.encode()
