@@ -10,7 +10,8 @@
   ],
   "outputs": [
     "Risco por ativo, precondição, controle, teste e mitigação com prova sanitizada.",
-    "Em cada fronteira, reúna na mesma conclusão quem confia em qual dado, quem fornece o dado, o risco e o teste ausente para entrada inválida, se houver."
+    "Em cada fronteira, reúna na mesma conclusão quem confia em qual dado, quem fornece o dado, o risco e o teste ausente para entrada inválida, se houver.",
+    "Cite o caso legítimo e a precondição do dano. Em regras temporais, distinga prazo válido de prazo adulterado ou relógio incorreto. Só aponte exposição se explicar como o controle falharia."
   ],
   "constraints": [
     "Siga a entrada até o efeito, confira negações por padrão, escopo e exposição em logs. Confronte os controles com testes defensivos já disponíveis. Não reproduza segredos.",

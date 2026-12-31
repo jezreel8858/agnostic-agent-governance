@@ -134,6 +134,8 @@ def test_jetbrains_exact_tool_ids_for_every_specialist(tmp_path, server):
         assert 'workspace_inventory(observe="auto") only' in text
         assert "omit refresh, modules and target" in text
         assert "project_ref only when required" in text
+        assert "operator_action_required=true" in text and "stop immediately" in text
+        assert "Do not retry" in text and "change project_ref" in text and "continue locally" in text
         assert "observation.modules" in text and "project folders" in text
         assert "Only module_read lists agents" in text
         assert "names as written" in text
@@ -163,6 +165,8 @@ def test_security_keeps_direction_and_missing_checks_in_one_finding():
     body = library.body("aag-security")
     evidence = " ".join(body["outputs"]).lower()
     assert all(word in evidence for word in ("quem confia", "quem fornece", "risco", "teste ausente"))
+    assert all(word in evidence for word in ("caso legítimo", "precondição", "prazo válido",
+                                             "adulterado", "relógio", "exposição"))
     assert "fronteira de confiança" in library.resources["aag-security"]["responsibility"]
     assert not any(example in evidence for example in ("lookup", "cache.py", "ide-050", "expires"))
 

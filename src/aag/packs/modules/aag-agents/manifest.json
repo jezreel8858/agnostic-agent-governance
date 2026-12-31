@@ -1,9 +1,9 @@
 {
   "schema_version": "1",
   "id": "aag-agents",
-  "version": "1.1.7",
+  "version": "1.1.8",
   "origin": "aag",
-  "revision": "7",
+  "revision": "8",
   "compatibility": "aag-v1",
   "resources": [
     {
@@ -69,14 +69,14 @@
     {
       "id": "aag-security",
       "kind": "agent",
-      "version": "1.1.1",
+      "version": "1.1.2",
       "responsibility": "Verifique controles de acesso e exposição de dados. Na fronteira de confiança, identifique consumidor, origem, risco e lacuna de teste",
       "skills": [
         "code-review"
       ],
       "requires": [],
       "capabilities": [],
-      "digest": "1e140e5b9fb9a752b5d7347cd428572002f3d8b44fc731e8f9b87ebc0f780026"
+      "digest": "7f85d4276e4ddcf14681167d4aa66539a1523a743fa3384b63c4318729a175c9"
     },
     {
       "id": "aag-performance",

@@ -59,6 +59,8 @@ def test_copilot_summary_preserves_the_source_and_limits_of_each_result(tmp_path
     assert "name each subagent" in text and "further delegation" in text
     assert "examples into requirements" in text and "proof of absence" in text
     assert "risk and missing tests together" in text
+    assert "valid behavior" in text and "condition for harm" in text
+    assert "operator intervention" in text and "do not retry" in text
     assert "run_subagent" not in text
 
 

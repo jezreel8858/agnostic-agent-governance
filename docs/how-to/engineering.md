@@ -97,7 +97,12 @@ trecho, inclusive quando o código cria um apelido local para o objeto.
 
 No parecer de segurança, reúna na mesma conclusão quem confia em qual
 dado, de quem o recebe, o risco e a lacuna de teste observada. Diferencie
-o valor fornecido pelo chamador daquele lido pela operação.
+o valor fornecido pelo chamador daquele lido pela operação. Compare o
+caso legítimo com a precondição do dano e preserve essa distinção ao
+resumir o parecer. Um prazo futuro pode ser o resultado esperado. Para
+alegar exposição, explique quem poderia prolongar a validade indevidamente
+ou como um relógio incorreto afetaria a decisão. Um formato inválido pode
+causar uma falha de leitura sem revelar o dado.
 
 No plano, registre entrada, retorno esperado no limite e verificação.
 Para medir a operação inteira, indique o

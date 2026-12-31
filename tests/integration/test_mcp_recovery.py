@@ -268,7 +268,10 @@ def test_stdio_read_selection_and_safe_remediation(profiles):
             error = error_of(mismatch)
             assert error["code"] == "project_not_in_window"
             assert not error["retryable"] and error["operator_action_required"]
-            assert "Stop." in error["remediation"] and "operator" in error["remediation"]
+            assert "Stop." in error["message"] == error["remediation"]
+            assert "operator" in error["message"] and "original window" in error["message"]
+            assert "Do not retry" in error["message"]
+            assert mismatch.content[0].text == f"{error['code']}: {error['message']}"
             assert ref not in mismatch.model_dump_json() and typo not in mismatch.model_dump_json()
 
     asyncio.run(scenario())

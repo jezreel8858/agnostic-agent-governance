@@ -9,7 +9,10 @@ _STOP = {
     "window_mismatch": "Stop. Confirm the original server and window with the operator. Never switch windows.",
     "handoff_project_mismatch": "Stop. Confirm the original project and its matching context with the operator.",
     "invalid_project_ref": "Confirm the qualified project_ref with the operator. Never substitute a similar name.",
-    "project_not_in_window": "Stop. Ask the operator to verify admission in the original window.",
+    "project_not_in_window": (
+        "Stop. Project not in window. Do not retry or substitute another project_ref. "
+        "Ask the operator to verify admission in the original window."
+    ),
     "worktree_changed": "Stop. Recheck the same worktree and commit with the operator. Never switch checkouts.",
     "reservation_stale": "Stop. Verify the same session and reservation generation with the operator.",
     "operator_required": "Stop. Only the local operator may perform this action.",
@@ -208,7 +211,8 @@ def recovery(
         error.update(remediation=_STOP[code])
         # Some clients summarize only message. Keep the stop and the field
         # visible there too, without relaxing the operator requirement.
-        if (tool == "plan_status" and code in {"plan_task_not_found", "invalid_plan_selection"}
+        if (code == "project_not_in_window"
+                or tool == "plan_status" and code in {"plan_task_not_found", "invalid_plan_selection"}
                 or tool == "module_read" and code in {"module_disabled", "module_selection_changed"}):
             error["message"] = error["remediation"]
     elif code in {"inventory_conflict", "workspace_busy", "needs_reconciliation", "operation_error"}:

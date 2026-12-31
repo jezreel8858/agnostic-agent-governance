@@ -130,12 +130,17 @@ Omita `parameters`, inclusive `{}`, na listagem e ao ler agentes. Esse campo
 serve para renderizar um recurso do tipo `prompt`. Se a primeira listagem
 for recusada apenas pelo objeto vazio, mantenha o mesmo projeto e retire o
 campo. Em caso de dúvida ou se o retorno exigir o operador, pare.
-Se `module_read` devolver `project_not_in_window`, interrompa o turno e
-peça ao operador que confira a admissão na janela original. Mesmo um
+Quando `operator_action_required=true`, interrompa o turno, comunique o
+código e aguarde o operador. O especialista e o agente principal devem
+parar sem repetir a chamada, trocar de projeto ou continuar por arquivos
+locais. Se `module_read` devolver `project_not_in_window`, peça ao operador
+que confira a admissão na janela original. O MCP repete essa orientação em
+`message` e `remediation` para clientes que mostram só a mensagem. Mesmo um
 caractere diferente em `project_ref` representa outra identidade. Não tente
 variantes da referência. Ao revisar a delegação, confira também os cartões
 intermediários. Uma leitura posterior aceita não comprova que o especialista
-respeitou o pedido de parada.
+respeitou o pedido de parada. O servidor recusa a referência divergente
+em cada chamada. Ele não bloqueia as outras conversas da conexão.
 
 Para a próxima página use `offset=next_offset` e `selection_id=selection`.
 Para o corpo, envie `resource` igual a `enabled[].id`, inclusive para aliases,
