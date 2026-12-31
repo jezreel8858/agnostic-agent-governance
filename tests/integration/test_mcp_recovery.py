@@ -261,6 +261,16 @@ def test_stdio_read_selection_and_safe_remediation(profiles):
             missing = error_of(await read("plan_status", plan_id="missing"))
             assert missing["code"] == "plan_not_found" and missing["operator_action_required"]
 
+            # A one-character transcription error must not select another project by alias.
+            ref = context["project_ref"]
+            typo = ref[:-1] + ("0" if ref[-1] != "0" else "1")
+            mismatch = await read("module_read", work_context={**context, "project_ref": typo})
+            error = error_of(mismatch)
+            assert error["code"] == "project_not_in_window"
+            assert not error["retryable"] and error["operator_action_required"]
+            assert "Stop." in error["remediation"] and "operator" in error["remediation"]
+            assert ref not in mismatch.model_dump_json() and typo not in mismatch.model_dump_json()
+
     asyncio.run(scenario())
 
 
