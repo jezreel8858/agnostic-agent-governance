@@ -243,8 +243,10 @@ def project_input(name: str, original_schema: dict, enabled: set[str], bound: bo
             fields["work_context"]["description"] = (
                 "Omit for direct reads. For an existing window route, copy the exact inventory or status context."
             )
-        fields["resource"].update(description="Omit to list. For a body use enabled[].id, never reference.",
-                                  pattern="^[^/]+$")
+        fields["resource"].update(
+            description="Omit to list. Use enabled[].id, never reference or installed[].id.",
+            pattern="^[^/]+$",
+        )
         fields["selection_id"]["description"] = "Exact selection from this connection's listing."
         fields["parameters"]["description"] = (
             "Omit or leave null for workflows, agents, skills and listings. Object only for prompt rendering."

@@ -214,6 +214,13 @@ acima. A versão da biblioteca pode diferir da versão do recurso. Uma referênc
 com barra no campo de ID é recusada. Uma seleção expirada exige parar e
 revalidar a conexão. A orientação não concede permissões.
 
+`installed[].id` identifica uma biblioteca. Use exclusivamente os IDs
+de `enabled` para ler recursos. Se faltar o recurso na página, siga
+`next_offset` antes de pedir o corpo. Ao receber `module_disabled` com
+`operator_action_required=true`, informe o código ao operador e pare.
+Não consulte outras páginas nem prossiga por leitura local. O servidor
+recusa a leitura solicitada. A parada das demais ferramentas depende do cliente.
+
 Ao receber `module_selection_changed`, pare. O operador deve revalidar o
 projeto e a conexão e confrontar o campo enviado com a seleção integral da
 listagem correspondente. Um valor truncado também causa essa recusa. O

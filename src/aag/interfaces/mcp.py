@@ -58,7 +58,7 @@ def _module_page(reply: dict, offset: int) -> dict:
         rows = entries[:count]
         modules = {row["reference"].partition("/")[0] for row in rows}
         following = offset + count if offset + count < listing["total"] else None
-        hint = ("Keep the same routing. Add only resource (enabled[].id without a slash) and "
+        hint = ("Same routing. Add only resource (enabled[].id without a slash, never installed[].id) and "
                 "selection_id (copy selection verbatim). Verify loaded against reference. "
                 "Leave parameters null unless rendering a prompt.")
         if following is not None:
@@ -611,7 +611,7 @@ def create_server(
                         offset: Annotated[int, Field(strict=True, ge=0, le=256)] = 0,
                         detail: str | None = None) -> dict[str, Any]:
             """Ignore observation.modules from inventory. Leave parameters null
-            except to render a prompt. For one body use resource=enabled[].id (never reference)
+            except to render a prompt. For one body use resource=enabled[].id (never reference or installed[].id)
             and selection_id=selection from this connection and context. For another page use next_offset
             as offset with the same selection_id. Check reference, loaded and, for a native profile,
             projection_digest if present, otherwise selection_digest. Neither digest is a selection_id.

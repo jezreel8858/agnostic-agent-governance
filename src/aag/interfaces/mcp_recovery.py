@@ -19,7 +19,10 @@ _STOP = {
     "unknown_tool": "Use the active catalog. Ask the operator if a required capability is unavailable.",
     "collaboration_disabled": "Plan access requires the operator to enable collaboration.",
     "documents_disabled": "Document references require the operator to enable documents.",
-    "module_disabled": "Stop. Confirm the enabled resource ID and scope with the operator.",
+    "module_disabled": (
+        "Stop. Do not retry, list more pages or continue locally. Report module_disabled to the operator. "
+        "Confirm scope and enabled[].id. installed[].id identifies a library."
+    ),
     "module_selection_changed": (
         "Stop. A selection_id mismatch alone does not prove a state change. "
         "Have the operator revalidate the project and connection and compare selection_id "

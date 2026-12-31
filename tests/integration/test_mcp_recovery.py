@@ -278,6 +278,7 @@ def test_stdio_read_selection_and_safe_remediation(profiles):
                 assert "selection_id" in page["resource_hint"] and "reference" in page["resource_hint"]
                 assert "verbatim" in page["resource_hint"]
                 assert "Add only resource" in page["resource_hint"]
+                assert "never installed[].id" in page["resource_hint"]
                 assert "Leave parameters null" in page["resource_hint"]
                 assert {r["id"] for r in page["installed"]} == {
                     r["reference"].partition("/")[0] for r in page["enabled"]}
@@ -303,6 +304,14 @@ def test_stdio_read_selection_and_safe_remediation(profiles):
             assert "does not prove" in mismatch["message"]
             assert wrong_id not in str(mismatch) and sel not in str(mismatch)
             workflow = next(item for item in entries if item["id"] == "investigate-architecture")
+            library = workflow["reference"].partition("/")[0]
+            assert library == "aag-workflows" and all(row["id"] != library for row in entries)
+            blocked = error_of(await read("module_read", resource=library, selection_id=sel))
+            assert blocked["code"] == "module_disabled" and blocked["operator_action_required"]
+            assert not blocked["retryable"] and blocked["message"] == blocked["remediation"]
+            assert all(part in blocked["message"] for part in (
+                "Do not retry", "continue locally", "operator", "enabled[].id", "installed[].id",
+            ))
             refused = error_of(await read("module_read", resource=workflow["reference"], selection_id=sel))
             assert refused["code"] == "module_disabled" and not refused["operator_action_required"]
             correct = (await read("module_read", resource=workflow["id"], selection_id=sel)).structuredContent
