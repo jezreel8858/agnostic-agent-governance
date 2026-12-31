@@ -155,6 +155,9 @@ def test_real_catalog_and_first_read_in_each_mode(profiles, ecosystem, bound):
         assert not status.is_valid({**base, "view": "handoff", "document_refs": [DOCUMENT] * 9})
         modules = Validator(tools["module_read"]["inputSchema"])
         modules.validate(routed)
+        assert not modules.is_valid({**routed, "modules": True})
+        assert not modules.is_valid({**routed, "work_context": {
+            **context, "generation": inventory["generation"]}})
         modules.validate({**routed, "resource": "alias", "selection_id": "returned"})
         modules.validate({**routed, "resource": "prompt", "selection_id": "returned", "parameters": {}})
         modules.validate({**routed, "parameters": None, "offset": 0})

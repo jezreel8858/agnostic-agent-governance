@@ -203,6 +203,12 @@ def test_stdio_read_selection_and_safe_remediation(profiles):
             error = error_of(await read("module_read", modules=True))
             assert error["code"] == "invalid_contract"
             assert not error["retryable"] and not error["operator_action_required"]
+            # The envelope's generation is not part of a main-checkout context.
+            mixed = {**context, "generation": inventory.structuredContent["generation"]}
+            error = error_of(await read("module_read", work_context=mixed))
+            assert error["code"] == "invalid_contract"
+            assert "work_context" in error["message"] and "workspace_inventory" in error["remediation"]
+            assert not error["retryable"] and not error["operator_action_required"]
             first = (await read("module_read")).structuredContent
             sel = first["selection"]
             error = error_of(await read("module_read", parameters={}, offset=0))

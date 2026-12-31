@@ -116,6 +116,10 @@ Em uma janela vinculada, liste com `module_read` passando apenas o
 `work_context` conferido e, se exigido, o `project_ref` correspondente.
 A opção `modules` pertence a `workspace_inventory`. Enviá-la a
 `module_read` causa `invalid_contract` antes da leitura.
+No checkout principal, copie o objeto `context` do projeto como veio.
+Ele contém `inventory_generation`. Acrescentar o campo `generation` da
+raiz do inventário também invalida a chamada. Outros tipos de contexto
+podem ter campos diferentes. Preserve o objeto retornado em cada caso.
 Omita `parameters`, inclusive `{}`, na listagem e ao ler agentes. Esse campo
 serve para renderizar um recurso do tipo `prompt`. Se a primeira listagem
 for recusada apenas pelo objeto vazio, mantenha o mesmo projeto e retire o
