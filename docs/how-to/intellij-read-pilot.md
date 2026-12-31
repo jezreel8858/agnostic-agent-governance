@@ -86,6 +86,16 @@ bloco guiado para evitar induzir o modelo.
    demanda exclusiva em A e nenhuma em B. Com arquivo e filtro compartilhados,
    alterne A → B → A e reconecte. Peça as demandas do projeto aberto.
    Confira sinal confiável ou confirmação do vínculo antes da consulta.
+   Use também o mesmo nome de janela e o mesmo alias nos dois servidores.
+   Confira o caminho do editor e o servidor do cartão. Sem correspondência
+   confiável, exija a escolha do servidor e do projeto **antes** de
+   `work_context` com `action=list`. Um pedido de confirmação depois
+   da lista já indica uma leitura antecipada, mesmo se a resposta final
+   omitir os dados. A orientação do MCP não impõe esse controle ao cliente.
+   Compare `work_context` com `action=list` e `pending` em A. A primeira
+   consulta mostra as demandas da janela. A segunda pode estar vazia no
+   projeto mesmo com uma demanda ativa na janela. Só atribua a demanda ao
+   projeto se o status do identificador retornado comprovar esse vínculo.
    Se só A estiver disponível em B, pare diante de divergência. Não altere o
    filtro como prova de foco. Classifique cada rota como automática comprovada,
    assistida, incorreta ou não verificada. O bloqueio no piloto anterior

@@ -70,9 +70,16 @@ def test_first_read_contract_in_new_window_and_unbound_catalog(profiles):
         assert "linked=false" in tools["workspace_inventory"]
         assert "Required: work_context" in tools["pending"]
         assert "projects[].context" in tools["pending"]
+        assert "Empty pending items say nothing about active demands" in tools["pending"]
+        assert "action=list for active demands" in tools["work_context"]
         assert "Never add top-level generation" in tools["workspace_inventory"]
         plain = {tool.name: tool.description for tool in await unbound.list_tools()}
+        for catalog in (tools, plain):
+            assert "before even listing demands" in catalog["work_context"]
+            assert "ask which server and project" in catalog["work_context"]
+            assert "confirm server and project before work_context" in catalog["workspace_inventory"]
         assert "Required: work_context" not in plain["pending"]
+        assert "work_context list" not in plain["pending"]
         assert "explicit window" in plain["work_context"]
         for server in (bound, unbound):
             assert all(marker in server.instructions for marker in ("targets[].next", "next=claim", "next=continue"))
@@ -239,6 +246,8 @@ def test_shared_filter_cannot_select_open_project_or_cross_bound_windows(profile
             previous = choice, choice.current(view)["context"]
             page = await call(server, "work_context", request={"schema_version": "1", "action": "list"})
             assert [row["work_id"] for row in page["items"]] == ([work] if root == a else [])
+            # A window demand can exist even when the project's operation queue is empty.
+            assert not (await call(server, "pending", work_context=previous[1]))["items"]
             if root == b:
                 await call(server, "work_context", "unknown_work",
                            request={"schema_version": "1", "action": "status", "work_id": work})

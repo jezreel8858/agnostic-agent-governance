@@ -443,7 +443,10 @@ def create_server(
                 description += (" Required: work_context. Copy the full context unchanged from projects[].context"
                                 " (main) or status (worktree).")
                 if handler.__name__ == "pending":
-                    description += " Use inventory context directly for main checkout. No demand list needed."
+                    description += (
+                        " Use inventory context directly for main checkout. No demand list needed."
+                        " Empty pending items say nothing about active demands. For those use work_context list."
+                    )
             elif handler.__name__ in {"workspace_inventory", "workspace_roots", "work_context"}:
                 description += " Omit window to use the bound window. Other windows are rejected."
         if handler.__name__ == "workspace_inventory" and "module_read" in enabled:
@@ -470,8 +473,11 @@ def create_server(
 
     @ecosystem_tool
     def work_context(request: dict[str, Any]) -> dict[str, Any]:
-        """List window demands or check status. Skip list for pending or inventory. Empty is valid.
-        For the open project verify the window binding first. Use a returned work_id for status.
+        """For the open project, before even listing demands, match a trusted editor path
+        to this server or ask which server and project. Window names and aliases can repeat.
+        Use action=list for active demands (demandas em andamento), even when a project is named.
+        Only attribute work to a project with evidence from status for a returned work_id.
+        Skip list for pending or inventory alone. Empty is valid.
         Include your session_ref for worktree contexts. Never create to probe.
         Check one project_ref with readiness or include it in status before editing.
         """
@@ -523,6 +529,7 @@ def create_server(
         target or modules (project subdirectories, unrelated to agents).
         Check source and available. complete covers that source alone.
         cached=false means no reuse. inventory never proves IDE opening. Omit mutable refresh.
+        For the open project, if focus is uncertain, confirm server and project before work_context.
         """
         if (refresh and observe != "off") or (observe == "off" and (modules or target is not None)):
             raise GovernanceError("invalid_observation", "Observe separately from refresh")
