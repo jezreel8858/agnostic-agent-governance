@@ -2,5 +2,5 @@
   "schema_version": "1",
   "id": "write-runbook",
   "kind": "skill",
-  "guidance": "Se ainda não leu technical-writing, consulte essa orientação com module_read ou aag modules inspect technical-writing.\n\nComece pelo sintoma, pré-condições e permissões. Ordene diagnóstico, ação autorizada, confirmação de recuperação, condição de parada e escalonamento. Defina como voltar ao estado anterior e o que preservar para análise."
+  "guidance": "Se ainda não leu technical-writing, consulte essa orientação com module_read ou aag modules inspect technical-writing.\n\nComece por sintoma, pré-condições e permissões. Ordene diagnóstico, ação autorizada e confirmação de recuperação. Antes de reverter, verifique a compatibilidade dos dados já gravados com o leitor anterior. Se faltar prova, mantenha o leitor compatível e interrompa a migração. Indique condição de parada, destinatário do escalonamento por função e evidências sanitizadas a preservar."
 }

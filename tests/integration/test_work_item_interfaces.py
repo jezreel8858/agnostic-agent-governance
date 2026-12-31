@@ -163,7 +163,14 @@ def test_cli_and_mcp_forward_only_dedicated_actions(tmp_path, service, capsys, m
         return {"ok": True}
 
     monkeypatch.setattr(GovernanceService, "work_items", record)
-    catalog = {t.name: t.inputSchema for t in asyncio.run(server.list_tools())}
+    tools = {t.name: t for t in asyncio.run(server.list_tools())}
+    catalog = {name: tool.inputSchema for name, tool in tools.items()}
+    assert "Workspace inventory does not list provider projects" in tools["work_item_capabilities"].description
+    for action in ("read", "search", "resume"):
+        project = catalog["work_item_" + action]["properties"]["project"]
+        assert "provider" in project["description"] and "workspace" in project["description"]
+        assert "DEMO" not in project["description"]
+        assert not Draft202012Validator(project).is_valid("../other")
     for action, argv, args in fixtures:
         name = "work_item_" + action
         expected = {"schema_version": "1", "action": action, **args}

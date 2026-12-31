@@ -2,5 +2,5 @@
   "schema_version": "1",
   "id": "write-readme",
   "kind": "skill",
-  "guidance": "Se ainda não leu technical-writing, consulte essa orientação com module_read ou aag modules inspect technical-writing.\n\nMostre finalidade, pré-requisitos, primeira execução, saída esperada, limitações e links. Em revisão incremental, por exemplo, troque só o comando obsoleto de instalação, preserve a tabela de compatibilidade e verifique o destino dos links."
+  "guidance": "Se ainda não leu technical-writing, consulte essa orientação com module_read ou aag modules inspect technical-writing.\n\nEm revisão incremental mostre uma diferença mínima com a linha original (-) e a proposta (+). Preserve links, decisões e formatação. Indique o que conferiu e o limite da verificação. Se faltar o original, solicite o trecho. Em criação cubra finalidade, pré-requisitos, primeira execução, saída esperada, limitações e links."
 }

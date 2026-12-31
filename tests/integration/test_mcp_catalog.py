@@ -82,6 +82,9 @@ def test_real_catalog_and_first_read_in_each_mode(profiles, ecosystem, bound):
             assert ("project_ref" in required) == (project and ecosystem)
             if bound and project:
                 assert "work_context" in tool["description"]
+                assert "full context unchanged" in tool["description"]
+                if name in {"work_item_read", "work_item_search", "work_item_resume"}:
+                    assert "provider project" in shape["properties"]["project"]["description"]
         assert "linked=false" in tools["workspace_inventory"]["description"]
         assert "project subdirectories" in tools["workspace_inventory"]["description"]
         assert "agent catalog" in tools["module_read"]["description"]

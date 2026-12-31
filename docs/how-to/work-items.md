@@ -208,9 +208,16 @@ Os grupos abaixo não entram no padrão nem se habilitam mutuamente.
 | `work_item_publication` | `work_item_prepare` | `request_id`, `change` conforme os exemplos |
 | `work_item_publication` | `work_item_status`, `work_item_execute`, `work_item_reconcile` | `request_id` |
 
-Os opcionais são `fields`, `criteria`, `limit` e `reuse`. Use ainda
+Os opcionais são `fields`, `criteria`, `limit` e `reuse`. Mantenha
 `project_ref` em ecossistemas e `work_context` da seleção em janela
-vinculada. Não há ferramenta de aprovação ou recusa no MCP. Consulte o
+vinculada. O inventário da janela identifica o projeto local. O argumento
+`project` identifica o projeto na fonte dos itens. Por exemplo, para consultar
+`DEMO-1` na fonte `DEMO`, preserve o contexto local e envie `project="DEMO"`
+e `key="DEMO-1"`. O serviço verifica o escopo da fonte separadamente.
+As capacidades informam operações, sem conceder acesso ao destino.
+Em caso de recusa, pare e informe o motivo.
+
+Não há ferramenta de aprovação ou recusa no MCP. Consulte o
 [ADR de operações externas](../architecture/decisions/0021-work-item-operations.md)
 para as garantias de cada etapa.
 

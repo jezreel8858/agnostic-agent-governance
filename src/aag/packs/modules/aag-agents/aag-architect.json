@@ -9,7 +9,8 @@
     "contratos atuais, contexto e consumidores"
   ],
   "outputs": [
-    "Proposta vinculada a requisitos e evidência por consumidor, custos, migração e riscos residuais."
+    "Proposta vinculada a requisitos e evidência por consumidor, custos, migração e riscos residuais.",
+    "Separe operação observada, provedor e consumidores. Sem composição que ligue o objeto ao provedor, informe tipo concreto e armazenamento desconhecidos. Dê outra implementação compatível com a mesma chamada."
   ],
   "constraints": [
     "Consulte solution-design quando selecionado. Compare estado atual e mudança com a menor alternativa viável sob o mesmo risco. Valide premissas no código. Examine versões, falhas e reversão.",

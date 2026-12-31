@@ -397,7 +397,7 @@ def create_server(
         description = handler.__doc__
         if bound is not None:
             if project:
-                description += " Required: work_context from inventory or status."
+                description += " Required: work_context. Copy the full context unchanged from inventory or status."
                 if handler.__name__ == "pending":
                     description += " Use inventory context directly for main checkout. No demand list needed."
             elif handler.__name__ in {"workspace_inventory", "workspace_roots", "work_context"}:

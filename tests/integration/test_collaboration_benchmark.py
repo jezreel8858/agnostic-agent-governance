@@ -1,6 +1,7 @@
 """Audit the offline collaboration benchmark without installing hooks in pytest."""
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -8,6 +9,34 @@ from pathlib import Path
 import pytest
 
 BENCHMARKS = Path(__file__).resolve().parents[2] / "benchmarks"
+
+
+def test_engineering_control_adds_a_caller_without_changing_the_base(tmp_path):
+    control = json.loads((BENCHMARKS / "engineering-controls.json").read_bytes())
+    assert control["base"] == "collaboration-corpus.json"
+    base = json.loads((BENCHMARKS / control["base"]).read_bytes())["fixture"]
+    assert set(base) == {"cache.py"}
+    assert set(control["files"]) == {"consumer.py", "examples.py", "README.md"}
+    files = base | control["files"]
+    for name, text in files.items():
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    readme = files["README.md"]
+    assert readme.count("expiração") == 1
+    assert re.findall(r"\]\(([^)]+)\)", readme) == ["cache.py", "consumer.py"]
+    # Run the local fixture apart from the test process and the checkout's import path.
+    probe = """
+import sys
+sys.path.insert(0, ".")
+import cache, consumer, examples
+assert examples.lookup({"k": 3}, "k") == 3
+assert consumer.lookup is cache.lookup
+assert not isinstance(consumer.Snapshot([]), dict)
+for key, now, expected in [("k", 2, 5), ("k", 3, 5), ("k", 4, None), ("other", 3, None)]:
+    pairs = [("k", (5, 3))]
+    assert consumer.read(pairs, key, now) == cache.lookup(dict(pairs), key, now) == expected
+"""
+    subprocess.run([sys.executable, "-I", "-B", "-c", probe], cwd=tmp_path, check=True, timeout=15)
+
 
 # Synthetic events only. The subprocess below collects the real CPython trace.
 ROOT = Path(__file__).resolve().parent / "espaço #1 100%"

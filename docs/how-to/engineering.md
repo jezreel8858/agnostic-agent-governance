@@ -21,11 +21,22 @@ publicada e o que foi carregado em `loaded`.
 
 No Copilot JetBrains com `module_read`, as instruções do projeto também
 indicam os roteiros de investigação, refinamento e redação. Em uma investigação
-de arquitetura, confira quem fornece cada dependência. A chamada a um método
-estabelece a operação usada, mas sozinha não identifica o tipo concreto.
-Em caso de homônimos, confira o caminho e a assinatura. Essas orientações
+de arquitetura, parta da construção ou injeção da dependência. Sem essa
+ligação, a chamada demonstra a operação e o provedor segue desconhecido.
+Para distinguir homônimos, apresente o caminho e a assinatura com os
+parâmetros. Separe a definição de qualquer uso comprovado. Ao corrigir
+uma fronteira, proponha entradas e saídas antes, no limite e depois,
+mesmo que ainda não exista teste. Essas orientações
 são cooperativas. Só os cartões concluídos permitem registrar a consulta
 de um roteiro no chat.
+
+Os perfis oficiais anunciam o resultado esperado já no catálogo. A consulta
+do perfil traz os critérios de saída. Para atualizar uma seleção existente,
+confira a nova prévia e os digests dos recursos antes de aplicar.
+Na redação, use os modelos pertinentes a cada entrega. O contrato distingue
+unidade, origem e significado dos campos. No procedimento de recuperação
+indique a quem encaminhar a falha e se o consumidor anterior aceita os dados
+já emitidos. Em revisão incremental mostre a diferença e o que pôde conferir.
 
 ## Escolher um recurso e ler sem delegação
 
@@ -237,10 +248,43 @@ no ambiente de desenvolvimento e examine `engineering`. O teste
 `test_collaboration_probe_measures_bodies_without_claiming_semantics`
 isola essa medição. Os roteiros de referência `discovery` e `feature`
 têm os mesmos digests de cd56baf. Na seleção sintética, 19 leituras
-somaram 15.936 bytes na referência e 34 somaram 43.784 bytes na candidata.
+somaram 15.936 bytes na referência e 34 somaram 44.989 bytes na candidata.
 O acréscimo vem das orientações e referências focais. A pergunta direta
 usou zero nas duas. A medida cobre JSON canônico dos corpos. Não inclui
 catálogo, transporte, chamadas do cliente, tokens ou custo real.
+
+### Controlar a presença de contexto
+
+A fixture original contém só `cache.py`. Faça a primeira tentativa com ela
+e preserve o resultado. O [controle complementar](../../benchmarks/engineering-controls.json)
+adiciona um homônimo, um consumidor que fornece um objeto com método
+`get` e um README com uma linha de expiração e dois links. Materialize
+apenas o mapa `files` em uma cópia descartável da base e mantenha o
+roteiro de avaliação fora da pasta. O teste
+`test_engineering_control_adds_a_caller_without_changing_the_base`
+confere as chamadas e os resultados com os dois fornecedores.
+
+Repita em conversas novas, sem revelar as respostas. Compare a conclusão
+quando a composição está ausente com o caminho que agora é observável.
+Para revisar o README, informe a regra aprovada e delimite o efeito com
+“Responda no chat, sem editar arquivos”. Se pedir “só com a proposta”,
+registre a restrição de formato como outro ensaio. Ela pode limitar a
+resposta à nova frase. Confira a linha original, a substituição e os
+limites declarados. Preservar o texto de um link não comprova o destino.
+Registre separadamente pergunta sem alvo, alvo fornecido, recurso pedido
+pelo nome e escolha de perfil. Uma resposta obtida com contexto adicional
+não substitui o resultado original.
+
+Se o Agent responder apenas com o inventário, confira os cartões antes
+de atribuir o resultado ao módulo. Em outro chat, selecione o especialista
+ou peça os roteiros pelo nome. Para uma migração, por exemplo, use
+`write-integration` e `write-runbook`. Compare a origem de cada unidade
+de tempo, o tratamento de uma resposta parcial, o responsável pela
+escalada e a capacidade do leitor anterior de consumir os dados já
+gravados. Uma leitura aceita comprova o acesso ao roteiro. Avalie cada
+critério na resposta.
+
+### Comparação entre versões
 
 Para comparar no IntelliJ IDEA com Copilot Chat e MAI Code 2, obtenha
 autorização separada e use duas instalações isoladas com a mesma fixture.

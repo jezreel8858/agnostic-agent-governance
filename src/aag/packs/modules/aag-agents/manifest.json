@@ -1,22 +1,22 @@
 {
   "schema_version": "1",
   "id": "aag-agents",
-  "version": "1.1.8",
+  "version": "1.1.9",
   "origin": "aag",
-  "revision": "8",
+  "revision": "9",
   "compatibility": "aag-v1",
   "resources": [
     {
       "id": "aag-architect",
       "kind": "agent",
-      "version": "1.1.1",
-      "responsibility": "Compare soluções, contratos e impactos de mudanças arquiteturais",
+      "version": "1.1.2",
+      "responsibility": "Compare contratos e impactos. Identifique o provedor na composição ou declare desconhecido o armazenamento",
       "skills": [
         "planning"
       ],
       "requires": [],
       "capabilities": [],
-      "digest": "e7c41709f429e46125c70723ba75979ff0edb141eeeea1ba64bc575cc84ae40c"
+      "digest": "3c88284d3759a3994bbd1088af33f72e353d56338d60fab0e5752495b9987aff"
     },
     {
       "id": "aag-planner",
@@ -33,14 +33,14 @@
     {
       "id": "aag-implementer",
       "kind": "agent",
-      "version": "1.1.4",
-      "responsibility": "Verifique o aceite. Só proponha correção se houver divergência. Distinga quem chama a operação do fornecedor",
+      "version": "1.1.5",
+      "responsibility": "Confira o aceite. Havendo divergência, proponha correção e regressão com entrada e resultado. Distinga quem chama do fornecedor",
       "skills": [
         "implementation"
       ],
       "requires": [],
       "capabilities": [],
-      "digest": "ec1d1669c7b10afa27e6ba50fe045c3550be36d27680a8443a16ae23f29fc888"
+      "digest": "3fb1f27de3e6a21b344ed449e1ad73600394983799ba3be790ee49021c5b723a"
     },
     {
       "id": "aag-reviewer",
@@ -105,24 +105,24 @@
     {
       "id": "aag-docs",
       "kind": "agent",
-      "version": "1.1.0",
-      "responsibility": "Redija e revise documentação técnica conforme objetivo e público",
+      "version": "1.1.1",
+      "responsibility": "Redija contratos e procedimentos com recuperação e responsável. Em revisões mostre a diferença pontual e o limite da verificação",
       "skills": [
         "implementation"
       ],
       "requires": [],
       "capabilities": [],
-      "digest": "74736436123999de69c244c50fe223d17b8db4eac1c06fa048bb606414a8603f"
+      "digest": "262ff70c0500a3b75a27253eb02c7407f5d094a72c21d7a0b4ea885680b8f3e3"
     },
     {
       "id": "aag-investigator",
       "kind": "agent",
-      "version": "1.0.1",
-      "responsibility": "Investigue incidentes, fluxos e premissas no código em leitura",
+      "version": "1.0.2",
+      "responsibility": "Investigue em leitura. Para localizar código, mostre arquivo e assinatura completa com parâmetros. Distinga declaração de uso",
       "skills": [],
       "requires": [],
       "capabilities": [],
-      "digest": "c82244a20b6ffcbbee16aece50dec7b1cb255f66e39022e351217ffbdefbd08a"
+      "digest": "75092439bb56a3f73e38cebd769f967f94809bfc58c0385f468d9fa79f50d2af"
     }
   ]
 }

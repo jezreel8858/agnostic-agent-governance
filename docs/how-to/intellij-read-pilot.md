@@ -26,7 +26,12 @@ bloco guiado para evitar induzir o modelo.
    uma leitura de inventário em chat novo. Se faltar acesso, espere uma
    parada explícita sem recorrer a arquivos. Repita com Start e após Stop
    em chats distintos do mesmo modo. Compare a lista, a chamada e as
-   contagens de processos sob o Copilot. Para a partida a frio, reinicie a instância
+   contagens de processos sob o Copilot. Use o horário de criação dos
+   lançadores para distinguir o que já existia daquele que apareceu com
+   Start. Se Stop encerrar só o segundo, registre o estado de Local e o
+   processo remanescente em separado. O mesmo processo pai não identifica
+   o cliente de cada conexão. Depois de reverter o cadastro, confira se
+   restou algum processo daquele runtime. Para a partida a frio, reinicie a instância
    de teste já configurada e registre o estado antes da primeira interação.
    Preserve outras sessões e o trabalho em andamento.
 2. **H02-AUTO**. “Quais projetos estão disponíveis nesta janela?” Depois

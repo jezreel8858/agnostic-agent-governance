@@ -160,6 +160,43 @@ def test_specialists_explain_evidence_boundaries(role, distinctions):
     assert not any(example in guidance for example in ("lookup", "cache.py", "ide-050"))
 
 
+@pytest.mark.parametrize("name, visible, evidence", [
+    ("aag-investigator", "assinatura", ("parâmetros", "chamador", "arquivo")),
+    ("aag-architect", "provedor", ("tipo concreto", "composição", "desconhecido")),
+    ("aag-implementer", "regressão", ("sem teste", "entrada", "antes", "depois", "limite")),
+    ("aag-docs", "diferença", ("destinatário", "compatibilidade", "links")),
+])
+def test_role_evidence_is_visible_before_and_after_loading(service, name, visible, evidence):
+    result = apply(service, "enable", selectors=["aag-agents/" + name],
+                   host=["copilot-jetbrains"])
+    listing = service.modules().read()
+    item, = listing["enabled"]
+    assert item["responsibility"] == header(result["hosts"][0])["description"]
+    assert visible in item["responsibility"].lower()
+    read = service.modules().read(name, expected=listing["selection"])
+    assert read["loaded"] == ["aag-agents/" + name]
+    output = " ".join(read["body"]["outputs"]).lower()
+    assert all(term in output for term in evidence)
+    assert not any(term in output for term in ("lookup", "cache.py", "redis", "ide-050"))
+
+
+@pytest.mark.parametrize("name, evidence", [
+    ("investigate-architecture", ("injeção", "tipo concreto", "consumidores")),
+    ("investigate-location", ("parâmetros", "chamador", "ausente")),
+    ("investigate-incident", ("log da aplicação", "metadados", "vínculo")),
+    ("investigate-solution", ("hipótese", "antes", "limite", "depois")),
+    ("demand-refinement", ("regressão", "entrada", "sem teste")),
+    ("write-integration", ("unidade", "origem", "idempotência", "parcial")),
+    ("write-runbook", ("destinatário", "compatibilidade", "preservar")),
+    ("write-readme", ("diferença", "links", "verificação")),
+])
+def test_focal_workflows_specify_checkable_outputs(name, evidence):
+    catalog = installed("aag-workflows", {})
+    guidance = catalog.body(name)["guidance"].lower()
+    assert all(term in guidance for term in evidence)
+    assert not any(term in guidance for term in ("lookup", "cache.py", "redis", "ide-050"))
+
+
 def test_security_keeps_direction_and_missing_checks_in_one_finding():
     library = installed("aag-agents", {})
     body = library.body("aag-security")
