@@ -22,7 +22,9 @@ publicada e o que foi carregado em `loaded`.
 No Copilot JetBrains com `module_read`, as instruções do projeto também
 indicam os roteiros de investigação, refinamento e redação. Em uma investigação
 de arquitetura, parta da construção ou injeção da dependência. Sem essa
-ligação, a chamada demonstra a operação e o provedor segue desconhecido.
+ligação, a chamada demonstra a operação. O tipo concreto e o meio de
+armazenamento seguem desconhecidos. Consulte o código disponível antes de
+pedir um esclarecimento que a implementação já possa fornecer.
 Para distinguir homônimos, apresente o caminho e a assinatura com os
 parâmetros. Separe a definição de qualquer uso comprovado. Para uma correção
 de fronteira, mesmo em uma resposta somente de leitura, inclua uma tabela de

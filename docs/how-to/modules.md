@@ -180,6 +180,10 @@ intermediários. Uma leitura posterior aceita não comprova que o especialista
 respeitou o pedido de parada. O servidor recusa a referência divergente
 em cada chamada. Ele não bloqueia as outras conversas da conexão.
 
+Chame `module_read` separadamente. Quando também precisar ler um arquivo,
+use outra chamada do host. O MCP recusa um lote em `tool_uses` com
+`invalid_contract` e não executa as operações aninhadas.
+
 Se o ID procurado não estiver na página, confira `next_offset` antes de
 declarar ausência. Enquanto houver outra página, use o mesmo contexto e
 conexão, `offset=next_offset` e `selection_id=selection`, sem `resource`.

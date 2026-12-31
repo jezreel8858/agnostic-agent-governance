@@ -72,15 +72,16 @@ def test_jetbrains_workflow_routing_respects_the_enabled_surface(tmp_path, modul
     result = _prepare(tmp_path, scope="project", tools=tools)
     _, raw = _single(result, "instructions")
     assert len(raw) <= 4096
-    for marker in ("module_read", "technical-investigation", "demand-refinement", "technical-writing",
+    for marker in ("Call module_read alone", "selection_id=selection", "technical-investigation",
+                   "demand-refinement", "technical-writing",
                    "signature", "concrete type", "without a slash", "next_offset", "write-guide",
                    "VCS", "linking incidents", "Omit parameters except for prompts", "provider",
-                   "storage unknown", "ask owner",
+                   "concrete type and storage unknown", "ask owner",
                    "write-runbook", "write-integration", "write-readme",
                    "conditional rule", "time origin", "verification limits"):
         assert (marker in raw.decode()) == modules
     # A direct read-only fix may never select the hypothetical solution workflow.
-    regression = ("Boundary fixes (even read-only): Tabulate regression inputs, "
+    regression = ("Check code before asking. Boundary? Even read-only, tabulate regression inputs, "
                   "current vs expected before/at/after.")
     assert raw.decode().splitlines().count(regression) == int(modules)
     assert b"run_subagent" not in raw

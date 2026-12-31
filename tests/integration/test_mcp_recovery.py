@@ -240,6 +240,11 @@ def test_stdio_read_selection_and_safe_remediation(profiles):
             assert error["code"] == "invalid_contract"
             assert "work_context" in error["message"] and "workspace_inventory" in error["remediation"]
             assert not error["retryable"] and not error["operator_action_required"]
+            # JetBrains bundled a file read with a catalog request. Reject the whole envelope.
+            bundled = [{"recipient_name": "functions.module_read", "parameters": {}},
+                       {"recipient_name": "functions.read_file", "parameters": {"filePath": SECRET}}]
+            error = error_of(await read("module_read", tool_uses=bundled))
+            assert error["code"] == "invalid_contract" and not error["retryable"]
             response = await read("module_read")
             first = response.structuredContent
             sel = first["selection"]

@@ -178,6 +178,7 @@ def test_real_catalog_and_first_read_in_each_mode(profiles, ecosystem, bound):
             await call(server, "module_read", "invalid_contract", work_context=invented)
             await call(server, "module_read")
         assert not modules.is_valid({**routed, "modules": True})
+        assert not modules.is_valid({**routed, "tool_uses": [{"recipient_name": "functions.read_file"}]})
         assert not modules.is_valid({**routed, "work_context": {
             **context, "generation": inventory["generation"]}})
         modules.validate({**routed, "resource": "alias", "selection_id": "returned"})
