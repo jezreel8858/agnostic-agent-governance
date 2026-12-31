@@ -536,9 +536,22 @@ def create_server(
                 discovery.invalidate(session() or server, window)
             return inventory
         client = session()
-        return await discovery.read(client or server, window, windows,
-                                    read=read, negotiated_roots=partial(negotiated_roots, client),
-                                    force=observe == "force", modules=modules, target=target)
+        result = await discovery.read(
+            client or server, window, windows, read=read,
+            negotiated_roots=partial(negotiated_roots, client),
+            force=observe == "force", modules=modules, target=target,
+        )
+        observation = result["observation"]
+        if observation["source"] == "inventory" and observation["coverage"] != "complete":
+            # Keep the qualification next to the list, outside the versioned observation.
+            return {
+                "scope_hint": (
+                    "The projects list shows authorized projects only. This inventory cannot confirm "
+                    "whether any project is open or focused in the IDE."
+                ),
+                **result,
+            }
+        return result
 
     @ecosystem_tool
     async def workspace_roots(window: str = default_window) -> dict[str, Any]:

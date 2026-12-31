@@ -133,6 +133,11 @@ foco. Se houver dúvida confirme pelos aliases. Sem vínculo seguro, pare.
 inteiro no servidor vinculado, inclusive se o cliente sugerir null. Confira contextos
 distintos, exclusões e suspensões. 05 Confira fonte, disponibilidade,
 cobertura e cache. Inventário configurado não comprova abertura na IDE.
+Quando a fonte `inventory` tem cobertura parcial ou desconhecida, a resposta
+MCP inclui `scope_hint` junto da lista. Confira se o chat trata a contagem
+como projetos autorizados. Para afirmar que algum deles está aberto ou em
+foco, exija evidência separada do editor. Repita após restaurar a fonte e
+confira a seleção e a geração.
 No checkout principal copie somente o objeto `projects[].context` selecionado
 para `work_context`. Preserve `inventory_generation`. Acrescentar a ele
 `generation` do envelope causa `invalid_contract`. Para uma worktree, use

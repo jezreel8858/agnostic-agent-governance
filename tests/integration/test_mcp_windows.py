@@ -446,6 +446,38 @@ def test_unavailable_roots_retry_without_changing_admission(profiles, monkeypatc
     asyncio.run(scenario())
 
 
+def test_incomplete_inventory_qualifies_authorization_without_changing_selection(profiles):
+    a, b, config = profiles
+    selected = setup(profiles, "pilot")
+    server = create_server(a, config_file=config, window="pilot")
+
+    async def scenario():
+        authorized = await call(server, "workspace_inventory", observe="off")
+        assert "scope_hint" not in authorized
+        inventory(selected, a, b, complete=False)
+        partial = await call(server, "workspace_inventory", observe="force")
+        assert partial["observation"]["coverage"] == "partial"
+        assert partial["observation"]["issues"] == ["inventory_partial"]
+        assert partial["observation"]["available"] and not partial["observation"]["cached"]
+        selected.unlink()
+        missing = await call(server, "workspace_inventory", observe="force")
+        assert not missing["observation"]["available"]
+        assert missing["observation"]["coverage"] == "unknown"
+        for response in (partial, missing):
+            assert "authorized projects only" in response["scope_hint"]
+            assert "cannot confirm whether any project is open" in response["scope_hint"]
+            assert "scope_hint" not in response["observation"]
+            assert response["projects"] == authorized["projects"]
+            assert response["generation"] == authorized["generation"]
+        inventory(selected, a, b)
+        restored = await call(server, "workspace_inventory", observe="force")
+        assert restored["observation"]["coverage"] == "complete"
+        assert "scope_hint" not in restored
+        assert await call(server, "workspace_inventory") == authorized
+
+    asyncio.run(scenario())
+
+
 def test_explicit_selection_observes_only_saved_file_and_does_not_write_metrics(profiles, monkeypatch):
     a, b, config = profiles
     config.write_text(config.read_text(encoding="utf-8") + "[observability]\nenabled=true\n", encoding="utf-8")

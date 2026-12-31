@@ -249,7 +249,8 @@ no ambiente de desenvolvimento e examine `engineering`. O teste
 `test_collaboration_probe_measures_bodies_without_claiming_semantics`
 isola essa medição. Os roteiros de referência `discovery` e `feature`
 têm os mesmos digests de cd56baf. Na seleção sintética, 19 leituras
-somaram 15.936 bytes na referência e 34 somaram 44.989 bytes na candidata.
+somaram 15.936 bytes na referência e 34 somaram 45.244 bytes na candidata
+da revisão `9d1bfe0`.
 O acréscimo vem das orientações e referências focais. A pergunta direta
 usou zero nas duas. A medida cobre JSON canônico dos corpos. Não inclui
 catálogo, transporte, chamadas do cliente, tokens ou custo real.
