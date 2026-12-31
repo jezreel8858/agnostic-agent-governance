@@ -57,6 +57,8 @@ def test_copilot_summary_preserves_the_source_and_limits_of_each_result(tmp_path
     text = instructions.decode()
     assert "who trusts which data from whom" in text and "missing tests" in text
     assert "name each subagent" in text and "further delegation" in text
+    assert "examples into requirements" in text and "proof of absence" in text
+    assert "risk and missing tests together" in text
     assert "run_subagent" not in text
 
 

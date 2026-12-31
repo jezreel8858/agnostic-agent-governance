@@ -114,6 +114,8 @@ confirme com o digest e só depois retire a instalação do host.
 
 Em uma janela vinculada, liste com `module_read` passando apenas o
 `work_context` conferido e, se exigido, o `project_ref` correspondente.
+A opção `modules` pertence a `workspace_inventory`. Enviá-la a
+`module_read` causa `invalid_contract` antes da leitura.
 Omita `parameters`, inclusive `{}`, na listagem e ao ler agentes. Esse campo
 serve para renderizar um recurso do tipo `prompt`. Se a primeira listagem
 for recusada apenas pelo objeto vazio, mantenha o mesmo projeto e retire o
@@ -185,8 +187,10 @@ fronteira de confiança, confira quem confia em quais dados e de quem
 os recebe. Se o especialista diz que não delegou, isso se refere apenas
 ao trabalho dele. O principal já fez uma delegação ao chamá-lo.
 
-Um resumo, uma leitura de `module_read` ou
-outro chat com o mesmo nome não comprovam a execução de um subagente.
+Preserve a diferença entre uma implementação observada e o contrato.
+Uma medição que o especialista não fez pode existir em outro lugar.
+Um resumo, uma leitura de `module_read` ou outro chat com o mesmo nome
+não comprovam a execução de um subagente.
 Se o cliente ocultar a identidade ou as chamadas internas, marque esses
 itens como não verificados.
 

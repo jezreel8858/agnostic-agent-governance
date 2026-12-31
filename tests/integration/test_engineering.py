@@ -130,6 +130,9 @@ def test_jetbrains_exact_tool_ids_for_every_specialist(tmp_path, server):
         assert "project_ref is not a commit" in text
         assert "cached=false" in text and "no reuse" in text and "cache settings" in text
         assert "Report the bare ID" in text
+        assert "List module_read with work_context only" in text
+        assert "project_ref only when required" in text and "modules belongs to workspace_inventory" in text
+        assert "names as written" in text
         assert all(token in text for token in ("enabled[].id", "selection_id", "projection_digest",
                                                "selection_digest", "loaded", "work_context"))
         assert str(tmp_path) not in text
@@ -149,6 +152,15 @@ def test_specialists_explain_evidence_boundaries(role, distinctions):
     assert all(word in guidance for word in distinctions)
     assert "somente leitura" in guidance
     assert not any(example in guidance for example in ("lookup", "cache.py", "ide-050"))
+
+
+def test_security_keeps_direction_and_missing_checks_in_one_finding():
+    library = installed("aag-agents", {})
+    body = library.body("aag-security")
+    evidence = " ".join(body["outputs"]).lower()
+    assert all(word in evidence for word in ("quem confia", "quem fornece", "risco", "teste ausente"))
+    assert "fronteira de confiança" in library.resources["aag-security"]["responsibility"]
+    assert not any(example in evidence for example in ("lookup", "cache.py", "ide-050", "expires"))
 
 
 def test_database_distinguishes_declaration_from_verification(service):

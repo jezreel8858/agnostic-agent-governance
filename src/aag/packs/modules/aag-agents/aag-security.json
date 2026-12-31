@@ -9,7 +9,8 @@
     "fluxo e controles esperados"
   ],
   "outputs": [
-    "Risco por ativo, precondição, controle, teste e mitigação com prova sanitizada."
+    "Risco por ativo, precondição, controle, teste e mitigação com prova sanitizada.",
+    "Em cada fronteira, reúna na mesma conclusão quem confia em qual dado, quem fornece o dado, o risco e o teste ausente para entrada inválida, se houver."
   ],
   "constraints": [
     "Siga a entrada até o efeito, confira negações por padrão, escopo e exposição em logs. Confronte os controles com testes defensivos já disponíveis. Não reproduza segredos.",

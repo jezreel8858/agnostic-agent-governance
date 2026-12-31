@@ -65,7 +65,7 @@ as permissões efetivas da IDE. O implementador consultivo não recebe shell
 nem escrita. O responsável pela implementação segue a skill canônica e
 o percurso de autorizações aplicável.
 
-Ao atualizar para `aag-agents` 1.1.6, confira
+Ao atualizar para `aag-agents` 1.1.7, confira
 `aag modules doctor`. Se a seleção anterior estiver desatualizada, prepare
 uma nova prévia com o mesmo conjunto explícito de recursos de cada
 biblioteca afetada. Escolher um perfil inteiro pode incluir os novos
@@ -92,6 +92,12 @@ comportamento em dois provedores, cite onde ele percorre os dois, chama
 a operação e compara o resultado com o esperado. Se só encontrou a
 declaração, registre a lacuna. Ler uma asserção permite explicar o que
 ela verifica. Afirmar que o teste passou exige evidência da execução.
+Associe cada conclusão às linhas que a sustentam e use os nomes daquele
+trecho, inclusive quando o código cria um apelido local para o objeto.
+
+No parecer de segurança, reúna na mesma conclusão quem confia em qual
+dado, de quem o recebe, o risco e a lacuna de teste observada. Diferencie
+o valor fornecido pelo chamador daquele lido pela operação.
 
 No plano, registre entrada, retorno esperado no limite e verificação.
 Para medir a operação inteira, indique o

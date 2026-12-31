@@ -199,6 +199,10 @@ def test_stdio_read_selection_and_safe_remediation(profiles):
             async def read(tool, **kwargs):
                 return await client.call_tool(tool, {"work_context": context, **kwargs})
 
+            # A client carried an inventory option over to the first list request.
+            error = error_of(await read("module_read", modules=True))
+            assert error["code"] == "invalid_contract"
+            assert not error["retryable"] and not error["operator_action_required"]
             first = (await read("module_read")).structuredContent
             sel = first["selection"]
             error = error_of(await read("module_read", parameters={}, offset=0))
