@@ -112,7 +112,13 @@ apenas após conferir os clientes que leem a pasta. Para desfazer, use
 `modules rollback --scope project --run-id ID_DA_SELECAO`, confira a prévia,
 confirme com o digest e só depois retire a instalação do host.
 
-Em uma janela vinculada, liste com `module_read` passando apenas o
+Em uma janela vinculada, comece com `workspace_inventory(observe="auto")`.
+Omita `refresh`, `modules` e `target` nessa consulta inicial do especialista.
+O campo opcional `observation.modules` lista subdiretórios observados em
+cada projeto. Uma lista vazia pode coexistir com dez agentes habilitados.
+Confira a janela e o projeto antes de consultar os recursos.
+
+Liste os agentes com `module_read` passando apenas o
 `work_context` conferido e, se exigido, o `project_ref` correspondente.
 A opção `modules` pertence a `workspace_inventory`. Enviá-la a
 `module_read` causa `invalid_contract` antes da leitura.

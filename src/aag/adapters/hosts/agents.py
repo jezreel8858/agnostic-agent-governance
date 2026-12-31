@@ -41,14 +41,15 @@ def agent_profile(workspace, host, name, resource, version, digest, *, role=None
     if server:
         require(host == "copilot-jetbrains" and re.fullmatch(r"aag(?:-[a-z][a-z0-9_-]{0,47})?", server),
                 "module_mcp_binding", "Confirm the JetBrains server or use --portable")
-        source += (f"Use only {server} for MCP. Start with workspace_inventory(observe=\"auto\"). "
+        source += (f"Use only {server} for MCP. Start with workspace_inventory(observe=\"auto\") only, "
+                   "omit refresh, modules and target. "
                    "Match the authorized project and window. project_ref is not a commit. "
                    "cached=false means no reuse for this observation. Do not infer cache settings. "
                    f"Report the bare ID {name} separately from its loaded reference. "
                    "Cite each claim at its own lines using names as written. ")
-        listing = ("List module_read with work_context only (unchanged project context). "
-                   "Add matching project_ref only when required. The option modules belongs to "
-                   "workspace_inventory. ")
+        listing = ("Only module_read lists agents. Ignore observation.modules (project folders). "
+                   "List module_read with work_context only (copy project context unchanged, "
+                   "without top-level generation). Add matching project_ref only when required. ")
     elif host.startswith("copilot-"):
         source += "Assisted mode. Without a verified MCP binding, request guidance from the operator. "
     instruction = (

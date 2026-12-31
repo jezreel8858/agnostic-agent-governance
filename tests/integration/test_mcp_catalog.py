@@ -83,6 +83,8 @@ def test_real_catalog_and_first_read_in_each_mode(profiles, ecosystem, bound):
             if bound and project:
                 assert "work_context" in tool["description"]
         assert "linked=false" in tools["workspace_inventory"]["description"]
+        assert "project subdirectories" in tools["workspace_inventory"]["description"]
+        assert "agent catalog" in tools["module_read"]["description"]
         for key in ("workspace_inventory", "workspace_roots"):
             discovery_schema = tools[key]["inputSchema"]
             assert ("window" in discovery_schema["properties"]) == (not bound)

@@ -131,7 +131,11 @@ def test_jetbrains_exact_tool_ids_for_every_specialist(tmp_path, server):
         assert "cached=false" in text and "no reuse" in text and "cache settings" in text
         assert "Report the bare ID" in text
         assert "List module_read with work_context only" in text
-        assert "project_ref only when required" in text and "modules belongs to workspace_inventory" in text
+        assert 'workspace_inventory(observe="auto") only' in text
+        assert "omit refresh, modules and target" in text
+        assert "project_ref only when required" in text
+        assert "observation.modules" in text and "project folders" in text
+        assert "Only module_read lists agents" in text
         assert "names as written" in text
         assert all(token in text for token in ("enabled[].id", "selection_id", "projection_digest",
                                                "selection_digest", "loaded", "work_context"))

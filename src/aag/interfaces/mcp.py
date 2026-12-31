@@ -463,8 +463,9 @@ def create_server(
     ) -> dict[str, Any]:
         """List admitted projects and contexts. linked=false means main checkout, independent of admission.
         {} or off gives authorized selection only. Observe auto for initial window discovery,
-        force once for fresh data or unknown target. Only observations accept modules or a trusted
-        absolute target. Check source and available. complete covers that source alone.
+        force once for fresh data or unknown target. Only observations accept a trusted absolute
+        target or modules (project subdirectories, unrelated to agents).
+        Check source and available. complete covers that source alone.
         cached=false means no reuse. inventory never proves IDE opening. Omit mutable refresh.
         """
         if (refresh and observe != "off") or (observe == "off" and (modules or target is not None)):
@@ -523,7 +524,8 @@ def create_server(
                         context: dict[str, Any] | None = None,
                         offset: Annotated[int, Field(strict=True, ge=0, le=256)] = 0,
                         detail: str | None = None) -> dict[str, Any]:
-            """List guidance first with only the project routing fields. Omit parameters (even {})
+            """List guidance including the agent catalog with only the project routing fields.
+            Ignore observation.modules from inventory. Omit parameters (even {})
             except to render a prompt. For one body use resource=enabled[].id (never reference)
             and selection_id=selection from this connection and context. For another page use next_offset
             as offset with the same selection_id. Check reference, loaded and, for a native profile,
