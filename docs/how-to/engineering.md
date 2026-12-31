@@ -65,7 +65,7 @@ as permissões efetivas da IDE. O implementador consultivo não recebe shell
 nem escrita. O responsável pela implementação segue a skill canônica e
 o percurso de autorizações aplicável.
 
-Ao atualizar para `aag-agents` 1.1.4, confira
+Ao atualizar para `aag-agents` 1.1.6, confira
 `aag modules doctor`. Se a seleção anterior estiver desatualizada, prepare
 uma nova prévia com o mesmo conjunto explícito de recursos de cada
 biblioteca afetada. Escolher um perfil inteiro pode incluir os novos
@@ -85,6 +85,14 @@ No parecer de implementação, cite as duas linhas que demonstram o sentido
 das chamadas. Uma contém a chamada do consumidor à operação e a outra, o
 acesso da operação ao fornecedor. Se só encontrou a declaração de uma
 dependência, indique que faltam evidências para identificar um chamador.
+
+Em uma análise de persistência, diferencie a declaração dos provedores
+do teste que os exercita. Para sustentar que o teste verifica o mesmo
+comportamento em dois provedores, cite onde ele percorre os dois, chama
+a operação e compara o resultado com o esperado. Se só encontrou a
+declaração, registre a lacuna. Ler uma asserção permite explicar o que
+ela verifica. Afirmar que o teste passou exige evidência da execução.
+
 No plano, registre entrada, retorno esperado no limite e verificação.
 Para medir a operação inteira, indique o
 trecho até o retorno ou a chamada externa. Localize à parte cada custo interno.

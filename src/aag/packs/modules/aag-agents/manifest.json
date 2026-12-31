@@ -1,7 +1,7 @@
 {
   "schema_version": "1",
   "id": "aag-agents",
-  "version": "1.1.5",
+  "version": "1.1.6",
   "origin": "aag",
   "revision": "7",
   "compatibility": "aag-v1",
@@ -93,14 +93,14 @@
     {
       "id": "aag-database",
       "kind": "agent",
-      "version": "1.1.0",
-      "responsibility": "Analise integridade, concorrência e reversão de migrações",
+      "version": "1.1.1",
+      "responsibility": "Analise integridade, concorrência e reversão de migrações. Distinga declaração de verificação em teste",
       "skills": [
         "planning"
       ],
       "requires": [],
       "capabilities": [],
-      "digest": "748b8e053868dd9e311122708820efe71a83444a8b598601ccdee3ba9018e8bf"
+      "digest": "580790dd96bbd4c395d90feb588e029c070b3bb4398ac6913987396a8a102fa3"
     },
     {
       "id": "aag-docs",

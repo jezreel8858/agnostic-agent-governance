@@ -39,6 +39,7 @@ def test_generated_bundle_is_idempotent_and_keeps_canonical_sources(tmp_path, ta
     instructions = read_pack_file("instructions.md")
     projected = (output / instruction_file).read_text(encoding="utf-8")
     assert instructions in projected
+    assert projected.count("name each subagent") == int(target.startswith("copilot-"))
     assert "`consultation_prepare`" in instructions
     assert projected.count("`consultation_prepare`") == 1
     manifest = json.loads((output / "bundle-manifest.json").read_text(encoding="utf-8"))

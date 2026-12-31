@@ -178,10 +178,14 @@ o resultado do especialista. Se uma busca por caminho absoluto vier vazia,
 confira a pasta e tente um padrão relativo ao projeto.
 
 Espere o principal concluir e reabra o cartão se as citações parecerem
-incompletas. Compare as linhas com os arquivos e confira se o resumo
-preservou as ressalvas e a autoria. Por exemplo, se o especialista diz
-que não delegou, isso se refere apenas ao trabalho dele. O principal já
-fez uma delegação ao chamá-lo. Um resumo, uma leitura de `module_read` ou
+incompletas. Compare as linhas com os arquivos. As instruções projetadas
+para o Copilot orientam o principal a identificar cada especialista e
+preservar evidências, ressalvas e testes ausentes no resumo. Em uma
+fronteira de confiança, confira quem confia em quais dados e de quem
+os recebe. Se o especialista diz que não delegou, isso se refere apenas
+ao trabalho dele. O principal já fez uma delegação ao chamá-lo.
+
+Um resumo, uma leitura de `module_read` ou
 outro chat com o mesmo nome não comprovam a execução de um subagente.
 Se o cliente ocultar a identidade ou as chamadas internas, marque esses
 itens como não verificados.

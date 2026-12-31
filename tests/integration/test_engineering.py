@@ -151,6 +151,17 @@ def test_specialists_explain_evidence_boundaries(role, distinctions):
     assert not any(example in guidance for example in ("lookup", "cache.py", "ide-050"))
 
 
+def test_database_distinguishes_declaration_from_verification(service):
+    name = "aag-database"
+    rows = apply(service, "enable", selectors=["aag-agents/" + name], host=["copilot-jetbrains"])["hosts"]
+    description = header(rows[0])["description"].lower()
+    assert "declaração" in description and "verificação" in description
+    body = installed("aag-agents", {}).body(name)
+    evidence = " ".join(body["outputs"]).lower()
+    assert all(word in evidence for word in ("declaração", "uso", "asserção", "lacuna"))
+    assert not any(example in evidence for example in ("lookup", "cache.py", "ide-050"))
+
+
 def test_implementer_checks_acceptance_before_recommending_a_change(service):
     name = "aag-implementer"
     rows = apply(service, "enable", selectors=["aag-agents/" + name], host=["copilot-jetbrains"])["hosts"]

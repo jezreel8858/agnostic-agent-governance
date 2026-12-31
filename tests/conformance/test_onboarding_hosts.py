@@ -51,6 +51,15 @@ def _single(result, kind):
     return path, data
 
 
+def test_copilot_summary_preserves_the_source_and_limits_of_each_result(tmp_path):
+    result = _prepare(tmp_path, scope="project")
+    _, instructions = _single(result, "instructions")
+    text = instructions.decode()
+    assert "who trusts which data from whom" in text and "missing tests" in text
+    assert "name each subagent" in text and "further delegation" in text
+    assert "run_subagent" not in text
+
+
 @pytest.mark.parametrize("host", TARGETS)
 @pytest.mark.parametrize("scope", ["user", "project"])
 def test_projects_all_canonical_skills_with_the_actual_host_surface(tmp_path, host, scope):
@@ -68,6 +77,7 @@ def test_projects_all_canonical_skills_with_the_actual_host_surface(tmp_path, ho
     assert instructions_path.is_relative_to(workspace) == (scope == "project")
     assert str(tmp_path).encode() not in instructions
     assert packs.skill_guidance(scope) in instructions.decode()
+    assert instructions.count(b"name each subagent") == int(host.startswith("copilot-"))
     assert instructions.count(b'workspace_inventory(observe="auto")') == 1
     assert b'observe="force"' in instructions and b"inventory_conflict" in instructions
     assert b"refresh=true" not in instructions
@@ -184,7 +194,8 @@ def test_managed_section_keeps_bom_crlf_and_manual_text_on_both_sides(tmp_path, 
     assert "instructions_modified" in _prepare(tmp_path).conflicts
     changed = _prepare(tmp_path, owned=lambda p: p == path)
     expected = (initial + b"\r\n<!-- AAG:BEGIN -->\r\n## Agnostic Agent Governance\r\n\r\n"
-                b"Updated guide\r\n<!-- AAG:END -->\r\n" + tail)
+                b"Updated guide\r\n\r\n" + managed_instructions.COPILOT_DELEGATION.encode()
+                + b"\r\n<!-- AAG:END -->\r\n" + tail)
     assert _single(changed, "instructions")[1] == expected
 
 
