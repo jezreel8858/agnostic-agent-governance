@@ -245,6 +245,13 @@ def test_stdio_read_selection_and_safe_remediation(profiles):
                        {"recipient_name": "functions.read_file", "parameters": {"filePath": SECRET}}]
             error = error_of(await read("module_read", tool_uses=bundled))
             assert error["code"] == "invalid_contract" and not error["retryable"]
+            error = error_of(await read("module_read", observe="force"))
+            assert error["code"] == "invalid_contract" and not error["retryable"]
+            error = error_of(await read("module_read", context={"observe": "auto", SECRET: SECRET}))
+            assert error["code"] == "unsupported_schema_version"
+            assert error["operator_action_required"] and not error["retryable"]
+            assert "delegation context" in error["message"] == error["remediation"]
+            assert "Stop" in error["message"]
             response = await read("module_read")
             first = response.structuredContent
             sel = first["selection"]

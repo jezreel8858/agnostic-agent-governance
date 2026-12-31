@@ -30,15 +30,15 @@ def copilot_guidance(host: str, *, modules: bool) -> str:
     if host != "copilot-jetbrains" or not modules:
         return COPILOT_DELEGATION
     return (
-        "Call module_read alone. List with routing only. Use next_offset. selection_id=selection. "
+        "Call module_read alone. List: routing only, never observe. next_offset. selection_id=selection. "
         "IDs without a slash. Omit parameters except for prompts.\n"
         "Disputes: ask owner (demand-refinement). Code: technical-investigation. "
         "technical-writing: write-guide, write-readme, write-integration, write-runbook.\n"
-        "Check code before asking. Boundary? Even read-only, tabulate regression inputs, "
+        "Check code before asking. Bounds, even read-only: tabulate regression inputs, "
         "current vs expected before/at/after.\n"
         "Locate: file + signature. Trace provider. None? concrete type and storage "
         "unknown. Proposals: conditional rule. Docs: old → new, verification limits. "
-        "Units imply no time origin. Show evidence linking incidents to code. Skip VCS logs.\n\n"
+        "Units imply no time origin. Evidence linking incidents to code? Skip VCS logs.\n\n"
     ) + COPILOT_DELEGATION
 
 

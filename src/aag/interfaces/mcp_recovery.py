@@ -172,7 +172,12 @@ def recovery(
     # CLI-only operator messages may contain local detail. Use only fixed text on MCP.
     error = failure(GovernanceError(code, code.replace("_", " ").capitalize()), correlation_id)
     hint = None
-    if isinstance(exc, ContractError):
+    if (isinstance(exc, ContractError) and exc.contract == "delegation_context"
+            and tool == "module_read" and inputs.get("context") is not None):
+        message = ("Stop. Report the invalid delegation context to the operator. "
+                   "Do not construct or edit context. It is not an inventory request or project route.")
+        error.update(message=message, remediation=message, retryable=False, operator_action_required=True)
+    elif isinstance(exc, ContractError):
         hint = _contract_hint(exc, tool, inputs, enabled, bound)
     elif tool == "module_read" and code == "module_parameters":
         if (inputs.get("parameters") == {} and inputs.get("resource") is None

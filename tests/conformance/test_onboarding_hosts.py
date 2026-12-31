@@ -76,12 +76,12 @@ def test_jetbrains_workflow_routing_respects_the_enabled_surface(tmp_path, modul
                    "demand-refinement", "technical-writing",
                    "signature", "concrete type", "without a slash", "next_offset", "write-guide",
                    "VCS", "linking incidents", "Omit parameters except for prompts", "provider",
-                   "concrete type and storage unknown", "ask owner",
+                   "concrete type and storage unknown", "ask owner", "routing only, never observe",
                    "write-runbook", "write-integration", "write-readme",
                    "conditional rule", "time origin", "verification limits"):
         assert (marker in raw.decode()) == modules
     # A direct read-only fix may never select the hypothetical solution workflow.
-    regression = ("Check code before asking. Boundary? Even read-only, tabulate regression inputs, "
+    regression = ("Check code before asking. Bounds, even read-only: tabulate regression inputs, "
                   "current vs expected before/at/after.")
     assert raw.decode().splitlines().count(regression) == int(modules)
     assert b"run_subagent" not in raw

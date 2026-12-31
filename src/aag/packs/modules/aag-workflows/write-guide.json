@@ -2,5 +2,5 @@
   "schema_version": "1",
   "id": "write-guide",
   "kind": "skill",
-  "guidance": "Se ainda não leu technical-writing, consulte essa orientação com module_read ou aag modules inspect technical-writing.\n\nOrganize por tarefa, pré-requisitos, passos, resultado verificável e recuperação. Exemplo — para habilitar um recurso, examine a prévia, aplique com o digest autorizado e confirme em modules list. Em divergência, pare e confira a prévia de rollback pelo run_id antes de restaurar."
+  "guidance": "Se ainda não leu technical-writing, consulte essa orientação com module_read ou aag modules inspect technical-writing.\n\nOrganize por tarefa, pré-requisitos, passos, resultado verificável e recuperação. Ao habilitar recursos AAG, confira a seleção atual e a prévia de aag modules enable. Após autorização, repita com --confirm e o plan_digest dessa prévia. O digest do módulo identifica conteúdo. Guarde o run_id e confira a seleção em aag modules list. Em divergência, pare, examine a prévia de aag modules rollback com o mesmo escopo e --run-id dessa aplicação. Exija autorização específica para o novo plan_digest antes de restaurar."
 }

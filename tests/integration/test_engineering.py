@@ -205,7 +205,9 @@ def test_role_evidence_is_visible_before_and_after_loading(service, name, visibl
     ("write-integration", ("unidade", "origem", "idempotência", "parcial", "no próprio campo",
                            "a confirmar", "exemplos condicionais", "valores especiais")),
     ("write-runbook", ("destinatário", "compatibilidade", "preservar")),
-    ("write-readme", ("diferença", "links", "verificação", "na própria proposta", "fora do diff")),
+    ("write-guide", ("plan_digest", "digest do módulo", "--confirm", "modules list", "rollback", "--run-id")),
+    ("write-readme", ("diferença", "links", "verificação", "na própria proposta", "fora do diff",
+                      "linha condicional", "sem inventar")),
 ])
 def test_focal_workflows_specify_checkable_outputs(name, evidence):
     catalog = installed("aag-workflows", {})

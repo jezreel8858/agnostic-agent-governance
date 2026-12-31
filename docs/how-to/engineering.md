@@ -33,6 +33,12 @@ Se a comparação foi estática, identifique-a como tal. Essas orientações
 são cooperativas. Só os cartões concluídos permitem registrar a consulta
 de um roteiro no chat.
 
+Ao revisar uma linha de um README ausente, peça o trecho original. Se o
+código permitir, mostre separadamente uma sugestão condicional e identifique
+quais links e decisões ainda precisam de conferência. No guia de ativação
+do AAG, diferencie o digest do módulo do `plan_digest` de cada prévia de
+[ativação e reversão](modules.md). Guarde o `run_id` da aplicação.
+
 Os perfis oficiais anunciam o resultado esperado já no catálogo. A consulta
 do perfil traz os critérios de saída. Para atualizar uma seleção existente,
 confira a nova prévia e os digests dos recursos antes de aplicar.

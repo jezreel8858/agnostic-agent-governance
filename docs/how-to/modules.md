@@ -125,6 +125,13 @@ expor `workspace_inventory` e `module_read` pelos grupos `parallel` e
 editor. O vínculo prova a configuração observada durante a instalação.
 Revalide o servidor ativo após cada reconexão.
 
+No IntelliJ, abra **Configure Tools (Local)** na janela do teste. Mesmo
+com uma conexão registrada em outra sessão, o servidor pode aparecer como
+**Stopped**. Confira o nome e o vínculo antes de usar **Start** nesse
+servidor. Aguarde **Running**, confira as ferramentas marcadas e aplique
+o filtro. Em um chat novo, confirme pelo cartão e pelo resultado qual
+servidor respondeu. Registre à parte as respostas anteriores sem consulta.
+
 O filtro do Copilot seleciona ferramentas por nome. Ele não limita os
 argumentos aceitos pelo servidor. Nos turnos de leitura, confira no
 cartão de inventário se `refresh` está ausente ou falso. Um pedido
@@ -183,6 +190,11 @@ em cada chamada. Ele não bloqueia as outras conversas da conexão.
 Chame `module_read` separadamente. Quando também precisar ler um arquivo,
 use outra chamada do host. O MCP recusa um lote em `tool_uses` com
 `invalid_contract` e não executa as operações aninhadas.
+O campo `observe` pertence a `workspace_inventory`. Em `module_read`, reserve
+`context` para revalidar uma delegação recebida. Ao listar ou ler recursos,
+omita esse campo. Quando a janela exigir `work_context`, copie o vínculo
+original do projeto. Se o contexto da delegação for recusado e houver pedido
+de intervenção, pare e informe o operador sem reconstruir o objeto.
 
 Se o ID procurado não estiver na página, confira `next_offset` antes de
 declarar ausência. Enquanto houver outra página, use o mesmo contexto e

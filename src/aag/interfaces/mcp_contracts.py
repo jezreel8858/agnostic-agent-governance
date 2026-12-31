@@ -234,6 +234,11 @@ def project_input(name: str, original_schema: dict, enabled: set[str], bound: bo
         if "record_id" in fields:
             fields["record_id"]["description"] = "Recorded fact ID in full view."
     if name == "module_read":
+        # This is a previously issued delegation, not the project's routing context.
+        fields["context"].update(
+            description="Omit for catalog and resource reads. Only for a complete returned delegation context.",
+            required=list(schema("delegation_context")["required"]),
+        )
         if "work_context" in fields and not bound:
             fields["work_context"]["description"] = (
                 "Omit for direct reads. For an existing window route, copy the exact inventory or status context."
