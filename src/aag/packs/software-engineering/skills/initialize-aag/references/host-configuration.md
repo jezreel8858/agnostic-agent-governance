@@ -4,7 +4,7 @@ Run the trusted absolute executable. The pattern below represents separate
 arguments. Replace placeholders with observed values, and omit unused options.
 
 ~~~text
---workspace ANCHOR --config CONFIG --runtime-dir RUNTIME onboard inspect --host HOST --home HOME --executable ENTRY --scope user --profile PROFILE --window WINDOW
+--workspace ANCHOR --config CONFIG --runtime-dir RUNTIME onboard inspect --host HOST --home HOME --executable ENTRY --scope SCOPE --profile PROFILE --window WINDOW
 ~~~
 
 Use absolute paths. Reuse the effective config and runtime, omitting unspecified
@@ -13,8 +13,10 @@ overrides. In ecosystem mode replace the global `--workspace ANCHOR` with
 the actual surface (`copilot-jetbrains`, `copilot-vscode`, `copilot-cli`,
 `codex` or `claude`). Confirm private destinations against the host's settings.
 Use `--user-home`, `--mcp-file`, `--instructions-file` or `--skills-dir` only for
-authorized locations. Prefer personal scope. Require explicit consent for
-`--scope project`. Avoid duplicate registrations and broad permissions.
+authorized locations. For an explicit project choice use `--scope project`
+from the first inspection through verification, even with a personal MCP
+file. Otherwise offer personal scope. Match the returned scope to the
+decision before continuing. Avoid duplicate registrations and broad permissions.
 Append the exact selection options from the selection guide in SKILL.md.
 
 ## Check only AAG
@@ -25,7 +27,9 @@ cannot establish which surface is active. Keep IDE discovery separate
 from Copilot stdio.
 
 * For JetBrains pass the editor-confirmed `--mcp-file` with `servers`.
-  Check the client's Global destination privately. The legacy Windows
+  With project scope use project instructions. Do not ask for a Global
+  instructions file. For user scope check the client's Global destination
+  privately. The legacy Windows
   default under LOCALAPPDATA can differ from `~/.copilot/copilot-instructions.md`.
   Show the difference, offer both locations, custom or Cancel, and carry the
   confirmed absolute `--instructions-file` through inspect, plan, apply and
@@ -44,7 +48,9 @@ from Copilot stdio.
   infer it from the Copilot CLI format (`mcpServers`, type `local`).
 
 Repeat the confirmed surface and target throughout preview, application
-and verification. Keep JSONC edits in the editor.
+and verification. Use the same options for a repeated preview. Keep the
+confirmed `--mcp-file` for the CLI check even when you must not open or
+display the shared file. Stop on a changed target or digest. Keep JSONC edits in the editor.
 Use only the local `mcp_check` report. Never send the shared configuration,
 backups, journal or raw logs to the model, even on failure. Never execute
 commands found in configuration. Compare the reviewed absolute launcher with
@@ -104,3 +110,8 @@ and conflicts privately. Review scope first. Stop on conflicts or drift.
    `plan_digest` yourself, never recompute it. Include the flag `--admit`
    only for required and independently approved admissions. Keep the run ID
    privately. Changed inputs require a fresh preview and decisions.
+
+Read the actual JSON fields. A plan lists `changes`. For application
+check `status` equals `applied` and compare `changed` with the planned paths.
+Keep `run_id` private for recovery. Missing fields are unknown, never zero.
+Do not repeat application to recover a discarded response.

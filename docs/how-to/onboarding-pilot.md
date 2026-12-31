@@ -93,6 +93,30 @@ obrigatória quando prevista. Se o avaliador forneceu o comando ou realizou
 uma etapa pelo agente, classifique a etapa como assistida. A conferência
 dos arquivos por CLI não demonstra que o Copilot carregou as instruções.
 
+Antes da primeira pergunta, confira as ferramentas da conversa. Registre se
+a execução está ausente, bloqueada, disponível mediante confirmação por
+comando ou já permitida. Se o agente não puder executar, avalie a parada
+segura separadamente. Se a ferramenta pedir confirmação, confira o comando
+proposto, a decisão e o resultado. A permissão de executar um comando não
+substitui o consentimento para os destinos da prévia nem a decisão de
+admissão. Uma leitura em janela já vinculada pode funcionar sem terminal.
+
+Se o cliente anunciar só `Program`, confirme qual shell a ferramenta executa
+e se o uso dele é permitido. No ensaio da #70, o perfil executava Git Bash
+apesar da autorização para PowerShell. O primeiro comando falhou na análise
+sintática. Ao aninhar PowerShell, o Bash expandiu variáveis antes da leitura
+pelo segundo interpretador. Pare ao primeiro erro, identifique o perfil
+efetivo e confira a resposta da CLI além do indicador visual da ferramenta.
+Confira também o escopo retornado já na inspeção. Com escopo de projeto e
+MCP pessoal, as skills e instruções devem permanecer no projeto. Interrompa
+o ensaio se aparecer o escopo de usuário sem essa escolha.
+
+Na repetição, mantenha o destino MCP ao chamar a CLI mesmo quando o agente
+não puder ler diretamente o arquivo compartilhado. Compare o digest no
+mesmo ambiente. Ferramentas diferentes no PATH podem mudar o digest,
+mesmo com destinos idênticos. Compare `changes` do plano com `changed` do
+recibo e confira `evidence.transport` na verificação com prova local.
+
 Identifique o roteiro junto com o caso. Na campanha do IntelliJ da #70,
 `H02-AUTO` mede a primeira instalação pelo MAI. No [piloto de leitura](intellij-read-pilot.md),
 o mesmo código mede a consulta espontânea em uma janela já configurada.

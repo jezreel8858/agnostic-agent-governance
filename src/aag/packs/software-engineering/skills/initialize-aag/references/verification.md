@@ -14,7 +14,9 @@ any change. Never reapply because of a warning alone.
 
 Use `onboard verify` with the same options. With permission to start a
 local stdio process from the chosen installation use `--probe`. Probes may
-create runtime files. Report the installation and provenance, installed
+create runtime files. Read `status`, `mcp_check.status` and
+`evidence.transport` from the verify result. A missing field cannot confirm
+success. Report the installation and provenance, installed
 skills and references, managed instructions, `mcp_check.status`, persisted
 selection and local stdio transport separately. A verified probe establishes
 only the local exchange. End the probe before counting host connections.

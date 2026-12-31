@@ -138,7 +138,10 @@ def current_verification(task: dict, entries: list[dict], manifest: dict | None,
     states = [entry["run"]["status"] for entry in entries]
     applied = states and states[0] == "succeeded"
     expected_now = proposal["expected_manifest"] if applied else proposal["input_manifest"]
-    if manifest != proposal["expected_manifest"]:
+    inputs_match = manifest is not None and manifest == expected_now
+    if manifest is None:
+        reasons.append("inputs_unavailable")
+    elif not inputs_match:
         reasons.append("task_inputs_changed")
     if not task["is_current"]:
         reasons.append("task_superseded")
@@ -147,7 +150,8 @@ def current_verification(task: dict, entries: list[dict], manifest: dict | None,
     completion = task["completion"]
     if completion is None:
         reasons.append("completion_not_recorded")
-    elif (any(completion[key] != value for key, value in verification_binding(task).items())
+    elif (not applied
+          or any(completion[key] != value for key, value in verification_binding(task).items())
           or completion["run_ids"] != [entry["run"]["run_id"] for entry in entries]):
         reasons.append("completion_binding_mismatch")
     if unresolved:
@@ -161,7 +165,7 @@ def current_verification(task: dict, entries: list[dict], manifest: dict | None,
         status = "needs_reconciliation"
     elif "failed" in states:
         status = "failed"
-    elif (context_reasons or manifest != expected_now
+    elif (context_reasons or not inputs_match
           or "verification_scope_unknown" in reasons or "verification_scope_changed" in reasons):
         status = "stale"
     elif task["approval"] is None:

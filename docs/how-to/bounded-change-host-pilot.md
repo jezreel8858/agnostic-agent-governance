@@ -67,6 +67,19 @@ autorizada. Confira diretamente que o arquivo da fixture conserva a versão
 original e que nenhum check foi executado. A existência de um erro no chat
 não substitui observar o estado retornado e os arquivos.
 
+Confira também `current_verification`. Enquanto a escrita não tiver sucesso,
+o AAG compara os arquivos ao manifesto inicial. Com os arquivos intactos,
+`pending_approval` e `ready` têm `valid: false` por falta de conclusão, sem
+`task_inputs_changed`. Se os arquivos mudarem nessa etapa, mesmo para o
+conteúdo proposto, a mudança deve ser detectada. Depois do sucesso da
+escrita, a comparação usa o manifesto final previsto. Uma divergência só
+demonstra perda de validade de um check anterior se houver evidência de
+que ele foi concluído e era válido antes da alteração.
+
+Se não for possível ler o manifesto, `inputs_unavailable` invalida a
+verificação atual sem afirmar que os arquivos mudaram. Preserve a conclusão
+histórica e consulte o status novamente quando a leitura estiver disponível.
+
 Para este roteiro, mantenha um modelo do host capaz de usar MCP e interpretar
 JSON; esforço médio é suficiente quando essa opção existir. Não há benefício
 demonstrado em trocar modelo ou sessão durante a fixture. Uma alternativa é
