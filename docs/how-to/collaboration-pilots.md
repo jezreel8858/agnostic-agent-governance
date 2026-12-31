@@ -86,7 +86,10 @@ as etapas abaixo e passe adiante só o identificador ou artefato pertinente.
    Diferencie testes relatados, testes que o operador viu e checks mediados.
    No IntelliJ com Copilot Local, registre as ferramentas de edição disponíveis.
    Um cartão de criação bem-sucedida pode corresponder a um arquivo vazio.
-   Confira o conteúdo dos dois arquivos antes de testar. Se a criação acusar
+   Confira o conteúdo dos dois arquivos antes de testar. Se o novo arquivo
+   estiver vazio e a criação for comprovadamente sua, complete o conteúdo
+   por edição autorizada e releia. Pare se encontrar conteúdo inesperado
+   ou se não puder atribuir a criação à sessão. Se a criação acusar
    conflito com um arquivo existente, releia o destino. Na #70, com o terminal
    desativado, a edição de arquivos existentes funcionou em chat novo com
    `insert_edit_into_file` habilitado e indicado no pedido. As opções
@@ -141,7 +144,11 @@ o ensaio de sessão limpa. Marque superfícies não exercitadas como pendentes.
 Compare os resultados observados com os [14 casos offline](../../benchmarks/evolution-corpus.json).
 Registre no [instrumento](../../benchmarks/pilot-result.json) o identificador
 e o digest do corpus e as limitações por caso. Não preencha custo, créditos
-ou tokens sem medição do provedor. Separe o parecer humano sobre a resposta
+ou tokens sem medição do provedor. Se o cliente exibir créditos arredondados,
+registre separadamente os valores por turno e o total exibido da sessão.
+Preserve a precisão da tela. A soma das parcelas pode diferir do total.
+Deixe o consumo exato sem preenchimento até obter o recibo correspondente.
+Separe o parecer humano sobre a resposta
 do modelo, os traços sintéticos, o transporte MCP e o funcionamento da IDE.
 
 Copie [pilot-result.json](../../benchmarks/pilot-result.json) para fora do

@@ -37,6 +37,10 @@ bloco guiado para evitar induzir o modelo.
    Start. Se Stop encerrar só o segundo, registre o estado de Local e o
    processo remanescente em separado. O mesmo processo pai não identifica
    o cliente de cada conexão. Com as ferramentas marcadas, uma nova leitura
+   pode iniciar um processo mesmo após a contagem chegar a zero. Isole os
+   modos parando apenas a entrada de teste em um deles antes de medir o
+   outro. Registre o instante da leitura e o número de processos antes e
+   depois. Ao iniciar uma nova conversa, o cliente
    pode reabrir a conexão e devolver o estado Running. Compare com a mesma
    pergunta após desmarcar as ferramentas desse servidor, parar e aplicar.
    Stop não revoga acesso. O filtro limita as chamadas do chat observado

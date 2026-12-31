@@ -28,11 +28,12 @@ def copilot_guidance(host: str, *, modules: bool) -> str:
         return COPILOT_DELEGATION
     return (
         "List module_read with routing only. Follow next_offset. Copy selection to selection_id. "
-        "Use enabled IDs without a slash. Choose demand-refinement for disputes, technical-investigation "
+        "Enabled IDs without a slash. Use demand-refinement for disputes, technical-investigation "
         "for code, technical-writing for write-guide, write-readme, write-integration or write-runbook.\n"
-        "Locate: file + signature with parameters. Trace caller → provider. Without wiring, concrete type "
-        "unknown. State conditional rule for proposals. Tabulate regression before/at/after. "
-        "Docs: show old → new and verification limits. Units imply no time origin. "
+        "Boundary fixes (even read-only): Tabulate regression inputs, current vs expected before/at/after.\n"
+        "Locate: file + signature with parameters. Trace caller → provider. No wiring, concrete type "
+        "unknown. Give conditional rule for proposals. "
+        "Docs: old → new and verification limits. Units imply no time origin. "
         "Require evidence linking incidents to code. Skip VCS logs.\n\n"
     ) + COPILOT_DELEGATION
 

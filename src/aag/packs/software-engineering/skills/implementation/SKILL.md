@@ -33,7 +33,11 @@ returned context. Give the operator ready-to-run local steps for decisions.
    changes. Use authorized native tools for host work. For a governed task,
    follow `bounded-change` and its exact approvals. Never switch to a native
    edit or command to evade a required AAG control.
-3. Add regressions for material risks and run focused checks within permission.
+3. Add regressions for material risks. After a native create or edit, read back
+   the changed content before testing. If a newly created file is empty, use
+   an authorized edit on that file. Stop on unexpected content or uncertain
+   ownership. Run focused checks within permission. Zero discovered tests do
+   not establish a pass.
    Identify changed files, exact tested revision or manifest, results, gaps
    and next steps. Distinguish received reports from tests directly observed.
    Distinguish native work from AAG-observed checks. For registered plans use

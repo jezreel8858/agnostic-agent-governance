@@ -55,6 +55,16 @@ leituras observadas. Confira o modo efetivo a cada reinício. Se em Local
 faltar a lista, inicie apenas a entrada conferida e valide o inventário
 em um novo chat. Não extrapole o estado de um modo para o outro.
 
+No reteste a quente da #70, **Local** estava parado e sem catálogo, enquanto
+**Copilot** mostrava 13 ferramentas. Parar a entrada de teste em Copilot
+levou a contagem de lançadores do laboratório de um a zero. Com Copilot
+parado, Start e Stop em Local produziram a sequência zero, um, zero.
+Uma consulta em novo chat Local com as ferramentas ainda selecionadas
+abriu um novo processo e recebeu o inventário. Para suspender o uso no
+chat, desmarque as ferramentas dessa entrada, pare e aplique em cada modo
+de teste. Confira cada modo após a mudança. O encerramento de uma conexão
+stdio preserva as outras, como mostra o [teste com dois clientes](../../tests/integration/test_parallel_scenario.py).
+
 Ao iniciar ou parar com um especialista selecionado, o diálogo chegou a
 marcar todas as ferramentas do servidor.
 Feche sem aplicar a seleção em massa e confira o filtro ao reabrir.

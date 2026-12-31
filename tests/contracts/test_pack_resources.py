@@ -102,6 +102,7 @@ def test_terminal_decisions_precede_bootstrap_even_without_an_installation():
     assert all(item in forbidden for item in ("Never invoke", "powershell.exe", "pwsh", "CMD", "Git Bash"))
     assert "Ask once" in decisions["Shell or permissions unknown"]
     assert "Stop before changes" in decisions["Execution blocked"]
+    assert "Never count skill directories" in before and "verified SKILL.md" in before
     assert "](references/selection.md)" in after
     install = _bootstrap("references/installation.md")
     assert install.index("InstallLocation") < install.index("where.exe aag")

@@ -388,6 +388,25 @@ async def server(config, roots=None, *, window=None):
             yield call
 
 
+def test_closing_one_stdio_client_preserves_the_other_in_the_same_window(tmp_path):
+    pytest.importorskip("mcp")
+    _, refs, config = setup(tmp_path)
+
+    async def verify(call):
+        inventory = await call("workspace_inventory", observe="force")
+        project, = inventory["projects"]
+        assert inventory["window"] == "idea" and project["project_ref"] == refs["A"]
+
+    async def scenario():
+        async with asyncio.timeout(90), server(config, window="idea") as first:
+            await verify(first)
+            async with server(config, window="idea") as second:
+                await verify(second)
+            await verify(first)
+
+    asyncio.run(scenario())
+
+
 def test_window_rejects_publication_on_main_before_looking_up_approval(tmp_path):
     pytest.importorskip("mcp")
     _, refs, config = setup(tmp_path)

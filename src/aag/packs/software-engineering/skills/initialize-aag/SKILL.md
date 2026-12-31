@@ -7,6 +7,10 @@ description: Initialize or verify Agnostic Agent Governance, identify open and a
 
 Start even without further instructions. Identify the IDE, agent surface,
 anchor and applicable policy. Use host metadata and existing decisions.
+Never count skill directories as installed skills. A folder can survive
+rollback. Report only verified SKILL.md files in the selected scope.
+If execution is unavailable, state what remains unverified and stop before
+loading setup references or inspecting unrelated IDE files.
 For routine bound windows follow [reconciliation](references/reconciliation.md).
 Reuse sufficient context or start with `workspace_inventory(observe="auto")`.
 For an unknown target or explicit fresh read use `observe="force"` once.

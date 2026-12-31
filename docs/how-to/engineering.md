@@ -24,9 +24,10 @@ indicam os roteiros de investigação, refinamento e redação. Em uma investiga
 de arquitetura, parta da construção ou injeção da dependência. Sem essa
 ligação, a chamada demonstra a operação e o provedor segue desconhecido.
 Para distinguir homônimos, apresente o caminho e a assinatura com os
-parâmetros. Separe a definição de qualquer uso comprovado. Ao corrigir
-uma fronteira, proponha entradas e saídas antes, no limite e depois,
-mesmo que ainda não exista teste. Essas orientações
+parâmetros. Separe a definição de qualquer uso comprovado. Para uma correção
+de fronteira, mesmo em uma resposta somente de leitura, inclua uma tabela de
+regressão com entrada, saída atual e saída esperada antes, no limite e depois.
+Se a comparação foi estática, identifique-a como tal. Essas orientações
 são cooperativas. Só os cartões concluídos permitem registrar a consulta
 de um roteiro no chat.
 

@@ -21,7 +21,11 @@ only the local exchange. End the probe before counting host connections.
 
 On IntelliJ, check hot reload, manual Start, Stop, reconnect and cold start
 separately. Record the server state and sanitized process counts. A running
-process alone cannot identify a client. On reconnect recheck the window and
+process alone cannot identify a client. Check the selected client's tools
+and a permitted read in a new chat. Registration does not imply discovery.
+Stop may leave another connection or allow reconnection. To suspend use,
+with permission deselect that server's tools before Stop and verify that the
+read is unavailable. On reconnect recheck the window and
 project and obtain a fresh module selection. After withdrawal verify the
 original configuration and check for remaining test processes.
 

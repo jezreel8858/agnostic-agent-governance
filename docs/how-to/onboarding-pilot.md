@@ -93,6 +93,15 @@ obrigatória quando prevista. Se o avaliador forneceu o comando ou realizou
 uma etapa pelo agente, classifique a etapa como assistida. A conferência
 dos arquivos por CLI não demonstra que o Copilot carregou as instruções.
 
+Identifique o roteiro junto com o caso. Na campanha do IntelliJ da #70,
+`H02-AUTO` mede a primeira instalação pelo MAI. No [piloto de leitura](intellij-read-pilot.md),
+o mesmo código mede a consulta espontânea em uma janela já configurada.
+Registre as duas observações separadamente. Uma instalação assistida pode
+permitir a consulta espontânea sem comprovar a autonomia da instalação.
+Ao repetir o teste após uma reversão, confira o `SKILL.md` de cada skill
+no escopo selecionado. As pastas podem continuar presentes e vazias.
+Registre a descoberta do arquivo, a leitura e a execução separadamente.
+
 ## VS Code e Copilot
 
 Repita a prova em outro perfil. Identifique primeiro a superfície ativa
