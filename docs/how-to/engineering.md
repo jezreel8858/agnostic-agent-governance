@@ -57,6 +57,12 @@ Peça uma regressão mínima, preserve restrições e remeta conflitos materiais
 à decisão humana. Para guias exija prévia, conferência e recuperação.
 Esses critérios pertencem ao avaliador. Mantenha o gabarito fora do prompt.
 
+Em perguntas sobre incidentes, procure a ligação entre a observação e a
+revisão executada antes de atribuir uma causa ao código. Uma imagem listada
+sem leitura deixa uma lacuna. Limite a consulta de metadados do controle
+de versão ao necessário. Um filtro de ferramentas de leitura ainda permite
+acesso a arquivos do projeto sem relação com o caso.
+
 Em um projeto autorizado, confira [escopo e perfis](modules.md) e ensaie
 uma pergunta local sem rede, modelo fixo, Jira ou provedor de conhecimento.
 

@@ -150,13 +150,23 @@ intermediários. Uma leitura posterior aceita não comprova que o especialista
 respeitou o pedido de parada. O servidor recusa a referência divergente
 em cada chamada. Ele não bloqueia as outras conversas da conexão.
 
-Para a próxima página use `offset=next_offset` e `selection_id=selection`.
+Se o ID procurado não estiver na página, confira `next_offset` antes de
+declarar ausência. Enquanto houver outra página, use o mesmo contexto e
+conexão, `offset=next_offset` e `selection_id=selection`, sem `resource`.
+O `resource_hint` de uma página parcial indica o deslocamento seguinte.
+Ao encontrar o ID, omita `offset` na leitura do corpo.
 Para o corpo, envie `resource` igual a `enabled[].id`, inclusive para aliases,
 e a mesma `selection_id`. Compare `reference` com a entrada escolhida e
 `loaded` com a lista de uma única referência. Compare o carimbo como descrito
 acima. A versão da biblioteca pode diferir da versão do recurso. Uma referência
 com barra no campo de ID é recusada. Uma seleção expirada exige parar e
 revalidar a conexão. A orientação não concede permissões.
+
+Ao receber `module_selection_changed`, pare. O operador deve revalidar o
+projeto e a conexão e confrontar o campo enviado com a seleção integral da
+listagem correspondente. Um valor truncado também causa essa recusa. O
+código por si só não comprova alteração da configuração. Não tente completar
+o identificador, usar um digest ou repetir a chamada.
 
 Cada página MCP com recursos traz `resource_hint` junto à lista. Se o item
 anuncia `id` igual a `investigate-architecture` e `reference` igual a

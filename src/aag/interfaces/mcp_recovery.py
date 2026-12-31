@@ -20,7 +20,11 @@ _STOP = {
     "collaboration_disabled": "Plan access requires the operator to enable collaboration.",
     "documents_disabled": "Document references require the operator to enable documents.",
     "module_disabled": "Stop. Confirm the enabled resource ID and scope with the operator.",
-    "module_selection_changed": "Stop. Revalidate the project, connection and selection with the operator.",
+    "module_selection_changed": (
+        "Stop. A selection_id mismatch alone does not prove a state change. "
+        "Have the operator revalidate the project and connection and compare selection_id "
+        "with the complete selection from that listing. Do not retry."
+    ),
     "plan_task_not_found": "Stop. Check the plan and task_id with the operator. Facts use record_id in full.",
     "invalid_plan_selection": "Stop. Check the view, selectors and document limits with the operator.",
 }

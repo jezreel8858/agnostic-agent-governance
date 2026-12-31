@@ -565,10 +565,14 @@ def create_server(
                 library = svc.modules(ecosystem=ecosystem is not None, expected_settings=settings)
                 result = library.read(resource, parameters, expected=selection_id, binding=binding, offset=offset)
                 if resource is None and result.get("enabled"):
-                    result["resource_hint"] = (
-                        "Copy enabled[].id without a slash into resource. Copy selection into selection_id. "
-                        "Use reference only to verify loaded."
+                    hint = (
+                        "Copy selection verbatim into selection_id. Copy enabled[].id without a slash "
+                        "into resource. Use reference only to verify loaded."
                     )
+                    if (following := result.get("next_offset")) is not None:
+                        hint = (f"Partial list. If the ID is missing, use offset={following} with the same "
+                                "routing and selection_id, omitting resource. " + hint)
+                    return {"resource_hint": hint, **result}
                 return result
             return invoke(project_ref, deliver)
 

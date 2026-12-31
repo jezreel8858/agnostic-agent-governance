@@ -73,7 +73,8 @@ def test_jetbrains_workflow_routing_respects_the_enabled_surface(tmp_path, modul
     _, raw = _single(result, "instructions")
     assert len(raw) <= 4096
     for marker in ("module_read", "technical-investigation", "demand-refinement", "technical-writing",
-                   "signature", "concrete type", "without a slash"):
+                   "signature", "concrete type", "without a slash", "next_offset", "write-guide",
+                   "regression", "VCS", "linking incidents"):
         assert (marker in raw.decode()) == modules
     assert b"run_subagent" not in raw
 

@@ -229,6 +229,19 @@ def test_stdio_read_selection_and_safe_remediation(profiles):
             for page in (first, second):
                 assert "enabled[].id" in page["resource_hint"] and "without a slash" in page["resource_hint"]
                 assert "selection_id" in page["resource_hint"] and "reference" in page["resource_hint"]
+                assert "verbatim" in page["resource_hint"]
+            assert "offset=32" in first["resource_hint"] and "offset=" not in second["resource_hint"]
+            assert not any(row["id"] == "technical-writing" for row in first["enabled"])
+            writing = next(row for row in second["enabled"] if row["id"] == "technical-writing")
+            loaded = (await read("module_read", selection_id=sel, resource=writing["id"])).structuredContent
+            assert loaded["loaded"] == [writing["reference"]] and "resource_hint" not in loaded
+            wrong_id = sel[:24] + "?"
+            mismatch = error_of(await read("module_read", selection_id=wrong_id, resource="investigate-rules"))
+            assert mismatch["code"] == "module_selection_changed"
+            assert mismatch["operator_action_required"] and not mismatch["retryable"]
+            assert "selection_id" in mismatch["message"] == mismatch["remediation"]
+            assert "does not prove" in mismatch["message"]
+            assert wrong_id not in str(mismatch) and sel not in str(mismatch)
             workflow = next(item for item in first["enabled"] if item["id"] == "investigate-architecture")
             refused = error_of(await read("module_read", resource=workflow["reference"], selection_id=sel))
             assert refused["code"] == "module_disabled" and not refused["operator_action_required"]

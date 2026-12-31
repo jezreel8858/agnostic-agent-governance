@@ -27,12 +27,15 @@ def copilot_guidance(host: str, *, modules: bool) -> str:
     if host != "copilot-jetbrains" or not modules:
         return COPILOT_DELEGATION
     return (
-        "For architecture, ambiguous symbols or data flow, consult technical-investigation. "
-        "For disputed premises or requirements use demand-refinement. For guides use technical-writing. "
-        "First list module_read with routing only. Read just the relevant enabled IDs without a slash, "
-        "using selection_id from selection. If absent, state the gap. "
-        "Cite the signature for ambiguous symbols. A method call does not establish a concrete type. "
-        "Check how dependencies are supplied before claiming exclusivity.\n\n"
+        "For architecture, ambiguous symbols or data flow consult technical-investigation. "
+        "For disputed premises or requirements use demand-refinement. "
+        "For guides read technical-writing and write-guide. "
+        "First list module_read with routing only. Follow next_offset before declaring absence. "
+        "Copy selection verbatim to selection_id. Use relevant enabled IDs without a slash. "
+        "Skip irrelevant VCS metadata. Cite the signature for ambiguous symbols. "
+        "Require evidence linking incidents to code. "
+        "A method call cannot prove concrete type or storage. Find the provider or report it unknown. "
+        "For boundary changes show a regression at and around the limit.\n\n"
     ) + COPILOT_DELEGATION
 
 
