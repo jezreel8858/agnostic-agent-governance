@@ -74,7 +74,8 @@ def test_jetbrains_workflow_routing_respects_the_enabled_surface(tmp_path, modul
     assert len(raw) <= 4096
     for marker in ("module_read", "technical-investigation", "demand-refinement", "technical-writing",
                    "signature", "concrete type", "without a slash", "next_offset", "write-guide",
-                   "VCS", "linking incidents", "parameters", "provider",
+                   "VCS", "linking incidents", "Omit parameters except for prompts", "provider",
+                   "storage unknown", "ask owner",
                    "write-runbook", "write-integration", "write-readme",
                    "conditional rule", "time origin", "verification limits"):
         assert (marker in raw.decode()) == modules

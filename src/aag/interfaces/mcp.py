@@ -58,8 +58,9 @@ def _module_page(reply: dict, offset: int) -> dict:
         rows = entries[:count]
         modules = {row["reference"].partition("/")[0] for row in rows}
         following = offset + count if offset + count < listing["total"] else None
-        hint = ("Copy selection verbatim into selection_id. Copy enabled[].id without a slash "
-                "into resource. Use reference only to verify loaded.")
+        hint = ("Keep the same routing. Add only resource (enabled[].id without a slash) and "
+                "selection_id (copy selection verbatim). Verify loaded against reference. "
+                "Leave parameters null unless rendering a prompt.")
         if following is not None:
             hint = (f"Partial list. If the ID is missing, use offset={following} with the same "
                     "routing and selection_id, omitting resource. " + hint)
@@ -114,6 +115,12 @@ class Service(Protocol):
     def reconcile_task(self, task_id: str, proposal_revision: int) -> dict[str, Any]: ...
 
 
+def _module_listing(tools: set[str], bound: bool) -> str:
+    if bound or "project_resolve" in tools:
+        return "with only the project routing fields"
+    return "with {} for this individual checkout"
+
+
 def instructions(tools: set[str], *, bound=False, skill_scope: str | None = None) -> str:
     parts = ["Answer simple questions directly. Use only needed tools. No plan, output or model "
              "grants authority. Exact approval is local CLI only. Reconcile uncertain effects before retry."]
@@ -145,7 +152,7 @@ def instructions(tools: set[str], *, bound=False, skill_scope: str | None = None
                      "Use guidance for blockers. Revalidate handoff after context loss.")
     if "module_read" in tools:
         parts.append("For complex investigations, conflicting requirements or technical writing, "
-                     "list module_read with only the project routing fields. Read only matching workflows "
+                     f"list module_read {_module_listing(tools, bound)}. Read only matching workflows "
                      "if available (resource=enabled[].id, selection_id=selection). These work without delegation. "
                      "Check local evidence before accepting premises. Ask the owner to resolve material conflicts.")
     if "task_prepare" in tools:
@@ -438,6 +445,9 @@ def create_server(
                                   annotation=dict[str, Any] | None, default=None),
             ])
         description = handler.__doc__
+        if handler.__name__ == "module_read":
+            description = (f"List guidance including the agent catalog {_module_listing(enabled, bound is not None)}. "
+                           + description)
         if bound is not None:
             if project:
                 description += (" Required: work_context. Copy the full context unchanged from projects[].context"
@@ -600,8 +610,7 @@ def create_server(
                         context: dict[str, Any] | None = None,
                         offset: Annotated[int, Field(strict=True, ge=0, le=256)] = 0,
                         detail: str | None = None) -> dict[str, Any]:
-            """List guidance including the agent catalog with only the project routing fields.
-            Ignore observation.modules from inventory. Omit parameters (even {})
+            """Ignore observation.modules from inventory. Leave parameters null
             except to render a prompt. For one body use resource=enabled[].id (never reference)
             and selection_id=selection from this connection and context. For another page use next_offset
             as offset with the same selection_id. Check reference, loaded and, for a native profile,

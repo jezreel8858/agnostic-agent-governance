@@ -248,10 +248,12 @@ def test_stdio_read_selection_and_safe_remediation(profiles):
             assert not error["retryable"] and "omit parameters" in error["message"] == error["remediation"]
             assert "prompt" in error["message"]
             for args in ({"parameters": {SECRET: SECRET}},
-                         {"resource": "aag-investigator", "selection_id": sel, "parameters": {}}):
+                         {"resource": "aag-investigator", "selection_id": sel, "parameters": {}},
+                         {"resource": "demand-refinement", "selection_id": sel, "parameters": {}}):
                 error = error_of(await read("module_read", **args))
                 assert error["code"] == "module_parameters" and error["operator_action_required"]
                 assert not error["retryable"] and "prompt" in error["message"] == error["remediation"]
+                assert "Do not retry" in error["message"] and "operator" in error["message"]
             entries = []
             while True:
                 page = response.structuredContent
@@ -263,6 +265,8 @@ def test_stdio_read_selection_and_safe_remediation(profiles):
                 assert "enabled[].id" in page["resource_hint"] and "without a slash" in page["resource_hint"]
                 assert "selection_id" in page["resource_hint"] and "reference" in page["resource_hint"]
                 assert "verbatim" in page["resource_hint"]
+                assert "Add only resource" in page["resource_hint"]
+                assert "Leave parameters null" in page["resource_hint"]
                 assert {r["id"] for r in page["installed"]} == {
                     r["reference"].partition("/")[0] for r in page["enabled"]}
                 entries.extend(page["enabled"])

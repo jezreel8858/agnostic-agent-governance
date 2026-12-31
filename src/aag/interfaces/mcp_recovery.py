@@ -181,8 +181,8 @@ def recovery(
             hint = ("For the first listing omit parameters, even {}. Use only the same project routing "
                     "fields. Supply parameters only to render a prompt.")
         else:
-            message = ("Stop. Check the selected prompt and its documented parameters with the operator. "
-                       "Omit parameters for listings and agents.")
+            message = ("Stop. Do not retry with changed or removed parameters. Report module_parameters "
+                       "to the operator. Only prompt rendering accepts parameters.")
             error.update(message=message, remediation=message)
     elif tool == "module_read" and inputs.get("context") is None and (
             code == "module_selection_required" or

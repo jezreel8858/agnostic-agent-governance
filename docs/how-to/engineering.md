@@ -297,10 +297,20 @@ autorização separada e use duas instalações isoladas com a mesma fixture.
 2. Projete os agentes com `--host copilot-jetbrains`. Registre separadamente
    instalação, anúncio no catálogo, leitura do corpo, seleção e uso observável
    na resposta. Os três destinos Copilot compartilham um arquivo por agente.
+   Registre também quais instruções e skills estão visíveis em cada escopo.
+   Se as janelas compartilham o registro MCP, mantenha uma versão ativa por
+   vez. Confira a ferramenta no seletor da janela de destino e vincule as
+   chamadas ao processo correto antes de atribuir resultados a uma versão.
 3. Entregue apenas a pergunta e a fixture. Mantenha a resposta esperada
    fora da sessão. Repita sem subagentes e com leitura focal via CLI.
+   Termine os dois braços espontâneos antes dos controles dirigidos.
+   Para o controle assistido, forneça só os corpos do caso obtidos por
+   `modules inspect` na instalação correspondente e confirme a leitura.
+   Preserve o resultado original ao retestar com outra projeção.
    Registre correção factual, contraprovas, cobertura, perguntas redundantes,
    chamadas e volume quando observáveis. Compare sob as mesmas condições.
+   Verifique erros no conteúdo, mesmo com transporte bem-sucedido, e se
+   o cliente parou quando o resultado exigiu intervenção do operador.
    Peça julgamento humano dos casos ambíguos. Ausência de traço fica sem prova.
 4. Para leitura e redação de cards use o perfil de preparação e fonte
    sintética do roteiro de Jira. Peça uma história com a regra de igualdade,

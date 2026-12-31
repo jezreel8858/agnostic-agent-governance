@@ -210,6 +210,19 @@ anuncia `id` igual a `investigate-architecture` e `reference` igual a
 `resource`. A referência serve para conferir o retorno. Não tente obter o ID
 cortando a referência na barra, pois o projeto pode usar outro nome.
 
+Em um checkout individual sem vínculo de janela, a listagem direta
+começa com `module_read({})`. Não invente `work_context`. Se já usa uma
+rota de janela ou worktree, preserve o contexto exato do inventário
+ou status. Em servidor vinculado ele é obrigatório. Em ecossistemas
+inclua também o `project_ref` selecionado.
+
+Omita `parameters` inclusive quando seria `{}` ao listar recursos ou ler
+um agente, uma skill ou um fluxo. O campo serve para renderizar prompts.
+Se `module_parameters` vier com `operator_action_required=true`, informe
+o código ao operador e pare. Remover o campo e repetir a leitura por
+conta própria ignora essa decisão. A mensagem orienta o cliente e não
+bloqueia novas chamadas válidas no servidor.
+
 Numa worktree gerenciada, use `--work-context CONTEXTO.json` antes de
 `modules` com a reserva geral de implementação do destino. A prévia
 pode ser consultada sem reserva. Confirmação, retirada e reversão que

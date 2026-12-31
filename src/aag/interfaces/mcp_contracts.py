@@ -234,11 +234,15 @@ def project_input(name: str, original_schema: dict, enabled: set[str], bound: bo
         if "record_id" in fields:
             fields["record_id"]["description"] = "Recorded fact ID in full view."
     if name == "module_read":
+        if "work_context" in fields and not bound:
+            fields["work_context"]["description"] = (
+                "Omit for direct reads. For an existing window route, copy the exact inventory or status context."
+            )
         fields["resource"].update(description="Omit to list. For a body use enabled[].id, never reference.",
                                   pattern="^[^/]+$")
         fields["selection_id"]["description"] = "Exact selection from this connection's listing."
         fields["parameters"]["description"] = (
-            "Only to render a prompt resource. Omit even {} for listings and agents."
+            "Omit or leave null for workflows, agents, skills and listings. Object only for prompt rendering."
         )
         result["allOf"] = [
             {"if": {"required": ["resource"], "properties": {"resource": {"type": "string"}}},

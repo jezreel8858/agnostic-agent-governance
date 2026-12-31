@@ -91,6 +91,9 @@ def test_real_catalog_and_first_read_in_each_mode(profiles, ecosystem, bound):
         assert "list module_read with routing only" in discovery_help
         assert "if enabled" in discovery_help
         assert "agent catalog" in tools["module_read"]["description"]
+        direct_hint = "with {} for this individual checkout"
+        for guidance in (tools["module_read"]["description"], server.instructions):
+            assert (direct_hint in guidance) == (not bound and not ecosystem)
         assert "module_read" in server.instructions and "only matching" in server.instructions
         assert "enabled[].id" in server.instructions and "selection_id=selection" in server.instructions
         assert "if available" in server.instructions and "without delegation" in server.instructions
@@ -166,6 +169,14 @@ def test_real_catalog_and_first_read_in_each_mode(profiles, ecosystem, bound):
         assert not status.is_valid({**base, "view": "handoff", "document_refs": [DOCUMENT] * 9})
         modules = Validator(tools["module_read"]["inputSchema"])
         modules.validate(routed)
+        assert modules.is_valid({}) == (not bound and not ecosystem)
+        work_hint = modules.schema["properties"]["work_context"].get("description", "")
+        assert ("Omit for direct reads" in work_hint) == (not bound)
+        if not bound and not ecosystem:
+            invented = {"schema_version": "1", "window": "current", "project_ref": "project",
+                        "inventory_generation": 1}
+            await call(server, "module_read", "invalid_contract", work_context=invented)
+            await call(server, "module_read")
         assert not modules.is_valid({**routed, "modules": True})
         assert not modules.is_valid({**routed, "work_context": {
             **context, "generation": inventory["generation"]}})
@@ -176,6 +187,7 @@ def test_real_catalog_and_first_read_in_each_mode(profiles, ecosystem, bound):
         assert not modules.is_valid({**routed, "resource": None, "parameters": {"x": "y"}})
         assert not modules.is_valid({**routed, "parameters": {}, "offset": 32, "selection_id": "returned"})
         assert "prompt" in modules.schema["properties"]["parameters"]["description"]
+        assert "workflows" in modules.schema["properties"]["parameters"]["description"]
         modules.validate({**routed, "offset": 32, "selection_id": "returned"})
         assert not modules.is_valid({**routed, "resource": "alias"})
         assert not modules.is_valid({**routed, "resource": "module/agent", "selection_id": "returned"})
