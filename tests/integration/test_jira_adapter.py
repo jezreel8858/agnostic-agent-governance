@@ -182,8 +182,26 @@ def test_jira_field_names_and_response_aliases_are_bound(settings):
     row = peer.read("dependencies", "children", "comments", "attachments", "item_type")["items"][0]
     assert peer.calls[0][1]["fields"] == "attachment,comment,issuelinks,issuetype,subtasks,updated"
     assert row["dependencies"] == ["DEMO-3"] and row["children"] == ["DEMO-4"]
-    assert row["comments"] == [{"id": "1", "body": "Note"}]
+    assert row["comments"] == [{"id": "1", "body": "Note", "audience": "unknown"}]
     assert row["attachments"][0]["id"] == "8" and row["item_type"] == "Story"
+
+
+@pytest.mark.parametrize("flag", [None, 0, 1, "false", "true"])
+def test_comment_reader_keeps_only_explicit_boolean_audience(settings, flag):
+    peer = Peer(settings)
+    peer.item["comments"] = [
+        {"id": "1", "body": "Diagnostic", "public": False},
+        {"id": "2", "body": "Notice", "public": True},
+        {"id": "3", "body": "Unclassified", "public": flag, "audience": "public"},
+    ]
+    row = peer.read("comments")["items"][0]
+    assert row["comments"] == [
+        {"id": "1", "body": "Diagnostic", "audience": "internal"},
+        {"id": "2", "body": "Notice", "audience": "public"},
+        {"id": "3", "body": "Unclassified", "audience": "unknown"},
+    ]
+    assert row["coverage"]["comments"] == "partial"
+    assert [name for name, _ in peer.calls] == ["jira_get_issue"]
 
 
 def test_read_only_data_minimized_links_and_no_download(settings):
@@ -205,7 +223,7 @@ def test_read_only_data_minimized_links_and_no_download(settings):
     item = result["items"][0]
     assert result["coverage"] == "partial" and result["authority"] == "data_only"
     assert item["dependencies"] == ["DEMO-4"] and item["children"] == ["DEMO-5"]
-    assert item["comments"] == [{"id": "2", "body": "Observed"}]
+    assert item["comments"] == [{"id": "2", "body": "Observed", "audience": "unknown"}]
     assert [row["id"] for row in item["attachments"]] == ["8", "10"]
     assert all(row["state"] == "listed" for row in item["attachments"])
     assert not any(value in json.dumps(result) for value in ("OTHER", "private", "internal-value", "http"))

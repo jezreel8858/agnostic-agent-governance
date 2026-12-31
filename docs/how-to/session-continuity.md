@@ -95,8 +95,13 @@ argumentos de leitura nunca autoriza repetir uma operação com efeito.
 - `inconsistent` e `no_eligible_task` pedem inspeção do vínculo ou da seleção.
   A ausência de próxima tarefa sozinha é insuficiente para inferir conclusão.
 
-Use `review_refs` para recuperar achados com `record_id`. Se já conhece a
-tarefa, consulte `task_id` diretamente na visão completa. O campo `omitted`
+Em `review_refs`, cada tarefa com parecer indica o último registro, mesmo
+quando o plano está em `reported` e o parecer não tem achados nem ressalvas.
+Selecione a referência pelo `task_id` da tarefa. Use o `record_id` do parecer
+em uma consulta `full` com a revisão retornada pelo plano. Confira
+`is_current`, `record_current` e o vínculo com a implementação examinada.
+Se os arquivos mudarem, um `PASS` histórico pode continuar visível sem
+estar vigente. Para detalhar a tarefa em si, use `task_id`. O campo `omitted`
 indica os detalhes disponíveis por esses seletores ou por exportação do
 [plano completo](../reference/cli.md#retomada-entre-sessões). A visão
 `resume` aceita revisão opcional e exige consulta separada para seletores

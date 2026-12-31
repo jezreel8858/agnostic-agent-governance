@@ -402,6 +402,11 @@ def create_server(
                     description += " Use inventory context directly for main checkout. No demand list needed."
             elif handler.__name__ in {"workspace_inventory", "workspace_roots", "work_context"}:
                 description += " Omit window to use the bound window. Other windows are rejected."
+        if handler.__name__ == "workspace_inventory" and "module_read" in enabled:
+            description += (
+                " Inventory supplies routing, not evidence about code. For complex investigation or writing,"
+                " list module_read with routing only, then read the matching workflow if enabled."
+            )
         if handler.__name__ == "work_context":
             if bound is not None:
                 description += ' Window demands only: {"request":{"schema_version":"1","action":"list"}}.'

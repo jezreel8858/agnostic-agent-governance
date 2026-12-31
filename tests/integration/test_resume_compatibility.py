@@ -52,6 +52,51 @@ def test_guided_and_fully_reported_resume_have_no_governed_coverage(project):
         assert exc.value.code == "invalid_plan_selection"
 
 
+def test_resume_can_locate_a_clean_review_in_a_new_revision_over_stdio(project):
+    pytest.importorskip("mcp")
+    from mcp import ClientSession
+    from mcp.client.stdio import StdioServerParameters, stdio_client
+
+    project.register_plan(plan())
+    project.record_plan(fact())
+    project.register_plan(plan(plan_revision=2))
+    implementation = project.record_plan(fact(plan_revision=2, record_id="change"))
+    project.record_plan(review(implementation, plan_revision=2, record_id="review", limitations=[]))
+    expected = pair(project)["resume"]
+    assert expected["resume_state"] == "reported" and expected["evidence"] is None
+    ref, = expected["review_refs"]
+    assert ref["task_id"] == "fix" and ref["record_id"] == "review"
+    assert ref["current"] and ref["findings"] == ref["limitations"] == 0
+
+    params = StdioServerParameters(
+        command=sys.executable, cwd=str(project.workspace.parent),
+        args=["-m", "aag", "--workspace", str(project.workspace),
+              "--runtime-dir", str(project.paths.state.parent), "mcp"],
+        env={"PYTHONPATH": os.pathsep.join(sys.path), "PYTHONDONTWRITEBYTECODE": "1"},
+    )
+
+    async def check():
+        async with stdio_client(params, errlog=sys.stderr) as streams, ClientSession(*streams) as client:
+            await client.initialize()
+            response = await client.call_tool("plan_status", {"plan_id": "answer", "view": "resume"})
+            assert not response.isError and response.structuredContent == expected
+            resumed = response.structuredContent
+            args = {"plan_id": resumed["plan_id"], "plan_revision": resumed["plan_revision"],
+                    "record_id": resumed["review_refs"][0]["record_id"], "view": "full"}
+            response = await client.call_tool("plan_status", args)
+            assert not response.isError
+            detail = response.structuredContent
+            assert detail["plan_revision"] == 2 and detail["record_current"]
+            assert detail["record"]["implementation_id"] == implementation["record_id"]
+            assert detail["record"]["binding_digest"] == implementation["binding_digest"]
+            (project.workspace / "answer.txt").write_bytes(b"changed")
+            response = await client.call_tool("plan_status", args)
+            assert not response.isError and not response.structuredContent["record_current"]
+            assert response.structuredContent["record"]["verdict"] == "PASS"
+
+    asyncio.run(check())
+
+
 def test_governed_resume_tracks_pending_completed_and_stale_without_replay(project):
     link = governed(project)
 

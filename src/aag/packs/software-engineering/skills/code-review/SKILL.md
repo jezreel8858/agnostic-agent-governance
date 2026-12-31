@@ -11,9 +11,11 @@ A model name or a participant's assertion cannot establish independence.
 Prior investigation of a proposal cannot serve as review of an implementation.
 Changed content invalidates the previous verdict.
 
-Resume without selectors. Inspect findings via `plan_status` in full view
-with the exact plan revision and record_id. Verify record_current, task_id,
-latest implementation_id and binding_digest. For a joint verdict require one
+For a known plan, use `plan_status` with view=resume and no selectors.
+Find the task in review_refs, even when no work remains. Use its review
+record_id in view=full with the returned plan revision. Verify is_current,
+record_current, task_id, latest implementation_id and binding_digest.
+A historical PASS alone cannot establish current validity. For a joint verdict require one
 implementation covering the entire manifest. Never combine separate receipts.
 If the binding is stale, report it. To explain the change, read the authorized
 files and compare them with the reviewed evidence. A stale digest alone cannot

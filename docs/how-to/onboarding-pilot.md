@@ -76,6 +76,23 @@ e cancelamento. Registre limitações visuais por cliente.
    Teste o transporte. Feche e reabra a IDE sem reiniciar manualmente o
    servidor. Observe a descoberta e a primeira consulta na mesma sessão.
 
+### Distinguir instalação, atualização e descoberta
+
+Use instruções sintéticas preexistentes em `.github/copilot-instructions.md`
+e um servidor fictício no perfil de teste. Registre os bytes originais fora
+do projeto. Instale a versão anterior, guarde o recibo e atualize no mesmo
+perfil, sem retirar a instalação anterior. A prévia deve delimitar a mudança
+e preservar a admissão vigente. Confira o texto do operador, incluindo
+acentos, BOM, espaços e quebras de linha, a seção AAG única e o servidor
+preexistente. Repita a prévia e espere zero mudanças. Reverta em ordem
+inversa e compare cada estado com os bytes daquela etapa.
+
+Para avaliar autonomia, registre separadamente quem gerou a prévia, aplicou
+os arquivos e verificou o resultado. A confirmação do operador continua
+obrigatória quando prevista. Se o avaliador forneceu o comando ou realizou
+uma etapa pelo agente, classifique a etapa como assistida. A conferência
+dos arquivos por CLI não demonstra que o Copilot carregou as instruções.
+
 ## VS Code e Copilot
 
 Repita a prova em outro perfil. Identifique primeiro a superfície ativa

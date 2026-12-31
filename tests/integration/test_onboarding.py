@@ -370,6 +370,40 @@ def previous_version(patch, *, resources=False):
             "\nPrevious version\n" if source.endswith(("/initialize-aag/SKILL.md", "/selection.md")) else ""))
 
 
+def test_jetbrains_project_upgrade_and_both_rollbacks_preserve_operator_bytes(session, monkeypatch):
+    run, apply, home, workspace, tools = session
+    guide = workspace / ".github/copilot-instructions.md"
+    guide.parent.mkdir()
+    policy = b"\xef\xbb\xbf# Caf\xc3\xa9\r\n\r\nRetain spacing.  \r\nNo final newline."
+    guide.write_bytes(policy)
+    mcp = home / "mcp.json"
+    private = b'{"servers":{"other":{"command":"existing"}}}\r\n'
+    mcp.write_bytes(private)
+    flags = ["--home", tools, "--user-home", home, "--host", "copilot-jetbrains",
+             "--scope", "project", "--mcp-file", mcp, "--root", workspace]
+    with monkeypatch.context() as old:
+        previous_version(old, resources=True)
+        initial = run("plan", flags=flags)
+        assert guide.read_bytes() == policy and mcp.read_bytes() == private
+        first = apply(initial, flags=flags)
+    original = {Path(p): Path(p).read_bytes() for p in first["changed"]}
+    assert original[guide].startswith(policy + b"\r\n<!-- AAG:BEGIN -->")
+    assert set(json.loads(original[mcp])["servers"]) == {"other", "aag"}
+    plan = run("plan", flags=flags)
+    assert not plan["admission_required"] and not plan["conflicts"]
+    assert {"skill", "instructions", "reference"} <= {row["kind"] for row in plan["changes"]}
+    update = run("apply", "--authorize", "--plan-digest", plan["plan_digest"], flags=flags)
+    assert update["status"] == "applied" and mcp.read_bytes() == original[mcp]
+    current = guide.read_bytes()
+    assert current != original[guide] and current.startswith(policy + b"\r\n<!-- AAG:BEGIN -->")
+    assert current.count(b"AAG:BEGIN") == current.count(b"AAG:END") == 1
+    assert run("plan", flags=flags)["changes"] == []
+    assert run("rollback", "--authorize", "--run-id", update["run_id"], flags=flags)["status"] == "rolled_back"
+    assert all(path.read_bytes() == data for path, data in original.items())
+    assert run("rollback", "--authorize", "--run-id", first["run_id"], flags=flags)["status"] == "rolled_back"
+    assert guide.read_bytes() == policy and mcp.read_bytes() == private
+
+
 @pytest.mark.parametrize(("owner", "peer", "peer_first"), [
     ("default", "lab", False), ("default", "lab", True), ("alpha", "beta", True),
 ])

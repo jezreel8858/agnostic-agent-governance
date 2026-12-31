@@ -87,6 +87,9 @@ def test_real_catalog_and_first_read_in_each_mode(profiles, ecosystem, bound):
                     assert "provider project" in shape["properties"]["project"]["description"]
         assert "linked=false" in tools["workspace_inventory"]["description"]
         assert "project subdirectories" in tools["workspace_inventory"]["description"]
+        discovery_help = tools["workspace_inventory"]["description"]
+        assert "list module_read with routing only" in discovery_help
+        assert "if enabled" in discovery_help
         assert "agent catalog" in tools["module_read"]["description"]
         assert "module_read" in server.instructions and "only matching" in server.instructions
         assert "enabled[].id" in server.instructions and "selection_id=selection" in server.instructions
@@ -195,6 +198,8 @@ def test_isolated_capabilities_do_not_imply_disabled_tools(profiles, group):
             await call(server, "pending")
         assert set(tools) == expected
         assert "module_read" not in server.instructions
+        if group == "parallel":
+            assert "module_read" not in tools["workspace_inventory"]["description"]
         if group != "parallel":
             assert "work_context" not in server.instructions
             assert all("work_context" not in t["inputSchema"]["properties"] for t in tools.values())

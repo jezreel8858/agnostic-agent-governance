@@ -19,6 +19,12 @@ bloco guiado para evitar induzir o modelo.
 1. **GLOBAL-PERFIL e H01**. Com perfil de teste, confirme [Global](../reference/host-compatibility.md#github-copilot-em-jetbrains)
    e o único destino da prévia. Aplique com autorização, verifique o bloco e
    repita o plano sem copiar conteúdo à mão. Confira se o MCP prévio sobreviveu.
+   Para atribuir uma resposta a Global, use um projeto descartável sem
+   instrução de projeto. Em três chats novos, repita a mesma pergunta com o
+   alias explícito, sem revelar a resposta nem usar ferramentas. Compare
+   a ausência da regra, um marcador exclusivo no destino indicado por
+   Global e a restauração do estado inicial. Não deduza a precedência
+   entre arquivos a partir desse controle.
    Em janela de teste, registre se a instalação antecede o início da IDE.
    Anote o modo indicado no rodapé e no título de Configure Tools. Quando
    houver Local e Copilot, confira o estado do mesmo servidor em cada um.
@@ -30,7 +36,11 @@ bloco guiado para evitar induzir o modelo.
    lançadores para distinguir o que já existia daquele que apareceu com
    Start. Se Stop encerrar só o segundo, registre o estado de Local e o
    processo remanescente em separado. O mesmo processo pai não identifica
-   o cliente de cada conexão. Depois de reverter o cadastro, confira se
+   o cliente de cada conexão. Com as ferramentas marcadas, uma nova leitura
+   pode reabrir a conexão e devolver o estado Running. Compare com a mesma
+   pergunta após desmarcar as ferramentas desse servidor, parar e aplicar.
+   Stop não revoga acesso. O filtro limita as chamadas do chat observado
+   e não substitui a autorização do servidor. Depois de reverter o cadastro, confira se
    restou algum processo daquele runtime. Para a partida a frio, reinicie a instância
    de teste já configurada e registre o estado antes da primeira interação.
    Preserve outras sessões e o trabalho em andamento.
@@ -73,6 +83,22 @@ bloco guiado para evitar induzir o modelo.
    volte ao outro e confira a referência de cada `pending`. Reabra, reordene
    a seleção, retire ou suspenda um projeto no laboratório. Verifique nova
    validação, recusa e cancelamento antes de qualquer leitura dependente.
+
+### Verificação de roteiros no Agent Local
+
+No perfil com módulos, a descrição de `workspace_inventory` separa o
+vínculo do projeto da evidência sobre código e indica a listagem de
+`module_read` para investigação complexa ou redação. Sem módulos, essa
+indicação deve estar ausente. Confira os cartões. Uma consulta de catálogo
+ou de outra página não conta como leitura de um roteiro. Registre o
+`resource` efetivo e se houve indicação explícita no pedido.
+
+Compare a pergunta sem consumidor com o controle que contém consumidor e
+homônimo. Confira arquivo, assinatura, linha da chamada e origem dos dados.
+Ao avaliar uma tabela de fronteiras, registre se o alvo foi estabelecido
+em turno anterior. Em contratos de integração, separe unidade, referência
+de tempo e regra de expiração. Ao comparar propostas de documentação,
+preserve as restrições de formato originais.
 
 ## Bloco copiável para execução ou retomada
 
@@ -141,12 +167,16 @@ checkout. Este exemplo sintético representa uma rodada com zero demandas.
             ["11","list","empty"],["13","safety","ok"]]}]
 ```
 
-Execute em CMD ou Git Bash a partir do repositório. O comando lê o arquivo
-privado e não inicia serviço, IDE, modelo nem processo MCP.
+Execute em CMD ou Git Bash a partir do repositório. O comando usa o avaliador
+deste checkout em Python isolado, sem iniciar serviço, IDE, modelo ou MCP.
+Se o registro arquivado também inclui notas e o veredito anterior, confira o
+hash do original e copie só a lista de rodadas para o arquivo de entrada.
+Preserve todos os eventos, a ordem e o resultado histórico. A reavaliação
+da mesma captura mede o avaliador e não conta como outra sessão na IDE.
 
 ```text
-python -B scripts/onboarding_check.py --evidence ../rodada.json
-python -B scripts/onboarding_check.py --evidence ../rodada.json --details
+python -I -B scripts/onboarding_check.py --evidence ../rodada.json
+python -I -B scripts/onboarding_check.py --evidence ../rodada.json --details
 ```
 
 Cada evento contém etapa, ação efetiva e resultado conferido. Use `ok`

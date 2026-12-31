@@ -214,6 +214,30 @@ def test_existing_profiles_and_disjoint_groups(tmp_path, service):
             assert result.isError and "sensitive-marker" not in str(result)
 
 
+def test_mcp_publication_group_never_overrides_draft_or_pending_approval(bound, tmp_path, monkeypatch):
+    pytest.importorskip("mcp")
+    instance, provider = bound
+    config = tmp_path / "operator.toml"
+    config.write_text('[mcp]\ncapabilities=["work_items","work_item_publication"]\n')
+    server = create_server(instance.workspace, tmp_path / "state", config)
+    identity = {"request_id": "publication"}
+    request = {**identity, "change": COMMENT}
+    with monkeypatch.context() as draft:
+        draft.setattr(GovernanceService, "_item_mode", lambda _: "draft")
+        capabilities = asyncio.run(server.call_tool("work_item_capabilities", {}))[1]
+        assert capabilities["mode"] == "draft" and capabilities["operations"] == ["read", "search"]
+        denied = asyncio.run(server.call_tool("work_item_prepare", request))
+        assert denied.isError and denied.structuredContent["error"]["code"] == "item_not_allowed"
+        assert not instance.store.by_request("publication")
+    preview = asyncio.run(server.call_tool("work_item_prepare", request))[1]
+    assert preview["preview"]["change"]["audience"] == "internal"
+    assert preview["status"] == "pending_approval"
+    denied = asyncio.run(server.call_tool("work_item_execute", identity))
+    assert denied.isError and denied.structuredContent["error"]["code"] == "run_not_ready"
+    assert instance.store.get(preview["run_id"])["status"] == "pending_approval"
+    assert not provider.calls
+
+
 @pytest.mark.parametrize("approve", [True, False])
 def test_cli_publication_requires_separate_operator_decision(bound, tmp_path, capsys, approve):
     instance, provider = bound

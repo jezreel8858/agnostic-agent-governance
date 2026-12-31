@@ -92,7 +92,11 @@ as etapas abaixo e passe adiante só o identificador ou artefato pertinente.
    `insert_edit_into_file` habilitado e indicado no pedido. As opções
    `replace_string_in_file` e `apply_patch` marcadas, sozinhas, não produziram
    uma edição observável. Registre a intervenção e mantenha o primeiro
-   resultado. Confira que o mesmo teste falha na igualdade na cópia da base
+   resultado. Para isolar a escolha da ferramenta, ofereça a edição de
+   arquivos existentes em uma sessão limpa sem citar o nome da ferramenta.
+   Registre se o arquivo de teste já existia antes da sessão. A edição de
+   um arquivo vazio e a criação de um arquivo novo são provas distintas.
+   Confira que o mesmo teste falha na igualdade na cópia da base
    e passa na correção. Um teste que não descobre nenhum caso é inconclusivo.
 3. **Revisar.** Use subagente nativo quando disponível. Em sua ausência, abra
    outra sessão. Peça “Revise a unidade contra a API e o limite de expiração,

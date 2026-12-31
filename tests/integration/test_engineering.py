@@ -181,14 +181,16 @@ def test_role_evidence_is_visible_before_and_after_loading(service, name, visibl
 
 
 @pytest.mark.parametrize("name, evidence", [
-    ("investigate-architecture", ("injeção", "tipo concreto", "consumidores")),
+    ("investigate-architecture", ("injeção", "tipo concreto", "consumidores", "primeira frase",
+                                  "linha da chamada", "declaração")),
     ("investigate-location", ("parâmetros", "chamador", "ausente")),
     ("investigate-incident", ("log da aplicação", "metadados", "vínculo")),
     ("investigate-solution", ("hipótese", "antes", "limite", "depois")),
     ("demand-refinement", ("regressão", "entrada", "sem teste")),
-    ("write-integration", ("unidade", "origem", "idempotência", "parcial")),
+    ("write-integration", ("unidade", "origem", "idempotência", "parcial", "no próprio campo",
+                           "a confirmar", "exemplos condicionais", "valores especiais")),
     ("write-runbook", ("destinatário", "compatibilidade", "preservar")),
-    ("write-readme", ("diferença", "links", "verificação")),
+    ("write-readme", ("diferença", "links", "verificação", "na própria proposta", "fora do diff")),
 ])
 def test_focal_workflows_specify_checkable_outputs(name, evidence):
     catalog = installed("aag-workflows", {})

@@ -1,9 +1,9 @@
 {
   "schema_version": "1",
   "id": "aag-workflows",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "origin": "aag",
-  "revision": "3",
+  "revision": "4",
   "compatibility": "aag-v1",
   "resources": [
     {
@@ -205,14 +205,14 @@
     {
       "id": "investigate-architecture",
       "kind": "skill",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "responsibility": "Identificar o provedor por construção ou injeção e separar a interface observada do armazenamento desconhecido",
       "skills": [],
       "requires": [
         "technical-investigation"
       ],
       "capabilities": [],
-      "digest": "4a0bfa1c7ef66325546bf5eef13645bb9c9d80b6997ec9496026399d3a5238fe"
+      "digest": "020c551d99824afa8fe86160486c28f8aecc04c1f858835fbd6b478ffd19a3e5"
     },
     {
       "id": "investigate-location",
@@ -325,14 +325,14 @@
     {
       "id": "write-integration",
       "kind": "skill",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "responsibility": "Registrar troca de exemplo, unidade, origem, resposta parcial, idempotência e compatibilidade entre versões",
       "skills": [],
       "requires": [
         "technical-writing"
       ],
       "capabilities": [],
-      "digest": "25ed450dd6a32353cf115b02137188d23a1e42e80e67bb09be69e607a2eb5e8c"
+      "digest": "edfab4c5dadacfc472021be2c706dd6d447cf8abacb2c2e51a1ead3e44a7a18a"
     },
     {
       "id": "write-runbook",
@@ -361,14 +361,14 @@
     {
       "id": "write-readme",
       "kind": "skill",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "responsibility": "Revisar por diferença de linhas, preservando links e decisões e indicando o limite da verificação",
       "skills": [],
       "requires": [
         "technical-writing"
       ],
       "capabilities": [],
-      "digest": "1f3b14abd3f7c45c6992f6c7412ad23ff5951c5bd143a46ca064905058c587db"
+      "digest": "ae361978f83b3d2753485043cf8e9c9c5fe3110fefc3f045a925db5451cd1c8b"
     },
     {
       "id": "write-tutorial",

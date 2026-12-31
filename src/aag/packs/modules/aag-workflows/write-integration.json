@@ -2,5 +2,5 @@
   "schema_version": "1",
   "id": "write-integration",
   "kind": "skill",
-  "guidance": "Se ainda não leu technical-writing, consulte essa orientação com module_read ou aag modules inspect technical-writing.\n\nSepare o contrato observado de propostas. Identifique produtor, consumidor e ponta não observada. Para cada campo fixe unidade, origem e significado do nulo. A unidade de tempo sozinha não distingue duração de instante. Mostre uma troca sanitizada por versão, resposta parcial, limite de acesso, idempotência e recuperação sem perda de dados válidos."
+  "guidance": "Se ainda não leu technical-writing, consulte essa orientação com module_read ou aag modules inspect technical-writing.\n\nSepare o contrato observado de propostas. Identifique produtor, consumidor e ponta não observada. No próprio campo do contrato, registre unidade, origem e significado de nulo e de outros valores especiais. Marque cada lacuna como “a confirmar”. A unidade de tempo sozinha não distingue duração de instante nem define a referência. Use exemplos condicionais por versão, com dados sanitizados e hipóteses explícitas. Não atribua comportamento a um valor sem evidência. Cubra resposta parcial, limite de acesso, idempotência e recuperação sem perda de dados válidos."
 }

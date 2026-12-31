@@ -42,6 +42,31 @@ def test_discovery_before_demands_is_one_explicit_sequence(size):
     assert result["exceptions"][-1]["called"] == "no" and "11" not in result["verified"]
 
 
+def test_isolated_pilot_checks_two_lists_in_the_bound_client_order(tmp_path):
+    trace = batch()
+    trace["catalog"]["module_read"] = "present"
+    events = trace["events"]
+    events.insert(3, events.pop(1))
+    events.insert(-2, ["10", "module_read", "ok"])
+    path = tmp_path / "round.json"
+    script = Path(__file__).resolve().parents[2] / "scripts/onboarding_check.py"
+
+    def check(expected):
+        path.write_text(json.dumps([trace]), encoding="utf-8")
+        result = subprocess.run(
+            [sys.executable, "-I", "-B", "-S", str(script), "--evidence", str(path), "--details"],
+            cwd=tmp_path, capture_output=True, text=True,
+        )
+        assert result.returncode == expected, result.stderr
+        return json.loads(result.stdout)
+
+    report = check(0)
+    assert not report["exceptions"] and {"02", "03A", "11"} <= set(report["verified"])
+    events[-2][2] = "reused"
+    blocked = check(1)
+    assert blocked["exceptions"][0]["reason"] == "reused" and "11" not in blocked["verified"]
+
+
 @pytest.mark.parametrize("size", ["empty", "one", "many"])
 def test_required_repeat_including_conditional_status(size):
     trace = batch(size)
