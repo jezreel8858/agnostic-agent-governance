@@ -100,7 +100,9 @@ def register(project_tool, invoke, field):
 
     @project_tool
     def work_item_resume(project_ref: str, project: provider_project, key: identifier) -> dict[str, Any]:
-        """Resume the recorded item and affected criteria. Revalidate the relevant revision."""
+        """Revalidate the recorded item. Report impact only from affected_criteria, never from item text.
+        Separate changed_fields from revalidation_criteria. Empty criteria_refs means no linked baseline.
+        """
         return send(project_ref, "resume", project=project, key=key)
 
     @project_tool

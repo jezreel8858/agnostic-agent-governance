@@ -56,6 +56,26 @@ def test_jira_projection_and_sqlite_resume_preserve_field_coverage(bound, settin
     assert prefix + "new" not in str(again.store.get(result["run_id"]))
 
 
+def test_item_text_does_not_establish_impact_without_a_linked_change(bound):
+    service, provider = bound
+    fields = ["requirements", "criteria"]
+    provider.state = TargetState("1", {"requirements": "keep", "criteria": "AC1 restore"})
+    read(service, fields)
+    initial = resume(service)
+    assert initial["items"][0]["criteria"] == "AC1 restore"
+    assert initial["criteria_refs"] == initial["affected_criteria"] == []
+    read(service, fields, "AC1")
+    stable = resume(service)
+    assert stable["criteria_refs"] == ["AC1"]
+    assert stable["affected_criteria"] == stable["changed_fields"] == []
+    provider.state = TargetState("2", {"requirements": "clear", "criteria": "AC1 restore"})
+    changed = resume(service)
+    assert changed["changed_fields"] == ["requirements"]
+    assert changed["affected_criteria"] == ["AC1"]
+    assert not changed["revalidation_criteria"]
+    assert not resume(service)["affected_criteria"]
+
+
 def test_each_resume_advances_independent_associations_after_restart(bound, tmp_path):
     service, provider = bound
     provider.state = TargetState("1", {"description": "A", "summary": "fixed"})

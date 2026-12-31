@@ -166,6 +166,9 @@ def test_cli_and_mcp_forward_only_dedicated_actions(tmp_path, service, capsys, m
     tools = {t.name: t for t in asyncio.run(server.list_tools())}
     catalog = {name: tool.inputSchema for name, tool in tools.items()}
     assert "Workspace inventory does not list provider projects" in tools["work_item_capabilities"].description
+    resume_hint = tools["work_item_resume"].description
+    assert "only from affected_criteria" in resume_hint
+    assert all(key in resume_hint for key in ("criteria_refs", "changed_fields", "revalidation_criteria"))
     for action in ("read", "search", "resume"):
         project = catalog["work_item_" + action]["properties"]["project"]
         assert "provider" in project["description"] and "workspace" in project["description"]
