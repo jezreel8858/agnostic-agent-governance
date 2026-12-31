@@ -130,6 +130,14 @@ Omita `parameters`, inclusive `{}`, na listagem e ao ler agentes. Esse campo
 serve para renderizar um recurso do tipo `prompt`. Se a primeira listagem
 for recusada apenas pelo objeto vazio, mantenha o mesmo projeto e retire o
 campo. Em caso de dúvida ou se o retorno exigir o operador, pare.
+
+Se aparecer `invalid_contract` por formato de `project_ref`, confira também
+`operator_action_required`. Uma referência que mistura o identificador do
+projeto com o final de um digest falha antes da seleção do projeto. Se o
+servidor orientar a correção e o vínculo estiver confirmado, use o objeto
+inteiro do inventário para a leitura. Nunca reconstrua a referência por
+partes, nem reenvie a mesma entrada inválida.
+
 Quando `operator_action_required=true`, interrompa o turno, comunique o
 código e aguarde o operador. O especialista e o agente principal devem
 parar sem repetir a chamada, trocar de projeto ou continuar por arquivos

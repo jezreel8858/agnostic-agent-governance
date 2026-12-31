@@ -261,8 +261,19 @@ def test_stdio_read_selection_and_safe_remediation(profiles):
             missing = error_of(await read("plan_status", plan_id="missing"))
             assert missing["code"] == "plan_not_found" and missing["operator_action_required"]
 
-            # A one-character transcription error must not select another project by alias.
             ref = context["project_ref"]
+            # A malformed splice is rejected before routing. Only the original
+            # inventory context may be used to correct this read.
+            malformed = ref[:-2] + first["selection_digest"][-15:]
+            rejected = await read("module_read", work_context={**context, "project_ref": malformed})
+            error = error_of(rejected)
+            assert error["code"] == "invalid_contract"
+            assert not error["retryable"] and not error["operator_action_required"]
+            assert "project_ref" in error["message"] and "workspace_inventory" in error["remediation"]
+            assert malformed not in rejected.model_dump_json() and ref not in rejected.model_dump_json()
+            assert (await read("module_read")).structuredContent["selection"] == sel
+
+            # A one-character transcription error must not select another project by alias.
             typo = ref[:-1] + ("0" if ref[-1] != "0" else "1")
             mismatch = await read("module_read", work_context={**context, "project_ref": typo})
             error = error_of(mismatch)
