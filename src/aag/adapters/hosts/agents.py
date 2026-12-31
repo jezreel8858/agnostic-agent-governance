@@ -12,7 +12,8 @@ JETBRAINS_READ = ("read_file", "list_dir", "grep_search", "file_search")
 
 COPILOT_DELEGATION = (
     "When reporting delegated work, name each subagent and its task. Preserve its finding, "
-    "references and limits even in a short summary. Never turn examples into requirements "
+    "references and limits even in a short summary. Keep resource ID, reference and loaded "
+    "distinct when reporting module evidence. Never turn examples into requirements "
     "or missing evidence into proof of absence. For trust boundaries, state who trusts which "
     "data from whom. Keep the risk and missing tests together with that finding. "
     "Distinguish valid behavior from the condition for harm. "

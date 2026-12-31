@@ -7,6 +7,18 @@ Os cinco pontos de entrada do Essencial continuam sendo `initialize-aag`,
 As quatro orientações opcionais vivem em `aag-workflows`. O host escolhe
 como usar especialistas. A seleção de Jira é separada.
 
+No IntelliJ, a instalação por projeto orienta o Copilot a preferir a skill
+local e, se o carregamento nativo falhar, consultar o arquivo verificado em
+`.github/skills/<nome>/SKILL.md`. Registre o caminho exibido pelo cartão de
+leitura. Uma resposta pertinente por si só não identifica a skill utilizada.
+
+Quando o servidor oferece `module_read`, as instruções MCP sugerem listar os
+recursos em investigações complexas, conflitos de requisitos e redação técnica.
+Use só os roteiros pertinentes que aparecerem na seleção. É possível consultá-los
+sem delegar. Se o catálogo estiver vazio, não deduza que há um recurso ativo.
+Para relatar a consulta preserve separadamente o ID solicitado, a referência
+publicada e o que foi carregado em `loaded`.
+
 ## Escolher um recurso e ler sem delegação
 
 Para o [vínculo ao IntelliJ](modules.md#vincular-os-especialistas-ao-copilot-no-intellij),
@@ -16,6 +28,10 @@ com o mesmo conjunto de arquivos sintéticos. Registre separadamente o arquivo
 gerado, seleção na interface, ferramentas visíveis, chamadas, corpo recebido
 e uso na resposta. Preserve a primeira tentativa e eventuais erros internos.
 Interrompa se houver terminal, escrita, delegação ou mudança de escopo.
+Ao comparar com o Agent principal no modo Local, anote a seleção original
+de ferramentas. Para a prova de leitura limite o filtro às leituras e buscas
+locais e às consultas MCP necessárias. Confira o filtro depois de reiniciar
+e restaure as opções ao terminar. O filtro pode alcançar outros chats.
 
 Para avaliar precisão compare uma solicitação natural e outra que explicite
 apenas o roteiro, com o mesmo acesso. Registre qual orientação foi lida.

@@ -100,6 +100,11 @@ def instructions(tools: set[str], *, bound=False, skill_scope: str | None = None
     if "plan_status" in tools and not (bound and skill_scope):
         parts.append("Resume known plans via plan_status view=resume. Use plan_list only for discovery. "
                      "Use guidance for blockers. Revalidate handoff after context loss.")
+    if "module_read" in tools:
+        parts.append("For complex investigations, conflicting requirements or technical writing, "
+                     "list module_read with only the project routing fields. Read only matching workflows "
+                     "if available (resource=enabled[].id, selection_id=selection). These work without delegation. "
+                     "Check local evidence before accepting premises. Ask the owner to resolve material conflicts.")
     if "task_prepare" in tools:
         parts.append("Use task_prepare for bounded changes. Inspect proposal_revision and proposal_digest. "
                      "Require operator approval before task_execute. Check task_status for current evidence.")

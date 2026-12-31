@@ -7,6 +7,7 @@ from aag.domain.errors import GovernanceError
 from aag.packs import skill_guidance
 
 from .agents import COPILOT_DELEGATION
+from .inventory import skills_root
 
 _MARKER = re.compile(r"<!-- AAG:(BEGIN|END)(?: ([a-z][a-z0-9_-]{0,47}))? -->")
 _IMPORT = re.compile(r"^\s*@(?:\./)?AGENTS\.md\s*$", re.M)
@@ -69,6 +70,11 @@ def _edit(text: str, guidance: str, profile: str, owned: bool, *, personal: bool
 def project_instructions(result, host: str, scope: str, profile: str, workspace: Path,
                          path: Path | None, read, owned, tracks) -> None:
     guidance = skill_guidance(scope)
+    if host == "copilot-jetbrains" and scope == "project":
+        guidance += (
+            " Prefer the named project skill. If it did not load, read its verified "
+            f"`{skills_root(host)}/<name>/SKILL.md` for this project only."
+        )
     if host.startswith("copilot-"):
         guidance += "\n\n" + COPILOT_DELEGATION
     if path is None:

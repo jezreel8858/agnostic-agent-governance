@@ -61,6 +61,7 @@ def test_copilot_summary_preserves_the_source_and_limits_of_each_result(tmp_path
     assert "risk and missing tests together" in text
     assert "valid behavior" in text and "condition for harm" in text
     assert "operator intervention" in text and "do not retry" in text
+    assert "resource ID, reference and loaded" in text
     assert "run_subagent" not in text
 
 
@@ -82,6 +83,8 @@ def test_projects_all_canonical_skills_with_the_actual_host_surface(tmp_path, ho
     assert str(tmp_path).encode() not in instructions
     assert packs.skill_guidance(scope) in instructions.decode()
     assert instructions.count(b"name each subagent") == int(host.startswith("copilot-"))
+    project_fallback = host == "copilot-jetbrains" and scope == "project"
+    assert instructions.count(b".github/skills/<name>/SKILL.md") == int(project_fallback)
     assert instructions.count(b'workspace_inventory(observe="auto")') == 1
     assert b'observe="force"' in instructions and b"inventory_conflict" in instructions
     assert b"refresh=true" not in instructions
@@ -94,6 +97,9 @@ def test_projects_all_canonical_skills_with_the_actual_host_surface(tmp_path, ho
         name = packs.projected_name(item["id"], scope)
         root = destination / name
         skill = (root / "SKILL.md").read_text(encoding="utf-8")
+        if project_fallback:
+            template = next(part for part in instructions.decode().split("`") if "<name>" in part)
+            assert workspace / template.replace("<name>", name) == root / "SKILL.md"
         assert skill.splitlines()[1] == f"name: {name}"
         if name != item["id"]:
             assert "AAG-governed" in skill.splitlines()[2]
