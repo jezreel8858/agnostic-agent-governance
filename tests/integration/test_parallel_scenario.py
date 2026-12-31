@@ -388,6 +388,25 @@ async def server(config, roots=None, *, window=None):
             yield call
 
 
+def test_window_rejects_publication_on_main_before_looking_up_approval(tmp_path):
+    pytest.importorskip("mcp")
+    _, refs, config = setup(tmp_path)
+    config.write_text(config.read_text(encoding="utf-8").replace(
+        "'operations'", "'operations','work_items','work_item_publication'"), encoding="utf-8")
+
+    async def attempt():
+        async with server(config, window="idea") as call:
+            inventory = await call("workspace_inventory", observe="auto")
+            context = inventory["projects"][0]["context"]
+            assert context["project_ref"] == refs["A"] and "work_id" not in context
+            # Even a nonexistent proposal must be refused at the routing boundary.
+            denied = await call("work_item_execute", "worktree_required", project_ref=refs["A"],
+                                work_context=context, request_id="absent-proposal")
+            assert denied["error"]["retryable"] is False
+
+    asyncio.run(attempt())
+
+
 def test_observed_worktree_preserves_demand_and_lease_across_project_absence(tmp_path):
     runtime, refs, config = setup(tmp_path, multi=True)
     tree, = create(runtime, "REOPEN", refs["B"])

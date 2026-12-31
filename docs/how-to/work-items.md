@@ -231,9 +231,18 @@ Em caso de recusa, pare e informe o motivo.
 
 Em `draft`, mantenha o texto como rascunho mesmo se o usuário pedir envio.
 O grupo `work_item_publication` por si só não habilita a prévia nesse
-modo. Em `publish`, executar uma prévia pendente de aprovação devolve
-`run_not_ready` e preserva a pendência. A entrega exige a decisão local
-do operador sobre a prévia exata.
+modo. Em `publish`, a entrega exige a decisão local do operador sobre a
+prévia exata. Distinga duas recusas de `work_item_execute`:
+
+- Na janela governada, o contexto do checkout principal permite leituras e
+  planejamento. A tentativa de publicar recebe `worktree_required` antes da
+  consulta à aprovação. Essa recusa não informa o estado da prévia.
+- Quando a rota permite chegar à operação, uma prévia ainda pendente de
+  aprovação devolve `run_not_ready` e continua pendente.
+
+Pare na primeira recusa. Não crie uma worktree, troque a rota ou reenvie a
+operação para contornar o bloqueio. Para conferir a proposta, consulte
+`work_item_status` com o mesmo identificador no contexto de origem.
 
 Não há ferramenta de aprovação ou recusa no MCP. Consulte o
 [ADR de operações externas](../architecture/decisions/0021-work-item-operations.md)
