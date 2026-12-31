@@ -11,6 +11,7 @@ from test_modules import EXAMPLE, REVIEWER, apply, install
 from aag.adapters.storage.modules import Library, installed
 from aag.application.service import HOST_TARGETS, GovernanceService, initialize_project
 from aag.domain.errors import GovernanceError
+from aag.interfaces.cli import main
 from aag.packs.lab import engineering
 
 
@@ -199,6 +200,7 @@ def test_role_evidence_is_visible_before_and_after_loading(service, name, visibl
     ("investigate-architecture", ("injeção", "tipo concreto", "consumidores", "primeira frase",
                                   "linha da chamada", "declaração")),
     ("investigate-location", ("parâmetros", "chamador", "ausente")),
+    ("investigate-lineage", ("literalmente", "valor padrão", "exemplo")),
     ("investigate-incident", ("log da aplicação", "metadados", "vínculo")),
     ("investigate-solution", ("hipótese", "antes", "limite", "depois")),
     ("demand-refinement", ("regressão", "entrada", "sem teste")),
@@ -207,13 +209,39 @@ def test_role_evidence_is_visible_before_and_after_loading(service, name, visibl
     ("write-runbook", ("destinatário", "compatibilidade", "preservar")),
     ("write-guide", ("plan_digest", "digest do módulo", "--confirm", "modules list", "rollback", "--run-id")),
     ("write-readme", ("diferença", "links", "verificação", "na própria proposta", "fora do diff",
-                      "linha condicional", "sem inventar")),
+                      "linha condicional", "sem inventar", "caminhos alternativos")),
 ])
 def test_focal_workflows_specify_checkable_outputs(name, evidence):
     catalog = installed("aag-workflows", {})
     guidance = catalog.body(name)["guidance"].lower()
     assert all(term in guidance for term in evidence)
     assert not any(term in guidance for term in ("lookup", "cache.py", "redis", "ide-050"))
+
+
+def test_activation_guide_commands_work_with_separate_preview_digests(service, tmp_path, capsys):
+    config = tmp_path / "operator.toml"
+    config.write_text('[modules]\nallowed=["aag-workflows"]\n', encoding="utf-8")
+    args = ["--workspace", str(service.workspace), "--runtime-dir", str(tmp_path / "state"),
+            "--config", str(config)]
+    guide = installed("aag-workflows", {}).body("write-guide")["guidance"]
+    commands = iter(line.split()[1:] for line in guide.splitlines() if line.startswith("aag modules "))
+
+    def step(**values):
+        command = [values.get(arg, arg) for arg in next(commands)]
+        assert main([*args, *command]) == 0
+        return json.loads(capsys.readouterr().out)
+
+    original = step()["enabled"]
+    plan = step()["plan_digest"]
+    run = step(PLAN_DIGEST=plan)["run_id"]
+    selected = step()["enabled"]
+    assert any(item["id"] == "feature" and item["reference"] == "aag-workflows/feature"
+               for item in selected)
+    rollback = step(RUN_ID=run)["plan_digest"]
+    assert rollback != plan
+    step(RUN_ID=run, ROLLBACK_DIGEST=rollback)
+    assert step()["enabled"] == original
+    assert not list(commands)
 
 
 def test_security_keeps_direction_and_missing_checks_in_one_finding():

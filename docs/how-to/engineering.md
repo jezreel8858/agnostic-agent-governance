@@ -38,6 +38,10 @@ código permitir, mostre separadamente uma sugestão condicional e identifique
 quais links e decisões ainda precisam de conferência. No guia de ativação
 do AAG, diferencie o digest do módulo do `plan_digest` de cada prévia de
 [ativação e reversão](modules.md). Guarde o `run_id` da aplicação.
+O exemplo de `write-guide` usa `--scope project`. Substitua o valor que
+segue `--confirm` pelo digest do plano correspondente. Ao explicar uma
+linha do código, mantenha os exemplos fora da transcrição e confira os
+valores padrão antes de atribuir uma saída a uma única condição.
 
 Os perfis oficiais anunciam o resultado esperado já no catálogo. A consulta
 do perfil traz os critérios de saída. Para atualizar uma seleção existente,
