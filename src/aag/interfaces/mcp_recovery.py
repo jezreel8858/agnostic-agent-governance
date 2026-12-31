@@ -100,7 +100,11 @@ def _contract_hint(exc: ContractError, tool: str, inputs: dict, enabled: set[str
         window = "omit window" if bound else "supply the original window explicitly"
         source = ("work_context status with the same work_id and session_ref" if exc.contract == "work_context"
                   else 'workspace_inventory with observe="auto" for the same project or status for the same worktree')
-        return f"Invalid work_context ({field or 'fields'}, {rule}). Reuse the full context from {source} ({window})."
+        hint = f"Invalid work_context ({field or 'fields'}, {rule}). Reuse the full context from {source} ({window})."
+        if exc.contract == "workspace_context" and rule == "additionalProperties":
+            hint += (" For main checkout copy only projects[].context."
+                     " Keep inventory_generation without adding generation.")
+        return hint
     if exc.contract == "work_request":
         key = "request"
         action = inputs["request"].get("action")

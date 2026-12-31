@@ -69,6 +69,8 @@ def test_first_read_contract_in_new_window_and_unbound_catalog(profiles):
         assert '"action":"list"' in tools["work_context"] and "work_id" in tools["work_context"]
         assert "linked=false" in tools["workspace_inventory"]
         assert "Required: work_context" in tools["pending"]
+        assert "projects[].context" in tools["pending"]
+        assert "Never add top-level generation" in tools["workspace_inventory"]
         plain = {tool.name: tool.description for tool in await unbound.list_tools()}
         assert "Required: work_context" not in plain["pending"]
         assert "explicit window" in plain["work_context"]
@@ -106,6 +108,14 @@ def test_separate_bound_servers_reuse_until_conflict_and_route_concurrent_projec
         assert {p["alias"] for p in first["projects"]} == {"A", "B"}
         assert [p["alias"] for p in second["projects"]] == ["A"]
         targets = {p["alias"]: p["context"] for p in first["projects"]}
+        # A host merged the inventory envelope into a main checkout context.
+        mixed = {**targets["A"], "generation": first["generation"]}
+        rejected = await left.call_tool("pending", {"work_context": mixed})
+        problem = rejected.structuredContent["error"]
+        assert rejected.isError and problem["code"] == "invalid_contract"
+        assert "projects[].context" in problem["remediation"]
+        assert "inventory_generation without adding generation" in problem["remediation"]
+        assert not problem["retryable"]
         await call(left, "workspace_inventory", "window_mismatch", window="right")
         await call(left, "workspace_roots", "window_mismatch", window="right")
         await call(left, "workspace_roots", "inventory_restricted")

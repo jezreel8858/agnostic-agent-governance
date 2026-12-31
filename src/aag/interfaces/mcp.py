@@ -397,7 +397,8 @@ def create_server(
         description = handler.__doc__
         if bound is not None:
             if project:
-                description += " Required: work_context. Copy the full context unchanged from inventory or status."
+                description += (" Required: work_context. Copy the full context unchanged from projects[].context"
+                                " (main) or status (worktree).")
                 if handler.__name__ == "pending":
                     description += " Use inventory context directly for main checkout. No demand list needed."
             elif handler.__name__ in {"workspace_inventory", "workspace_roots", "work_context"}:
@@ -472,6 +473,8 @@ def create_server(
         modules: bool = False, target: str | None = None,
     ) -> dict[str, Any]:
         """List admitted projects and contexts. linked=false means main checkout, independent of admission.
+        For main checkout use only the selected projects[].context as work_context.
+        Keep inventory_generation inside it. Never add top-level generation.
         {} or off gives authorized selection only. Observe auto for initial window discovery,
         force once for fresh data or unknown target. Only observations accept a trusted absolute
         target or modules (project subdirectories, unrelated to agents).
