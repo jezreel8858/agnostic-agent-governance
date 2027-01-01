@@ -182,6 +182,13 @@ def test_real_catalog_and_first_read_in_each_mode(profiles, ecosystem, bound):
         assert not modules.is_valid({**routed, "observe": "force"})
         assert not modules.is_valid({**routed, "context": {"observe": "auto"}})
         modules.validate({**routed, "context": None})
+        assert not modules.is_valid({**routed, "detail": "skill/aag"})
+        assert not modules.is_valid({**routed, "context": None, "detail": "skill/aag"})
+        # The public schema requires the issued keys. The handler checks their values.
+        delegation = dict.fromkeys(modules.schema["properties"]["context"]["required"])
+        delegated = {**routed, "context": delegation, "detail": "record/fact-0"}
+        modules.validate(delegated)
+        assert not modules.is_valid({**delegated, "selection_id": "returned"})
         assert "delegation" in modules.schema["properties"]["context"]["description"]
         assert not modules.is_valid({**routed, "tool_uses": [{"recipient_name": "functions.read_file"}]})
         assert not modules.is_valid({**routed, "work_context": {

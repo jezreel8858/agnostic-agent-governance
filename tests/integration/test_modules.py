@@ -436,6 +436,59 @@ def test_disable_within_library_and_rollback_do_not_republish_bad_content(servic
     assert not target.exists() and not service.modules().read()["enabled"]
 
 
+def test_paginated_mcp_rejects_shift_after_inherited_approval_revocation(service, tmp_path, monkeypatch):
+    import asyncio
+
+    pytest.importorskip("mcp")
+    from test_mcp_windows import call
+
+    from aag.adapters.storage.modules import Library
+    from aag.interfaces.mcp import create_server
+
+    config = tmp_path / "operator.toml"
+    config.write_bytes(b'[mcp]\ncapabilities=["modules"]')
+    svc = GovernanceService(service.workspace, tmp_path / "state", config)
+    source = shutil.copytree(EXAMPLE, tmp_path / "local")
+    preview = apply(svc, "import", scope="user", source=source)
+    apply(svc, "approve", scope="user", module="team-java", digest=preview["inspection"]["digest"])
+    apply(svc, "enable", scope="user", selectors=["team-java/java-review"])
+    workflows = svc.modules().read()["available"]["aag-workflows"]
+    selected = apply(svc, "enable", selectors=["aag-workflows/" + k for k in workflows if k > "java-review"])
+
+    async def pages():
+        server = create_server(service=svc)
+        first = await call(server, "module_read")
+        assert "java-review" in {r["id"] for r in first["enabled"]}
+        assert first["next_offset"] and first["next_offset"] < first["total"]
+        apply(svc, "revoke", scope="user", module="team-java")
+        loaded = []
+        original = Library.body
+
+        def observe(library, key):
+            loaded.append(key)
+            return original(library, key)
+
+        monkeypatch.setattr(Library, "body", observe)
+        await call(server, "module_read", "module_selection_changed",
+                   offset=first["next_offset"], selection_id=first["selection"])
+        await call(server, "module_read", "module_selection_changed",
+                   resource="java-review", selection_id=first["selection"])
+        page = await call(server, "module_read")
+        assert page["selection_digest"] == first["selection_digest"] and page["selection"] != first["selection"]
+        current = page["selection"]
+        ids = [r["id"] for r in page["enabled"]]
+        while page["next_offset"] is not None:
+            page = await call(server, "module_read", offset=page["next_offset"], selection_id=current)
+            ids.extend(r["id"] for r in page["enabled"])
+        assert ids == sorted(set(selected["enabled"]) - {"java-review"})
+        await call(server, "module_read", "module_disabled", resource="java-review", selection_id=current)
+        assert not loaded
+        result = await call(server, "module_read", resource="review", selection_id=current)
+        assert result["loaded"] == ["aag-workflows/review"] and set(loaded) == {"review"}
+
+    asyncio.run(pages())
+
+
 def test_paginated_mcp_keeps_one_alias_for_shared_dependencies(service, tmp_path):
     import asyncio
 

@@ -225,7 +225,7 @@ H17-02,"Seleção desatualizada, rollback e edição posterior",Adaptador · MCP
 H17-03,Retirar perfis da interface,IDE · controles do operador,PASS,COM EVIDÊNCIA,Matriz inicial
 H17-04,Restaurar servidores originais,IDE · controles do operador,PASS,COM EVIDÊNCIA,Matriz inicial
 H17-05,Encerrar a campanha sem processos AAG ativos,IDE · controles do operador,PASS,COM EVIDÊNCIA,Matriz inicial
-H17-06,Encerramento de todas as conexões ao clicar Stop,IDE · controles do operador,NOT_VERIFIED,COM EVIDÊNCIA,R70-20
+H17-06,Stop por cliente e encerramento de todas as conexões após parar Local e Gateway,IDE · controles do operador,NOT_VERIFIED,COM EVIDÊNCIA,R70-20
 H17-07,Reativação do servidor sem trocar perfil,IDE · controles do operador,PASS,COM EVIDÊNCIA,Matriz inicial
 H17-08,Preservar histórico e estado do laboratório,IDE · controles do operador,PASS,COM EVIDÊNCIA,Matriz inicial
 H18-01,Rastrear critérios dos dois épicos,Revisão documental,PASS,COM EVIDÊNCIA,Matriz inicial

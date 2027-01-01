@@ -98,6 +98,12 @@ O modo de chat, a versão do cliente e a origem das ferramentas podem mudar
 a descoberta. Use uma pasta dedicada ao VS Code se outro cliente também
 consumir `.github/agents`. Confira as regras de retirada na seção seguinte.
 
+Em um mesmo projeto, o IntelliJ e o VS Code usam a mesma seção de
+`.github/copilot-instructions.md` para o mesmo perfil e conjunto de
+ferramentas. A parte JetBrains vale apenas nesse cliente. Cada cliente
+mantém sua configuração MCP. Compartilhar instruções não torna os
+filtros de agentes intercambiáveis.
+
 Para migrar filtros legados, rode `aag modules doctor` e confira os destinos
 registrados. Em um projeto dedicado, use a prévia
 `aag modules enable --scope project --host copilot-vscode` para atualizar
@@ -123,7 +129,22 @@ nome do servidor entra nos IDs de ferramentas do projeto. O host precisa
 expor `workspace_inventory` e `module_read` pelos grupos `parallel` e
 `modules`. Verifique `hosts[].mcp_binding` na prévia e a lista efetiva no
 editor. O vínculo prova a configuração observada durante a instalação.
-Revalide o servidor ativo após cada reconexão.
+Revalide o servidor ativo após cada reconexão. Se desativar uma substituição
+voltar a publicar um agente como dependência, o AAG confere o recibo na
+prévia e na confirmação. Um vínculo desatualizado ainda permite retirar
+perfis sem publicar outros.
+
+Se apenas a formatação do arquivo MCP ou outra entrada legítima mudou,
+confira o servidor no editor e repita `onboard plan` com as mesmas opções
+do projeto. A entrada deve corresponder integralmente e a prévia deve estar
+sem mudanças, conflitos ou admissões. Para emitir um novo recibo privado,
+acrescente `--renew-mcp-receipt` ao `onboard plan` e ao `onboard apply`.
+Confira `renew_mcp_receipt` e autorize o digest dessa prévia. Use o novo
+`run_id` na prévia de seleção com `--mcp-run`. A renovação preserva o
+arquivo do cliente e os recibos anteriores. Sem essa opção, uma aplicação
+sem mudanças continua retornando `unchanged` sem novo recibo.
+Em `mcp_scope_conflict`, confira as definições concorrentes no projeto
+e no perfil antes de tentar vincular ou restaurar agentes do VS Code.
 
 No IntelliJ, abra **Configure Tools (Local)** na janela do teste. Mesmo
 com uma conexão registrada em outra sessão, o servidor pode aparecer como
@@ -468,7 +489,8 @@ local em conta. Um novo registro de implementação exige outro parecer.
 ## Diagnosticar e reverter
 
 - Em `module_changed`, restaure os bytes revisados ou inspecione a nova
-  versão. Em `module_selection_changed`, obtenha nova lista na conexão atual.
+  versão. Em `module_selection_changed`, pare. Aguarde o operador revalidar
+  o projeto e a conexão antes de obter uma nova lista.
 - Em `delegation_stale` ou `inventory_conflict`, confira a janela, projeto,
   geração, branch, HEAD e versão do plano. Prepare novo recorte. Verifique
   os efeitos incertos antes de repetir qualquer ação.

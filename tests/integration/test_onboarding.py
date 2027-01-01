@@ -930,6 +930,93 @@ def test_partial_recovery_and_changed_file(session, monkeypatch):
     assert apply(run("plan"))["status"] == "applied"
 
 
+@pytest.mark.parametrize("target,group", [("copilot-jetbrains", "servers"), ("copilot-vscode", "mcpServers")])
+def test_renew_mcp_receipt_requires_explicit_unchanged_project_plan(session, target, group):
+    from aag.application.service import GovernanceService
+
+    run, apply, home, workspace, tools = session
+    mcp = home / "mcp.json"
+    flags = ["--home", tools, "--user-home", home, "--host", target, "--scope", "project",
+             "--mcp-file", mcp, "--root", workspace, "--window", "pilot"]
+    if target == "copilot-vscode":
+        flags.extend(["--mcp-surface", "copilot-global"])
+    config = tools / "config/config.toml"
+    config.parent.mkdir(parents=True)
+    config.write_text("runtime_dir='../runtime'\n[mcp]\ncapabilities=['parallel','modules']\n", encoding="utf-8")
+    original = apply(run("plan", flags=flags), flags=flags)
+    service = GovernanceService(workspace, tools / "runtime", config)
+
+    def preview(receipt):
+        return service.modules("project").change("enable", profile="engineering", host=[target],
+                                                 mcp_run=receipt["run_id"])
+
+    data = json.loads(mcp.read_bytes())
+    mcp.write_text(json.dumps(data, indent=4) + "\n\n", encoding="utf-8")
+    with pytest.raises(GovernanceError) as stale:
+        preview(original)
+    assert stale.value.code == "module_mcp_binding"
+    normal = run("plan", flags=flags)
+    assert not normal["changes"]
+    same = apply(normal, flags=flags)
+    assert same["status"] == "unchanged" and not same["run_id"]
+    renew = [*flags, "--renew-mcp-receipt"]
+    plan = run("plan", flags=renew)
+    assert plan["renew_mcp_receipt"] and plan["plan_digest"] != normal["plan_digest"]
+    assert apply(normal, flags=renew, status=2) == "onboarding_changed"
+    data[group]["other"] = {"command": "fixture", "args": []}
+    before = json.dumps(data).encode()
+    mcp.write_bytes(before)
+    assert apply(plan, flags=renew, status=2) == "onboarding_changed"
+    renewed = apply(run("plan", flags=renew), flags=renew)
+    assert renewed["status"] == "applied" and renewed["run_id"] != original["run_id"]
+    assert mcp.read_bytes() == before and len(preview(renewed)["hosts"]) == 10
+    with pytest.raises(GovernanceError):
+        preview(original)
+    data[group]["aag"]["command"] = "other"
+    changed = json.dumps(data).encode()
+    mcp.write_bytes(changed)
+    assert run("plan", flags=renew, status=2) == "mcp_renewal_blocked"
+    assert mcp.read_bytes() == changed
+
+
+@pytest.mark.parametrize("target", ["copilot-jetbrains", "copilot-vscode"])
+def test_disable_rechecks_receipt_only_when_publishing_a_new_agent(session, tmp_path, target):
+    from test_modules import REVIEWER, apply, install, private_manifest
+
+    from aag.application.service import GovernanceService
+
+    run, onboard, home, workspace, tools = session
+    mcp = home / "mcp.json"
+    flags = ["--home", tools, "--user-home", home, "--host", target, "--scope", "project",
+             "--mcp-file", mcp, "--root", workspace, "--window", "pilot"]
+    if target == "copilot-vscode":
+        flags.extend(["--mcp-surface", "copilot-global"])
+    config = tools / "config/config.toml"
+    config.parent.mkdir(parents=True)
+    config.write_text("runtime_dir='../runtime'\n[mcp]\ncapabilities=['parallel','modules']\n", encoding="utf-8")
+    receipt = onboard(run("plan", flags=flags), flags=flags)
+    service = GovernanceService(workspace, tools / "runtime", config)
+    install(service, private_manifest(tmp_path, hotfix={"requires": ["java-review"]}))
+    alias = "team-java/java-review"
+    apply(service, "enable", selectors=[alias], replace=REVIEWER, host=[target], mcp_run=receipt["run_id"])
+    apply(service, "enable", selectors=["team-java/hotfix"])
+    paths = workspace / ".github/agents"
+    old = paths / "aag-reviewer.agent.md"
+    new = paths / "java-review.agent.md"
+    original = old.read_bytes()
+    preview = service.modules("project").change("disable", selectors=[alias])
+    assert preview["enabled"]["java-review"] == alias
+    mcp.write_bytes(b"{}")
+    for confirm in (None, preview["plan_digest"]):
+        with pytest.raises(GovernanceError) as stale:
+            service.modules("project").change("disable", selectors=[alias], confirm=confirm)
+        assert stale.value.code == "module_mcp_binding"
+        assert old.read_bytes() == original and not new.exists()
+    # Removing both roots withdraws the old file without publishing a replacement.
+    apply(service, "disable", selectors=["team-java"])
+    assert not old.exists() and not new.exists()
+
+
 def test_jetbrains_rebind_retained_agent_and_refuse_stale_restore(session):
     from aag.application.service import GovernanceService
 
@@ -1527,3 +1614,34 @@ def test_same_content_replacement_is_preserved(session):
     replacement.replace(path)
     restored = run("rollback", "--authorize", "--run-id", result["run_id"], status=1)
     assert str(path) in restored["conflicts"] and path.exists()
+
+
+@pytest.mark.parametrize("first", ["copilot-jetbrains", "copilot-vscode"])
+def test_copilot_clients_share_idempotent_project_guidance(session, first):
+    run, apply, home, workspace, tools = session
+    config = tools / "config/config.toml"
+    config.parent.mkdir(parents=True)
+    config.write_text("runtime_dir='../runtime'\n[mcp]\ncapabilities=['parallel','modules']\n", encoding="utf-8")
+    flags = ["--home", tools, "--user-home", home, "--scope", "project", "--root", workspace]
+    clients = {
+        "copilot-jetbrains": [*flags, "--host", "copilot-jetbrains", "--mcp-file", home / "jetbrains.json"],
+        "copilot-vscode": [*flags, "--host", "copilot-vscode", "--mcp-file", home / "vscode.json",
+                           "--mcp-surface", "copilot-global"],
+    }
+    guide = workspace / ".github/copilot-instructions.md"
+    guide.parent.mkdir()
+    prefix = b"\xef\xbb\xbf# Operator\r\n"
+    guide.write_bytes(prefix)
+    for host in sorted(clients, key=lambda item: item != first):
+        options = clients[host]
+        plan = run("plan", flags=options)
+        assert apply(plan, flags=options)["status"] == "applied"
+        if host == first:
+            original = guide.read_bytes()
+    assert guide.read_bytes() == original
+    assert original.startswith(prefix) and original.count(b"AAG:BEGIN") == original.count(b"AAG:END") == 1
+    for options in clients.values():
+        plan = run("plan", flags=options)
+        assert not plan["changes"] and apply(plan, flags=options)["status"] == "unchanged"
+        evidence = run("verify", flags=options, status=0 if plan["environment"]["mcp"] else 1)["evidence"]
+        assert evidence["instructions"] and evidence["mcp_configured"] and evidence["skills"] == "verified"

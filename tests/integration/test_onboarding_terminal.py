@@ -43,7 +43,7 @@ def _examples(shell):
         assert lookup == f'"%REG_EXE%" query "{key}" /v InstallLocation'
     else:
         assert lookup == f"""MSYS2_ARG_CONV_EXCL='*' "$REG_EXE" query '{key}' /v InstallLocation"""
-    keys = "ENTRY|ANCHOR|PROFILE|AAG_HOME|WINDOW|MCP_FILE"
+    keys = "ENTRY|ANCHOR|PROFILE|AAG_HOME|WINDOW|MCP_FILE|SCOPE"
     variable = rf'"%(?:{keys})%"' if shell == "cmd" else rf'"\$(?:{keys})"'
     assert re.fullmatch(rf'{variable}(?: (?:{variable}|[a-z-]+))+', command)
     assert command.split()[1] == "--workspace"
@@ -99,7 +99,7 @@ raise SystemExit(main())
         "PYTHONNOUSERSITE": "1", "HOME": str(user), "USERPROFILE": str(user),
         "TEMP": str(root), "TMP": str(root), "ENTRY": Path(sys.executable).as_posix(),
         "REG_EXE": Path(sys.executable).as_posix(), "PYTHONIOENCODING": "utf-8",
-        "ANCHOR": anchor.as_posix(),
+        "ANCHOR": anchor.as_posix(), "SCOPE": "project" if on_path else "user",
         "WINDOW": "local", "PROFILE": "test", "MCP_FILE": (user / "mcp.json").as_posix(),
     })
     def run(line):
@@ -116,6 +116,7 @@ raise SystemExit(main())
     preview = json.loads(result.stdout)
     assert preview["action"] == "inspect" and Path(preview["anchor"]) == anchor
     assert preview["profile"] == "test" and preview["window"] == "local"
+    assert preview["scope"] == env["SCOPE"]
     observed = preview["environment"]
     assert {"powershell", "pwsh"} <= set(observed["tools"])
     assert observed["path_status"] == ("mismatch" if on_path else "missing")

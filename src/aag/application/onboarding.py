@@ -85,6 +85,13 @@ class Onboarding:
                 return validate("onboarding_inspection", plan)
             if self.action == "verify":
                 return self._verify(plan)
+            unchanged = not plan["changes"] and not plan["admission_required"] and not self.replace_inventory
+            if o.get("renew_mcp_receipt"):
+                require(unchanged and not plan["conflicts"] and o["scope"] == "project"
+                        and plan["mcp_check"]["status"] == "match"
+                        and any(kind == "mcp" and data is not None for _, data, kind in self.projection.targets),
+                        "mcp_renewal_blocked", "Review a normal project plan and verify the observed MCP entry")
+                plan["renew_mcp_receipt"] = True
             plan["plan_digest"] = canonical_digest(plan)
             validate("onboarding_plan", plan)
             if self.action == "plan":
@@ -93,7 +100,7 @@ class Onboarding:
             require(not plan["conflicts"], "onboarding_blocked", "Resolve all reported conflicts")
             require(not plan["admission_required"] or o.get("admit"), "admission_required",
                     "Review the entire composition and authorize admission separately")
-            if not plan["changes"] and not plan["admission_required"] and not self.replace_inventory:
+            if unchanged and not plan.get("renew_mcp_receipt"):
                 return _result("apply", "unchanged", None, [], [], generation=plan["generation"])
             with self.files.lock(), self.files.publication(plan["changes"]):
                 return self._apply(plan)

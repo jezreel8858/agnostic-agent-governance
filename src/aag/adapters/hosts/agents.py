@@ -6,7 +6,7 @@ import re
 from aag.domain.work import require
 
 from .capabilities import TARGETS
-from .mcp_config import server_name
+from .mcp_config import check_mcp_scope, server_name
 
 JETBRAINS_READ = ("read_file", "list_dir", "grep_search", "file_search")
 # The VS Code sets also include skill invocation and search delegation.
@@ -23,11 +23,21 @@ COPILOT_DELEGATION = (
 )
 
 
-def copilot_guidance(host: str, *, modules: bool, modules_only: bool = False) -> str:
-    if host != "copilot-jetbrains" or not modules:
-        return COPILOT_DELEGATION
+def copilot_guidance(host: str, *, modules: bool, modules_only: bool = False,
+                     project_skills: str | None = None) -> str:
+    # Onboarding shares one project file across Copilot clients. Keep personal
+    # instructions and standalone projections specific to the selected client.
+    jetbrains, common = "", COPILOT_DELEGATION
+    if project_skills:
+        jetbrains = (
+            "### JetBrains\n"
+            f"Skill not loaded? Read verified project `{project_skills}/<name>/SKILL.md`.\n\n"
+        )
+        common = "### Shared\n" + common
+    if not modules or (not project_skills and host != "copilot-jetbrains"):
+        return jetbrains + common
     if modules_only:
-        return (
+        return jetbrains + (
             "Even in short answers, justify returns via defaults, guard result and branch.\n"
             "Complex tasks: module_read alone. Unrouted list uses zero fields. Never add routing later. "
             "Pages omit resource. "
@@ -56,8 +66,8 @@ def copilot_guidance(host: str, *, modules: bool, modules_only: bool = False) ->
             "- Fixes: state assumptions, deliver the patch in chat. No unavailable edits. "
             "Add a runnable assertion with concrete arguments and setup. Show it fails "
             "before and passes after. Check both neighbors.\n\n"
-        ) + COPILOT_DELEGATION
-    return (
+        ) + common
+    return jetbrains + (
         "Call module_read alone. List: routing only, never observe. next_offset. selection_id=selection. "
         "IDs without a slash. Omit parameters except for prompts.\n"
         "Disputes: ask owner (demand-refinement). Code: technical-investigation. "
@@ -68,7 +78,7 @@ def copilot_guidance(host: str, *, modules: bool, modules_only: bool = False) ->
         "Without provider wiring, concrete type and storage unknown. Scope negative results to searches run. "
         "Proposals need a conditional rule. Docs: old → new, verification limits. "
         "Units imply no time origin. Check trace linking incidents to active code. Skip VCS logs.\n\n"
-    ) + COPILOT_DELEGATION
+    ) + common
 
 
 def agent_server(files, hosts, run_id):
@@ -85,8 +95,9 @@ def agent_server(files, hosts, run_id):
                 "module_mcp_binding", "Confirm Copilot Global with both read tools or use --portable")
     require(not any(other.startswith("copilot-") and other != host for other in hosts),
             "module_host_conflict", "Use a dedicated Copilot file or --portable to share.")
-    return dict(run_id=run_id, host=profile["host"], server=server_name(profile["profile"]),
-                window=profile["window"])
+    server = server_name(profile["profile"])
+    check_mcp_scope(host, files.project, server, files.read)
+    return dict(run_id=run_id, host=host, server=server, window=profile["window"])
 
 
 def agent_profile(workspace, host, name, resource, version, digest, *, role=None,

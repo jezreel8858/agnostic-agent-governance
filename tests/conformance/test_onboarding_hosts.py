@@ -137,6 +137,24 @@ def test_jetbrains_workflow_routing_respects_the_enabled_surface(tmp_path, modul
     assert b"run_subagent" not in raw
 
 
+@pytest.mark.parametrize("groups", [("parallel",), ("modules",), ("parallel", "modules")])
+def test_copilot_project_guidance_is_shared_but_scopes_jetbrains_rules(tmp_path, groups):
+    tools = [tool for group in groups for tool in GROUPS[group]]
+    guides = set()
+    for host in ("copilot-jetbrains", "copilot-vscode", "copilot-cli"):
+        selection = {"mcp_surface": "copilot-global"} if host == "copilot-vscode" else {}
+        plan = _prepare(tmp_path, host, "project", tools=tools, **selection)
+        assert not plan.conflicts
+        guides.add(_single(plan, "instructions")[1])
+    [guide] = guides
+    assert len(guide.replace(b"\n", b"\r\n")) <= 4096
+    before, local = guide.split(b"### JetBrains\n")
+    specific, shared = local.split(b"### Shared\n")
+    assert b".github/skills/<name>/SKILL.md" in specific
+    assert (b"selection_id=selection" in specific) == ("modules" in groups)
+    assert shared.startswith(COPILOT_DELEGATION.encode()) and b"AAG:BEGIN" in before
+
+
 @pytest.mark.parametrize("host", TARGETS)
 @pytest.mark.parametrize("scope", ["user", "project"])
 def test_projects_all_canonical_skills_with_the_actual_host_surface(tmp_path, host, scope):
@@ -155,7 +173,7 @@ def test_projects_all_canonical_skills_with_the_actual_host_surface(tmp_path, ho
     assert str(tmp_path).encode() not in instructions
     assert packs.skill_guidance(scope) in instructions.decode()
     assert instructions.count(b"name each subagent") == int(host.startswith("copilot-"))
-    project_fallback = host == "copilot-jetbrains" and scope == "project"
+    project_fallback = host.startswith("copilot-") and scope == "project"
     assert instructions.count(b".github/skills/<name>/SKILL.md") == int(project_fallback)
     assert instructions.count(b'workspace_inventory(observe="auto")') == 1
     assert b'observe="force"' in instructions and b"inventory_conflict" in instructions
@@ -574,6 +592,62 @@ def test_project_and_user_conflict_and_no_private_fields_in_shared_path(tmp_path
     with pytest.raises(GovernanceError):
         _prepare(tmp_path, skills_dir=tmp_path / "orçamento/other")
     assert "mcp_invalid_arguments" in _prepare(tmp_path, args=["mcp", None]).conflicts
+
+
+def test_vscode_agent_receipt_rechecks_competing_sources_before_publish_and_restore(tmp_path, capsys, monkeypatch):
+    from aag.application.service import GovernanceService
+    from aag.interfaces.cli import main
+
+    for key in ("AAG_CONFIG_FILE", "AAG_RUNTIME_DIR"):
+        monkeypatch.delenv(key, raising=False)
+    workspace, home, tools = (tmp_path.resolve() / name for name in ("project", "home", "tools"))
+    workspace.mkdir()
+    home.mkdir()
+    config = tools / "config/config.toml"
+    _put(config, b"runtime_dir='../runtime'\n[mcp]\ncapabilities=['parallel','modules']\n")
+    host = "copilot-vscode"
+    global_mcp = home / "mcp.json"
+
+    def onboard(action, *args):
+        flags = ["--workspace", workspace, "onboard", action, "--home", tools, "--user-home", home,
+                 "--scope", "project", "--host", host, "--root", workspace, "--window", "pilot",
+                 "--mcp-file", global_mcp, "--mcp-surface", "copilot-global", *args]
+        assert main(list(map(str, flags))) == 0
+        return json.loads(capsys.readouterr().out)
+
+    plan = onboard("plan")
+    receipt = onboard("apply", "--authorize", "--admit", "--plan-digest", plan["plan_digest"])
+    original = global_mcp.read_bytes()
+    service = GovernanceService(workspace, tools / "runtime", config)
+
+    def change(action="enable", **options):
+        return service.modules("project").change(action, **options)
+
+    params = dict(host=[host], selectors=["aag-agents/aag-investigator"], mcp_run=receipt["run_id"])
+    modules = service.modules("project")
+    preview = modules.change("enable", **params)
+    agent = Path(preview["hosts"][0]["path"])
+    local = workspace / ".vscode/mcp.json"
+    _put(local, b'{"servers":{"AAG":{}}}')
+    with pytest.raises(GovernanceError) as changed:
+        modules.files.recheck()
+    assert changed.value.code == "onboarding_changed"
+    for confirm in (None, preview["plan_digest"]):
+        with pytest.raises(GovernanceError) as conflict:
+            change(**params, confirm=confirm)
+        assert conflict.value.code == "mcp_scope_conflict" and not agent.exists()
+
+    local.write_bytes(b'{"servers":{"other":{}}}')
+    assert change(**params, confirm=change(**params)["plan_digest"])["status"] == "applied"
+    assert agent.exists()
+    _put(workspace / ".mcp.json", b'{"mcpServers":{"aag":{}}}')
+    withdrawn = change(host=[], confirm=change(host=[])["plan_digest"])
+    assert not agent.exists()
+    undo = change("rollback", run_id=withdrawn["run_id"])
+    with pytest.raises(GovernanceError) as stale:
+        change("rollback", run_id=withdrawn["run_id"], confirm=undo["plan_digest"])
+    assert stale.value.code == "mcp_scope_conflict"
+    assert not agent.exists() and global_mcp.read_bytes() == original
 
 
 def test_claude_detects_private_project_mcp_in_user_state(tmp_path):

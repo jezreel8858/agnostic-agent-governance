@@ -9,9 +9,13 @@ de versão não implica publicação automática em um registry.
   passam a declarar as ferramentas de leitura do host e as consultas
   ao servidor MCP vinculado. O [roteiro de homologação](docs/how-to/copilot-homologation.md)
   mostra como conferir a seleção e a delegação no cliente.
+  A instalação compartilha as instruções de projeto dos dois clientes e
+  permite [renovar o recibo](docs/how-to/modules.md) sem reescrever o
+  arquivo MCP. A publicação de agentes revalida as fontes concorrentes.
 - **MCP.** O inventário explicita os limites da observação parcial.
   A consulta de módulos sinaliza páginas incompletas e orienta a
-  recuperação de erros de referência, seleção e argumentos.
+  recuperação de erros de referência, seleção e argumentos. Revogar uma
+  aprovação herdada invalida a paginação quando muda o catálogo efetivo.
 - **Retomada.** A visão `resume` preserva a referência ao último parecer
   de cada tarefa, inclusive quando o parecer não tem achados nem ressalvas.
 - **Jira.** Ao ler comentários, o adaptador distingue audiência pública,

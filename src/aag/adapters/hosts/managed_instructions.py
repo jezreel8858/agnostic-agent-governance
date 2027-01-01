@@ -71,13 +71,11 @@ def project_instructions(result, host: str, scope: str, profile: str, workspace:
                          path: Path | None, read, owned, tracks, *, tools: list[str]) -> None:
     modules_only = set(tools) == {"module_read"}
     guidance = skill_guidance(scope, modules_only=True) if modules_only else skill_guidance(scope)
-    if host == "copilot-jetbrains" and scope == "project":
-        guidance += (
-            " Prefer the named project skill. If it did not load, read its verified "
-            f"`{skills_root(host)}/<name>/SKILL.md` for this project only."
-        )
     if host.startswith("copilot-"):
-        guidance += "\n\n" + copilot_guidance(host, modules="module_read" in tools, modules_only=modules_only)
+        guidance += "\n\n" + copilot_guidance(
+            host, modules="module_read" in tools, modules_only=modules_only,
+            project_skills=skills_root(host) if scope == "project" else None,
+        )
     if path is None:
         result.assisted["instructions"] = _edit("", guidance, profile, False)
         result.diagnostics.append("instructions_editor_required")

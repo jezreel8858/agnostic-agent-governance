@@ -252,6 +252,9 @@ def project_input(name: str, original_schema: dict, enabled: set[str], bound: bo
             "Omit or leave null for workflows, agents, skills and listings. Object only for prompt rendering."
         )
         result["allOf"] = [
+            {"if": {"required": ["context"], "properties": {"context": {"type": "object"}}},
+             "then": {"properties": {"selection_id": {"type": "null"}}},
+             "else": {"properties": {"detail": {"type": "null"}}}},
             {"if": {"required": ["resource"], "properties": {"resource": {"type": "string"}}},
              "then": {"required": ["selection_id"], "properties": {
                  "selection_id": {"type": "string", "minLength": 1}, "offset": {"const": 0},

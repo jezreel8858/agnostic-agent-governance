@@ -6,6 +6,9 @@
     "action": {
       "const": "plan"
     },
+    "renew_mcp_receipt": {
+      "const": true
+    },
     "plan_digest": {
       "type": "string",
       "pattern": "^[a-f0-9]{64}$"

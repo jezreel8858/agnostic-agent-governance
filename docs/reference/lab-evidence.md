@@ -107,13 +107,15 @@ cada função com FastMCP e aplica [`project_input`](../../src/aag/interfaces/mc
 A matriz descreve a janela vinculada dos [projetos sintéticos](../../src/aag/interfaces/lab_fixtures.py).
 O perfil habilita paralelismo, operações, colaboração e módulos. Outras
 configurações podem omitir capacidades. As raízes são objetos fechados.
-A janela vinculada é implícita e seu identificador não aparece como padrão.
+Com janela vinculada, o catálogo omite `window` em `workspace_inventory`.
+Por compatibilidade o servidor ainda aceita a própria janela explícita e
+recusa outra. Sem vínculo, o catálogo oferece `window`.
 
 ### Contrato público descoberto por `list_tools`
 
 | Ferramenta e finalidade anunciada | Obrigatórios | Opcionais, padrões e limites |
 | --- | --- | --- |
-| `workspace_inventory` lista projetos admitidos, contextos e fonte observada | Nenhum | `window` (string), `refresh` e `modules` (booleanos, padrão `false`), `observe` (string `off` por padrão, `auto` ou `force`), `target` (string ou `null` por padrão). Somente observações permitem módulos ou alvo absoluto confiável. O servidor separa observação e atualização mutável. |
+| `workspace_inventory` lista projetos admitidos, contextos e fonte observada | Nenhum | `refresh` e `modules` (booleanos, padrão `false`), `observe` (string `off` por padrão, `auto` ou `force`), `target` (string ou `null` por padrão). Somente observações permitem módulos ou alvo absoluto confiável. O servidor separa observação e atualização mutável. |
 | `pending` lista pendências do projeto e alerta sobre validade histórica | `work_context` | `limit` inteiro de 1 a 50, padrão 10. Lista vazia é válida. |
 | `work_context` lista demandas, orienta consultar estado e prontidão e evita criação como sondagem | `request` com `schema_version="1"`, `action` e campos da variante | Em `list`, `window` (1–64 caracteres), `reference` (1–128, com texto), `after` (ID de demanda) e `limit` (inteiro de 1 a 50, padrão 10 no serviço). |
 | `plan_list` busca planos por ID ou objetivo e indica continuação por `next_after` | `work_context` | `query` string vazia por padrão, `limit` inteiro de 1 a 50, padrão 10, `after` string ou `null` por padrão. O [domínio](../../src/aag/domain/plans.py) limita a busca a 128 caracteres sem NUL e exige ID válido no cursor. |

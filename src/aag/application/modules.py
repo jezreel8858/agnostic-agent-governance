@@ -131,16 +131,16 @@ class Modules:
 
     def read(self, resource=None, values=None, *, doctor=False, binding=None, expected=None, offset=0):
         state, source = self._state()
-        # Only the CLI inventory needs disabled indexes. A lookup never reads
-        # unrelated bodies or requires the other optional libraries to work.
+        # MCP rechecks the selected indexes for the same catalog on pages and
+        # body reads. Only the requested resource and its dependencies load bodies.
         names = None
-        if binding or resource in state.get("resolved", {}):
+        if binding:
             names = set(state.get("pins", {}))
-            if resource in state.get("resolved", {}):
-                token = state["resolved"][resource]
-                name = token.partition("/")[0]
-                names = {name} | {dest.partition("/")[0] for ref, dest in state["replacements"].items()
-                                  if ref.partition("/")[0] == name}
+        elif resource in state.get("resolved", {}):
+            token = state["resolved"][resource]
+            name = token.partition("/")[0]
+            names = {name} | {dest.partition("/")[0] for ref, dest in state["replacements"].items()
+                              if ref.partition("/")[0] == name}
         indexes = self._catalog(state, names)
         enabled = {}
         for token in state["selected"]:
@@ -166,7 +166,11 @@ class Modules:
             except GovernanceError as exc:
                 self.failures[name] = exc.code
         digest = _selection_digest(state)
-        selection = canonical_digest({"selection": digest, "binding": binding}) if binding else digest
+        # Inherited approvals can change the ordered catalog without changing
+        # the project's persisted selection or its native projection stamps.
+        selection = digest
+        if binding:
+            selection = canonical_digest({"selection": digest, "binding": binding, "enabled": enabled})
         if expected is not None:
             require(expected == selection, "module_selection_changed", "Refresh the selection in this connection")
         report = dict(schema_version="1", authority="guidance_only", profile=state["profile"],
@@ -446,7 +450,8 @@ class Modules:
             state["agent_server"] = self.agent_server(state["hosts"], mcp_run)
         if state.get("agent_server", {}).get("host") not in state["hosts"]:
             state.pop("agent_server", None)
-        if "agent_server" in state and action in {"enable", "approve"}:
+        activating = action in {"enable", "approve"}
+        if "agent_server" in state and activating:
             self._check_server(state)
         requested = set()
         if action == "enable":
@@ -459,8 +464,11 @@ class Modules:
         mode = _mode(state.get("work_item_mode"), state["resolved"]) if self.scope == "project" else "off"
         if mode == "off":
             state.pop("work_item_mode", None)
-        hosts = self._native(before if origin == self.scope else {}, state, retained,
-                             activating=action in {"enable", "approve"})
+        hosts = self._native(before if origin == self.scope else {}, state, retained, activating=activating)
+        # Removing an override can publish a dependency under its original name.
+        # Check its binding too, without blocking a withdrawal-only change.
+        if not activating and hosts and "agent_server" in state:
+            self._check_server(state)
         self.files.add(self.paths[self.scope], canonical_json(state).encode(), "selection")
         conflicts = ["module_capability_missing"] if missing else []
         pending = self.files.pending(self.paths[self.scope], touched=self.files.targets)
