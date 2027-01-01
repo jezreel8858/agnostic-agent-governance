@@ -14,7 +14,7 @@ from aag.application.project import initialize
 from aag.application.service import GovernanceService
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
-from aag.domain.tasks import completion_reasons
+from aag.domain.tasks import completion_reasons, current_verification
 
 
 @pytest.fixture
@@ -81,12 +81,20 @@ def test_one_approval_executes_frozen_operations_and_binds_observed_checks(proje
         ".aag/project.yaml", "answer.txt", "check.py", "dependency.txt",
     ]
     ready = project.approve_task("fix-answer", 1, proposal["proposal_digest"])
+    assert ready["status"] == "ready"
+    for report in (proposal, ready):
+        verification = report["current_verification"]
+        assert verification["manifest"] == proposal["proposal"]["input_manifest"]
+        assert verification["valid"] is False
+        assert "completion_not_recorded" in verification["reasons"]
+        assert "task_inputs_changed" not in verification["reasons"]
     approval_id = ready["approval"]["authorization_id"]
     assert {item["run"]["authorization"]["authorization_id"] for item in ready["runs"]} == {approval_id}
     assert len({item["run"]["request_digest"] for item in ready["runs"]}) == 2
     result = project.execute_task("fix-answer", 1)
     assert result["status"] == "completed"
     assert result["current_verification"]["valid"] is True
+    assert result["current_verification"]["manifest"] == proposal["proposal"]["expected_manifest"]
     assert validate("task", result) == result
     check = result["runs"][1]["run"]["result"]["verification"]["task_inputs"]
     assert check["before"] == check["after"] == result["proposal"]["expected_manifest"]
@@ -147,6 +155,17 @@ def test_changed_test_after_approval_prevents_the_write(project):
     assert all(item["run"]["status"] == "ready" for item in result["runs"])
 
 
+def test_unmediated_change_to_proposed_content_is_drift_before_apply(project):
+    project.prepare_task(task_payload())
+    (project.workspace / "answer.txt").write_text("after", encoding="utf-8")
+    report = project.task_status("fix-answer", 1)
+    assert report["status"] == "stale"
+    assert report["current_verification"]["manifest"] == report["proposal"]["expected_manifest"]
+    assert "task_inputs_changed" in report["current_verification"]["reasons"]
+    assert report["current_verification"]["valid"] is False
+    assert report["completion"] is None
+
+
 @pytest.mark.parametrize("path", ["answer.txt", "check.py", "dependency.txt", ".aag/project.yaml"])
 def test_later_edit_invalidates_current_completion_without_erasing_history(project, path):
     original = completed(project)
@@ -155,9 +174,36 @@ def test_later_edit_invalidates_current_completion_without_erasing_history(proje
     current = project.task_status("fix-answer", 1)
     assert current["status"] == "stale"
     assert current["current_verification"]["valid"] is False
+    assert "task_inputs_changed" in current["current_verification"]["reasons"]
     assert current["completion"] == original["completion"]
     assert project.execute_task("fix-answer", 1)["status"] == "stale"
     assert (project.workspace / "executions.txt").read_text() == "x"
+
+
+def test_unreadable_inputs_invalidate_without_claiming_change(project, monkeypatch):
+    original = completed(project)
+
+    def unavailable(path):
+        raise OSError("cannot observe inputs")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("aag.adapters.evidence.manifest.read_bounded", unavailable)
+        report = project.task_status("fix-answer", 1)
+    verification = report["current_verification"]
+    assert report["status"] == "stale" and report["completion"] == original["completion"]
+    assert verification["manifest"] is None and verification["valid"] is False
+    assert verification["reasons"] == ["inputs_unavailable"]
+    assert project.task_status("fix-answer", 1)["current_verification"]["valid"] is True
+    assert (project.workspace / "executions.txt").read_text() == "x"
+
+
+def test_missing_manifest_without_context_reasons_fails_closed(project):
+    report = completed(project)
+    status, reasons = current_verification(
+        report, report["runs"], None, [],
+        workspace_binding=project.store.evidence_scope(), unresolved=False,
+    )
+    assert status == "stale" and reasons == ["inputs_unavailable"]
 
 
 def test_failed_check_never_completes_or_repeats_terminal_effects(project):
@@ -323,3 +369,16 @@ def test_missing_or_foreign_operation_is_not_adopted_as_task_evidence(project):
     entries = copy.deepcopy(report["runs"])
     entries[1]["run"]["request"]["request_id"] = "a-different-operation"
     assert "operation_binding_mismatch:1" in completion_reasons(report, entries, workspace_binding=scope)
+
+
+def test_completion_cannot_validate_initial_files_when_apply_is_not_successful(project):
+    report = completed(project)
+    entries = copy.deepcopy(report["runs"])
+    entries[0]["run"]["status"] = "ready"
+    status, reasons = current_verification(
+        report, entries, report["proposal"]["input_manifest"], [],
+        workspace_binding=project.store.evidence_scope(), unresolved=False,
+    )
+    assert status == "incomplete"
+    assert "operation_not_succeeded:0" in reasons
+    assert "completion_binding_mismatch" in reasons

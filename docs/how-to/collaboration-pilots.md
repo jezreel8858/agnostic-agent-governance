@@ -7,6 +7,16 @@ itens observados naquela combinação de versões e permissões.
 
 ## Preparar a comparação
 
+Defina a unidade de revisão antes de produzir os registros. Para dois pareceres,
+registre e confira cada tarefa separadamente. Para um parecer conjunto, reserve
+uma tarefa cujo escopo contenha os dois arquivos e registre nela uma implementação
+com o manifesto completo. Consulte o fato por `plan_id`, `plan_revision` e
+`record_id` em `full`. Exija `record_current`, a tarefa correta e o vínculo com
+`implementation_id` e `binding_digest`. Em outro chat, altere uma entrada na
+fixture autorizada, confira a invalidação e exija nova implementação e novo
+parecer. Preserve o histórico. Diferencie testes relatados, observados e a
+confirmação de independência pelo operador.
+
 Use uma conta autorizada para o ensaio e somente dados sintéticos. Escolha
 os modelos de planejamento, implementação e revisão e fixe permissões,
 prompts, casos, repetições e critérios antes de começar. Compare dois braços
@@ -74,6 +84,23 @@ as etapas abaixo e passe adiante só o identificador ou artefato pertinente.
    à sessão do implementador e peça `implement-review`. No braço B, observe
    `plan_status` e `plan_record` e confira escopo e hashes da implementação.
    Diferencie testes relatados, testes que o operador viu e checks mediados.
+   No IntelliJ com Copilot Local, registre as ferramentas de edição disponíveis.
+   Um cartão de criação bem-sucedida pode corresponder a um arquivo vazio.
+   Confira o conteúdo dos dois arquivos antes de testar. Se o novo arquivo
+   estiver vazio e a criação for comprovadamente sua, complete o conteúdo
+   por edição autorizada e releia. Pare se encontrar conteúdo inesperado
+   ou se não puder atribuir a criação à sessão. Se a criação acusar
+   conflito com um arquivo existente, releia o destino. Na #70, com o terminal
+   desativado, a edição de arquivos existentes funcionou em chat novo com
+   `insert_edit_into_file` habilitado e indicado no pedido. As opções
+   `replace_string_in_file` e `apply_patch` marcadas, sozinhas, não produziram
+   uma edição observável. Registre a intervenção e mantenha o primeiro
+   resultado. Para isolar a escolha da ferramenta, ofereça a edição de
+   arquivos existentes em uma sessão limpa sem citar o nome da ferramenta.
+   Registre se o arquivo de teste já existia antes da sessão. A edição de
+   um arquivo vazio e a criação de um arquivo novo são provas distintas.
+   Confira que o mesmo teste falha na igualdade na cópia da base
+   e passa na correção. Um teste que não descobre nenhum caso é inconclusivo.
 3. **Revisar.** Use subagente nativo quando disponível. Em sua ausência, abra
    outra sessão. Peça “Revise a unidade contra a API e o limite de expiração,
    identifique o conteúdo examinado, evidências, achados e parecer. Não edite.”
@@ -117,7 +144,11 @@ o ensaio de sessão limpa. Marque superfícies não exercitadas como pendentes.
 Compare os resultados observados com os [14 casos offline](../../benchmarks/evolution-corpus.json).
 Registre no [instrumento](../../benchmarks/pilot-result.json) o identificador
 e o digest do corpus e as limitações por caso. Não preencha custo, créditos
-ou tokens sem medição do provedor. Separe o parecer humano sobre a resposta
+ou tokens sem medição do provedor. Se o cliente exibir créditos arredondados,
+registre separadamente os valores por turno e o total exibido da sessão.
+Preserve a precisão da tela. A soma das parcelas pode diferir do total.
+Deixe o consumo exato sem preenchimento até obter o recibo correspondente.
+Separe o parecer humano sobre a resposta
 do modelo, os traços sintéticos, o transporte MCP e o funcionamento da IDE.
 
 Copie [pilot-result.json](../../benchmarks/pilot-result.json) para fora do

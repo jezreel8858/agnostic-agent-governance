@@ -1,9 +1,9 @@
 {
   "schema_version": "1",
   "id": "aag-workflows",
-  "version": "1.1.0",
+  "version": "1.1.5",
   "origin": "aag",
-  "revision": "2",
+  "revision": "7",
   "compatibility": "aag-v1",
   "resources": [
     {
@@ -89,24 +89,24 @@
     {
       "id": "technical-investigation",
       "kind": "skill",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "responsibility": "Investigar em leitura e contestar premissas",
       "skills": [],
       "requires": [],
       "capabilities": [],
-      "digest": "5a45288b2a9b3b94ef303215239ca3ca972aade4be4f5b485f762218fb3d137c"
+      "digest": "99e0ac7de65e10a291ec67c1872ebaffd8e9060fff8531eb7b8fce14fe8b5025"
     },
     {
       "id": "demand-refinement",
       "kind": "skill",
-      "version": "1.0.0",
-      "responsibility": "Refinar demanda preservando requisitos e decisões humanas",
+      "version": "1.0.2",
+      "responsibility": "Refinar objetivo e aceite. Para correção, mostrar a regressão com entrada e resultado esperado mesmo sem teste existente",
       "skills": [
         "planning"
       ],
       "requires": [],
       "capabilities": [],
-      "digest": "e9c7eb3cbc578d8178f92d981c708ecc660b4272f2e5d307d15ebab61a0ac6cd"
+      "digest": "74b6b4ab89736b134754c583b6a0548df06410166e84d505d70934111377a3d4"
     },
     {
       "id": "solution-design",
@@ -133,14 +133,14 @@
     {
       "id": "investigate-incident",
       "kind": "skill",
-      "version": "1.0.0",
-      "responsibility": "Diagnosticar incidente",
+      "version": "1.0.2",
+      "responsibility": "Diagnosticar com evidências vinculadas ao incidente e identificar o próximo sinal decisivo",
       "skills": [],
       "requires": [
         "technical-investigation"
       ],
       "capabilities": [],
-      "digest": "2292b17d4d8b27226c0dca0744a722762fd2d3c8471e18f2f542a9f7f541c2cc"
+      "digest": "4a8560823f3d90daa3283633303139b373f1c43aa760d5a13f0085c64e87469a"
     },
     {
       "id": "investigate-flow",
@@ -157,14 +157,14 @@
     {
       "id": "investigate-impact",
       "kind": "skill",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "responsibility": "Mapear impacto",
       "skills": [],
       "requires": [
         "technical-investigation"
       ],
       "capabilities": [],
-      "digest": "36761fd42e9ac49bbd20a88d950fbd0aeb81eed314ad22a38736be08271647b9"
+      "digest": "ccbef641882ee41f60879729ab0a720f3403c4bd3d0c153204335cdc389b7eee"
     },
     {
       "id": "investigate-rules",
@@ -181,14 +181,14 @@
     {
       "id": "investigate-lineage",
       "kind": "skill",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "responsibility": "Rastrear linhagem de dados",
       "skills": [],
       "requires": [
         "technical-investigation"
       ],
       "capabilities": [],
-      "digest": "5f3d51422de93038ef43d5f5f760666fd15227e1bbea5e4513c6adde95323db3"
+      "digest": "024b30d9d90893b9b31850320dfef6223affb215cc6a05f127c71877e50af49f"
     },
     {
       "id": "investigate-integration",
@@ -205,62 +205,62 @@
     {
       "id": "investigate-architecture",
       "kind": "skill",
-      "version": "1.0.0",
-      "responsibility": "Explicar arquitetura",
+      "version": "1.0.2",
+      "responsibility": "Identificar o provedor por construção ou injeção e separar a interface observada do armazenamento desconhecido",
       "skills": [],
       "requires": [
         "technical-investigation"
       ],
       "capabilities": [],
-      "digest": "953f01f08ff8476acf188b8b8aea97e0f64d12fe5c750a1b408733830c061c0e"
+      "digest": "020c551d99824afa8fe86160486c28f8aecc04c1f858835fbd6b478ffd19a3e5"
     },
     {
       "id": "investigate-location",
       "kind": "skill",
-      "version": "1.0.0",
-      "responsibility": "Localizar código",
+      "version": "1.0.1",
+      "responsibility": "Localizar pelo arquivo e assinatura completa com parâmetros. Separar definição de chamador comprovado",
       "skills": [],
       "requires": [
         "technical-investigation"
       ],
       "capabilities": [],
-      "digest": "7a358021d27b83f64bb7b95670244c46711506e8de07a21d7ae833ac5438e263"
+      "digest": "8509bd7b44687734fb15da524708e982f6970bd03335efc655c91a481478eae6"
     },
     {
       "id": "investigate-solution",
       "kind": "skill",
-      "version": "1.0.0",
-      "responsibility": "Avaliar proposta de solução",
+      "version": "1.0.1",
+      "responsibility": "Comparar uma proposta com uma alternativa sob o mesmo critério e verificar a fronteira",
       "skills": [],
       "requires": [
         "technical-investigation"
       ],
       "capabilities": [],
-      "digest": "4719216471c4793dab2f2d81cffa8108befb829535527ccd28523b3d5ebec9ad"
+      "digest": "63d5dcc57a7ebb8f5c9afb33363a03611acb41dfa46f02ad05dcac686a84838a"
     },
     {
       "id": "investigate-support",
       "kind": "skill",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "responsibility": "Responder dúvida de suporte",
       "skills": [],
       "requires": [
         "technical-investigation"
       ],
       "capabilities": [],
-      "digest": "8dbc2c2c4046596b7125348b440c44dbac58be52172e302ce256087358570c2f"
+      "digest": "bebead59ace9c5a35b2331e16d7d99423e4f50cbd41c471669f1fbaf5dd16c5c"
     },
     {
       "id": "write-adr",
       "kind": "skill",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "responsibility": "Registrar decisão de arquitetura",
       "skills": [],
       "requires": [
         "technical-writing"
       ],
       "capabilities": [],
-      "digest": "cf564e13eac824856f92f857e0b3e4a9d84c5f80d56674a5fa313406b768b906"
+      "digest": "6e6e4461590350e7a26edf4c74b519d5d12c10003b23129b5316cc64fabd917f"
     },
     {
       "id": "write-rfc",
@@ -325,26 +325,26 @@
     {
       "id": "write-integration",
       "kind": "skill",
-      "version": "1.0.0",
-      "responsibility": "Documentar integração",
+      "version": "1.0.2",
+      "responsibility": "Registrar troca de exemplo, unidade, origem, resposta parcial, idempotência e compatibilidade entre versões",
       "skills": [],
       "requires": [
         "technical-writing"
       ],
       "capabilities": [],
-      "digest": "d72ddb3e23d990ef9f1b0073a81a6b19d10aa9aded6026d2eae1ef19a9e27614"
+      "digest": "edfab4c5dadacfc472021be2c706dd6d447cf8abacb2c2e51a1ead3e44a7a18a"
     },
     {
       "id": "write-runbook",
       "kind": "skill",
-      "version": "1.0.0",
-      "responsibility": "Orientar resposta operacional",
+      "version": "1.0.1",
+      "responsibility": "Definir diagnóstico, recuperação segura, compatibilidade dos dados e destinatário da escalada",
       "skills": [],
       "requires": [
         "technical-writing"
       ],
       "capabilities": [],
-      "digest": "265313f3359b686336c36c9d736c3df16e98bf680abfc729f817380122c68f36"
+      "digest": "0af7fb4890cf75878206d440237fccdb6424e3f797ee5f02074de37a0c44d53f"
     },
     {
       "id": "write-postincident",
@@ -361,14 +361,14 @@
     {
       "id": "write-readme",
       "kind": "skill",
-      "version": "1.0.0",
-      "responsibility": "Atualizar README",
+      "version": "1.0.5",
+      "responsibility": "Revisar por diferença de linhas, preservando links e decisões e indicando o limite da verificação",
       "skills": [],
       "requires": [
         "technical-writing"
       ],
       "capabilities": [],
-      "digest": "38f6d99d4c5c21425370b5fc005de13876fbfba52a982401aa62bec2fa45496a"
+      "digest": "355cbd4d09ef25f1fd8a98f194ff97d0ce2523857d5c663b5ac41b9869eb2489"
     },
     {
       "id": "write-tutorial",
@@ -385,14 +385,14 @@
     {
       "id": "write-guide",
       "kind": "skill",
-      "version": "1.0.0",
+      "version": "1.0.2",
       "responsibility": "Escrever guia operacional",
       "skills": [],
       "requires": [
         "technical-writing"
       ],
       "capabilities": [],
-      "digest": "8be64bc04fbc5732b56b3a34506645e266a68fd5785ffcca363ae6032bbdda66"
+      "digest": "e838225cba8563fe589da1f7ad05271300d47cb53d09f3f27aaec37870a569e7"
     },
     {
       "id": "external-evidence",

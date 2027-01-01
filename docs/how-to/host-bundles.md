@@ -322,6 +322,25 @@ Para exercitar a tarefa `bounded-change`, siga o
 principal em modo de agente com MCP habilitado. O perfil `aag-reviewer`
 fornecido pelo bundle é somente de revisão e não deve ser usado como executor.
 
+### Preservar a prova de uma sessão do VS Code
+
+O histórico do Copilot pode desaparecer quando a sessão é excluída. Antes de
+fechar a pasta ou reverter a instalação, faça a coleta ao fim de cada chat.
+
+1. Vincule o início da sessão à raiz exata do laboratório, ao identificador
+   do chat e à solicitação do ensaio. Não selecione por ordem ou data do arquivo.
+2. Confira a resposta final, os resultados das ferramentas e a conclusão de
+   cada delegação pelo identificador da chamada. Mantenha as tentativas
+   interrompidas separadas das aprovadas.
+3. Quando permitido, guarde uma cópia privada protegida fora do checkout.
+   Registre tamanho, SHA-256 e número de eventos. Releia a cópia e compare
+   os resultados antes da reversão. O cliente pode acrescentar eventos
+   de encerramento depois da captura.
+4. Repita a conferência após a reversão e ao montar o pacote, sem depender
+   do histórico ativo. Compartilhe apenas os resultados sanitizados. Se uma
+   cópia faltar, estiver truncada ou divergir, registre a lacuna e repita
+   apenas os casos sem prova suficiente.
+
 ## Projetar um único especialista
 
 O bundle legado ainda gera `aag-reviewer`. Confira se o destino já existe

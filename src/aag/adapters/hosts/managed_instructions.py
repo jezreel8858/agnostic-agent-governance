@@ -6,6 +6,9 @@ from pathlib import Path
 from aag.domain.errors import GovernanceError
 from aag.packs import skill_guidance
 
+from .agents import copilot_guidance
+from .inventory import skills_root
+
 _MARKER = re.compile(r"<!-- AAG:(BEGIN|END)(?: ([a-z][a-z0-9_-]{0,47}))? -->")
 _IMPORT = re.compile(r"^\s*@(?:\./)?AGENTS\.md\s*$", re.M)
 _HEADING = "## Agnostic Agent Governance"
@@ -65,8 +68,14 @@ def _edit(text: str, guidance: str, profile: str, owned: bool, *, personal: bool
 
 
 def project_instructions(result, host: str, scope: str, profile: str, workspace: Path,
-                         path: Path | None, read, owned, tracks) -> None:
-    guidance = skill_guidance(scope)
+                         path: Path | None, read, owned, tracks, *, tools: list[str]) -> None:
+    modules_only = set(tools) == {"module_read"}
+    guidance = skill_guidance(scope, modules_only=True) if modules_only else skill_guidance(scope)
+    if host.startswith("copilot-"):
+        guidance += "\n\n" + copilot_guidance(
+            host, modules="module_read" in tools, modules_only=modules_only,
+            project_skills=skills_root(host) if scope == "project" else None,
+        )
     if path is None:
         result.assisted["instructions"] = _edit("", guidance, profile, False)
         result.diagnostics.append("instructions_editor_required")

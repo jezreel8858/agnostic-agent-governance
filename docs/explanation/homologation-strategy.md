@@ -68,6 +68,11 @@ Reutilize somente conclusões cujas condições continuem válidas. Não transfi
 um `PASS` para outro artefato. Ao comparar versões, uma mudança simultânea de
 catálogo impede atribuir a diferença somente à versão.
 
+Se o aceite exigir **uma única rodada**, repita todos os casos do recorte
+após cada correção, com a mesma candidata e configuração durante a rodada.
+Preserve as tentativas anteriores separadamente. A soma de retestes por
+impacto não comprova esse critério. Veja o [roteiro do Copilot nas duas IDEs](../how-to/copilot-homologation.md).
+
 ## Como sair de um ciclo de correções
 
 Reavalie a estratégia após **dois ciclos de correção sem avanço do objetivo**.

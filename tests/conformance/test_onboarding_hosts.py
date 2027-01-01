@@ -9,6 +9,7 @@ import pytest
 
 from aag import packs
 from aag.adapters.hosts import TARGETS, managed_instructions, onboarding
+from aag.adapters.hosts.agents import COPILOT_DELEGATION
 from aag.adapters.hosts.inventory import skills_root
 from aag.adapters.hosts.mcp_config import prepare_mcp_undo, restore_mcp
 from aag.contracts.capabilities import GROUPS
@@ -51,6 +52,109 @@ def _single(result, kind):
     return path, data
 
 
+def test_copilot_summary_preserves_the_source_and_limits_of_each_result(tmp_path):
+    result = _prepare(tmp_path, scope="project")
+    _, instructions = _single(result, "instructions")
+    text = instructions.decode()
+    assert "who trusts which data from whom" in text and "missing tests" in text
+    assert "name each subagent" in text and "further delegation" in text
+    assert "examples into requirements" in text and "proof of absence" in text
+    assert "risk and missing tests together" in text
+    assert "valid behavior" in text and "condition for harm" in text
+    assert "operator intervention" in text and "do not retry" in text
+    assert "resource ID, reference and loaded" in text
+    assert "run_subagent" not in text
+
+
+def test_module_only_checkout_does_not_route_inventory_through_guidance(tmp_path):
+    args = ["--workspace", str(tmp_path / "orçamento"), "mcp"]
+    result = _prepare(tmp_path, scope="project", tools=list(GROUPS["modules"]), args=args)
+    _, raw = _single(result, "instructions")
+    assert not result.conflicts and len(raw) <= 4096
+    assert b"workspace_inventory" not in raw and b"work_context" not in raw
+    assert b"observe=" not in raw and b"plan_status" not in raw
+    assert b"module_read {}" in raw and b"tool_uses" not in raw
+    assert b"Call local tools separately" in raw and b"selection_id=selection" in raw
+    assert b"trusted host focus" in raw and b"Stop on ambiguity" in raw
+    assert b"exact operator approvals" in raw and b"Selection grants no access" in raw
+    assert b"unavailable edits" in raw and b"conditional line" in raw
+    assert b"external-evidence" in raw and b"symbol identity" in raw
+    assert b"assume a provider or schema in questions" in raw and b"interval endpoints" in raw
+    assert b"menu labels" in raw and b"technology choices" in raw
+    assert b"exact threshold" in raw and b"before/at/after" in raw
+    assert b"provider-specific errors unknown" in raw and b"supported inputs" in raw
+    assert b"write-adr" in raw and b"write-readme" in raw and b"write-guide" in raw
+    assert b"minimal sanitized evidence and stop" in raw
+    assert b"Reading a role is not delegation" in raw
+    assert b"Bounds, even read-only" not in raw
+    # A catalogue listing or a direct answer may be the entire MCP interaction.
+    # The checks must travel with the project, independent of the selected modules.
+    explanation = b"Even in short answers, justify returns via defaults, guard result and branch"
+    assert raw.index(explanation) < raw.index(b"Complex tasks:")
+    for check in (
+        b"Check code before asking", b"Pages omit resource", b"Unrouted list uses zero fields. Never add routing later",
+        b"actual search filters", b"callers and wiring", b"ask the owner which governs",
+        b"menu labels and descriptions literal", b"Without a trace to active code skip code analysis and hypotheses",
+        b"Missing facts are not decisions", b"Only ask in prose for the wiring code", b"No selector",
+        b"Limit migration to incompatible clients even in tables", b"each label against the result at equality",
+        b"selection_id=selection copied verbatim", b"On refusal report and stop",
+        b"Quote only the conflicting terms", b"Defer formulas and interval endpoints",
+        b"type, unit or producer", b"full signature and guard even for homonyms",
+        b"test claims without evidence", b"enabled IDs, never assume status labels",
+        b"investigate-architecture", b"Empty searches cannot exclude alternatives",
+        b"unverified links and decisions", b"Recheck callers at the target revision",
+        b"reversible format preferences without asking", b"deliver the patch in chat",
+        b"runnable assertion with concrete arguments and setup",
+        b"fails before and passes after", b"Check both neighbors",
+    ):
+        assert raw.count(check) == 1
+    for example in (b"cache.py", b"lookup", b"expires", b"fixture-v1", b"redis"):
+        assert example not in raw
+
+
+@pytest.mark.parametrize("modules", [False, True])
+def test_jetbrains_workflow_routing_respects_the_enabled_surface(tmp_path, modules):
+    tools = list(GROUPS["parallel"]) + (list(GROUPS["modules"]) if modules else [])
+    result = _prepare(tmp_path, scope="project", tools=tools)
+    _, raw = _single(result, "instructions")
+    assert len(raw) <= 4096
+    assert b'workspace_inventory(observe="auto")' in raw and b"work_context" in raw
+    assert b"module_read {}" not in raw
+    for marker in ("Call module_read alone", "selection_id=selection", "technical-investigation",
+                   "demand-refinement", "technical-writing",
+                   "signature", "concrete type", "without a slash", "next_offset", "write-guide",
+                   "VCS", "linking incidents", "Omit parameters except for prompts", "provider",
+                   "concrete type and storage unknown", "ask owner", "routing only, never observe",
+                   "write-runbook", "write-integration", "write-readme",
+                   "conditional rule", "time origin", "verification limits",
+                   "file + full signature", "returns via defaults and guards",
+                   "Scope negative results to searches run", "active code"):
+        assert (marker in raw.decode()) == modules
+    # A direct read-only fix may never select the hypothetical solution workflow.
+    regression = ("Check code before asking. Bounds, even read-only: tabulate regression inputs, "
+                  "current vs expected before/at/after.")
+    assert raw.decode().splitlines().count(regression) == int(modules)
+    assert b"run_subagent" not in raw
+
+
+@pytest.mark.parametrize("groups", [("parallel",), ("modules",), ("parallel", "modules")])
+def test_copilot_project_guidance_is_shared_but_scopes_jetbrains_rules(tmp_path, groups):
+    tools = [tool for group in groups for tool in GROUPS[group]]
+    guides = set()
+    for host in ("copilot-jetbrains", "copilot-vscode", "copilot-cli"):
+        selection = {"mcp_surface": "copilot-global"} if host == "copilot-vscode" else {}
+        plan = _prepare(tmp_path, host, "project", tools=tools, **selection)
+        assert not plan.conflicts
+        guides.add(_single(plan, "instructions")[1])
+    [guide] = guides
+    assert len(guide.replace(b"\n", b"\r\n")) <= 4096
+    before, local = guide.split(b"### JetBrains\n")
+    specific, shared = local.split(b"### Shared\n")
+    assert b".github/skills/<name>/SKILL.md" in specific
+    assert (b"selection_id=selection" in specific) == ("modules" in groups)
+    assert shared.startswith(COPILOT_DELEGATION.encode()) and b"AAG:BEGIN" in before
+
+
 @pytest.mark.parametrize("host", TARGETS)
 @pytest.mark.parametrize("scope", ["user", "project"])
 def test_projects_all_canonical_skills_with_the_actual_host_surface(tmp_path, host, scope):
@@ -68,6 +172,9 @@ def test_projects_all_canonical_skills_with_the_actual_host_surface(tmp_path, ho
     assert instructions_path.is_relative_to(workspace) == (scope == "project")
     assert str(tmp_path).encode() not in instructions
     assert packs.skill_guidance(scope) in instructions.decode()
+    assert instructions.count(b"name each subagent") == int(host.startswith("copilot-"))
+    project_fallback = host.startswith("copilot-") and scope == "project"
+    assert instructions.count(b".github/skills/<name>/SKILL.md") == int(project_fallback)
     assert instructions.count(b'workspace_inventory(observe="auto")') == 1
     assert b'observe="force"' in instructions and b"inventory_conflict" in instructions
     assert b"refresh=true" not in instructions
@@ -80,6 +187,9 @@ def test_projects_all_canonical_skills_with_the_actual_host_surface(tmp_path, ho
         name = packs.projected_name(item["id"], scope)
         root = destination / name
         skill = (root / "SKILL.md").read_text(encoding="utf-8")
+        if project_fallback:
+            template = next(part for part in instructions.decode().split("`") if "<name>" in part)
+            assert workspace / template.replace("<name>", name) == root / "SKILL.md"
         assert skill.splitlines()[1] == f"name: {name}"
         if name != item["id"]:
             assert "AAG-governed" in skill.splitlines()[2]
@@ -184,7 +294,8 @@ def test_managed_section_keeps_bom_crlf_and_manual_text_on_both_sides(tmp_path, 
     assert "instructions_modified" in _prepare(tmp_path).conflicts
     changed = _prepare(tmp_path, owned=lambda p: p == path)
     expected = (initial + b"\r\n<!-- AAG:BEGIN -->\r\n## Agnostic Agent Governance\r\n\r\n"
-                b"Updated guide\r\n<!-- AAG:END -->\r\n" + tail)
+                b"Updated guide\r\n\r\n" + COPILOT_DELEGATION.encode()
+                + b"\r\n<!-- AAG:END -->\r\n" + tail)
     assert _single(changed, "instructions")[1] == expected
 
 
@@ -481,6 +592,62 @@ def test_project_and_user_conflict_and_no_private_fields_in_shared_path(tmp_path
     with pytest.raises(GovernanceError):
         _prepare(tmp_path, skills_dir=tmp_path / "orçamento/other")
     assert "mcp_invalid_arguments" in _prepare(tmp_path, args=["mcp", None]).conflicts
+
+
+def test_vscode_agent_receipt_rechecks_competing_sources_before_publish_and_restore(tmp_path, capsys, monkeypatch):
+    from aag.application.service import GovernanceService
+    from aag.interfaces.cli import main
+
+    for key in ("AAG_CONFIG_FILE", "AAG_RUNTIME_DIR"):
+        monkeypatch.delenv(key, raising=False)
+    workspace, home, tools = (tmp_path.resolve() / name for name in ("project", "home", "tools"))
+    workspace.mkdir()
+    home.mkdir()
+    config = tools / "config/config.toml"
+    _put(config, b"runtime_dir='../runtime'\n[mcp]\ncapabilities=['parallel','modules']\n")
+    host = "copilot-vscode"
+    global_mcp = home / "mcp.json"
+
+    def onboard(action, *args):
+        flags = ["--workspace", workspace, "onboard", action, "--home", tools, "--user-home", home,
+                 "--scope", "project", "--host", host, "--root", workspace, "--window", "pilot",
+                 "--mcp-file", global_mcp, "--mcp-surface", "copilot-global", *args]
+        assert main(list(map(str, flags))) == 0
+        return json.loads(capsys.readouterr().out)
+
+    plan = onboard("plan")
+    receipt = onboard("apply", "--authorize", "--admit", "--plan-digest", plan["plan_digest"])
+    original = global_mcp.read_bytes()
+    service = GovernanceService(workspace, tools / "runtime", config)
+
+    def change(action="enable", **options):
+        return service.modules("project").change(action, **options)
+
+    params = dict(host=[host], selectors=["aag-agents/aag-investigator"], mcp_run=receipt["run_id"])
+    modules = service.modules("project")
+    preview = modules.change("enable", **params)
+    agent = Path(preview["hosts"][0]["path"])
+    local = workspace / ".vscode/mcp.json"
+    _put(local, b'{"servers":{"AAG":{}}}')
+    with pytest.raises(GovernanceError) as changed:
+        modules.files.recheck()
+    assert changed.value.code == "onboarding_changed"
+    for confirm in (None, preview["plan_digest"]):
+        with pytest.raises(GovernanceError) as conflict:
+            change(**params, confirm=confirm)
+        assert conflict.value.code == "mcp_scope_conflict" and not agent.exists()
+
+    local.write_bytes(b'{"servers":{"other":{}}}')
+    assert change(**params, confirm=change(**params)["plan_digest"])["status"] == "applied"
+    assert agent.exists()
+    _put(workspace / ".mcp.json", b'{"mcpServers":{"aag":{}}}')
+    withdrawn = change(host=[], confirm=change(host=[])["plan_digest"])
+    assert not agent.exists()
+    undo = change("rollback", run_id=withdrawn["run_id"])
+    with pytest.raises(GovernanceError) as stale:
+        change("rollback", run_id=withdrawn["run_id"], confirm=undo["plan_digest"])
+    assert stale.value.code == "mcp_scope_conflict"
+    assert not agent.exists() and global_mcp.read_bytes() == original
 
 
 def test_claude_detects_private_project_mcp_in_user_state(tmp_path):

@@ -81,7 +81,7 @@ def _task(plan: dict, task_id: str) -> dict:
 
 
 def _resume(plan: dict, status: dict, records: list[dict]) -> dict:
-    """Reduce an already observed status. Keep exceptions, even outside the selected task."""
+    """Keep exceptions and the latest review reference per task, even after completion."""
     selected = status["next_task_id"]
     summaries = status["tasks"]
     task = dict(_task(plan, selected)) if selected else None
@@ -118,11 +118,10 @@ def _resume(plan: dict, status: dict, records: list[dict]) -> dict:
                     result["limitations"] = [*result["limitations"], *record["limitations"]]
         if review := summary.get("review"):
             record = facts[review["record_id"]]
-            if record["findings"] or record["limitations"] or not review["current"]:
-                result["review_refs"].append({
-                    "task_id": summary["task_id"], **review,
-                    "findings": len(record["findings"]), "limitations": len(record["limitations"]),
-                })
+            result["review_refs"].append({
+                "task_id": summary["task_id"], **review,
+                "findings": len(record["findings"]), "limitations": len(record["limitations"]),
+            })
     return result
 
 

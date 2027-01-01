@@ -129,6 +129,7 @@ def test_disabled_documents_preserve_empty_returned_handoff():
         assert error.value.code == "documents_disabled"
     signature = {"type": "object", "properties": {"handoff": {}, "document_refs": {}}}
     plan = projected("plan_status", signature, enabled)
+    assert set(plan["properties"]) == {"handoff", "document_refs"}
     assert plan["properties"]["handoff"]["anyOf"][0] == reference
     validator = Draft202012Validator(plan)
     assert validator.is_valid({"document_refs": []})
@@ -136,10 +137,15 @@ def test_disabled_documents_preserve_empty_returned_handoff():
 
 
 @pytest.mark.parametrize("name", ["workspace_inventory", "workspace_roots"])
-def test_bound_window_is_never_published_as_a_default(name):
+def test_bound_discovery_does_not_offer_a_window_selector(name):
     signature = {"type": "object", "properties": {"window": {"type": "string", "default": "hidden"}}}
     result = projected(name, signature, bound=True)
     assert "hidden" not in json.dumps(result)
+    assert "window" not in result["properties"]
+    validator = Draft202012Validator(result)
+    assert validator.is_valid({})
+    assert not validator.is_valid({"window": None})
+    assert not validator.is_valid({"window": "other"})
     assert projected(name, signature)["properties"] == signature["properties"]
 
 

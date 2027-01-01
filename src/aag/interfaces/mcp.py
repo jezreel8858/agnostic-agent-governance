@@ -6,6 +6,7 @@ module does not implement the wire protocol or any independent policy decision.
 
 import asyncio
 import inspect
+import json
 import re
 from collections.abc import Callable
 from contextvars import ContextVar
@@ -43,6 +44,49 @@ from aag.interfaces.mcp_recovery import is_read, recovery
 from aag.interfaces.observations import Observation
 from aag.interfaces.work_items import register as register_work_items
 
+_MODULE_PAGE_BYTES = 4000
+
+
+def _module_page(reply: dict, offset: int) -> dict:
+    """Fit the complete MCP reply, including routing, without splitting a resource."""
+    listing = reply.get("result", reply)
+    entries = listing["enabled"]
+    if not entries:
+        return reply
+
+    def page(count):
+        rows = entries[:count]
+        modules = {row["reference"].partition("/")[0] for row in rows}
+        following = offset + count if offset + count < listing["total"] else None
+        hint = ("Read one body without offset. Add only resource (enabled[].id without a slash, never installed[].id) and "
+                "selection_id (copy selection verbatim). Verify loaded against reference. "
+                "Leave parameters null unless rendering a prompt.")
+        if following is not None:
+            hint = (f"Partial list. For the next page add only offset={following} and selection_id=selection. "
+                    "Omit resource entirely, even an empty string. " + hint)
+        result = {"resource_hint": "Keep routing. " + hint, **listing, "enabled": rows, "next_offset": following,
+                  "installed": [item for item in listing["installed"] if item["id"] in modules]}
+        return {**reply, "result": result} if listing is not reply else result
+
+    def fits(value):
+        # FastMCP renders text with indent=2. This also covers compact structured JSON.
+        return len(json.dumps(value, ensure_ascii=False, indent=2).encode("utf-8")) <= _MODULE_PAGE_BYTES
+
+    # The final page has a shorter hint. Check it first, then search only partial
+    # prefixes of the application's at-most-32 rows. One whole row guarantees progress.
+    high = len(entries)
+    complete = page(high)
+    if high == 1 or fits(complete):
+        return complete
+    low = 1
+    while high - low > 1:
+        middle = (low + high) // 2
+        if fits(page(middle)):
+            low = middle
+        else:
+            high = middle
+    return page(low)
+
 
 class Service(Protocol):
     def work_items(self, request: dict[str, Any]) -> dict[str, Any]: ...
@@ -69,6 +113,12 @@ class Service(Protocol):
     def task_status(self, task_id: str, proposal_revision: int, view: str = "full") -> dict[str, Any]: ...
     def execute_task(self, task_id: str, proposal_revision: int) -> dict[str, Any]: ...
     def reconcile_task(self, task_id: str, proposal_revision: int) -> dict[str, Any]: ...
+
+
+def _module_listing(tools: set[str], bound: bool) -> str:
+    if bound or "project_resolve" in tools:
+        return "with only the project routing fields"
+    return "with {} for this individual checkout (zero fields, never a key named after the braces)"
 
 
 def instructions(tools: set[str], *, bound=False, skill_scope: str | None = None) -> str:
@@ -100,6 +150,11 @@ def instructions(tools: set[str], *, bound=False, skill_scope: str | None = None
     if "plan_status" in tools and not (bound and skill_scope):
         parts.append("Resume known plans via plan_status view=resume. Use plan_list only for discovery. "
                      "Use guidance for blockers. Revalidate handoff after context loss.")
+    if "module_read" in tools:
+        parts.append("For complex investigations, conflicting requirements or technical writing, "
+                     f"list module_read {_module_listing(tools, bound)}. Read only matching workflows "
+                     "if available (resource=enabled[].id, selection_id=selection). These work without delegation. "
+                     "Check local evidence before accepting premises. Ask the owner to resolve material conflicts.")
     if "task_prepare" in tools:
         parts.append("Use task_prepare for bounded changes. Inspect proposal_revision and proposal_digest. "
                      "Require operator approval before task_execute. Check task_status for current evidence.")
@@ -390,13 +445,25 @@ def create_server(
                                   annotation=dict[str, Any] | None, default=None),
             ])
         description = handler.__doc__
+        if handler.__name__ == "module_read":
+            description = (f"List guidance including the agent catalog {_module_listing(enabled, bound is not None)}. "
+                           "Pass one direct argument object. Keep other tool calls separate. " + description)
         if bound is not None:
             if project:
-                description += " Required: work_context from inventory or status."
+                description += (" Required: work_context. Copy the full context unchanged from projects[].context"
+                                " (main) or status (worktree).")
                 if handler.__name__ == "pending":
-                    description += " Use inventory context directly for main checkout. No demand list needed."
+                    description += (
+                        " Use inventory context directly for main checkout. No demand list needed."
+                        " Empty pending items say nothing about active demands. For those use work_context list."
+                    )
             elif handler.__name__ in {"workspace_inventory", "workspace_roots", "work_context"}:
                 description += " Omit window to use the bound window. Other windows are rejected."
+        if handler.__name__ == "workspace_inventory" and "module_read" in enabled:
+            description += (
+                " Inventory supplies routing, not evidence about code. For complex investigation or writing,"
+                " list module_read with routing only, then read the matching workflow if enabled."
+            )
         if handler.__name__ == "work_context":
             if bound is not None:
                 description += ' Window demands only: {"request":{"schema_version":"1","action":"list"}}.'
@@ -416,8 +483,11 @@ def create_server(
 
     @ecosystem_tool
     def work_context(request: dict[str, Any]) -> dict[str, Any]:
-        """List window demands or check status. Skip list for pending or inventory. Empty is valid.
-        For the open project verify the window binding first. Use a returned work_id for status.
+        """For the open project, before even listing demands, match a trusted editor path
+        to this server or ask which server and project. Window names and aliases can repeat.
+        Use action=list for active demands (demandas em andamento), even when a project is named.
+        Only attribute work to a project with evidence from status for a returned work_id.
+        Skip list for pending or inventory alone. Empty is valid.
         Include your session_ref for worktree contexts. Never create to probe.
         Check one project_ref with readiness or include it in status before editing.
         """
@@ -462,10 +532,14 @@ def create_server(
         modules: bool = False, target: str | None = None,
     ) -> dict[str, Any]:
         """List admitted projects and contexts. linked=false means main checkout, independent of admission.
+        For main checkout use only the selected projects[].context as work_context.
+        Keep inventory_generation inside it. Never add top-level generation.
         {} or off gives authorized selection only. Observe auto for initial window discovery,
-        force once for fresh data or unknown target. Only observations accept modules or a trusted
-        absolute target. Check source and available. complete covers that source alone.
+        force once for fresh data or unknown target. Only observations accept a trusted absolute
+        target or modules (project subdirectories, unrelated to agents).
+        Check source and available. complete covers that source alone.
         cached=false means no reuse. inventory never proves IDE opening. Omit mutable refresh.
+        For the open project, if focus is uncertain, confirm server and project before work_context.
         """
         if (refresh and observe != "off") or (observe == "off" and (modules or target is not None)):
             raise GovernanceError("invalid_observation", "Observe separately from refresh")
@@ -479,9 +553,22 @@ def create_server(
                 discovery.invalidate(session() or server, window)
             return inventory
         client = session()
-        return await discovery.read(client or server, window, windows,
-                                    read=read, negotiated_roots=partial(negotiated_roots, client),
-                                    force=observe == "force", modules=modules, target=target)
+        result = await discovery.read(
+            client or server, window, windows, read=read,
+            negotiated_roots=partial(negotiated_roots, client),
+            force=observe == "force", modules=modules, target=target,
+        )
+        observation = result["observation"]
+        if observation["source"] == "inventory" and observation["coverage"] != "complete":
+            # Keep the qualification next to the list, outside the versioned observation.
+            return {
+                "scope_hint": (
+                    "The projects list shows authorized projects only. This inventory cannot confirm "
+                    "whether any project is open or focused in the IDE."
+                ),
+                **result,
+            }
+        return result
 
     @ecosystem_tool
     async def workspace_roots(window: str = default_window) -> dict[str, Any]:
@@ -523,8 +610,12 @@ def create_server(
                         context: dict[str, Any] | None = None,
                         offset: Annotated[int, Field(strict=True, ge=0, le=256)] = 0,
                         detail: str | None = None) -> dict[str, Any]:
-            """List guidance. Pass resource id and returned selection as selection_id for one body.
-            For another page pass next_offset as offset with the same selection_id.
+            """Ignore observation.modules from inventory. Leave parameters null
+            except to render a prompt. For one body use resource=enabled[].id (never reference or installed[].id)
+            and selection_id=selection from this connection and context. For another page use next_offset
+            as offset with the same selection_id. Omit resource entirely for pages, even an empty string.
+            Check reference, loaded and, for a native profile,
+            projection_digest if present, otherwise selection_digest. Neither digest is a selection_id.
             Alternatively revalidate a delegation context, optionally with detail skill/ID, decision/INDEX or record/ID.
             """
             current_session = session()
@@ -554,7 +645,9 @@ def create_server(
                                route=selection.get(), project_ref=project_ref)
                 library = svc.modules(ecosystem=ecosystem is not None, expected_settings=settings)
                 return library.read(resource, parameters, expected=selection_id, binding=binding, offset=offset)
-            return invoke(project_ref, deliver)
+
+            reply = invoke(project_ref, deliver)
+            return _module_page(reply, offset) if resource is None and context is None else reply
 
     @project_tool
     def plan_list(project_ref: str, query: str = "",
@@ -666,9 +759,10 @@ def create_server(
     ) -> dict[str, Any]:
         """Resume a plan. Check is_current, version and next_task_id before continuing.
 
-        Use resume_with_reuse for resume and verification coverage in one call.
-        Full supports task_id, record_id or export. Guidance explains eligibility.
-        Handoff creates a reference. Pass it as handoff in the same view to recheck.
+        Use resume or resume_with_reuse (includes verification coverage) without selectors.
+        In full use task_id for a plan task, record_id for a recorded fact, or export alone.
+        Guidance and new handoff allow a task focus. Only handoff takes document_refs.
+        Recheck a handoff with just plan_id, view=handoff and the returned handoff.
         """
         check_plan_access(handoff, document_refs, enabled)
         return invoke(project_ref, lambda svc: svc.plan_status(

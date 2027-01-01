@@ -39,6 +39,7 @@ def test_generated_bundle_is_idempotent_and_keeps_canonical_sources(tmp_path, ta
     instructions = read_pack_file("instructions.md")
     projected = (output / instruction_file).read_text(encoding="utf-8")
     assert instructions in projected
+    assert projected.count("name each subagent") == int(target.startswith("copilot-"))
     assert "`consultation_prepare`" in instructions
     assert projected.count("`consultation_prepare`") == 1
     manifest = json.loads((output / "bundle-manifest.json").read_text(encoding="utf-8"))
@@ -92,6 +93,14 @@ def test_mcp_configs_use_the_documented_host_format_and_bounded_tool_interface(t
                                  "--config", str(config), "mcp"]
 
 
+@pytest.mark.parametrize("tools", [["module_read"], ["pending"]])
+def test_jetbrains_bundle_announces_only_configured_workflow_reads(tmp_path, workspace, tools):
+    output = tmp_path / "bundle"
+    project_bundle(workspace, "copilot-jetbrains", output, tools=tools)
+    guidance = (output / ".github/copilot-instructions.md").read_text(encoding="utf-8")
+    assert ("technical-investigation" in guidance) == ("module_read" in tools)
+
+
 @pytest.mark.parametrize("target", ["copilot-cli", "copilot-jetbrains", "copilot-vscode"])
 def test_task_bundle_keeps_reviewer_restricted_and_operator_approval_separate(tmp_path, target):
     workspace = tmp_path / "workspace"
@@ -99,7 +108,9 @@ def test_task_bundle_keeps_reviewer_restricted_and_operator_approval_separate(tm
     output = tmp_path / target
     project_bundle(workspace, target, output)
     profile = (output / ".github/agents/aag-reviewer.agent.md").read_text(encoding="utf-8")
-    assert 'tools: ["read", "search"]' in profile
+    expected = {"read_file", "list_dir", "file_search", "grep_search"} \
+        if target == "copilot-jetbrains" else {"read", "search"}
+    assert set(json.loads(profile.split("tools: ")[1].splitlines()[0])) == expected
     bundle = (output / "BUNDLE.md").read_text(encoding="utf-8")
     for name in ("task_prepare", "task_execute", "task_status", "task_reconcile"):
         assert f"`{name}`" in bundle

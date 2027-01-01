@@ -180,6 +180,26 @@ def _change() -> dict:
     return change
 
 
+def _plan_options() -> list[dict]:
+    # Omitted view means full. SDK clients can also send explicit nulls for optional fields.
+    def empty(*keys):
+        return {"properties": {key: {"type": "null"} for key in keys}}
+
+    def present(key):
+        return {"required": [key], "properties": {key: {"not": {"type": "null"}}}}
+
+    return [
+        {"if": {"properties": {"view": {"const": "full"}}},
+         "else": empty("record_id", "export")},
+        {"if": {"required": ["view"], "properties": {"view": {"enum": ["resume", "resume_with_reuse"]}}},
+         "then": empty("task_id")},
+        {"if": present("export"), "then": empty("task_id", "record_id")},
+        {"if": {"required": ["view"], "properties": {"view": {"const": "handoff"}}},
+         "else": empty("handoff", "document_refs")},
+        {"if": present("handoff"), "then": empty("task_id", "plan_revision", "document_refs")},
+    ]
+
+
 def project_input(name: str, original_schema: dict, enabled: set[str], bound: bool) -> dict:
     """Enrich the SDK envelope without changing its copy or exposing a bound window."""
     result = deepcopy(original_schema)
@@ -189,8 +209,10 @@ def project_input(name: str, original_schema: dict, enabled: set[str], bound: bo
     result.pop("title", None)
     for field in fields.values():
         field.pop("title", None)
-    if bound and "window" in fields:
-        fields["window"].pop("default", None)
+    if bound and name in {"workspace_inventory", "workspace_roots"}:
+        # Do not invite clients to populate an unused selector. The original
+        # handler still validates explicit bindings from older clients.
+        fields.pop("window", None)
     if "project_ref" in fields:
         fields["project_ref"] = schema("workspace_context")["properties"]["project_ref"]
     if "work_context" in fields:
@@ -202,6 +224,46 @@ def project_input(name: str, original_schema: dict, enabled: set[str], bound: bo
             fields["work_context"] = {"anyOf": [_context(), {"type": "null"}], "default": None}
     if name == "work_context":
         fields["request"] = _work_request(enabled, bound)
+    if name == "plan_status":
+        # Contract checks can project just the document shapes. Without a
+        # view selector, the full SDK's inter-field rules do not apply.
+        if "view" in fields:
+            result["allOf"] = _plan_options()
+        if "task_id" in fields:
+            fields["task_id"]["description"] = "Task ID from the plan. Omit for resume and resume_with_reuse."
+        if "record_id" in fields:
+            fields["record_id"]["description"] = "Recorded fact ID in full view."
+    if name == "module_read":
+        # This is a previously issued delegation, not the project's routing context.
+        fields["context"].update(
+            description="Omit for catalog and resource reads. Only for a complete returned delegation context.",
+            required=list(schema("delegation_context")["required"]),
+        )
+        if "work_context" in fields and not bound:
+            fields["work_context"]["description"] = (
+                "Omit for direct reads. For an existing window route, copy the exact inventory or status context."
+            )
+        fields["resource"].update(
+            description="Omit to list. Use enabled[].id, never reference or installed[].id.",
+            pattern="^[^/]+$",
+        )
+        fields["selection_id"]["description"] = "Exact selection from this connection's listing."
+        fields["parameters"]["description"] = (
+            "Omit or leave null for workflows, agents, skills and listings. Object only for prompt rendering."
+        )
+        result["allOf"] = [
+            {"if": {"required": ["context"], "properties": {"context": {"type": "object"}}},
+             "then": {"properties": {"selection_id": {"type": "null"}}},
+             "else": {"properties": {"detail": {"type": "null"}}}},
+            {"if": {"required": ["resource"], "properties": {"resource": {"type": "string"}}},
+             "then": {"required": ["selection_id"], "properties": {
+                 "selection_id": {"type": "string", "minLength": 1}, "offset": {"const": 0},
+                 "context": {"type": "null"}, "detail": {"type": "null"}}},
+             "else": {"properties": {"parameters": {"type": "null"}}}},
+            {"if": {"required": ["offset"], "properties": {"offset": {"minimum": 1}}},
+             "then": {"required": ["selection_id"], "properties": {
+                 "selection_id": {"type": "string", "minLength": 1}, "context": {"type": "null"}}}},
+        ]
     if name == "work_item_prepare":
         fields["change"] = _change()
     if name in {"work_item_read", "work_item_search"}:

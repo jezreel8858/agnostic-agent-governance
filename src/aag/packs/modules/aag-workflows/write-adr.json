@@ -2,5 +2,5 @@
   "schema_version": "1",
   "id": "write-adr",
   "kind": "skill",
-  "guidance": "Se ainda não leu technical-writing, consulte essa orientação com module_read ou aag modules inspect technical-writing.\n\nIndique estado proposto, contexto, forças em conflito, opções, escolha sugerida, consequências e relação com decisões anteriores. Exemplo de proposta para revisão — ordenar por identificador estável evita duplicatas entre páginas. Registre o custo do índice como hipótese até medir. Aceitação depende do responsável."
+  "guidance": "Se ainda não leu technical-writing, consulte essa orientação com module_read ou aag modules inspect technical-writing.\n\nIndique estado proposto, contexto, forças em conflito, opções, escolha sugerida, consequências e relação com decisões anteriores. Exemplo de proposta para revisão — ordenar por identificador estável evita duplicatas entre páginas. Registre o custo do índice como hipótese até medir. Separe fatos observados de hipóteses da proposta. Atribua limites, unidades e origem temporal à fonte ou deixe os valores em aberto. Preserve a regra solicitada mesmo quando divergir da implementação. Descreva apenas os extremos de intervalo documentados. Aceitação depende do responsável."
 }

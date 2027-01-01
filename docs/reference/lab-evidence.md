@@ -1,5 +1,14 @@
 # Evidências do AAG Lab
 
+Na janela vinculada a sequência nominal é 01 → 04 → 05 → 02 → 03B quando
+aplicável → 06 a 11 → 13. A etapa 03A decorre da lista vazia. O avaliador
+também lê o roteiro anterior com 02 e eventual 03B antes de 04 e 05.
+Mantenha o veredito histórico ao reavaliar uma cópia. Uma chamada válida
+pode contar em `until_first_valid` e ficar fora de `verified` por ordem
+incorreta. Marque a reutilização de resposta em 11 como `reused`. Exija
+duas chamadas observadas na mesma janela. Mudança de sessão encerra a
+sequência e a recuperação 12 continua limitada a um conflito.
+
 A evidência desta entrega se refere ao wheel de desenvolvimento no Windows,
 Python 3.12 e MCP 1.x. O teste instalado força um defeito em MAI-11, compara
 a primeira tentativa e a correção e exige a remoção da pasta da campanha.
@@ -45,6 +54,12 @@ versões da IDE e do Copilot, perfil, carga efetiva das instruções e da skill,
 filtro, seleção, foco, reconexão e recusa da referência antiga. Diferencie
 sinais `native` da prova técnica da seleção de C01. Omita credenciais, caminhos
 privados e conversas ao compartilhar conclusões.
+
+Na [campanha #70](homologation-0.5.0-copilot.md), o mantenedor aceitou
+a avaliação delegada dos 11 casos de IDE do Lab para encerrar esse escopo.
+O coletor pessoal independente preservou os 11 registros como `NOT_VERIFIED`.
+Ao reutilizar os resultados, informe quem avaliou os sinais e qual
+decisão essa avaliação sustentou. Preserve o veredito original do coletor.
 
 ## Inventário e segunda recusa em C04-R6-D1
 
@@ -92,13 +107,15 @@ cada função com FastMCP e aplica [`project_input`](../../src/aag/interfaces/mc
 A matriz descreve a janela vinculada dos [projetos sintéticos](../../src/aag/interfaces/lab_fixtures.py).
 O perfil habilita paralelismo, operações, colaboração e módulos. Outras
 configurações podem omitir capacidades. As raízes são objetos fechados.
-A janela vinculada é implícita e seu identificador não aparece como padrão.
+Com janela vinculada, o catálogo omite `window` em `workspace_inventory`.
+Por compatibilidade o servidor ainda aceita a própria janela explícita e
+recusa outra. Sem vínculo, o catálogo oferece `window`.
 
 ### Contrato público descoberto por `list_tools`
 
 | Ferramenta e finalidade anunciada | Obrigatórios | Opcionais, padrões e limites |
 | --- | --- | --- |
-| `workspace_inventory` lista projetos admitidos, contextos e fonte observada | Nenhum | `window` (string), `refresh` e `modules` (booleanos, padrão `false`), `observe` (string `off` por padrão, `auto` ou `force`), `target` (string ou `null` por padrão). Somente observações permitem módulos ou alvo absoluto confiável. O servidor separa observação e atualização mutável. |
+| `workspace_inventory` lista projetos admitidos, contextos e fonte observada | Nenhum | `refresh` e `modules` (booleanos, padrão `false`), `observe` (string `off` por padrão, `auto` ou `force`), `target` (string ou `null` por padrão). Somente observações permitem módulos ou alvo absoluto confiável. O servidor separa observação e atualização mutável. |
 | `pending` lista pendências do projeto e alerta sobre validade histórica | `work_context` | `limit` inteiro de 1 a 50, padrão 10. Lista vazia é válida. |
 | `work_context` lista demandas, orienta consultar estado e prontidão e evita criação como sondagem | `request` com `schema_version="1"`, `action` e campos da variante | Em `list`, `window` (1–64 caracteres), `reference` (1–128, com texto), `after` (ID de demanda) e `limit` (inteiro de 1 a 50, padrão 10 no serviço). |
 | `plan_list` busca planos por ID ou objetivo e indica continuação por `next_after` | `work_context` | `query` string vazia por padrão, `limit` inteiro de 1 a 50, padrão 10, `after` string ou `null` por padrão. O [domínio](../../src/aag/domain/plans.py) limita a busca a 128 caracteres sem NUL e exige ID válido no cursor. |

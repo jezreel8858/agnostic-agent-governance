@@ -62,6 +62,7 @@ O AAG é um monólito modular em um pacote Python. Altere o componente responsá
 | `docs/architecture/decisions/` | Registros curtos de decisões arquiteturais, contexto, consequência e status. |
 | `examples/` | Projetos pequenos, sem credenciais, que demonstram operações permitidas e negadas. |
 | `benchmarks/` | Medições reproduzíveis do núcleo, separadas de avaliações comportamentais de modelos. |
+| `benchmarks/copilot_usage.py` | Conferência offline de consumo em sessões explícitas do Copilot, com saída exclusivamente numérica por amostra. |
 | `benchmarks/startup.py`, `startup_phases.py`, `schema_cost.py`, `context_matrix.py` e `mcp_agents.py` | Partida stdio, fases instrumentadas, comparação pareada de contratos, matriz de contexto e registros anônimos de avaliação. |
 | `benchmarks/progressive_client.py` e `progressive.py` | Consumidor sintético e comparação de descoberta por conexão MCP stdio, sem dependência no runtime. |
 | `scripts/` | Ferramentas de manutenção do repositório. Nenhuma lógica de runtime indispensável deve ficar aqui. |

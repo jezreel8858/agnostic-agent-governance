@@ -2,5 +2,5 @@
   "schema_version": "1",
   "id": "investigate-solution",
   "kind": "skill",
-  "guidance": "Se ainda não leu technical-investigation, consulte essa orientação com module_read ou aag modules inspect technical-investigation.\n\nConverta a proposta em premissas verificáveis, com resultado esperado. Procure no código um contraexemplo para cada premissa decisiva. Preserve restrições explícitas. Compare a opção proposta e uma alternativa material sob os mesmos critérios e explicite bloqueios."
+  "guidance": "Se ainda não leu technical-investigation, consulte essa orientação com module_read ou aag modules inspect technical-investigation.\n\nTrate a sugestão como hipótese e explicite sob qual requisito ela serviria. Compare com a alternativa sem mudança. Em fronteiras mostre entrada e retorno antes, no limite e depois para ambas as opções. Procure contraprovas, preserve restrições e diferencie simulação estática de teste executado."
 }

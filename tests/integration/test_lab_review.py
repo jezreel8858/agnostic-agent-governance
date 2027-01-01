@@ -549,7 +549,8 @@ def test_inventory_projection_and_pending(synthetic):
             original = bridge.tools[name]
             public = copy.deepcopy(original)
             extras = {"window", "refresh", "modules", "target"}
-            assert set(public.inputSchema["properties"]) == extras | {"observe"}
+            # The server is already bound to the pilot window.
+            assert set(public.inputSchema["properties"]) == {"observe", "refresh", "modules", "target"}
             case = lab_worker.cases["MCP-PENDING"]
             bridge.restrict(case)
             tool = bridge.tools[name]

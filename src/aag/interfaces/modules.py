@@ -33,6 +33,7 @@ def add_commands(commands, hosts):
                                choices=("essential", "development", "specialists", "engineering", "custom"))
             child.add_argument("--replace", metavar="MODULE/RESOURCE")
             child.add_argument("--host", choices=hosts, action="append")
+            child.add_argument("--mcp-run", help="Applied Copilot project run for JetBrains or VS Code Global")
             child.add_argument("--portable", action="store_true", help="Withdraw managed native agents")
         if name in {"import", "update"}:
             child.add_argument("--source", type=Path, required=True)
@@ -57,10 +58,10 @@ def dispatch(args, service):
             values[key] = value
         return library.read(args.resource, values or None)
     options = {k: v for k, v in vars(args).items()
-               if k in {"confirm", "run_id", "profile", "selectors", "replace", "host",
+               if k in {"confirm", "run_id", "profile", "selectors", "replace", "host", "mcp_run",
                         "source", "module", "digest", "jira_mode", "jira_agent"}}
     if getattr(args, "portable", False):
-        if args.host:
+        if args.host or args.mcp_run:
             raise GovernanceError("module_scope", "Choose portable or explicit hosts")
         options["host"] = []
     return library.change(args.action, **options)

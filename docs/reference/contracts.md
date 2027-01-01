@@ -952,7 +952,12 @@ locais e entre projetos e na retomada. `pending` indica referências históricas
 Revalide o conteúdo com `plan_status` antes de agir. Transferir um plano
 preserva o requisito e descarta observações e decisões locais.
 
-`module_read()` lista até 32 entradas. Use `next_offset` em `offset` junto
+`module_read()` lista até 32 entradas. Para evitar que clientes substituam
+uma resposta longa por um ponteiro, o servidor pode reduzir a página
+conforme o tamanho do JSON em UTF-8. Cada entrada é indivisível. Uma entrada
+grande com seus metadados pode exceder o orçamento, assim como uma leitura
+de corpo. Não calcule o deslocamento a partir de um tamanho fixo.
+Use `next_offset` em `offset` junto
 de `selection_id` igual ao valor retornado em `selection`. Para obter um
 corpo, envie esse ID da seleção e `resource`. Para um prompt inclua
 `parameters`. Outra forma de leitura recebe `context` e um `detail`

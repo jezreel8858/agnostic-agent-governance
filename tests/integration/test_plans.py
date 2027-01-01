@@ -229,6 +229,33 @@ def test_unscoped_experimental_binding_remains_history_until_a_new_implementatio
     assert not project.plan_status("answer", record_id="fact-1")["record_current"]
 
 
+def test_two_separate_receipts_cannot_replace_a_joint_review(project):
+    files = ["answer.txt", "dependency.txt"]
+    (project.workspace / files[1]).write_text("v1", encoding="utf-8")
+    first = plan()["tasks"][0]
+    second = dict(first, task_id="other", scope=files[1:])
+    joint = dict(first, task_id="pair", scope=files)
+    project.register_plan(plan(tasks=[first, second, joint], scope=files))
+    left = project.record_plan(fact())
+    right = project.record_plan(fact(1, task_id="other"))
+    for receipt in (left, right):
+        with pytest.raises(GovernanceError) as invalid:
+            project.record_plan(review(receipt, 2, task_id="pair"))
+        assert invalid.value.code == "review_binding_mismatch"
+    both = project.record_plan(fact(2, task_id="pair"))
+    project.record_plan(review(both, 3, task_id="pair"))
+    assert project.plan_status("answer", 1, record_id="fact-3")["record_current"]
+    (project.workspace / files[1]).write_text("v2", encoding="utf-8")
+    assert not project.plan_status("answer", 1, record_id="fact-3")["record_current"]
+    fresh = project.record_plan(fact(4, task_id="pair"))
+    project.record_plan(review(fresh, 5, task_id="pair"))
+    reopened = GovernanceService(project.workspace, runtime_dir=project.workspace.parent / "runtime")
+    current = reopened.plan_status("answer", 1, record_id="fact-5")
+    assert current["record_current"] and current["record"]["binding_digest"] == fresh["binding_digest"]
+    assert current["record"]["implementation_id"] == "fact-4"
+    assert not reopened.plan_status("answer", 1, record_id="fact-3")["record_current"]
+
+
 def test_dependencies_progress_and_focal_retrieval(project, monkeypatch):
     first = dict(plan()["tasks"][0], review_required=False)
     second = dict(first, task_id="other", scope=["dependency.txt"], depends_on=["fix"])

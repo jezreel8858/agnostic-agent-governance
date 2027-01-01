@@ -69,6 +69,22 @@ A seleção é a mesma do status completo. A releitura usa o lock existente e
 confere alterações concorrentes da revisão e dos fatos. Um conflito exige
 reler o estado antes de registrar outro fato.
 
+| Objetivo no MCP | Argumentos além do plano e contexto |
+|---|---|
+| Retomar | `view=resume` ou `resume_with_reuse`, sem seletores nem exportação |
+| Detalhar uma tarefa | `view=full`, `task_id` do plano |
+| Conferir um fato | `view=full`, `record_id` retornado pelo registro |
+| Exportar | `view=full`, `export=json` ou `markdown`, sem seletores |
+| Conferir elegibilidade | `view=guidance`, foco opcional por tarefa |
+| Criar referência | `view=handoff`, tarefa opcional e até oito documentos distintos quando habilitados |
+| Conferir referência | `view=handoff`, mesmo `plan_id` e `handoff` recebido, sem revisão ou outros seletores |
+
+Conserve a primeira recusa na evidência. Confira `code`, `message`,
+`remediation` e as duas flags no cartão da ferramenta. O resumo do cliente
+pode omitir a orientação de parada. Corrija apenas uma leitura de intenção
+inequívoca. Se `operator_action_required` estiver ativo, pare. A correção de
+argumentos de leitura nunca autoriza repetir uma operação com efeito.
+
 - `pending` identifica trabalho pendente. Examine `evidence` e `attention`,
   inclusive para implementação desatualizada e checks indisponíveis.
 - `blocked` pede intervenção sobre o impedimento indicado. Uma tarefa com
@@ -79,8 +95,13 @@ reler o estado antes de registrar outro fato.
 - `inconsistent` e `no_eligible_task` pedem inspeção do vínculo ou da seleção.
   A ausência de próxima tarefa sozinha é insuficiente para inferir conclusão.
 
-Use `review_refs` para recuperar achados com `record_id`. Se já conhece a
-tarefa, consulte `task_id` diretamente na visão completa. O campo `omitted`
+Em `review_refs`, cada tarefa com parecer indica o último registro, mesmo
+quando o plano está em `reported` e o parecer não tem achados nem ressalvas.
+Selecione a referência pelo `task_id` da tarefa. Use o `record_id` do parecer
+em uma consulta `full` com a revisão retornada pelo plano. Confira
+`is_current`, `record_current` e o vínculo com a implementação examinada.
+Se os arquivos mudarem, um `PASS` histórico pode continuar visível sem
+estar vigente. Para detalhar a tarefa em si, use `task_id`. O campo `omitted`
 indica os detalhes disponíveis por esses seletores ou por exportação do
 [plano completo](../reference/cli.md#retomada-entre-sessões). A visão
 `resume` aceita revisão opcional e exige consulta separada para seletores

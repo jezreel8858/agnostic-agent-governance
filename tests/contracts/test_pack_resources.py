@@ -102,6 +102,16 @@ def test_terminal_decisions_precede_bootstrap_even_without_an_installation():
     assert all(item in forbidden for item in ("Never invoke", "powershell.exe", "pwsh", "CMD", "Git Bash"))
     assert "Ask once" in decisions["Shell or permissions unknown"]
     assert "Stop before changes" in decisions["Execution blocked"]
+    review = decisions["Host requires confirmation per command"]
+    assert "Wait for its result" in review and "Stop on refusal" in review
+    assert before.index("workspace_inventory") < before.index("missing execution tool")
+    assert "A bound inventory read needs no shell" in before
+    assert "A command prompt grants no application authority" in before
+    assert 'generic shell such as "Program"' in before and "Do not nest shells" in before
+    assert "parser error, stop" in before and "green tool card alone" in before
+    assert "MINGW64 prompt alone cannot identify" in before
+    assert "With project scope use project instructions" in _bootstrap("references/host-configuration.md")
+    assert "Never count skill directories" in before and "verified SKILL.md" in before
     assert "](references/selection.md)" in after
     install = _bootstrap("references/installation.md")
     assert install.index("InstallLocation") < install.index("where.exe aag")
@@ -109,6 +119,20 @@ def test_terminal_decisions_precede_bootstrap_even_without_an_installation():
     assert "installer_sha256" in install and "commit" in install
     assert "onboard inspect --help" in install
     assert "--home HOME onboard" not in install
+
+
+def test_bootstrap_inspection_examples_preserve_the_selected_scope():
+    installation = _bootstrap("references/installation.md")
+    host = _bootstrap("references/host-configuration.md")
+    examples = [line for line in (installation + "\n" + host).splitlines()
+                if "onboard inspect --host" in line]
+    assert [re.search(r"--scope (\S+)", line)[1] for line in examples] == [
+        '"%SCOPE%"', '"$SCOPE"', "SCOPE",
+    ]
+    assert "explicit project choice" in host
+    assert "same options for a repeated preview" in host
+    assert "compare `changed` with the planned paths" in host
+    assert "`evidence.transport`" in _bootstrap("references/verification.md")
 
 
 def test_selection_and_first_query_stay_in_sync_with_the_contracts():
@@ -128,6 +152,8 @@ def test_selection_and_first_query_stay_in_sync_with_the_contracts():
                                          "mcp_surface_required", "mcpServers", "servers"))
     verify = _bootstrap("references/verification.md")
     assert all(skill["id"] in verify for skill in packs.load_manifest()["skills"])
+    assert "Gateway auto-start" in verify and "excludes Local" in verify
+    assert "Stop acts per client" in verify and "fresh chat" in verify
     example = json.loads(re.search(r"`(\{\"request\":.+?\})`", verify)[1])
     assert "window" not in example["request"]
     request = dict(example["request"], window="bound")

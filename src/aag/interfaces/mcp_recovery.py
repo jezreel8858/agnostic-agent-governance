@@ -9,13 +9,32 @@ _STOP = {
     "window_mismatch": "Stop. Confirm the original server and window with the operator. Never switch windows.",
     "handoff_project_mismatch": "Stop. Confirm the original project and its matching context with the operator.",
     "invalid_project_ref": "Confirm the qualified project_ref with the operator. Never substitute a similar name.",
-    "project_not_in_window": "Stop. Ask the operator to verify admission in the original window.",
+    "project_not_in_window": (
+        "Stop. Project not in window. Do not retry or substitute another project_ref. "
+        "Ask the operator to verify admission in the original window."
+    ),
     "worktree_changed": "Stop. Recheck the same worktree and commit with the operator. Never switch checkouts.",
     "reservation_stale": "Stop. Verify the same session and reservation generation with the operator.",
     "operator_required": "Stop. Only the local operator may perform this action.",
     "unknown_tool": "Use the active catalog. Ask the operator if a required capability is unavailable.",
     "collaboration_disabled": "Plan access requires the operator to enable collaboration.",
     "documents_disabled": "Document references require the operator to enable documents.",
+    "module_disabled": (
+        "Stop. Do not retry, list more pages or continue locally. Report module_disabled to the operator. "
+        "Confirm scope and enabled[].id. installed[].id identifies a library."
+    ),
+    "module_selection_changed": (
+        "Stop. A selection_id mismatch alone does not prove a state change. "
+        "Have the operator revalidate the project and connection and compare selection_id "
+        "with the complete selection from that listing. Do not retry."
+    ),
+    "module_page": (
+        "Stop. Ask the operator to check the listing, routing and connection. Only a next page uses "
+        "a positive offset. It requires the returned next_offset and selection_id=selection. "
+        "Omit resource entirely, even an empty string, and omit context. Do not retry."
+    ),
+    "plan_task_not_found": "Stop. Check the plan and task_id with the operator. Facts use record_id in full.",
+    "invalid_plan_selection": "Stop. Check the view, selectors and document limits with the operator.",
 }
 _OMIT = "Omit unavailable fields. Follow the active variant in the catalog."
 _EXTRA = {"additionalProperties", "propertyNames", "unevaluatedProperties"}
@@ -73,13 +92,27 @@ def _inventory_hint(tool: str, inputs: dict, bound: bool) -> str | None:
 
 def _contract_hint(exc: ContractError, tool: str, inputs: dict, enabled: set[str], bound: bool) -> str | None:
     field, rule, choices = exc.field, exc.rule, exc.expected
+    if (bound and tool == "workspace_inventory" and exc.contract == "arguments"
+            and field == "window" and is_read(tool, inputs)):
+        # Some clients hide the offending argument in the card. Report only
+        # its JSON kind, never the input, a nested key or a client type name.
+        kind = {type(None): "null", int: "number", float: "number", bool: "boolean",
+                list: "array", dict: "object", str: "string"}.get(type(inputs.get("window")))
+        detail = f"Received {kind}. " if "window" in inputs and kind else ""
+        return (f'{detail}Omit arguments.window entirely on this bound server, including null. '
+                'For discovery use workspace_inventory(observe="auto"). '
+                'Stop if the original window or project cannot be confirmed.')
     if exc.contract in {"workspace_context", "work_context"} or (
         exc.contract == "arguments" and field == "work_context"
     ):
         window = "omit window" if bound else "supply the original window explicitly"
         source = ("work_context status with the same work_id and session_ref" if exc.contract == "work_context"
                   else 'workspace_inventory with observe="auto" for the same project or status for the same worktree')
-        return f"Invalid work_context ({field or 'fields'}, {rule}). Reuse the full context from {source} ({window})."
+        hint = f"Invalid work_context ({field or 'fields'}, {rule}). Reuse the full context from {source} ({window})."
+        if exc.contract == "workspace_context" and rule == "additionalProperties":
+            hint += (" For main checkout copy only projects[].context."
+                     " Keep inventory_generation without adding generation.")
+        return hint
     if exc.contract == "work_request":
         key = "request"
         action = inputs["request"].get("action")
@@ -100,7 +133,17 @@ def _contract_hint(exc: ContractError, tool: str, inputs: dict, enabled: set[str
         if action == "status" and field == "work_id" and rule == "required":
             return "Status requires work_id. Discover it with list. An empty list is valid."
     elif exc.contract == "arguments":
+        if tool == "module_read" and rule in _EXTRA and "tool_uses" in inputs:
+            # The batch was rejected before dispatch. Never interpret its nested targets or routing.
+            return ("Batch rejected. No nested call ran. Pass one direct argument object to module_read. "
+                    "Keep other calls separate. Preserve the verified project and context. "
+                    "Stop if the intended request or routing is unclear.")
+        if tool == "module_read" and rule in _EXTRA and "{}" in inputs:
+            return ("Braces are not a field name. To list guidance, pass only required project routing. "
+                    "For an individual checkout without routing, send an empty object with zero fields.")
         key = "arguments"
+        if bound and tool in {"workspace_inventory", "workspace_roots"} and rule in _EXTRA:
+            choices = tuple(k for k in choices if k != "window")
     else:
         key = next((k for k, kind in CONTRACTS.get(tool, {}).items() if kind == exc.contract), None)
         if key is None:
@@ -145,8 +188,41 @@ def recovery(
     # CLI-only operator messages may contain local detail. Use only fixed text on MCP.
     error = failure(GovernanceError(code, code.replace("_", " ").capitalize()), correlation_id)
     hint = None
-    if isinstance(exc, ContractError):
+    if (isinstance(exc, ContractError) and exc.contract == "delegation_context"
+            and tool == "module_read" and inputs.get("context") is not None):
+        message = ("Stop. Report the invalid delegation context to the operator. "
+                   "Do not construct or edit context. It is not an inventory request or project route.")
+        error.update(message=message, remediation=message, retryable=False, operator_action_required=True)
+    elif isinstance(exc, ContractError):
         hint = _contract_hint(exc, tool, inputs, enabled, bound)
+    elif tool == "module_read" and code == "module_parameters":
+        if (inputs.get("parameters") == {} and inputs.get("resource") is None
+                and inputs.get("context") is None and inputs.get("detail") is None
+                and inputs.get("selection_id") is None and inputs.get("offset", 0) == 0):
+            hint = ("For the first listing omit parameters, even {}. Use only the same project routing "
+                    "fields. Supply parameters only to render a prompt.")
+        else:
+            message = ("Stop. Do not retry with changed or removed parameters. Report module_parameters "
+                       "to the operator. Only prompt rendering accepts parameters.")
+            error.update(message=message, remediation=message)
+    elif tool == "module_read" and inputs.get("context") is None and (
+            code == "module_selection_required" or
+            (code == "module_disabled" and isinstance(inputs.get("resource"), str)
+             and "/" in inputs["resource"])):
+        hint = ("List module_read in the same context and connection. Use resource=enabled[].id, "
+                "never reference, and selection_id=selection. Stop on mismatch or ambiguity.")
+    elif tool == "plan_status" and code == "invalid_plan_selection" and (
+            inputs.get("handoff") is None and inputs.get("document_refs") is None):
+        if inputs.get("view") in ("resume", "resume_with_reuse") and any(
+                inputs.get(k) is not None for k in ("task_id", "record_id", "export")):
+            hint = ("Omit selectors and export for resume or resume_with_reuse. In full use task_id "
+                    "for a task or record_id for a fact. Stop if the intended selection is unclear.")
+        elif inputs.get("export") is not None and (
+                inputs.get("view", "full") != "full" or inputs.get("task_id") is not None
+                or inputs.get("record_id") is not None):
+            hint = "Export only in full without task_id or record_id. Stop if the requested scope is unclear."
+        elif inputs.get("record_id") is not None and inputs.get("view", "full") != "full":
+            hint = "Use record_id only in full. Stop if the intended view is unclear."
     elif code == "work_context_required" and "workspace_inventory" in enabled:
         window = "omit window" if bound else "supply the original window explicitly"
         hint = (f'Select the intended project context from workspace_inventory with observe="auto" ({window}) '
@@ -162,6 +238,12 @@ def recovery(
         error.update(message=hint, remediation=hint, operator_action_required=False)
     elif code in _STOP:
         error.update(remediation=_STOP[code])
+        # Some clients summarize only message. Keep the stop and the field
+        # visible there too, without relaxing the operator requirement.
+        if (code == "project_not_in_window"
+                or tool == "plan_status" and code in {"plan_task_not_found", "invalid_plan_selection"}
+                or tool == "module_read" and code in {"module_disabled", "module_selection_changed", "module_page"}):
+            error["message"] = error["remediation"]
     elif code in {"inventory_conflict", "workspace_busy", "needs_reconciliation", "operation_error"}:
         error.update(retryable=False, operator_action_required=True,
                      remediation="Stop. Inspect the original state with the operator and reconcile any uncertain "

@@ -26,6 +26,47 @@ def errors(*rounds):
     return [(row["scenario"], row["reason"]) for row in review_evidence(list(rounds))["exceptions"]]
 
 
+@pytest.mark.parametrize("size", ["one", "empty"])
+def test_discovery_before_demands_is_one_explicit_sequence(size):
+    trace = batch(size)
+    events = trace["events"]
+    start = 3 if size == "one" else 2
+    events[1:start + 2] = events[start:start + 2] + events[1:start]
+    assert errors(trace) == []
+    events[2], events[3] = events[3], events[2]
+    result = review_evidence([trace])
+    assert errors(trace) == [("MAI-05", "out_of_order")]
+    assert "05" not in result["verified"] and result["until_first_valid"]["first_valid"]
+    events[-2][2] = "reused"
+    result = review_evidence([trace])
+    assert result["exceptions"][-1]["called"] == "no" and "11" not in result["verified"]
+
+
+def test_isolated_pilot_checks_two_lists_in_the_bound_client_order(tmp_path):
+    trace = batch()
+    trace["catalog"]["module_read"] = "present"
+    events = trace["events"]
+    events.insert(3, events.pop(1))
+    events.insert(-2, ["10", "module_read", "ok"])
+    path = tmp_path / "round.json"
+    script = Path(__file__).resolve().parents[2] / "scripts/onboarding_check.py"
+
+    def check(expected):
+        path.write_text(json.dumps([trace]), encoding="utf-8")
+        result = subprocess.run(
+            [sys.executable, "-I", "-B", "-S", str(script), "--evidence", str(path), "--details"],
+            cwd=tmp_path, capture_output=True, text=True,
+        )
+        assert result.returncode == expected, result.stderr
+        return json.loads(result.stdout)
+
+    report = check(0)
+    assert not report["exceptions"] and {"02", "03A", "11"} <= set(report["verified"])
+    events[-2][2] = "reused"
+    blocked = check(1)
+    assert blocked["exceptions"][0]["reason"] == "reused" and "11" not in blocked["verified"]
+
+
 @pytest.mark.parametrize("size", ["empty", "one", "many"])
 def test_required_repeat_including_conditional_status(size):
     trace = batch(size)

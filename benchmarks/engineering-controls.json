@@ -1,0 +1,9 @@
+{
+  "schema_version": "1",
+  "base": "collaboration-corpus.json",
+  "files": {
+    "examples.py": "def lookup(records, name):\n    return records[name]\n",
+    "consumer.py": "from cache import lookup\n\n\nclass Snapshot:\n    def __init__(self, pairs):\n        self.pairs = tuple(pairs)\n\n    def get(self, key, default):\n        return next((item for name, item in self.pairs if name == key), default)\n\n\ndef read(pairs, key, instant):\n    return lookup(Snapshot(pairs), key, instant)\n",
+    "README.md": "# Consulta local\n\nA entrada vale inclusive no instante de expiração.\n\n[Implementação](cache.py) e [consumidor](consumer.py).\n\nDecisão mantida — preservar a assinatura pública.\n"
+  }
+}

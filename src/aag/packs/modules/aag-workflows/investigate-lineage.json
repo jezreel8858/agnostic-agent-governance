@@ -2,5 +2,5 @@
   "schema_version": "1",
   "id": "investigate-lineage",
   "kind": "skill",
-  "guidance": "Se ainda não leu technical-investigation, consulte essa orientação com module_read ou aag modules inspect technical-investigation.\n\nEscolha um campo e sua identidade estável. Reconstrua origem, renomeações, validação, escrita, leitura e destino. Preserve unidades e versão do esquema. Verifique nulos, valores padrão ou caminhos que sobrescrevem a transformação."
+  "guidance": "Se ainda não leu technical-investigation, consulte essa orientação com module_read ou aag modules inspect technical-investigation.\n\nEscolha um campo e sua identidade estável. Reconstrua origem, renomeações, validação, escrita, leitura e destino. Preserve unidades e versão do esquema. Verifique nulos, valores padrão ou caminhos que sobrescrevem a transformação. Separe o exemplo do código original. Se citar uma linha, copie-a literalmente e explique o exemplo fora dela. Não substitua o valor padrão pela entrada fornecida."
 }

@@ -1,46 +1,46 @@
 {
   "schema_version": "1",
   "id": "aag-agents",
-  "version": "1.1.0",
+  "version": "1.1.9",
   "origin": "aag",
-  "revision": "2",
+  "revision": "9",
   "compatibility": "aag-v1",
   "resources": [
     {
       "id": "aag-architect",
       "kind": "agent",
-      "version": "1.1.0",
-      "responsibility": "Compare soluções, contratos e impactos de mudanças arquiteturais",
+      "version": "1.1.2",
+      "responsibility": "Compare contratos e impactos. Identifique o provedor na composição ou declare desconhecido o armazenamento",
       "skills": [
         "planning"
       ],
       "requires": [],
       "capabilities": [],
-      "digest": "3027d1633afb34af8d4fb75e14d1672dc8985e75daccf24a9a051130a77f72fd"
+      "digest": "3c88284d3759a3994bbd1088af33f72e353d56338d60fab0e5752495b9987aff"
     },
     {
       "id": "aag-planner",
       "kind": "agent",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "responsibility": "Refine demandas e ligue requisitos e aceites a tarefas e testes",
       "skills": [
         "planning"
       ],
       "requires": [],
       "capabilities": [],
-      "digest": "dbc39f3a6eb6b3f933aa95065762b08e52a27bb5df56a1aef893e40dae366395"
+      "digest": "0a7ae7e1b98e45989045419bdc63ef843dfea8ae4582b4acc67afb9c41416b65"
     },
     {
       "id": "aag-implementer",
       "kind": "agent",
-      "version": "1.1.0",
-      "responsibility": "Proponha correção focal e regressão para uma tarefa autorizada",
+      "version": "1.1.5",
+      "responsibility": "Confira o aceite. Havendo divergência, proponha correção e regressão com entrada e resultado. Distinga quem chama do fornecedor",
       "skills": [
         "implementation"
       ],
       "requires": [],
       "capabilities": [],
-      "digest": "03245dadf3d8e475f1074c0144a8f72311c9699976ba09834d60da751c1254ad"
+      "digest": "3fb1f27de3e6a21b344ed449e1ad73600394983799ba3be790ee49021c5b723a"
     },
     {
       "id": "aag-reviewer",
@@ -57,72 +57,72 @@
     {
       "id": "aag-tester",
       "kind": "agent",
-      "version": "1.1.0",
+      "version": "1.1.2",
       "responsibility": "Identifique lacunas de cobertura e desenhe casos de regressão",
       "skills": [
         "bounded-change"
       ],
       "requires": [],
       "capabilities": [],
-      "digest": "82419e26c08acf3783a7de6af4371ee7e8d14781bc73ec2004af0a32947ace79"
+      "digest": "95f7cd0ee41bcd6842aea0bb9c32042b5581873af899eacfe1fe0be06766f80c"
     },
     {
       "id": "aag-security",
       "kind": "agent",
-      "version": "1.1.0",
-      "responsibility": "Verifique controles de acesso e riscos de exposição de dados",
+      "version": "1.1.2",
+      "responsibility": "Verifique controles de acesso e exposição de dados. Na fronteira de confiança, identifique consumidor, origem, risco e lacuna de teste",
       "skills": [
         "code-review"
       ],
       "requires": [],
       "capabilities": [],
-      "digest": "1db520d4536dfcad8ad6ee763640b8f7e792c301847e3e32cebda97381a10431"
+      "digest": "7f85d4276e4ddcf14681167d4aa66539a1523a743fa3384b63c4318729a175c9"
     },
     {
       "id": "aag-performance",
       "kind": "agent",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "responsibility": "Avalie gargalos com carga e medições comparáveis",
       "skills": [
         "implementation"
       ],
       "requires": [],
       "capabilities": [],
-      "digest": "0d509bcc3ed4b249ceba24c8bd41ebab4fe48ee16c8a02225d24c0a206c11164"
+      "digest": "02d334f277d2cc2e2e28a19d1a31cd54b380e98d7e4e6ed52193e961ac486bec"
     },
     {
       "id": "aag-database",
       "kind": "agent",
-      "version": "1.1.0",
-      "responsibility": "Analise integridade, concorrência e reversão de migrações",
+      "version": "1.1.1",
+      "responsibility": "Analise integridade, concorrência e reversão de migrações. Distinga declaração de verificação em teste",
       "skills": [
         "planning"
       ],
       "requires": [],
       "capabilities": [],
-      "digest": "748b8e053868dd9e311122708820efe71a83444a8b598601ccdee3ba9018e8bf"
+      "digest": "580790dd96bbd4c395d90feb588e029c070b3bb4398ac6913987396a8a102fa3"
     },
     {
       "id": "aag-docs",
       "kind": "agent",
-      "version": "1.1.0",
-      "responsibility": "Redija e revise documentação técnica conforme objetivo e público",
+      "version": "1.1.1",
+      "responsibility": "Redija contratos e procedimentos com recuperação e responsável. Em revisões mostre a diferença pontual e o limite da verificação",
       "skills": [
         "implementation"
       ],
       "requires": [],
       "capabilities": [],
-      "digest": "74736436123999de69c244c50fe223d17b8db4eac1c06fa048bb606414a8603f"
+      "digest": "262ff70c0500a3b75a27253eb02c7407f5d094a72c21d7a0b4ea885680b8f3e3"
     },
     {
       "id": "aag-investigator",
       "kind": "agent",
-      "version": "1.0.0",
-      "responsibility": "Investigue incidentes, fluxos e premissas no código em leitura",
+      "version": "1.0.2",
+      "responsibility": "Investigue em leitura. Para localizar código, mostre arquivo e assinatura completa com parâmetros. Distinga declaração de uso",
       "skills": [],
       "requires": [],
       "capabilities": [],
-      "digest": "73e63fb520ac0c9dde28c9f40bef60240720716de2a2928a4e163f52a7df70eb"
+      "digest": "75092439bb56a3f73e38cebd769f967f94809bfc58c0385f468d9fa79f50d2af"
     }
   ]
 }

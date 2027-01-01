@@ -69,8 +69,17 @@ def test_first_read_contract_in_new_window_and_unbound_catalog(profiles):
         assert '"action":"list"' in tools["work_context"] and "work_id" in tools["work_context"]
         assert "linked=false" in tools["workspace_inventory"]
         assert "Required: work_context" in tools["pending"]
+        assert "projects[].context" in tools["pending"]
+        assert "Empty pending items say nothing about active demands" in tools["pending"]
+        assert "action=list for active demands" in tools["work_context"]
+        assert "Never add top-level generation" in tools["workspace_inventory"]
         plain = {tool.name: tool.description for tool in await unbound.list_tools()}
+        for catalog in (tools, plain):
+            assert "before even listing demands" in catalog["work_context"]
+            assert "ask which server and project" in catalog["work_context"]
+            assert "confirm server and project before work_context" in catalog["workspace_inventory"]
         assert "Required: work_context" not in plain["pending"]
+        assert "work_context list" not in plain["pending"]
         assert "explicit window" in plain["work_context"]
         for server in (bound, unbound):
             assert all(marker in server.instructions for marker in ("targets[].next", "next=claim", "next=continue"))
@@ -106,6 +115,14 @@ def test_separate_bound_servers_reuse_until_conflict_and_route_concurrent_projec
         assert {p["alias"] for p in first["projects"]} == {"A", "B"}
         assert [p["alias"] for p in second["projects"]] == ["A"]
         targets = {p["alias"]: p["context"] for p in first["projects"]}
+        # A host merged the inventory envelope into a main checkout context.
+        mixed = {**targets["A"], "generation": first["generation"]}
+        rejected = await left.call_tool("pending", {"work_context": mixed})
+        problem = rejected.structuredContent["error"]
+        assert rejected.isError and problem["code"] == "invalid_contract"
+        assert "projects[].context" in problem["remediation"]
+        assert "inventory_generation without adding generation" in problem["remediation"]
+        assert not problem["retryable"]
         await call(left, "workspace_inventory", "window_mismatch", window="right")
         await call(left, "workspace_roots", "window_mismatch", window="right")
         await call(left, "workspace_roots", "inventory_restricted")
@@ -229,6 +246,8 @@ def test_shared_filter_cannot_select_open_project_or_cross_bound_windows(profile
             previous = choice, choice.current(view)["context"]
             page = await call(server, "work_context", request={"schema_version": "1", "action": "list"})
             assert [row["work_id"] for row in page["items"]] == ([work] if root == a else [])
+            # A window demand can exist even when the project's operation queue is empty.
+            assert not (await call(server, "pending", work_context=previous[1]))["items"]
             if root == b:
                 await call(server, "work_context", "unknown_work",
                            request={"schema_version": "1", "action": "status", "work_id": work})
@@ -432,6 +451,38 @@ def test_unavailable_roots_retry_without_changing_admission(profiles, monkeypatc
         host.folders = (a, b)
         recovered = await call(server, "workspace_inventory", observe="auto")
         assert recovered.pop("observation")["available"] and recovered == before and host.calls == 4
+
+    asyncio.run(scenario())
+
+
+def test_incomplete_inventory_qualifies_authorization_without_changing_selection(profiles):
+    a, b, config = profiles
+    selected = setup(profiles, "pilot")
+    server = create_server(a, config_file=config, window="pilot")
+
+    async def scenario():
+        authorized = await call(server, "workspace_inventory", observe="off")
+        assert "scope_hint" not in authorized
+        inventory(selected, a, b, complete=False)
+        partial = await call(server, "workspace_inventory", observe="force")
+        assert partial["observation"]["coverage"] == "partial"
+        assert partial["observation"]["issues"] == ["inventory_partial"]
+        assert partial["observation"]["available"] and not partial["observation"]["cached"]
+        selected.unlink()
+        missing = await call(server, "workspace_inventory", observe="force")
+        assert not missing["observation"]["available"]
+        assert missing["observation"]["coverage"] == "unknown"
+        for response in (partial, missing):
+            assert "authorized projects only" in response["scope_hint"]
+            assert "cannot confirm whether any project is open" in response["scope_hint"]
+            assert "scope_hint" not in response["observation"]
+            assert response["projects"] == authorized["projects"]
+            assert response["generation"] == authorized["generation"]
+        inventory(selected, a, b)
+        restored = await call(server, "workspace_inventory", observe="force")
+        assert restored["observation"]["coverage"] == "complete"
+        assert "scope_hint" not in restored
+        assert await call(server, "workspace_inventory") == authorized
 
     asyncio.run(scenario())
 

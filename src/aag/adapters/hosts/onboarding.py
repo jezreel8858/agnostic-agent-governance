@@ -255,10 +255,11 @@ def project_host(
                                   else "project" if scope == "project" else "personal")
     if instructions is not None:
         check["instructions_file"] = str(instructions)
+    selected_tools = tools if tools is not None else tool_names()
     project_instructions(result, host, scope, profile, workspace, instructions, read,
-                         owned_instructions or owned, tracks_instructions)
+                         owned_instructions or owned, tracks_instructions, tools=selected_tools)
     project_mcp(result, host, profile, workspace, config, command, args,
-                tools if tools is not None else tool_names(), read, owned, surface=mcp_surface)
+                selected_tools, read, owned, surface=mcp_surface)
     result.conflicts = sorted(set(result.conflicts))
     result.diagnostics = sorted(set(result.diagnostics))
     return result

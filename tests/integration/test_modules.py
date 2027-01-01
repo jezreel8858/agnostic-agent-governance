@@ -399,6 +399,15 @@ def test_module_read_respects_connection_groups(tmp_path, ecosystem, bound):
         assert ("java-review" in [r["id"] for r in listing["enabled"]]) == ecosystem
         request = dict(args, selection_id=listing["selection"])
         await call(server, "module_read", resource="feature", **request)
+        other = create_server(**dict(options, window=options["window"] if bound else None))
+        await call(other, "module_read", "module_selection_changed", resource="feature", **request)
+        fresh = await call(other, "module_read", **args)
+        token = fresh.get("result", fresh)["selection"]
+        assert token != listing["selection"]
+        await call(other, "module_read", resource="feature", selection_id=token, **args)
+        if bound:
+            wrong = dict(request, work_context=dict(args["work_context"], window="other"))
+            await call(server, "module_read", "window_mismatch", resource="feature", **wrong)
         if ecosystem:
             assert (await call(server, "module_read", resource="java-review", **request))["result"]["body"]
         else:
@@ -425,6 +434,59 @@ def test_disable_within_library_and_rollback_do_not_republish_bad_content(servic
         apply(service, "rollback", run_id=removed["run_id"])
     assert changed.value.code == "module_changed"
     assert not target.exists() and not service.modules().read()["enabled"]
+
+
+def test_paginated_mcp_rejects_shift_after_inherited_approval_revocation(service, tmp_path, monkeypatch):
+    import asyncio
+
+    pytest.importorskip("mcp")
+    from test_mcp_windows import call
+
+    from aag.adapters.storage.modules import Library
+    from aag.interfaces.mcp import create_server
+
+    config = tmp_path / "operator.toml"
+    config.write_bytes(b'[mcp]\ncapabilities=["modules"]')
+    svc = GovernanceService(service.workspace, tmp_path / "state", config)
+    source = shutil.copytree(EXAMPLE, tmp_path / "local")
+    preview = apply(svc, "import", scope="user", source=source)
+    apply(svc, "approve", scope="user", module="team-java", digest=preview["inspection"]["digest"])
+    apply(svc, "enable", scope="user", selectors=["team-java/java-review"])
+    workflows = svc.modules().read()["available"]["aag-workflows"]
+    selected = apply(svc, "enable", selectors=["aag-workflows/" + k for k in workflows if k > "java-review"])
+
+    async def pages():
+        server = create_server(service=svc)
+        first = await call(server, "module_read")
+        assert "java-review" in {r["id"] for r in first["enabled"]}
+        assert first["next_offset"] and first["next_offset"] < first["total"]
+        apply(svc, "revoke", scope="user", module="team-java")
+        loaded = []
+        original = Library.body
+
+        def observe(library, key):
+            loaded.append(key)
+            return original(library, key)
+
+        monkeypatch.setattr(Library, "body", observe)
+        await call(server, "module_read", "module_selection_changed",
+                   offset=first["next_offset"], selection_id=first["selection"])
+        await call(server, "module_read", "module_selection_changed",
+                   resource="java-review", selection_id=first["selection"])
+        page = await call(server, "module_read")
+        assert page["selection_digest"] == first["selection_digest"] and page["selection"] != first["selection"]
+        current = page["selection"]
+        ids = [r["id"] for r in page["enabled"]]
+        while page["next_offset"] is not None:
+            page = await call(server, "module_read", offset=page["next_offset"], selection_id=current)
+            ids.extend(r["id"] for r in page["enabled"])
+        assert ids == sorted(set(selected["enabled"]) - {"java-review"})
+        await call(server, "module_read", "module_disabled", resource="java-review", selection_id=current)
+        assert not loaded
+        result = await call(server, "module_read", resource="review", selection_id=current)
+        assert result["loaded"] == ["aag-workflows/review"] and set(loaded) == {"review"}
+
+    asyncio.run(pages())
 
 
 def test_paginated_mcp_keeps_one_alias_for_shared_dependencies(service, tmp_path):
@@ -456,11 +518,17 @@ def test_paginated_mcp_keeps_one_alias_for_shared_dependencies(service, tmp_path
     async def pages():
         server = create_server(service=svc)
         first = await call(server, "module_read")
-        second = await call(server, "module_read", offset=first["next_offset"], selection_id=first["selection"])
-        entries = first["enabled"] + second["enabled"]
+        page, entries = first, []
+        while True:
+            assert 1 <= len(page["enabled"]) <= 32 and page["selection"] == first["selection"]
+            assert len(json.dumps(page, ensure_ascii=False, separators=(",", ":")).encode()) <= 4000
+            entries.extend(page["enabled"])
+            if page["next_offset"] is None:
+                break
+            assert page["next_offset"] == len(entries) < first["total"]
+            page = await call(server, "module_read", offset=page["next_offset"], selection_id=first["selection"])
         assert len(entries) == first["total"] == len(approved["enabled"]) == 36
         assert {v["id"]: v["reference"] for v in entries} == approved["enabled"]
-        assert second["next_offset"] is None
         await call(server, "module_read", "module_disabled", resource="java-review", selection_id=first["selection"])
         assert (await call(server, "module_read", resource="hotfix", selection_id=first["selection"]))["body"]
 
@@ -534,10 +602,59 @@ def test_new_host_only_reads_selected_agents_and_dependencies(service, tmp_path,
     shared = service.workspace / ".github/agents/aag-reviewer.agent.md"
     original = shared.stat().st_ino
     reads.clear()
-    report = apply(service, "enable", host=[*hosts, "copilot-jetbrains", "copilot-vscode"])
+    report = apply(service, "enable", host=[*hosts, "copilot-jetbrains"])
     assert not reads and all(c["kind"] == "selection" for c in report["changes"])
     assert shared.stat().st_ino == original and json.loads(selection.read_bytes())["pins"] == pins
     assert service.modules().read(doctor=True)["failures"]["team-java"] == "module_changed"
+
+
+def test_distinct_filters_cannot_share_or_silently_reuse_the_same_copilot_file(service):
+    apply(service, "enable", selectors=[REVIEWER], host=["copilot-cli"])
+    path = service.workspace / ".github/agents/aag-reviewer.agent.md"
+    original = path.read_bytes()
+    for hosts in (["copilot-cli", "copilot-vscode"], ["copilot-vscode", "copilot-jetbrains"]):
+        with pytest.raises(GovernanceError) as denied:
+            service.modules("project").change("enable", host=hosts)
+        assert denied.value.code == "module_host_conflict"
+        assert path.read_bytes() == original
+    apply(service, "enable", host=["copilot-vscode"])
+    assert b"read/readFile" in path.read_bytes() and b'"search"' not in path.read_bytes()
+    apply(service, "enable", host=["copilot-cli"])
+    assert b'["read", "search"]' in path.read_bytes()
+
+
+@pytest.mark.parametrize("mixed", [False, True])
+def test_reselecting_vscode_migrates_previously_shared_copilot_filters(service, monkeypatch, mixed):
+    from aag.adapters.hosts import agents
+
+    current = agents.agent_profile
+    hosts = ["copilot-vscode"] + (["copilot-cli"] if mixed else [])
+
+    def legacy(workspace, host, *args, **kwargs):
+        return current(workspace, "copilot-cli", *args, **kwargs)
+
+    with monkeypatch.context() as old:
+        old.setattr(agents, "agent_profile", legacy)
+        apply(service, "enable", selectors=[REVIEWER], host=hosts)
+    path = service.workspace / ".github/agents/aag-reviewer.agent.md"
+    original = path.read_bytes()
+    assert b'["read", "search"]' in original
+    report = service.modules().read(doctor=True)
+    assert not next(row["installed"] for row in report["hosts"] if row["host"] == "copilot-vscode")
+    if mixed:
+        assert report["failures"]["aag-agents"] == "module_host_conflict"
+        for options in (dict(host=hosts), dict(selectors=[FLOW])):
+            with pytest.raises(GovernanceError) as denied:
+                service.modules("project").change("enable", **options)
+            assert denied.value.code == "module_host_conflict"
+    assert path.read_bytes() == original
+    selected = apply(service, "enable", host=["copilot-vscode"])
+    assert len(selected["hosts"]) == 1 and not selected["retained"]
+    assert b"read/readFile" in path.read_bytes() and b'"search"' not in path.read_bytes()
+    assert service.modules().read(doctor=True)["hosts"][0]["installed"]
+    assert apply(service, "enable", host=["copilot-vscode"])["status"] == "unchanged"
+    apply(service, "enable", host=[])
+    assert not path.exists()
 
 
 @pytest.mark.parametrize("damage", ["java-review", "team-practices", "hotfix"])

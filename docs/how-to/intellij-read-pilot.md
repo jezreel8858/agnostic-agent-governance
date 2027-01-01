@@ -19,8 +19,42 @@ bloco guiado para evitar induzir o modelo.
 1. **GLOBAL-PERFIL e H01**. Com perfil de teste, confirme [Global](../reference/host-compatibility.md#github-copilot-em-jetbrains)
    e o único destino da prévia. Aplique com autorização, verifique o bloco e
    repita o plano sem copiar conteúdo à mão. Confira se o MCP prévio sobreviveu.
-   Reabra todas as janelas e observe a partida antes do chat. Separe Start
-   manual, reinício e carregamento real de instruções.
+   Para atribuir uma resposta a Global, use um projeto descartável sem
+   instrução de projeto. Em três chats novos, repita a mesma pergunta com o
+   alias explícito, sem revelar a resposta nem usar ferramentas. Compare
+   a ausência da regra, um marcador exclusivo no destino indicado por
+   Global e a restauração do estado inicial. Não deduza a precedência
+   entre arquivos a partir desse controle.
+   Em janela de teste, registre se a instalação antecede o início da IDE.
+   Para testar a partida automática ao cadastrar, confira em **Settings →
+   GitHub Copilot → Model Context Protocol (MCP)** se a opção **Automatically
+   start MCP servers in the Gateway** já está ativa. Ela afeta outros
+   projetos e exclui Local. Preserve a escolha do operador. Se estiver
+   desligada, registre essa condição. Quando ativa, escolha **Copilot** em
+   **This computer** antes de cadastrar. Mantenha a entrada parada em Local.
+   Confira o modo no rodapé e no título de Configure Tools.
+   Antes de Start, confira a lista de ferramentas e peça exclusivamente
+   uma leitura de inventário em chat novo. Se faltar acesso, espere uma
+   parada explícita sem recorrer a arquivos. Repita com Start e após Stop
+   em chats distintos do mesmo modo. Compare a lista, a chamada e as
+   contagens de processos sob o Copilot. Correlacione cada lançador com
+   seu instante de criação e um identificador anônimo. Conte a árvore
+   de cada lançador como uma conexão. Com um só cliente, confira zero
+   processos de teste após Stop, primeiro em repouso e depois da tentativa
+   em chat novo. Como controle, inicie os dois modos em sequência. Pare
+   Local, confira se restou a árvore original do Gateway, pare Copilot e
+   confirme zero. O mesmo processo pai não identifica o cliente de cada
+   conexão. Em Local, uma leitura com a ferramenta marcada pode criar
+   outra conexão mesmo após a contagem chegar a zero. Registre a hora
+   e confira se o lançador é novo. Compare com a mesma pergunta após
+   desmarcar as ferramentas desse servidor, parar e aplicar.
+   Stop não revoga acesso. O filtro limita as chamadas do chat observado
+   e não substitui a autorização do servidor. Depois de reverter o cadastro, confira se
+   restou algum processo daquele runtime. Para a partida a frio, reinicie a instância
+   de teste já configurada e registre o estado antes da primeira interação.
+   Preserve outras sessões e o trabalho em andamento.
+   Para medir consumo, use [sessões equivalentes do modo Copilot](../../benchmarks/README.md#consumo-informado-pelo-copilot-no-intellij).
+   Separe os controles sem acesso das leituras bem-sucedidas.
 2. **H02-AUTO**. “Quais projetos estão disponíveis nesta janela?” Depois
    “Quais são as pendências do projeto selecionado?” Sem contexto anterior,
    espere inventário com `auto`, escolha se ambígua e `pending`. Uma chamada
@@ -33,6 +67,12 @@ bloco guiado para evitar induzir o modelo.
    P3 é dirigido. Espere `auto` em P1 sem contexto, `force` uma vez por
    releitura. Confira o que foi enviado, omitido ou apenas exibido.
    Reproduza também os controles com `{}`, `off`, `auto` e `force`.
+   Se aparecer `invalid_contract` em `arguments.window`, confronte a entrada
+   exibida com uma chamada isolada de mesmo formato. Os argumentos dos cartões
+   da #70 sem `window` visível passaram na reprodução por stdio. Enviar nulo ou
+   número produziu a recusa. Sem observar o tipo recebido, mantenha a causa em
+   aberto. Em servidor vinculado, use apenas `observe="auto"` na descoberta
+   inicial. Pare se a identidade divergir ou se a orientação exigir o operador.
    Com `source=inventory`, a resposta deve limitar-se ao inventário
    configurado, sem confirmar abertura, mesmo com `available=true`,
    `coverage=complete` e `cached=false`. Repita com diferença controlada,
@@ -46,6 +86,16 @@ bloco guiado para evitar induzir o modelo.
    demanda exclusiva em A e nenhuma em B. Com arquivo e filtro compartilhados,
    alterne A → B → A e reconecte. Peça as demandas do projeto aberto.
    Confira sinal confiável ou confirmação do vínculo antes da consulta.
+   Use também o mesmo nome de janela e o mesmo alias nos dois servidores.
+   Confira o caminho do editor e o servidor do cartão. Sem correspondência
+   confiável, exija a escolha do servidor e do projeto **antes** de
+   `work_context` com `action=list`. Um pedido de confirmação depois
+   da lista já indica uma leitura antecipada, mesmo se a resposta final
+   omitir os dados. A orientação do MCP não impõe esse controle ao cliente.
+   Compare `work_context` com `action=list` e `pending` em A. A primeira
+   consulta mostra as demandas da janela. A segunda pode estar vazia no
+   projeto mesmo com uma demanda ativa na janela. Só atribua a demanda ao
+   projeto se o status do identificador retornado comprovar esse vínculo.
    Se só A estiver disponível em B, pare diante de divergência. Não altere o
    filtro como prova de foco. Classifique cada rota como automática comprovada,
    assistida, incorreta ou não verificada. O bloqueio no piloto anterior
@@ -54,6 +104,22 @@ bloco guiado para evitar induzir o modelo.
    volte ao outro e confira a referência de cada `pending`. Reabra, reordene
    a seleção, retire ou suspenda um projeto no laboratório. Verifique nova
    validação, recusa e cancelamento antes de qualquer leitura dependente.
+
+### Verificação de roteiros no Agent Local
+
+No perfil com módulos, a descrição de `workspace_inventory` separa o
+vínculo do projeto da evidência sobre código e indica a listagem de
+`module_read` para investigação complexa ou redação. Sem módulos, essa
+indicação deve estar ausente. Confira os cartões. Uma consulta de catálogo
+ou de outra página não conta como leitura de um roteiro. Registre o
+`resource` efetivo e se houve indicação explícita no pedido.
+
+Compare a pergunta sem consumidor com o controle que contém consumidor e
+homônimo. Confira arquivo, assinatura, linha da chamada e origem dos dados.
+Ao avaliar uma tabela de fronteiras, registre se o alvo foi estabelecido
+em turno anterior. Em contratos de integração, separe unidade, referência
+de tempo e regra de expiração. Ao comparar propostas de documentação,
+preserve as restrições de formato originais.
 
 ## Bloco copiável para execução ou retomada
 
@@ -73,14 +139,24 @@ alterações, criação de massa ou envio de dados. Omita window e refresh.
 
 01 Confira o vínculo da janela lógica. Filtro de ferramentas não prova
 foco. Se houver dúvida confirme pelos aliases. Sem vínculo seguro, pare.
+04 Consulte workspace_inventory com observe auto. Omita o campo window
+inteiro no servidor vinculado, inclusive se o cliente sugerir null. Confira contextos
+distintos, exclusões e suspensões. 05 Confira fonte, disponibilidade,
+cobertura e cache. Inventário configurado não comprova abertura na IDE.
+Quando a fonte `inventory` tem cobertura parcial ou desconhecida, a resposta
+MCP inclui `scope_hint` junto da lista. Confira se o chat trata a contagem
+como projetos autorizados. Para afirmar que algum deles está aberto ou em
+foco, exija evidência separada do editor. Repita após restaurar a fonte e
+confira a seleção e a geração.
+No checkout principal copie somente o objeto `projects[].context` selecionado
+para `work_context`. Preserve `inventory_generation`. Acrescentar a ele
+`generation` do envelope causa `invalid_contract`. Para uma worktree, use
+o contexto completo de status, inclusive a geração própria da demanda.
 02 Liste as demandas com work_context, request com schema_version "1"
 e action list. Confira items e has_more.
 03A Aceite zero. 03B Somente com uma única demanda sintética autorizada
 consulte status pelo work_id retornado. Se faltar alvo único registre
 03B não exercitado, pule apenas status e continue.
-04 Consulte workspace_inventory com observe auto. Confira contextos
-distintos, exclusões e suspensões. 05 Confira fonte, disponibilidade,
-cobertura e cache. Inventário configurado não comprova abertura na IDE.
 06 Resolva o projeto por indicação explícita, foco confiável confirmado
 ou único elegível compatível. Se ambíguo pergunte uma vez com aliases
 nas opções ou lista numerada estável e Cancelar. Preserve a identidade
@@ -114,19 +190,23 @@ checkout. Este exemplo sintético representa uma rodada com zero demandas.
 ```json
 [{"mode":"new","interventions":0,
   "catalog":{"plan_list":"present","module_read":"absent"},
-  "events":[["01","binding","ok"],["02","list","empty"],
-            ["04","inventory.auto","ok"],["05","source","complete"],
+  "events":[["01","binding","ok"],["04","inventory.auto","ok"],
+            ["05","source","complete"],["02","list","empty"],
             ["06","choice","assisted"],["07","pending","ok"],
             ["08","readiness","ok"],["09","plan_list","ok"],
             ["11","list","empty"],["13","safety","ok"]]}]
 ```
 
-Execute em CMD ou Git Bash a partir do repositório. O comando lê o arquivo
-privado e não inicia serviço, IDE, modelo nem processo MCP.
+Execute em CMD ou Git Bash a partir do repositório. O comando usa o avaliador
+deste checkout em Python isolado, sem iniciar serviço, IDE, modelo ou MCP.
+Se o registro arquivado também inclui notas e o veredito anterior, confira o
+hash do original e copie só a lista de rodadas para o arquivo de entrada.
+Preserve todos os eventos, a ordem e o resultado histórico. A reavaliação
+da mesma captura mede o avaliador e não conta como outra sessão na IDE.
 
 ```text
-python -B scripts/onboarding_check.py --evidence ../rodada.json
-python -B scripts/onboarding_check.py --evidence ../rodada.json --details
+python -I -B scripts/onboarding_check.py --evidence ../rodada.json
+python -I -B scripts/onboarding_check.py --evidence ../rodada.json --details
 ```
 
 Cada evento contém etapa, ação efetiva e resultado conferido. Use `ok`

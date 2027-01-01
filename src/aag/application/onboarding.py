@@ -51,6 +51,11 @@ class Onboarding:
             })
         if self.action in {"apply", "rollback"}:
             require(o.get("authorize"), "operator_authorization_required", "Obtain a separate operator decision")
+        # Enabling modules would check the receipt being renewed. Keep the
+        # current selection untouched until a separate, confirmed rebind.
+        if o.get("renew_mcp_receipt"):
+            require(self.modules is None, "mcp_renewal_selectors",
+                    "Omit --module-profile, --module, --jira-mode and --jira-agent during renewal")
         if self.action == "rollback":
             with self.files.lock():
                 require(self.files.read(self.paths.config_file) == self.raw,
@@ -85,6 +90,13 @@ class Onboarding:
                 return validate("onboarding_inspection", plan)
             if self.action == "verify":
                 return self._verify(plan)
+            unchanged = not plan["changes"] and not plan["admission_required"] and not self.replace_inventory
+            if o.get("renew_mcp_receipt"):
+                require(unchanged and not plan["conflicts"] and o["scope"] == "project"
+                        and plan["mcp_check"]["status"] == "match"
+                        and any(kind == "mcp" and data is not None for _, data, kind in self.projection.targets),
+                        "mcp_renewal_blocked", "Review a normal project plan and verify the observed MCP entry")
+                plan["renew_mcp_receipt"] = True
             plan["plan_digest"] = canonical_digest(plan)
             validate("onboarding_plan", plan)
             if self.action == "plan":
@@ -93,7 +105,7 @@ class Onboarding:
             require(not plan["conflicts"], "onboarding_blocked", "Resolve all reported conflicts")
             require(not plan["admission_required"] or o.get("admit"), "admission_required",
                     "Review the entire composition and authorize admission separately")
-            if not plan["changes"] and not plan["admission_required"] and not self.replace_inventory:
+            if unchanged and not plan.get("renew_mcp_receipt"):
                 return _result("apply", "unchanged", None, [], [], generation=plan["generation"])
             with self.files.lock(), self.files.publication(plan["changes"]):
                 return self._apply(plan)
@@ -297,7 +309,8 @@ class Onboarding:
             self.modules.check_pending()
             self.modules.recheck()
         self.files.recheck()
-        run_id = self.files.start(plan["plan_digest"])
+        run_id = self.files.start(plan["plan_digest"], mcp_surface=plan["mcp_check"].get("surface"),
+                                  mcp_tools=self.tools)
         changed = []
         generation = plan["generation"]
         try:

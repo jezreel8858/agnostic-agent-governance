@@ -569,7 +569,7 @@ def _agent_writer(workspace, paths, service=None):
 
 
 def module_library(workspace, paths, scope=None, *, files=None, settings=None, service=None, ecosystem=None):
-    from aag.adapters.hosts.agents import agent_profile
+    from aag.adapters.hosts.agents import agent_profile, agent_server
     from aag.adapters.storage.modules import Library, installed
     from aag.adapters.storage.onboarding import OnboardingFiles
     from aag.adapters.storage.paths import private_path
@@ -595,6 +595,7 @@ def module_library(workspace, paths, scope=None, *, files=None, settings=None, s
                 "Reopen after operator settings change")
 
     return Modules(workspace=workspace, files=files, scope=scope, paths=targets,
+                   agent_server=partial(agent_server, files),
                    official=OFFICIAL, installed=installed, acquire=Library, project=agent_profile,
                    capabilities=set(groups(settings)) if ecosystem is None else effective_groups(ecosystem, settings),
                    capability_scope="configured_only" if ecosystem is None else "server",

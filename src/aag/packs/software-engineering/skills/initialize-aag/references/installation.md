@@ -65,20 +65,22 @@ Pass separate arguments when supported. For a JetBrains inspection after
 selection use the following examples with trusted, nonempty process-local
 variables. ENTRY is the absolute launcher. AAG_HOME is the approved home.
 MCP_FILE is the editor-confirmed target. Omit its option if unknown.
+SCOPE is the operator's choice, `project` or `user`. Project scope requires
+explicit consent. Never change it to match an example or a personal MCP file.
 Append the exact selection options. Global options precede `onboard`.
 `--home` belongs **after** the action. Preserve spaces and Unicode.
 
 In CMD disable delayed expansion and check `errorlevel`.
 
 ~~~cmd
-"%ENTRY%" --workspace "%ANCHOR%" onboard inspect --host copilot-jetbrains --home "%AAG_HOME%" --executable "%ENTRY%" --scope user --profile "%PROFILE%" --window "%WINDOW%" --mcp-file "%MCP_FILE%"
+"%ENTRY%" --workspace "%ANCHOR%" onboard inspect --host copilot-jetbrains --home "%AAG_HOME%" --executable "%ENTRY%" --scope "%SCOPE%" --profile "%PROFILE%" --window "%WINDOW%" --mcp-file "%MCP_FILE%"
 ~~~
 
 In Git Bash use drive paths like `D:/Ferramentas Ação/AAG` or convert
 individual paths via `cygpath -m`. Check the exit status.
 
 ~~~bash
-"$ENTRY" --workspace "$ANCHOR" onboard inspect --host copilot-jetbrains --home "$AAG_HOME" --executable "$ENTRY" --scope user --profile "$PROFILE" --window "$WINDOW" --mcp-file "$MCP_FILE"
+"$ENTRY" --workspace "$ANCHOR" onboard inspect --host copilot-jetbrains --home "$AAG_HOME" --executable "$ENTRY" --scope "$SCOPE" --profile "$PROFILE" --window "$WINDOW" --mcp-file "$MCP_FILE"
 ~~~
 
 Do not interpolate shell syntax or evaluate discovered text. If PowerShell

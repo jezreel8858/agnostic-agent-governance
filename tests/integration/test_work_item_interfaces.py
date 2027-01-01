@@ -163,7 +163,17 @@ def test_cli_and_mcp_forward_only_dedicated_actions(tmp_path, service, capsys, m
         return {"ok": True}
 
     monkeypatch.setattr(GovernanceService, "work_items", record)
-    catalog = {t.name: t.inputSchema for t in asyncio.run(server.list_tools())}
+    tools = {t.name: t for t in asyncio.run(server.list_tools())}
+    catalog = {name: tool.inputSchema for name, tool in tools.items()}
+    assert "Workspace inventory does not list provider projects" in tools["work_item_capabilities"].description
+    resume_hint = tools["work_item_resume"].description
+    assert "only from affected_criteria" in resume_hint
+    assert all(key in resume_hint for key in ("criteria_refs", "changed_fields", "revalidation_criteria"))
+    for action in ("read", "search", "resume"):
+        project = catalog["work_item_" + action]["properties"]["project"]
+        assert "provider" in project["description"] and "workspace" in project["description"]
+        assert "DEMO" not in project["description"]
+        assert not Draft202012Validator(project).is_valid("../other")
     for action, argv, args in fixtures:
         name = "work_item_" + action
         expected = {"schema_version": "1", "action": action, **args}
@@ -202,6 +212,30 @@ def test_existing_profiles_and_disjoint_groups(tmp_path, service):
         for name in (*GROUPS[disabled], "prepare", "execute", "work_item_approve", "work_item_refuse"):
             result = asyncio.run(server.call_tool(name, {"token": "sensitive-marker"}))
             assert result.isError and "sensitive-marker" not in str(result)
+
+
+def test_mcp_publication_group_never_overrides_draft_or_pending_approval(bound, tmp_path, monkeypatch):
+    pytest.importorskip("mcp")
+    instance, provider = bound
+    config = tmp_path / "operator.toml"
+    config.write_text('[mcp]\ncapabilities=["work_items","work_item_publication"]\n')
+    server = create_server(instance.workspace, tmp_path / "state", config)
+    identity = {"request_id": "publication"}
+    request = {**identity, "change": COMMENT}
+    with monkeypatch.context() as draft:
+        draft.setattr(GovernanceService, "_item_mode", lambda _: "draft")
+        capabilities = asyncio.run(server.call_tool("work_item_capabilities", {}))[1]
+        assert capabilities["mode"] == "draft" and capabilities["operations"] == ["read", "search"]
+        denied = asyncio.run(server.call_tool("work_item_prepare", request))
+        assert denied.isError and denied.structuredContent["error"]["code"] == "item_not_allowed"
+        assert not instance.store.by_request("publication")
+    preview = asyncio.run(server.call_tool("work_item_prepare", request))[1]
+    assert preview["preview"]["change"]["audience"] == "internal"
+    assert preview["status"] == "pending_approval"
+    denied = asyncio.run(server.call_tool("work_item_execute", identity))
+    assert denied.isError and denied.structuredContent["error"]["code"] == "run_not_ready"
+    assert instance.store.get(preview["run_id"])["status"] == "pending_approval"
+    assert not provider.calls
 
 
 @pytest.mark.parametrize("approve", [True, False])

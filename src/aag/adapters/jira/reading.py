@@ -81,7 +81,9 @@ def _list(field: str, rows: list, project: str, settings: Settings) -> tuple[lis
         elif comments:
             body = _text(row.get("body"), 512)
             if body and re.fullmatch("[0-9]{1,30}", str(row.get("id", ""))):
-                result.append({"id": str(row["id"]), "body": body})
+                public = row.get("public")
+                audience = "public" if public is True else "internal" if public is False else "unknown"
+                result.append({"id": str(row["id"]), "body": body, "audience": audience})
                 if body != row["body"]:
                     coverage = "truncated"
             else:

@@ -286,10 +286,30 @@ def _other_sources(host: str, workspace: Path) -> list[tuple[Path, str]]:
     return sources
 
 
+def check_mcp_scope(host: str, workspace: Path, name: str, read) -> None:
+    """Inspect competing settings through the same tracked reads as the private file."""
+    for source, source_group in _other_sources(host, workspace):
+        raw = read(source)
+        if raw is None:
+            continue
+        try:
+            other = _load(raw.decode("utf-8-sig"), source_group).get(source_group, {})
+        except (ValueError, RecursionError):
+            raise GovernanceError("mcp_scope_conflict", "Review project settings.") from None
+        if any(k.casefold() == name.casefold() or _aag(v) for k, v in other.items()):
+            raise GovernanceError("mcp_scope_conflict", "Inspect project and user settings.")
+
+
+def server_name(profile: str) -> str:
+    if not re.fullmatch(r"[a-z][a-z0-9_-]{0,47}", profile):
+        raise GovernanceError("invalid_profile", "Use a short portable profile")
+    return "aag" if profile == "default" else f"aag-{profile}"
+
+
 def project_mcp(result, host: str, profile: str, workspace: Path, path: Path | None,
                 command: str, args: list[str], tools: list[str], read, owned, *,
                 surface: str | None = None) -> None:
-    name = "aag" if profile == "default" else f"aag-{profile}"
+    name = server_name(profile)
     check = result.mcp_check = {"status": "unknown_target", "entry": name, "differences": []}
     if surface is not None and (host != "copilot-vscode" or surface not in {"copilot-global", "vscode-local"}):
         raise GovernanceError("invalid_mcp_surface", "Confirm the VS Code MCP surface in the editor.")
@@ -328,16 +348,7 @@ def project_mcp(result, host: str, profile: str, workspace: Path, path: Path | N
         assisted()
         return
     try:
-        for source, source_group in _other_sources(host, workspace):
-            raw = read(source)
-            if raw is None:
-                continue
-            try:
-                other = _load(raw.decode("utf-8-sig"), source_group).get(source_group, {})
-            except (ValueError, RecursionError):
-                raise GovernanceError("mcp_scope_conflict", "Review project settings.") from None
-            if any(k.casefold() == name.casefold() or _aag(v) for k, v in other.items()):
-                raise GovernanceError("mcp_scope_conflict", "Inspect project and user settings.")
+        check_mcp_scope(host, workspace, name, read)
         original = read(path)
         encoding = "utf-8-sig" if (original or b"").startswith(b"\xef\xbb\xbf") else "utf-8"
         text = (original or b"").decode(encoding)

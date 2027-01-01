@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -207,6 +208,8 @@ if __name__ == "__main__":
         if __package__:
             from .onboarding_evidence import review_evidence
         else:
+            # Isolated Python omits the script directory from the import path.
+            sys.path.insert(0, str(Path(__file__).resolve().parent))
             from onboarding_evidence import review_evidence
 
         try:

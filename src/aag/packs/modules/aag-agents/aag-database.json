@@ -9,7 +9,8 @@
     "leitores, escritores e estratégia de implantação"
   ],
   "outputs": [
-    "Sequência de migração e volta, invariantes por etapa e testes de integridade com amostras sintéticas."
+    "Sequência de migração e volta, invariantes por etapa e testes de integridade com amostras sintéticas.",
+    "Distinga declaração de uso. Para afirmar que um teste verifica o comportamento, cite as linhas da chamada e da asserção ou indique a lacuna."
   ],
   "constraints": [
     "Trace chaves e transações, ordem de implantação e convivência entre versões. Examine falha parcial, reexecução, concorrência, recuperação e preservação dos registros antigos.",

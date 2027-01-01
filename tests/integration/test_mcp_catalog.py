@@ -82,7 +82,27 @@ def test_real_catalog_and_first_read_in_each_mode(profiles, ecosystem, bound):
             assert ("project_ref" in required) == (project and ecosystem)
             if bound and project:
                 assert "work_context" in tool["description"]
+                assert "full context unchanged" in tool["description"]
+                if name in {"work_item_read", "work_item_search", "work_item_resume"}:
+                    assert "provider project" in shape["properties"]["project"]["description"]
         assert "linked=false" in tools["workspace_inventory"]["description"]
+        assert "project subdirectories" in tools["workspace_inventory"]["description"]
+        discovery_help = tools["workspace_inventory"]["description"]
+        assert "list module_read with routing only" in discovery_help
+        assert "if enabled" in discovery_help
+        assert "agent catalog" in tools["module_read"]["description"]
+        direct_hint = "with {} for this individual checkout"
+        for guidance in (tools["module_read"]["description"], server.instructions):
+            assert (direct_hint in guidance) == (not bound and not ecosystem)
+            assert ("zero fields" in guidance) == (not bound and not ecosystem)
+        assert "module_read" in server.instructions and "only matching" in server.instructions
+        assert "enabled[].id" in server.instructions and "selection_id=selection" in server.instructions
+        assert "if available" in server.instructions and "without delegation" in server.instructions
+        for key in ("workspace_inventory", "workspace_roots"):
+            discovery_schema = tools[key]["inputSchema"]
+            assert ("window" in discovery_schema["properties"]) == (not bound)
+            assert Validator(discovery_schema).is_valid({})
+            assert Validator(discovery_schema).is_valid({"window": "catalog"}) == (not bound)
         assert "validity=historical" in tools["pending"]["description"]
         assert "work_id" in tools["work_context"]["description"]
         work = Validator(tools["work_context"]["inputSchema"])
@@ -136,7 +156,54 @@ def test_real_catalog_and_first_read_in_each_mode(profiles, ecosystem, bound):
             assert key in shape["required"] and field in payload["required"]
             assert payload["properties"]["schema_version"]["const"] == "1"
         status = Validator(tools["plan_status"]["inputSchema"])
-        status.validate({**routed, "plan_id": "p", "document_refs": [DOCUMENT]})
+        status.validate({**routed, "plan_id": "p", "view": "handoff", "document_refs": [DOCUMENT]})
+        base = {**routed, "plan_id": "p"}
+        for view in ("resume", "resume_with_reuse"):
+            status.validate({**base, "view": view, "task_id": None})
+            for key in ("task_id", "record_id", "export"):
+                assert not status.is_valid({**base, "view": view, key: "json"})
+        for view in ("full", "guidance", "handoff"):
+            status.validate({**base, "view": view, "task_id": "fix"})
+        status.validate({**base, "record_id": "r"})
+        assert not status.is_valid({**base, "export": "json", "task_id": "fix"})
+        assert not status.is_valid({**base, "document_refs": [DOCUMENT]})
+        assert not status.is_valid({**base, "view": "handoff", "document_refs": [DOCUMENT] * 9})
+        modules = Validator(tools["module_read"]["inputSchema"])
+        modules.validate(routed)
+        assert modules.is_valid({}) == (not bound and not ecosystem)
+        work_hint = modules.schema["properties"]["work_context"].get("description", "")
+        assert ("Omit for direct reads" in work_hint) == (not bound)
+        if not bound and not ecosystem:
+            invented = {"schema_version": "1", "window": "current", "project_ref": "project",
+                        "inventory_generation": 1}
+            await call(server, "module_read", "invalid_contract", work_context=invented)
+            await call(server, "module_read")
+        assert not modules.is_valid({**routed, "modules": True})
+        assert not modules.is_valid({**routed, "observe": "force"})
+        assert not modules.is_valid({**routed, "context": {"observe": "auto"}})
+        modules.validate({**routed, "context": None})
+        assert not modules.is_valid({**routed, "detail": "skill/aag"})
+        assert not modules.is_valid({**routed, "context": None, "detail": "skill/aag"})
+        # The public schema requires the issued keys. The handler checks their values.
+        delegation = dict.fromkeys(modules.schema["properties"]["context"]["required"])
+        delegated = {**routed, "context": delegation, "detail": "record/fact-0"}
+        modules.validate(delegated)
+        assert not modules.is_valid({**delegated, "selection_id": "returned"})
+        assert "delegation" in modules.schema["properties"]["context"]["description"]
+        assert not modules.is_valid({**routed, "tool_uses": [{"recipient_name": "functions.read_file"}]})
+        assert not modules.is_valid({**routed, "work_context": {
+            **context, "generation": inventory["generation"]}})
+        modules.validate({**routed, "resource": "alias", "selection_id": "returned"})
+        modules.validate({**routed, "resource": "prompt", "selection_id": "returned", "parameters": {}})
+        modules.validate({**routed, "parameters": None, "offset": 0})
+        assert not modules.is_valid({**routed, "parameters": {}, "offset": 0})
+        assert not modules.is_valid({**routed, "resource": None, "parameters": {"x": "y"}})
+        assert not modules.is_valid({**routed, "parameters": {}, "offset": 32, "selection_id": "returned"})
+        assert "prompt" in modules.schema["properties"]["parameters"]["description"]
+        assert "workflows" in modules.schema["properties"]["parameters"]["description"]
+        modules.validate({**routed, "offset": 32, "selection_id": "returned"})
+        assert not modules.is_valid({**routed, "resource": "alias"})
+        assert not modules.is_valid({**routed, "resource": "module/agent", "selection_id": "returned"})
         assert not status.is_valid({**routed, "plan_id": "p", "handoff": {}})
 
     asyncio.run(scenario())
@@ -155,6 +222,9 @@ def test_isolated_capabilities_do_not_imply_disabled_tools(profiles, group):
             expected.add("pending")
             await call(server, "pending")
         assert set(tools) == expected
+        assert "module_read" not in server.instructions
+        if group == "parallel":
+            assert "module_read" not in tools["workspace_inventory"]["description"]
         if group != "parallel":
             assert "work_context" not in server.instructions
             assert all("work_context" not in t["inputSchema"]["properties"] for t in tools.values())
