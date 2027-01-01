@@ -28,6 +28,11 @@ _STOP = {
         "Have the operator revalidate the project and connection and compare selection_id "
         "with the complete selection from that listing. Do not retry."
     ),
+    "module_page": (
+        "Stop. Ask the operator to check the listing, routing and connection. Only a next page uses "
+        "a positive offset. It requires the returned next_offset and selection_id=selection. "
+        "Omit resource entirely, even an empty string, and omit context. Do not retry."
+    ),
     "plan_task_not_found": "Stop. Check the plan and task_id with the operator. Facts use record_id in full.",
     "invalid_plan_selection": "Stop. Check the view, selectors and document limits with the operator.",
 }
@@ -133,6 +138,9 @@ def _contract_hint(exc: ContractError, tool: str, inputs: dict, enabled: set[str
             return ("Batch rejected. No nested call ran. Pass one direct argument object to module_read. "
                     "Keep other calls separate. Preserve the verified project and context. "
                     "Stop if the intended request or routing is unclear.")
+        if tool == "module_read" and rule in _EXTRA and "{}" in inputs:
+            return ("Braces are not a field name. To list guidance, pass only required project routing. "
+                    "For an individual checkout without routing, send an empty object with zero fields.")
         key = "arguments"
         if bound and tool in {"workspace_inventory", "workspace_roots"} and rule in _EXTRA:
             choices = tuple(k for k in choices if k != "window")
@@ -234,7 +242,7 @@ def recovery(
         # visible there too, without relaxing the operator requirement.
         if (code == "project_not_in_window"
                 or tool == "plan_status" and code in {"plan_task_not_found", "invalid_plan_selection"}
-                or tool == "module_read" and code in {"module_disabled", "module_selection_changed"}):
+                or tool == "module_read" and code in {"module_disabled", "module_selection_changed", "module_page"}):
             error["message"] = error["remediation"]
     elif code in {"inventory_conflict", "workspace_busy", "needs_reconciliation", "operation_error"}:
         error.update(retryable=False, operator_action_required=True,

@@ -252,9 +252,18 @@ def test_stdio_read_selection_and_safe_remediation(profiles):
                 rejected = error_of(await read("module_read", tool_uses=batch))
                 assert rejected["code"] == "invalid_contract" and not rejected["retryable"]
                 assert rejected["message"] == error["message"]
+            # The JetBrains card displayed {} even though the payload contained a literal key.
+            for value in (None, SECRET):
+                rejected = error_of(await read("module_read", **{"{}": value}))
+                assert rejected["code"] == "invalid_contract" and not rejected["retryable"]
+                assert not rejected["operator_action_required"]
+                assert "Braces are not a field name" in rejected["message"] == rejected["remediation"]
+                assert "required project routing" in rejected["message"] and SECRET not in str(rejected)
+            mixed = error_of(await read("module_read", **{"{}": None, "tool_uses": bundled}))
+            assert mixed["message"] == error["message"]
             error = error_of(await read("module_read", observe="force"))
             assert error["code"] == "invalid_contract" and not error["retryable"]
-            assert "Batch rejected" not in error["message"]
+            assert "Batch rejected" not in error["message"] and "Braces" not in error["message"]
             error = error_of(await read("module_read", context={"observe": "auto", SECRET: SECRET}))
             assert error["code"] == "unsupported_schema_version"
             assert error["operator_action_required"] and not error["retryable"]
@@ -286,6 +295,7 @@ def test_stdio_read_selection_and_safe_remediation(profiles):
                 assert "selection_id" in page["resource_hint"] and "reference" in page["resource_hint"]
                 assert "verbatim" in page["resource_hint"]
                 assert "Add only resource" in page["resource_hint"]
+                assert "without offset" in page["resource_hint"]
                 assert "never installed[].id" in page["resource_hint"]
                 assert "Leave parameters null" in page["resource_hint"]
                 assert {r["id"] for r in page["installed"]} == {
@@ -297,6 +307,15 @@ def test_stdio_read_selection_and_safe_remediation(profiles):
                     break
                 assert following == len(entries) < 56
                 assert f"offset={following} " in page["resource_hint"]
+                assert "Omit resource entirely" in page["resource_hint"]
+                if following == len(first["enabled"]):
+                    for extra in ({"resource": ""}, {"resource": SECRET}, {"context": {}}):
+                        error = error_of(await read("module_read", selection_id=sel, offset=following, **extra))
+                        assert error["code"] == "module_page"
+                        assert error["operator_action_required"] and not error["retryable"]
+                        assert "empty string" in error["message"] == error["remediation"]
+                        assert "next_offset" in error["message"] and "Do not retry" in error["message"]
+                        assert sel not in str(error) and SECRET not in str(error)
                 response = await read("module_read", selection_id=sel, offset=following)
             assert len(entries) == len({r["id"] for r in entries}) == 56
             assert entries == service.modules().read()["enabled"]

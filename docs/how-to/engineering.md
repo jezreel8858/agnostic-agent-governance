@@ -319,6 +319,46 @@ Em uma janela vinculada, preserve a descoberta pelo inventário e interrompa
 a consulta se não puder confirmar o projeto. Em modo de leitura, apresente
 a proposta e a regressão sem pedir autorização para uma edição indisponível.
 
+No Copilot para JetBrains com apenas `module_read`, a própria instrução de
+projeto inclui uma conferência antes de responder. Ela vale mesmo quando
+o agente só lista o catálogo ou resolve a pergunta sem consultar um guia.
+Por exemplo, para propor uma mudança de limite, informe a regra assumida,
+escolha uma entrada para a qual o resultado mude e confira os dois lados
+do limite. Identifique o que foi deduzido por leitura. Se as fontes
+divergirem, cite os termos em conflito e pergunte ao responsável qual
+fonte prevalece. Inclua somente as condições documentadas nas opções e
+descrições. Deixe a análise dos limites indefinidos para depois da decisão.
+Restrinja conclusões sobre ausência aos arquivos e filtros consultados.
+Se faltar o ponto de criação de uma dependência, peça o trecho relevante
+em texto livre. Oferecer um menu de tecnologias pode induzir uma premissa
+falsa. Ao comparar alternativas, explicite em cada uma quais consumidores
+e formas de integração seriam afetados. Confira novamente os consumidores
+na revisão de destino. Condicione a migração à incompatibilidade, inclusive
+nas células de tabelas. Confira os rótulos das opções
+contra o resultado na igualdade. A orientação ajuda o agente, mas a
+avaliação ainda exige conferir a resposta contra as fontes e as leituras.
+Uma duração sozinha não determina a unidade dos dados nem a inclusão do
+instante final. Ao documentar a ativação de um recurso, compare os IDs em
+`enabled` antes e depois. Uma instalação pode conter recursos fora da seleção.
+
+Para listar os recursos de um checkout individual sem roteamento, envie
+um objeto vazio a `module_read`. O cartão do Copilot pode mostrar `{}`
+mesmo quando o cliente enviou uma chave literal `"{}"` com valor nulo.
+Confira o resultado da ferramenta. O AAG recusa essa chave com
+`invalid_contract` e explica a diferença. Em janelas vinculadas e
+ecossistemas, preserve os campos de roteamento exigidos.
+Se a primeira consulta foi direta e sem roteamento, mantenha as páginas
+e leituras seguintes sem esse contexto. Não construa uma janela a partir
+do caminho nem acrescente um `work_context` por conta própria.
+
+Para avançar uma página, mantenha a conexão e o roteamento. Copie
+`selection` integralmente para `selection_id` e `next_offset` para `offset`.
+Omita `resource` e `context`. Uma string vazia em `resource` com deslocamento
+positivo provoca `module_page`. Para ler um recurso, omita `offset` e use
+o ID retornado em `enabled`. Diante de `module_page` ou
+`module_selection_changed`, pare e comunique a recusa ao operador. Um ID
+copiado com erro também gera divergência sem que a seleção tenha mudado.
+
 Nos controles assistidos, identifique separadamente o código da amostra e
 o arquivo de orientação. Confira nas leituras se o cliente consultou ambos
 quando o pedido depende do código. Um guia lido sozinho não comprova uma

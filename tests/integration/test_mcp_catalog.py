@@ -94,6 +94,7 @@ def test_real_catalog_and_first_read_in_each_mode(profiles, ecosystem, bound):
         direct_hint = "with {} for this individual checkout"
         for guidance in (tools["module_read"]["description"], server.instructions):
             assert (direct_hint in guidance) == (not bound and not ecosystem)
+            assert ("zero fields" in guidance) == (not bound and not ecosystem)
         assert "module_read" in server.instructions and "only matching" in server.instructions
         assert "enabled[].id" in server.instructions and "selection_id=selection" in server.instructions
         assert "if available" in server.instructions and "without delegation" in server.instructions

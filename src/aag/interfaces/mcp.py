@@ -58,13 +58,13 @@ def _module_page(reply: dict, offset: int) -> dict:
         rows = entries[:count]
         modules = {row["reference"].partition("/")[0] for row in rows}
         following = offset + count if offset + count < listing["total"] else None
-        hint = ("Same routing. Add only resource (enabled[].id without a slash, never installed[].id) and "
+        hint = ("Read one body without offset. Add only resource (enabled[].id without a slash, never installed[].id) and "
                 "selection_id (copy selection verbatim). Verify loaded against reference. "
                 "Leave parameters null unless rendering a prompt.")
         if following is not None:
-            hint = (f"Partial list. If the ID is missing, use offset={following} with the same "
-                    "routing and selection_id, omitting resource. " + hint)
-        result = {"resource_hint": hint, **listing, "enabled": rows, "next_offset": following,
+            hint = (f"Partial list. For the next page add only offset={following} and selection_id=selection. "
+                    "Omit resource entirely, even an empty string. " + hint)
+        result = {"resource_hint": "Keep routing. " + hint, **listing, "enabled": rows, "next_offset": following,
                   "installed": [item for item in listing["installed"] if item["id"] in modules]}
         return {**reply, "result": result} if listing is not reply else result
 
@@ -118,7 +118,7 @@ class Service(Protocol):
 def _module_listing(tools: set[str], bound: bool) -> str:
     if bound or "project_resolve" in tools:
         return "with only the project routing fields"
-    return "with {} for this individual checkout"
+    return "with {} for this individual checkout (zero fields, never a key named after the braces)"
 
 
 def instructions(tools: set[str], *, bound=False, skill_scope: str | None = None) -> str:
@@ -613,7 +613,8 @@ def create_server(
             """Ignore observation.modules from inventory. Leave parameters null
             except to render a prompt. For one body use resource=enabled[].id (never reference or installed[].id)
             and selection_id=selection from this connection and context. For another page use next_offset
-            as offset with the same selection_id. Check reference, loaded and, for a native profile,
+            as offset with the same selection_id. Omit resource entirely for pages, even an empty string.
+            Check reference, loaded and, for a native profile,
             projection_digest if present, otherwise selection_digest. Neither digest is a selection_id.
             Alternatively revalidate a delegation context, optionally with detail skill/ID, decision/INDEX or record/ID.
             """
