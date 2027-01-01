@@ -29,7 +29,7 @@ def add_commands(commands, hosts):
                            help="VS Code MCP surface confirmed in the editor. Local edits are assisted.")
         if action in {"plan", "apply"}:
             child.add_argument("--renew-mcp-receipt", action="store_true",
-                               help="Issue a fresh private receipt for an unchanged, verified project MCP entry")
+                               help="Renew an unchanged project MCP entry without module or Jira selectors")
         if action not in {"rollback", "windows"}:
             child.add_argument("--worktree-dir", type=Path, metavar="ABS",
                                help="Preview a private parallel.worktree_dir without creating worktrees")

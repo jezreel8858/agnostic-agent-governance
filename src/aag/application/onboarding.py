@@ -51,6 +51,11 @@ class Onboarding:
             })
         if self.action in {"apply", "rollback"}:
             require(o.get("authorize"), "operator_authorization_required", "Obtain a separate operator decision")
+        # Enabling modules would check the receipt being renewed. Keep the
+        # current selection untouched until a separate, confirmed rebind.
+        if o.get("renew_mcp_receipt"):
+            require(self.modules is None, "mcp_renewal_selectors",
+                    "Omit --module-profile, --module, --jira-mode and --jira-agent during renewal")
         if self.action == "rollback":
             with self.files.lock():
                 require(self.files.read(self.paths.config_file) == self.raw,

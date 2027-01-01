@@ -135,14 +135,23 @@ prévia e na confirmação. Um vínculo desatualizado ainda permite retirar
 perfis sem publicar outros.
 
 Se apenas a formatação do arquivo MCP ou outra entrada legítima mudou,
-confira o servidor no editor e repita `onboard plan` com as mesmas opções
-do projeto. A entrada deve corresponder integralmente e a prévia deve estar
-sem mudanças, conflitos ou admissões. Para emitir um novo recibo privado,
-acrescente `--renew-mcp-receipt` ao `onboard plan` e ao `onboard apply`.
-Confira `renew_mcp_receipt` e autorize o digest dessa prévia. Use o novo
-`run_id` na prévia de seleção com `--mcp-run`. A renovação preserva o
-arquivo do cliente e os recibos anteriores. Sem essa opção, uma aplicação
-sem mudanças continua retornando `unchanged` sem novo recibo.
+confira o servidor no editor. Renove o recibo separadamente da seleção de
+módulos, inclusive quando a instalação original usou Engineering.
+
+1. Repita `onboard plan` para o mesmo projeto, host, perfil, janela e
+   superfície MCP. Omita `--module-profile`, `--module`, `--jira-mode`
+   e `--jira-agent` durante toda a renovação. Esses seletores reativariam
+   a seleção que ainda depende do recibo anterior.
+2. Confira se a entrada corresponde integralmente e se a prévia está sem
+   alterações, conflitos ou admissões. Gere a prévia com
+   `--renew-mcp-receipt`, confira `renew_mcp_receipt` e autorize esse digest.
+   Repita a opção em `onboard apply`. Sem ela, uma aplicação sem mudanças
+   continua retornando `unchanged` sem novo recibo.
+3. A renovação preserva o arquivo MCP, os recibos anteriores, a seleção e
+   os perfis já publicados. Para vinculá-los ao novo recibo, gere outra
+   prévia com `modules enable`, os seletores desejados e `--mcp-run`
+   seguido do novo `run_id`. Confira e confirme o digest dessa seleção.
+
 Em `mcp_scope_conflict`, confira as definições concorrentes no projeto
 e no perfil antes de tentar vincular ou restaurar agentes do VS Code.
 

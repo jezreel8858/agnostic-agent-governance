@@ -63,8 +63,10 @@ def _invocation(shell, line):
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows terminal profiles")
-@pytest.mark.parametrize(("shell", "on_path"), [("cmd", False), ("bash", True)])
-def test_read_only_preview_without_powershell(tmp_path, shell, on_path):
+@pytest.mark.parametrize("shell", ["cmd", "bash"])
+@pytest.mark.parametrize("scope", ["user", "project"])
+@pytest.mark.parametrize("on_path", [False, True])
+def test_read_only_preview_without_powershell(tmp_path, shell, scope, on_path):
     root = tmp_path.resolve()
     anchor, user, home = root / "API café", root / "perfil", root / "custom Ação"
     tools = root / "uv" / "bin"
@@ -99,7 +101,7 @@ raise SystemExit(main())
         "PYTHONNOUSERSITE": "1", "HOME": str(user), "USERPROFILE": str(user),
         "TEMP": str(root), "TMP": str(root), "ENTRY": Path(sys.executable).as_posix(),
         "REG_EXE": Path(sys.executable).as_posix(), "PYTHONIOENCODING": "utf-8",
-        "ANCHOR": anchor.as_posix(), "SCOPE": "project" if on_path else "user",
+        "ANCHOR": anchor.as_posix(), "SCOPE": scope,
         "WINDOW": "local", "PROFILE": "test", "MCP_FILE": (user / "mcp.json").as_posix(),
     })
     def run(line):
@@ -116,7 +118,7 @@ raise SystemExit(main())
     preview = json.loads(result.stdout)
     assert preview["action"] == "inspect" and Path(preview["anchor"]) == anchor
     assert preview["profile"] == "test" and preview["window"] == "local"
-    assert preview["scope"] == env["SCOPE"]
+    assert preview["scope"] == scope
     observed = preview["environment"]
     assert {"powershell", "pwsh"} <= set(observed["tools"])
     assert observed["path_status"] == ("mismatch" if on_path else "missing")

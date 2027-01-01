@@ -943,18 +943,24 @@ def test_renew_mcp_receipt_requires_explicit_unchanged_project_plan(session, tar
     config = tools / "config/config.toml"
     config.parent.mkdir(parents=True)
     config.write_text("runtime_dir='../runtime'\n[mcp]\ncapabilities=['parallel','modules']\n", encoding="utf-8")
-    original = apply(run("plan", flags=flags), flags=flags)
+    initial = [*flags, "--module-profile", "engineering"]
+    original = apply(run("plan", flags=initial), flags=initial)
     service = GovernanceService(workspace, tools / "runtime", config)
 
-    def preview(receipt):
+    def bind(receipt, confirm=None):
         return service.modules("project").change("enable", profile="engineering", host=[target],
-                                                 mcp_run=receipt["run_id"])
+                                                 mcp_run=receipt["run_id"], confirm=confirm)
 
+    published = bind(original, bind(original)["plan_digest"])
+    assert published["status"] == "applied" and len(published["hosts"]) == 10
+    selection = service.modules("project").paths["project"]
+    preserved = {path: path.read_bytes() for path in [selection, *(Path(h["path"]) for h in published["hosts"])]}
     data = json.loads(mcp.read_bytes())
     mcp.write_text(json.dumps(data, indent=4) + "\n\n", encoding="utf-8")
     with pytest.raises(GovernanceError) as stale:
-        preview(original)
+        bind(original)
     assert stale.value.code == "module_mcp_binding"
+    assert run("plan", "--renew-mcp-receipt", flags=initial, status=2) == "mcp_renewal_selectors"
     normal = run("plan", flags=flags)
     assert not normal["changes"]
     same = apply(normal, flags=flags)
@@ -969,9 +975,13 @@ def test_renew_mcp_receipt_requires_explicit_unchanged_project_plan(session, tar
     assert apply(plan, flags=renew, status=2) == "onboarding_changed"
     renewed = apply(run("plan", flags=renew), flags=renew)
     assert renewed["status"] == "applied" and renewed["run_id"] != original["run_id"]
-    assert mcp.read_bytes() == before and len(preview(renewed)["hosts"]) == 10
+    assert mcp.read_bytes() == before
+    assert all(path.read_bytes() == content for path, content in preserved.items())
     with pytest.raises(GovernanceError):
-        preview(original)
+        bind(original)
+    rebound = bind(renewed, bind(renewed)["plan_digest"])
+    assert rebound["status"] == "applied" and len(rebound["hosts"]) == 10
+    assert not bind(renewed)["changes"]
     data[group]["aag"]["command"] = "other"
     changed = json.dumps(data).encode()
     mcp.write_bytes(changed)
