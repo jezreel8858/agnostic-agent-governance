@@ -2,5 +2,5 @@
   "schema_version": "1",
   "id": "investigate-impact",
   "kind": "skill",
-  "guidance": "Se ainda não leu technical-investigation, consulte essa orientação com module_read ou aag modules inspect technical-investigation.\n\nDelimite a mudança e a propriedade que pode regredir. Percorra consumidores diretos, caminhos indiretos, persistência e contratos entre projetos autorizados. Compare versões compatíveis e um cliente antigo. Entregue impacto por consumidor, teste ou lacuna."
+  "guidance": "Se ainda não leu technical-investigation, consulte essa orientação com module_read ou aag modules inspect technical-investigation.\n\nDelimite a mudança e a propriedade que pode regredir. Percorra consumidores diretos, caminhos indiretos, persistência e contratos entre projetos autorizados. Compare versões compatíveis e um cliente antigo. Quando a revisão atual estiver ausente, indique quais consumidores antigos e novos ainda precisam de verificação, inclusive os que podem desviar do fluxo. Entregue impacto por consumidor, teste ou lacuna."
 }

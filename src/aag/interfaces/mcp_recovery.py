@@ -128,6 +128,11 @@ def _contract_hint(exc: ContractError, tool: str, inputs: dict, enabled: set[str
         if action == "status" and field == "work_id" and rule == "required":
             return "Status requires work_id. Discover it with list. An empty list is valid."
     elif exc.contract == "arguments":
+        if tool == "module_read" and rule in _EXTRA and "tool_uses" in inputs:
+            # The batch was rejected before dispatch. Never interpret its nested targets or routing.
+            return ("Batch rejected. No nested call ran. Pass one direct argument object to module_read. "
+                    "Keep other calls separate. Preserve the verified project and context. "
+                    "Stop if the intended request or routing is unclear.")
         key = "arguments"
         if bound and tool in {"workspace_inventory", "workspace_roots"} and rule in _EXTRA:
             choices = tuple(k for k in choices if k != "window")

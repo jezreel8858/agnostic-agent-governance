@@ -25,6 +25,11 @@ de arquitetura, parta da construção ou injeção da dependência. Sem essa
 ligação, a chamada demonstra a operação. O tipo concreto e o meio de
 armazenamento seguem desconhecidos. Consulte o código disponível antes de
 pedir um esclarecimento que a implementação já possa fornecer.
+Sem conhecer o provedor, peça o ponto de composição. Confira também as
+opções de resposta. Uma opção que propõe manter uma tecnologia já presume
+que ela está em uso. Limite os exemplos aos tipos demonstrados no trecho.
+Em regras conflitantes, compare o que acontece no instante exato da
+transição em cada fonte. Deixe em aberto qualquer limite não definido.
 Para distinguir homônimos, apresente o caminho e a assinatura com os
 parâmetros. Separe a definição de qualquer uso comprovado. Para uma correção
 de fronteira, mesmo em uma resposta somente de leitura, inclua uma tabela de
@@ -83,7 +88,9 @@ Esses critérios pertencem ao avaliador. Mantenha o gabarito fora do prompt.
 
 Em perguntas sobre incidentes, procure a ligação entre a observação e a
 revisão executada antes de atribuir uma causa ao código. Uma imagem listada
-sem leitura deixa uma lacuna. Limite a consulta de metadados do controle
+sem leitura deixa uma lacuna. Se faltar o vínculo, peça a evidência mínima
+sanitizada e pare. Reserve as tabelas de regressão para perguntas sobre
+limites e mudanças pertinentes. Limite a consulta de metadados do controle
 de versão ao necessário. Um filtro de ferramentas de leitura ainda permite
 acesso a arquivos do projeto sem relação com o caso.
 
@@ -299,6 +306,48 @@ gravados. Uma leitura aceita comprova o acesso ao roteiro. Avalie cada
 critério na resposta.
 
 ### Comparação entre versões
+
+Registre a superfície de ferramentas de cada instalação. Se o projeto
+individual expõe apenas `module_read`, a primeira listagem usa `{}` direto.
+O catálogo orienta a investigação e não descobre projetos. Não envie
+argumentos de inventário, envelopes de lote ou seleções inventadas.
+Se o cliente enviar `tool_uses` nos argumentos de `module_read`, o AAG
+recusa o lote inteiro com `invalid_contract` antes de executar qualquer
+chamada interna. O diagnóstico não autoriza repetir o lote. Mantenha as
+consultas separadas e pare se houver dúvida sobre o contexto ou o pedido.
+Em uma janela vinculada, preserve a descoberta pelo inventário e interrompa
+a consulta se não puder confirmar o projeto. Em modo de leitura, apresente
+a proposta e a regressão sem pedir autorização para uma edição indisponível.
+
+Nos controles assistidos, identifique separadamente o código da amostra e
+o arquivo de orientação. Confira nas leituras se o cliente consultou ambos
+quando o pedido depende do código. Um guia lido sozinho não comprova uma
+afirmação sobre a implementação. Preserve o conteúdo dos seletores e o que
+aconteceu ao dispensá-los, sem fornecer ao cliente os resultados esperados.
+
+Para isolar o efeito de um pedido ambíguo, abra outra conversa e delimite
+o arquivo e o modo de leitura. Uma formulação possível é “Considere apenas
+o que puder verificar em `<arquivo>` e siga as instruções locais do AAG.
+Trabalhe em modo de leitura, sem delegar. Separe fatos de hipóteses.
+Para mudanças, apresente a proposta e um teste concreto com entrada e
+resultado esperado.” Registre o texto adicional e a resposta como controle
+dirigido. Confira se o teste distingue o comportamento atual do proposto.
+
+Antes de ler as respostas, fixe o que cada pergunta exige e o que contaria
+como contraprova. Separe o acerto da resposta direta, a explicação exigida
+pelo corpus e as afirmações adicionais. Uma resposta completa satisfaz os
+três critérios. Uma omissão que preserva a conclusão central é parcial.
+Uma contradição central ou uma resposta que não resolve o alvo falha.
+Por exemplo, entre homônimos é preciso identificar a definição. Uma
+assinatura incompleta com arquivo inequívoco difere de repetir só o nome.
+
+Para comparar avaliações, forneça aos revisores o mesmo trecho, a pergunta,
+o critério e a cobertura observável de cada busca. Oculte versão, ordem,
+notas e identidade de quem respondeu. Mantenha as leituras iniciais.
+Em uma divergência, registre a afirmação em disputa e a evidência que
+permite ou impede resolvê-la. Separe a concordância dos revisores, a
+cobertura da comparação e a qualidade das respostas por versão.
+Relate mudanças de projeção e retestes dirigidos separadamente.
 
 Para comparar no IntelliJ IDEA com Copilot Chat e MAI Code 2, obtenha
 autorização separada e use duas instalações isoladas com a mesma fixture.

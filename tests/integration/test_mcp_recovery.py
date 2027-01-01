@@ -245,8 +245,16 @@ def test_stdio_read_selection_and_safe_remediation(profiles):
                        {"recipient_name": "functions.read_file", "parameters": {"filePath": SECRET}}]
             error = error_of(await read("module_read", tool_uses=bundled))
             assert error["code"] == "invalid_contract" and not error["retryable"]
+            assert "No nested call ran" in error["message"] == error["remediation"]
+            assert "direct argument object" in error["message"] and "read_file" not in error["message"]
+            assert not error["operator_action_required"]
+            for batch in ([], bundled[:1], {"untrusted": SECRET}):
+                rejected = error_of(await read("module_read", tool_uses=batch))
+                assert rejected["code"] == "invalid_contract" and not rejected["retryable"]
+                assert rejected["message"] == error["message"]
             error = error_of(await read("module_read", observe="force"))
             assert error["code"] == "invalid_contract" and not error["retryable"]
+            assert "Batch rejected" not in error["message"]
             error = error_of(await read("module_read", context={"observe": "auto", SECRET: SECRET}))
             assert error["code"] == "unsupported_schema_version"
             assert error["operator_action_required"] and not error["retryable"]

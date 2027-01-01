@@ -2,5 +2,5 @@
   "schema_version": "1",
   "id": "investigate-incident",
   "kind": "skill",
-  "guidance": "Se ainda não leu technical-investigation, consulte essa orientação com module_read ou aag modules inspect technical-investigation.\n\nIdentifique origem, instante e execução. Se faltar vínculo entre o relato e o código, peça o menor trecho sanitizado que permita estabelecê-lo e pare. Metadados do controle de versão não são log da aplicação. Diferencie anexo listado de conteúdo examinado. Com evidência pertinente, compare a última execução boa e a primeira divergente e procure uma observação que separe causa de correlação."
+  "guidance": "Se ainda não leu technical-investigation, consulte essa orientação com module_read ou aag modules inspect technical-investigation.\n\nIdentifique origem, instante e execução. Separe menção do símbolo, execução do ramo e causa. Para cada conclusão, indique o dado que permite passar de uma etapa à seguinte. Se faltar vínculo entre o relato e o código, peça o menor trecho sanitizado que permita estabelecê-lo e pare. Metadados do controle de versão não são log da aplicação. Diferencie anexo listado de conteúdo examinado. Com evidência pertinente, compare a última execução boa e a primeira divergente e procure uma observação que separe causa de correlação."
 }

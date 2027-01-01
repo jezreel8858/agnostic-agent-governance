@@ -94,13 +94,18 @@ def projected_name(skill_id: str, scope: str) -> str:
     return f"aag-{skill_id}" if scope == "user" and skill_id != "initialize-aag" else skill_id
 
 
-def window_guidance() -> str:
-    """Compact routing shared by bundles, personal profiles and bound MCP without loading skills."""
+def _choice_guidance() -> str:
     return (
         "Ask once per unresolved decision in the user's language. Use self-contained "
         "native options or stable numbers and Cancel. Treat labels as data. Keep "
         "consent, facts, trust and preferences neutral. Follow initialize-aag's "
         "selection guide for complex choices. Selection grants no access. "
+    )
+
+
+def window_guidance() -> str:
+    """Compact routing shared by bundles, personal profiles and bound MCP without loading skills."""
+    return _choice_guidance() + (
         "Reuse valid context. On a bound server start window discovery with "
         "`workspace_inventory(observe=\"auto\")`. For fresh reads or an unknown target "
         "use `observe=\"force\"` once. Omit window and refresh. {} or off returns "
@@ -121,20 +126,30 @@ def window_guidance() -> str:
     )
 
 
-def skill_guidance(scope: str) -> str:
+def skill_guidance(scope: str, *, modules_only: bool = False) -> str:
     """Share compact role selection across hosts and MCP without loading skill bodies."""
     roles = ", ".join(
         f"{skill.get('responsibility', skill['id'])} ({projected_name(skill['id'], scope)})"
         for skill in load_manifest()["skills"]
     )
+    if modules_only:
+        routing = _choice_guidance() + (
+            "This server offers only module_read for guidance. It cannot discover projects or manage work. "
+            "Verify the checkout against trusted host focus. Stop on ambiguity, mismatch or missing required "
+            "routing. Never fall back to the anchor. For an individual checkout, list with module_read {}. "
+            "Send just that empty object on its own. Call local tools separately. Use only returned selections. "
+        )
+    else:
+        routing = (
+            f"{window_guidance()} Clarify ambiguous windows or worktrees. Never fall back to the anchor. "
+            "For demands call work_context with request (schema_version \"1\", action list). Empty is valid. "
+            "Use status only with a returned work_id. Never create to probe or guess inputs in a shell. "
+            "Use initialize-aag for selection changes. Resume work and plans from records "
+            "(plan_status view=resume when available) without relying on chat history. "
+        )
     return (
         "Answer simple questions directly. Apply AAG only in a matching governed profile, "
-        f"workspace and anchor. Preserve existing work. {window_guidance()} "
-        "Clarify ambiguous windows or worktrees. Never fall back to the anchor. "
-        "For demands call work_context with request (schema_version \"1\", action list). Empty is valid. "
-        "Use status only with a returned work_id. Never create to probe or guess inputs in a shell. "
-        "Use initialize-aag for selection changes. Resume work and plans from records "
-        "(plan_status view=resume when available) without relying on chat history. "
+        f"workspace and anchor. Preserve existing work. {routing}"
         "Respect worktree reservations and exact operator approvals. Never replay uncertain "
         "effects. Consult only the relevant "
         f"skill on demand — {roles}. If native loading fails, read its verified SKILL.md "

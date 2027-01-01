@@ -257,7 +257,7 @@ def project_host(
         check["instructions_file"] = str(instructions)
     selected_tools = tools if tools is not None else tool_names()
     project_instructions(result, host, scope, profile, workspace, instructions, read,
-                         owned_instructions or owned, tracks_instructions, modules="module_read" in selected_tools)
+                         owned_instructions or owned, tracks_instructions, tools=selected_tools)
     project_mcp(result, host, profile, workspace, config, command, args,
                 selected_tools, read, owned, surface=mcp_surface)
     result.conflicts = sorted(set(result.conflicts))

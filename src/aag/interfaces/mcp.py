@@ -447,7 +447,7 @@ def create_server(
         description = handler.__doc__
         if handler.__name__ == "module_read":
             description = (f"List guidance including the agent catalog {_module_listing(enabled, bound is not None)}. "
-                           + description)
+                           "Pass one direct argument object. Keep other tool calls separate. " + description)
         if bound is not None:
             if project:
                 description += (" Required: work_context. Copy the full context unchanged from projects[].context"

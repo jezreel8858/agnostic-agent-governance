@@ -1,9 +1,9 @@
 {
   "schema_version": "1",
   "id": "aag-workflows",
-  "version": "1.1.4",
+  "version": "1.1.5",
   "origin": "aag",
-  "revision": "6",
+  "revision": "7",
   "compatibility": "aag-v1",
   "resources": [
     {
@@ -89,24 +89,24 @@
     {
       "id": "technical-investigation",
       "kind": "skill",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "responsibility": "Investigar em leitura e contestar premissas",
       "skills": [],
       "requires": [],
       "capabilities": [],
-      "digest": "5a45288b2a9b3b94ef303215239ca3ca972aade4be4f5b485f762218fb3d137c"
+      "digest": "99e0ac7de65e10a291ec67c1872ebaffd8e9060fff8531eb7b8fce14fe8b5025"
     },
     {
       "id": "demand-refinement",
       "kind": "skill",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "responsibility": "Refinar objetivo e aceite. Para correção, mostrar a regressão com entrada e resultado esperado mesmo sem teste existente",
       "skills": [
         "planning"
       ],
       "requires": [],
       "capabilities": [],
-      "digest": "fbc5001fe89c7aed6b0c8fd31555af698aec3deae2770c474f26088e6bca0ce8"
+      "digest": "74b6b4ab89736b134754c583b6a0548df06410166e84d505d70934111377a3d4"
     },
     {
       "id": "solution-design",
@@ -133,14 +133,14 @@
     {
       "id": "investigate-incident",
       "kind": "skill",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "responsibility": "Diagnosticar com evidências vinculadas ao incidente e identificar o próximo sinal decisivo",
       "skills": [],
       "requires": [
         "technical-investigation"
       ],
       "capabilities": [],
-      "digest": "aa3be56a3093899a0d805b9bad60ddcdd6df0bb2855febbe727c7d8efd9e7e68"
+      "digest": "4a8560823f3d90daa3283633303139b373f1c43aa760d5a13f0085c64e87469a"
     },
     {
       "id": "investigate-flow",
@@ -157,14 +157,14 @@
     {
       "id": "investigate-impact",
       "kind": "skill",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "responsibility": "Mapear impacto",
       "skills": [],
       "requires": [
         "technical-investigation"
       ],
       "capabilities": [],
-      "digest": "36761fd42e9ac49bbd20a88d950fbd0aeb81eed314ad22a38736be08271647b9"
+      "digest": "ccbef641882ee41f60879729ab0a720f3403c4bd3d0c153204335cdc389b7eee"
     },
     {
       "id": "investigate-rules",
@@ -241,26 +241,26 @@
     {
       "id": "investigate-support",
       "kind": "skill",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "responsibility": "Responder dúvida de suporte",
       "skills": [],
       "requires": [
         "technical-investigation"
       ],
       "capabilities": [],
-      "digest": "8dbc2c2c4046596b7125348b440c44dbac58be52172e302ce256087358570c2f"
+      "digest": "bebead59ace9c5a35b2331e16d7d99423e4f50cbd41c471669f1fbaf5dd16c5c"
     },
     {
       "id": "write-adr",
       "kind": "skill",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "responsibility": "Registrar decisão de arquitetura",
       "skills": [],
       "requires": [
         "technical-writing"
       ],
       "capabilities": [],
-      "digest": "cf564e13eac824856f92f857e0b3e4a9d84c5f80d56674a5fa313406b768b906"
+      "digest": "6e6e4461590350e7a26edf4c74b519d5d12c10003b23129b5316cc64fabd917f"
     },
     {
       "id": "write-rfc",
@@ -361,14 +361,14 @@
     {
       "id": "write-readme",
       "kind": "skill",
-      "version": "1.0.4",
+      "version": "1.0.5",
       "responsibility": "Revisar por diferença de linhas, preservando links e decisões e indicando o limite da verificação",
       "skills": [],
       "requires": [
         "technical-writing"
       ],
       "capabilities": [],
-      "digest": "3c142817adc3c4a1719383f6187c3412cce070c4e144b3b1a2b1e596b9a6a787"
+      "digest": "355cbd4d09ef25f1fd8a98f194ff97d0ce2523857d5c663b5ac41b9869eb2489"
     },
     {
       "id": "write-tutorial",

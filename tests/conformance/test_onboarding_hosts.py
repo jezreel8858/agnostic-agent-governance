@@ -66,19 +66,47 @@ def test_copilot_summary_preserves_the_source_and_limits_of_each_result(tmp_path
     assert "run_subagent" not in text
 
 
+def test_module_only_checkout_does_not_route_inventory_through_guidance(tmp_path):
+    args = ["--workspace", str(tmp_path / "orçamento"), "mcp"]
+    result = _prepare(tmp_path, scope="project", tools=list(GROUPS["modules"]), args=args)
+    _, raw = _single(result, "instructions")
+    assert not result.conflicts and len(raw) <= 4096
+    assert b"workspace_inventory" not in raw and b"work_context" not in raw
+    assert b"observe=" not in raw and b"plan_status" not in raw
+    assert b"module_read {}" in raw and b"tool_uses" not in raw
+    assert b"Call local tools separately" in raw and b"selection_id=selection" in raw
+    assert b"trusted host focus" in raw and b"Stop on ambiguity" in raw
+    assert b"exact operator approvals" in raw and b"Selection grants no access" in raw
+    assert b"unavailable edits" in raw and b"conditional line" in raw
+    assert b"external-evidence" in raw and b"symbol identity" in raw
+    assert b"assume a provider in questions" in raw and b"interval endpoints" in raw
+    assert b"menu labels" in raw and b"technology choices" in raw
+    assert b"exact threshold" in raw and b"before/at/after" in raw
+    assert b"provider-specific errors unknown" in raw and b"supported inputs" in raw
+    assert b"write-adr" in raw and b"write-readme" in raw and b"write-guide" in raw
+    assert b"minimal sanitized evidence and stop" in raw
+    assert b"Reading a role is not delegation" in raw
+    assert b"Bounds, even read-only" not in raw
+    assert b"cache.py" not in raw and b"lookup" not in raw
+
+
 @pytest.mark.parametrize("modules", [False, True])
 def test_jetbrains_workflow_routing_respects_the_enabled_surface(tmp_path, modules):
     tools = list(GROUPS["parallel"]) + (list(GROUPS["modules"]) if modules else [])
     result = _prepare(tmp_path, scope="project", tools=tools)
     _, raw = _single(result, "instructions")
     assert len(raw) <= 4096
+    assert b'workspace_inventory(observe="auto")' in raw and b"work_context" in raw
+    assert b"module_read {}" not in raw
     for marker in ("Call module_read alone", "selection_id=selection", "technical-investigation",
                    "demand-refinement", "technical-writing",
                    "signature", "concrete type", "without a slash", "next_offset", "write-guide",
                    "VCS", "linking incidents", "Omit parameters except for prompts", "provider",
                    "concrete type and storage unknown", "ask owner", "routing only, never observe",
                    "write-runbook", "write-integration", "write-readme",
-                   "conditional rule", "time origin", "verification limits"):
+                   "conditional rule", "time origin", "verification limits",
+                   "file + full signature", "returns via defaults and guards",
+                   "Scope negative results to searches run", "active code"):
         assert (marker in raw.decode()) == modules
     # A direct read-only fix may never select the hypothetical solution workflow.
     regression = ("Check code before asking. Bounds, even read-only: tabulate regression inputs, "
