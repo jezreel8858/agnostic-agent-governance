@@ -34,9 +34,17 @@ Para distinguir homônimos, apresente o caminho e a assinatura com os
 parâmetros. Separe a definição de qualquer uso comprovado. Para uma correção
 de fronteira, mesmo em uma resposta somente de leitura, inclua uma tabela de
 regressão com entrada, saída atual e saída esperada antes, no limite e depois.
+Inclua uma asserção executável com o estado inicial e os argumentos concretos.
+Escolha uma entrada que produza resultados distintos nas duas versões. Se a
+saída padrão for igual à esperada, o teste pode passar mesmo antes da correção.
 Se a comparação foi estática, identifique-a como tal. Essas orientações
 são cooperativas. Só os cartões concluídos permitem registrar a consulta
 de um roteiro no chat.
+
+Quando o pedido de troca de uma dependência partir de uma premissa sem
+evidência, preserve o objetivo e indique o que o código comprova. Peça o
+trecho que cria ou injeta a dependência. Só solicite detalhes específicos
+de um provedor ou de seu esquema se houver evidência de que se aplicam.
 
 Ao revisar uma linha de um README ausente, peça o trecho original. Se o
 código permitir, mostre separadamente uma sugestão condicional e identifique
@@ -46,7 +54,10 @@ do AAG, diferencie o digest do módulo do `plan_digest` de cada prévia de
 O exemplo de `write-guide` usa `--scope project`. Substitua o valor que
 segue `--confirm` pelo digest do plano correspondente. Ao explicar uma
 linha do código, mantenha os exemplos fora da transcrição e confira os
-valores padrão antes de atribuir uma saída a uma única condição.
+valores padrão antes de atribuir uma saída a uma única condição. Mesmo
+em respostas curtas, justifique o retorno com o valor padrão aplicável,
+o resultado da comparação e o ramo selecionado. Isso importa inclusive
+quando os dois caminhos devolvem o mesmo valor.
 
 Os perfis oficiais anunciam o resultado esperado já no catálogo. A consulta
 do perfil traz os critérios de saída. Para atualizar uma seleção existente,

@@ -79,7 +79,7 @@ def test_module_only_checkout_does_not_route_inventory_through_guidance(tmp_path
     assert b"exact operator approvals" in raw and b"Selection grants no access" in raw
     assert b"unavailable edits" in raw and b"conditional line" in raw
     assert b"external-evidence" in raw and b"symbol identity" in raw
-    assert b"assume a provider in questions" in raw and b"interval endpoints" in raw
+    assert b"assume a provider or schema in questions" in raw and b"interval endpoints" in raw
     assert b"menu labels" in raw and b"technology choices" in raw
     assert b"exact threshold" in raw and b"before/at/after" in raw
     assert b"provider-specific errors unknown" in raw and b"supported inputs" in raw
@@ -89,20 +89,23 @@ def test_module_only_checkout_does_not_route_inventory_through_guidance(tmp_path
     assert b"Bounds, even read-only" not in raw
     # A catalogue listing or a direct answer may be the entire MCP interaction.
     # The checks must travel with the project, independent of the selected modules.
+    explanation = b"Even in short answers, justify returns via defaults, guard result and branch"
+    assert raw.index(explanation) < raw.index(b"Complex tasks:")
     for check in (
         b"Check code before asking", b"Pages omit resource", b"Unrouted list uses zero fields. Never add routing later",
         b"actual search filters", b"callers and wiring", b"ask the owner which governs",
         b"menu labels and descriptions literal", b"Without a trace to active code skip code analysis and hypotheses",
-        b"Missing facts are not decisions", b"ask in prose", b"No selector",
+        b"Missing facts are not decisions", b"Only ask in prose for the wiring code", b"No selector",
         b"Limit migration to incompatible clients even in tables", b"each label against the result at equality",
         b"selection_id=selection copied verbatim", b"On refusal report and stop",
         b"Quote only the conflicting terms", b"Defer formulas and interval endpoints",
-        b"type, unit or producer", b"full signature and guard even for homonyms", b"full input",
+        b"type, unit or producer", b"full signature and guard even for homonyms",
         b"test claims without evidence", b"enabled IDs, never assume status labels",
         b"investigate-architecture", b"Empty searches cannot exclude alternatives",
         b"unverified links and decisions", b"Recheck callers at the target revision",
         b"reversible format preferences without asking", b"deliver the patch in chat",
-        b"input, current result and expected result that differ", b"Check both neighbors",
+        b"runnable assertion with concrete arguments and setup",
+        b"fails before and passes after", b"Check both neighbors",
     ):
         assert raw.count(check) == 1
     for example in (b"cache.py", b"lookup", b"expires", b"fixture-v1", b"redis"):
