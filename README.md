@@ -192,6 +192,12 @@ O AAG publica as ferramentas do perfil autorizado. O host escolhe quando
 mostrar cada contrato ao modelo. Consulte a [descoberta por host e as opções
 de retorno ao catálogo completo](docs/reference/host-compatibility.md#descoberta-progressiva-por-host).
 
+No Windows, a [campanha de homologação do Copilot](docs/reference/homologation-0.5.0-copilot.md)
+verificou instruções, skills, especialistas e chamadas MCP no IntelliJ IDEA
+e no VS Code. O relatório identifica as revisões testadas, inclusive correções
+posteriores à 0.5.0. Para conferir sua instalação, siga o
+[roteiro de testes nas IDEs](docs/how-to/copilot-homologation.md).
+
 No [piloto do Codex Desktop](https://github.com/jezreel8858/agnostic-agent-governance/issues/49#issuecomment-8018230279),
 14 de 15 etapas foram concluídas. A leitura direta cobriu quatro das cinco
 skills anunciadas e a seleção automática ficou sem comprovação. O resultado

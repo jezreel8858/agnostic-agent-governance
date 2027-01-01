@@ -55,6 +55,12 @@ filtro, seleção, foco, reconexão e recusa da referência antiga. Diferencie
 sinais `native` da prova técnica da seleção de C01. Omita credenciais, caminhos
 privados e conversas ao compartilhar conclusões.
 
+Na [campanha #70](homologation-0.5.0-copilot.md), o mantenedor aceitou
+a avaliação delegada dos 11 casos de IDE do Lab para encerrar esse escopo.
+O coletor pessoal independente preservou os 11 registros como `NOT_VERIFIED`.
+Ao reutilizar os resultados, informe quem avaliou os sinais e qual
+decisão essa avaliação sustentou. Preserve o veredito original do coletor.
+
 ## Inventário e segunda recusa em C04-R6-D1
 
 O [diagnóstico da #48](https://github.com/jezreel8858/agnostic-agent-governance/issues/48#issuecomment-7953059127)

@@ -15,6 +15,7 @@ no canal aprovado antes de instalar.
 | Instalar com uv, pipx, pip ou kit corporativo offline | [Instalação e caminhos](how-to/installation.md). |
 | Avaliar o EXE Windows x64 fora do perfil `standard` | [Assistente gráfico](how-to/windows-installer.md) e [piloto corporativo](how-to/onboarding-pilot.md). |
 | Qualificar um wheel de desenvolvimento | [AAG Lab opcional](how-to/lab.md), [ambiente Windows isolado](how-to/lab-windows.md) e [matriz de evidências](reference/lab-evidence.md). |
+| Homologar o Copilot no IntelliJ IDEA ou no VS Code | [Roteiro de testes](how-to/copilot-homologation.md) e [resultados e limites da campanha #70](reference/homologation-0.5.0-copilot.md). |
 | Verificar a instalação e preparar a IDE | [Prontidão operacional](how-to/operational-readiness.md). |
 | Descobrir projetos e módulos da IDE | [Configurar uma janela](how-to/workspace-discovery.md). |
 | Retomar o contexto após mudar de janela ou anexar projetos | [Observar as mudanças](how-to/workspace-discovery.md) e [validar no cliente](how-to/onboarding-pilot.md). |

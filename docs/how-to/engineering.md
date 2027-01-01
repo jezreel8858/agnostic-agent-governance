@@ -400,6 +400,14 @@ permite ou impede resolvê-la. Separe a concordância dos revisores, a
 cobertura da comparação e a qualidade das respostas por versão.
 Relate mudanças de projeção e retestes dirigidos separadamente.
 
+Se o critério exigir uma única rodada, execute o conjunto inteiro na
+mesma revisão, com o mesmo modelo e nível de esforço. Após uma correção,
+inicie outra rodada e preserve a anterior. Na [campanha #70](../reference/homologation-0.5.0-copilot.md),
+os retestes por impacto localizaram as falhas. A rodada integral posterior
+verificou a candidata no IntelliJ. Só a candidata foi reexecutada nessa
+rodada, portanto a comparação com a referência continua vinculada ao
+ensaio pareado original.
+
 Para comparar no IntelliJ IDEA com Copilot Chat e MAI Code 2, obtenha
 autorização separada e use duas instalações isoladas com a mesma fixture.
 

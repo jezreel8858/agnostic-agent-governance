@@ -12,7 +12,14 @@ repetição observada. Outras superfícies exigem provas próprias.
 |---|---|---|---|
 | Codex | Desktop no Windows | Sessão de agente com MCP AAG habilitado | [Aceite com ressalvas no cenário da R8](../roadmap.md#evidências-da-040) |
 | Codex | CLI | Sessão de agente com MCP AAG habilitado | Pendente de execução real |
-| GitHub Copilot | Plugin no IntelliJ IDEA; registrar versões da IDE e do plugin | Agent, com MCP AAG habilitado | Pendente de execução real |
+| GitHub Copilot | IntelliJ IDEA 2026.3.2, Copilot 1.23.1 | Agent Local, MCP AAG e MAI Code 2 Medium | [Execução aprovada, reconexão e invalidação em H11](https://github.com/jezreel8858/agnostic-agent-governance/issues/70#issuecomment-8247955705) |
+
+Na [campanha do Copilot](../reference/homologation-0.5.0-copilot.md),
+os controles iniciais de recusa de H13 foram exercitados na CLI.
+O IntelliJ também mostrou [entrada divergente, verificação com falha e
+persistência após reconexão](https://github.com/jezreel8858/agnostic-agent-governance/issues/70#issuecomment-8259426434)
+em cópias de teste com decisão delegada. A aprovação pessoal em H13-06
+terminou em `ready`, sem execução nessa cópia.
 
 Registre também SO, versão e commit do AAG, versão do SDK MCP, modelo,
 configuração efetiva e controles do host. Registre o SHA-256 do wheel para

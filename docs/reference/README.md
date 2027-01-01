@@ -6,3 +6,5 @@
 - [Fontes de conhecimento](knowledge-sources.md) para proveniência, citações e limites.
 - [Compatibilidade de hosts](host-compatibility.md) para superfícies e controles
   declarados por integração.
+- [Homologação do Copilot na linha 0.5.0](homologation-0.5.0-copilot.md)
+  com os resultados por cliente e os limites das evidências.

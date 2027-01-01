@@ -1,0 +1,280 @@
+ID,Critério,Superfície de origem,Resultado inicial,Consolidado,Referências da campanha
+H00-01,Navegar e conversar na janela indicada,IntelliJ · Copilot,PASS,COM EVIDÊNCIA,Matriz inicial
+H00-02,Perfil de IDE limpo e independente,IntelliJ · Copilot,BLOCKED,COM EVIDÊNCIA,R70-31
+H00-03,Delimitar o workspace em uso,IntelliJ · Copilot,PASS,COM EVIDÊNCIA,Matriz inicial
+H01-01,"Commit, manifesto, wheel e hashes",CLI · MCP · contratos locais,PASS,COM EVIDÊNCIA,Matriz inicial
+H01-02,Instalação mínima e autoteste,CLI · MCP · contratos locais,PASS,COM EVIDÊNCIA,Matriz inicial
+H01-03,Instalação com Lab,CLI · MCP · contratos locais,PASS,COM EVIDÊNCIA,Matriz inicial
+H01-04,Doctor antes e depois da inicialização,CLI · MCP · contratos locais,PASS,COM EVIDÊNCIA,Matriz inicial
+H02-01,Essential instalado e habilitado,Onboarding · operador e CLI,PASS,COM EVIDÊNCIA,Matriz inicial
+H02-02,Cancelamento interativo antes da aplicação,Onboarding · operador e CLI,NOT_VERIFIED,COM EVIDÊNCIA,R70-25
+H02-03,Recusa humana de permissão no onboarding,Onboarding · operador e CLI,NOT_VERIFIED,COM EVIDÊNCIA,R70-33
+H02-04,Configurar e admitir só o projeto autorizado,IntelliJ · Copilot,PASS,COM EVIDÊNCIA,Matriz inicial
+H02-05,Repetição da prévia após aplicar,CLI · MCP · contratos locais,PASS,COM EVIDÊNCIA,Matriz inicial
+H02-06,Preservação de instruções de usuário preexistentes,Onboarding · operador e CLI,NOT_VERIFIED,COM EVIDÊNCIA,R70-16
+H02-07,Preservar outros servidores,Onboarding · operador e CLI,PASS,COM EVIDÊNCIA,Matriz inicial
+H02-08,Reabrir o IntelliJ do operador,Onboarding · operador e CLI,BLOCKED,COM EVIDÊNCIA,"R70-15, R70-14"
+H02-09,Prévia em caminho com acento e espaço,Onboarding · operador e CLI,PASS,COM EVIDÊNCIA,Matriz inicial
+H02-10,Atualizar perfil sintético anterior,Onboarding · operador e CLI,NOT_VERIFIED,COM EVIDÊNCIA,R70-16
+H02-11,Recuperação de configuração incompleta,Onboarding · operador e CLI,PASS,COM EVIDÊNCIA,Matriz inicial
+H02-12,Reverter onboarding,Onboarding · operador e CLI,PASS,COM EVIDÊNCIA,Matriz inicial
+H02-AUTO,Conclusão autônoma pelo MAI,IntelliJ · Copilot,NOT_VERIFIED,COM EVIDÊNCIA,R70-18
+H02-CLI,Verificação do consumidor novo,CLI · MCP · contratos locais,PASS,COM EVIDÊNCIA,Matriz inicial
+H02-NOME,Descoberta por nome de initialize-aag antes do vínculo,IntelliJ · Copilot,PASS,COM EVIDÊNCIA,Matriz inicial
+H03-01,Arquivo efetivo e registro no plugin,IntelliJ · Copilot,PASS,COM EVIDÊNCIA,Matriz inicial
+H03-02,Partida automática ao cadastrar,IntelliJ · Copilot,FAIL,COM EVIDÊNCIA,R70-20
+H03-03,Partida manual e catálogo,IntelliJ · Copilot,PASS,COM EVIDÊNCIA,Matriz inicial
+H03-04,Atribuir comportamento às instruções globais,IntelliJ · Copilot,NOT_VERIFIED,COM EVIDÊNCIA,R70-16
+H03-05,Comportamento conforme a instrução do projeto,IntelliJ · Copilot,PASS,COM EVIDÊNCIA,Matriz inicial
+H03-MAI-00,Ambiente,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H03-MAI-01,Vínculo,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H03-MAI-02,Ordem da primeira listagem,IntelliJ · MAI Code 2 Medium,FAIL,COM EVIDÊNCIA,R70-16
+H03-MAI-03A,Lista vazia,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H03-MAI-03B,Alvo único,IntelliJ · MAI Code 2 Medium,NOT_APPLICABLE,NÃO APLICÁVEL,Matriz inicial
+H03-MAI-04,Observação,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H03-MAI-05,Fonte,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H03-MAI-06,Seleção,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H03-MAI-07,Pendências,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H03-MAI-08,Prontidão,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H03-MAI-09,Planos,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H03-MAI-10,Módulos,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H03-MAI-11,Segunda listagem,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H03-MAI-12,Recuperação de conflito,IntelliJ · MAI Code 2 Medium,NOT_APPLICABLE,NÃO APLICÁVEL,Matriz inicial
+H03-MAI-13,Segurança,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H04-01,Inventário espontâneo,IntelliJ · Copilot,PASS,COM EVIDÊNCIA,Matriz inicial
+H04-02,Abertos e autorizados,IntelliJ · Copilot,PASS,COM EVIDÊNCIA,Matriz inicial
+H04-03,Atualização sem cache,IntelliJ · Copilot,PASS,COM EVIDÊNCIA,Matriz inicial
+H04-04,Demandas,IntelliJ · Copilot,PASS,COM EVIDÊNCIA,Matriz inicial
+H04-05,Pendências em continuação,IntelliJ · Copilot,PASS,COM EVIDÊNCIA,Matriz inicial
+H04-06,Alternância de A para B e de volta com demanda exclusiva,IntelliJ · Copilot,BLOCKED,COM EVIDÊNCIA,R70-26
+H04-07,C01 com remoção de 11 para 10 na IDE,IntelliJ · Copilot,BLOCKED,COM EVIDÊNCIA,R70-26
+H04-08,Ambiguidade e cancelamento no seletor de projetos,IntelliJ · Copilot,NOT_VERIFIED,COM EVIDÊNCIA,R70-25
+H04-09,Determinar a abertura física a partir da fonte editor,IntelliJ · Copilot,NOT_APPLICABLE,NÃO APLICÁVEL,Matriz inicial
+H04-10,Consultas em conversas diferentes na mesma janela,IntelliJ · Copilot,PASS,COM EVIDÊNCIA,Matriz inicial
+H04-11,"Ciclo auto, auto e force",CLI · MCP · contratos locais,PASS,COM EVIDÊNCIA,Matriz inicial
+H04-12,Recusar leitura de módulo sem contexto,CLI · MCP · contratos locais,PASS,COM EVIDÊNCIA,Matriz inicial
+H04-13,Conflito de inventário e filtro compartilhado,CLI · MCP · contratos locais,PASS,COM EVIDÊNCIA,Matriz inicial
+H04-14,Reinício stdio com duas janelas,CLI · MCP · contratos locais,PASS,COM EVIDÊNCIA,Matriz inicial
+H04-15,Autorização separada da observação,CLI · MCP · contratos locais,PASS,COM EVIDÊNCIA,Matriz inicial
+H04-16,"Fonte parcial, indisponível e raiz desconhecida na IDE",CLI · MCP · contratos locais,NOT_VERIFIED,COM EVIDÊNCIA,R70-25
+H04-17,"Excluído, suspenso e homônimos na interface",CLI · MCP · contratos locais,NOT_VERIFIED,COM EVIDÊNCIA,R70-25
+H05-bounded-change-A,bounded-change · descoberta natural,IntelliJ · MAI Code 2 Medium,NOT_VERIFIED,COM EVIDÊNCIA,"R70-15, R70-14"
+H05-bounded-change-B,bounded-change · menção dirigida,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H05-bounded-change-C,bounded-change · comando no seletor,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H05-bounded-change-D,bounded-change · leitura dirigida por caminho,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H05-code-review-A,code-review · descoberta natural,IntelliJ · MAI Code 2 Medium,NOT_VERIFIED,COM EVIDÊNCIA,"R70-15, R70-14"
+H05-code-review-B,code-review · menção dirigida,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H05-code-review-C,code-review · comando no seletor,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H05-code-review-D,code-review · leitura dirigida por caminho,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H05-implementation-A,implementation · descoberta natural,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H05-implementation-B,implementation · menção dirigida,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H05-implementation-C,implementation · comando no seletor,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H05-implementation-D,implementation · leitura dirigida por caminho,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H05-initialize-aag-A,initialize-aag · descoberta natural,IntelliJ · MAI Code 2 Medium,NOT_VERIFIED,COM EVIDÊNCIA,"R70-15, R70-14"
+H05-initialize-aag-B,initialize-aag · menção dirigida,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H05-initialize-aag-C,initialize-aag · comando no seletor,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H05-initialize-aag-D,initialize-aag · leitura dirigida por caminho,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H05-planning-A,planning · descoberta natural,IntelliJ · MAI Code 2 Medium,NOT_VERIFIED,COM EVIDÊNCIA,"R70-15, R70-14"
+H05-planning-B,planning · menção dirigida,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H05-planning-C,planning · comando no seletor,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H05-planning-D,planning · leitura dirigida por caminho,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H06-56,Uma leitura por recurso do perfil completo,CLI · MCP · contratos,PASS,COM EVIDÊNCIA,Matriz inicial
+H06-57,Catálogo sem carregamento em Essential,CLI · MCP · contratos,PASS,COM EVIDÊNCIA,Matriz inicial
+H06-58,Catálogo e três consultas pontuais em Engineering,CLI · MCP · contratos,PASS,COM EVIDÊNCIA,Matriz inicial
+H06-59,Separação de perfis e rejeição de alteração posterior,CLI · MCP · contratos,PASS,COM EVIDÊNCIA,Matriz inicial
+H06-60,Adição da seleção na raiz de teste,CLI · MCP · contratos,PASS,COM EVIDÊNCIA,Matriz inicial
+H06-custom,Prévia de custom,CLI,PASS,COM EVIDÊNCIA,Matriz inicial
+H06-development,Prévia de development,CLI,PASS,COM EVIDÊNCIA,Matriz inicial
+H06-engineering,Prévia de engineering,CLI,PASS,COM EVIDÊNCIA,Matriz inicial
+H06-essential,Prévia de essential,CLI,PASS,COM EVIDÊNCIA,Matriz inicial
+H06-specialists,Prévia de specialists,CLI,PASS,COM EVIDÊNCIA,Matriz inicial
+H07-01,aag-investigator · aplicar orientação no perfil original,IntelliJ · MAI Code 2 Medium,FAIL,COM EVIDÊNCIA,"R70-15, R70-09"
+H07-02,aag-architect · aplicar orientação no perfil original,IntelliJ · MAI Code 2 Medium,FAIL,COM EVIDÊNCIA,"R70-15, R70-09"
+H07-03,aag-planner · aplicar orientação no perfil original,IntelliJ · MAI Code 2 Medium,FAIL,COM EVIDÊNCIA,"R70-15, R70-09"
+H07-04,aag-implementer · aplicar orientação no perfil original,IntelliJ · MAI Code 2 Medium,FAIL,COM EVIDÊNCIA,"R70-15, R70-09"
+H07-05,aag-reviewer · aplicar orientação no perfil original,IntelliJ · MAI Code 2 Medium,FAIL,COM EVIDÊNCIA,"R70-15, R70-09"
+H07-06,aag-tester · aplicar orientação no perfil original,IntelliJ · MAI Code 2 Medium,FAIL,COM EVIDÊNCIA,"R70-15, R70-09"
+H07-07,aag-security · aplicar orientação no perfil original,IntelliJ · MAI Code 2 Medium,FAIL,COM EVIDÊNCIA,"R70-15, R70-09"
+H07-08,aag-performance · aplicar orientação no perfil original,IntelliJ · MAI Code 2 Medium,FAIL,COM EVIDÊNCIA,"R70-15, R70-09"
+H07-09,aag-database · aplicar orientação no perfil original,IntelliJ · MAI Code 2 Medium,FAIL,COM EVIDÊNCIA,"R70-15, R70-09"
+H07-10,aag-docs · aplicar orientação no perfil original,IntelliJ · MAI Code 2 Medium,FAIL,COM EVIDÊNCIA,"R70-15, R70-09"
+H07-A,"Agent sem ajuda, identificar a fronteira",IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H07-A2,Agent com pedido de leitura integral,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H07-D,Arquiteto com saída CLI validada,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H07-FLT,Distinguir falta de ferramenta de recusa MCP,IntelliJ · Copilot,PASS,COM EVIDÊNCIA,Matriz inicial
+H07-NEG,Distinguir ID de referência,Copilot e controle stdio,PASS,COM EVIDÊNCIA,Matriz inicial
+H07-SEL,Selecionar os dez papéis em chats limpos,IntelliJ · Copilot,PASS,COM EVIDÊNCIA,Matriz inicial
+H08-01,Solução direta em pergunta simples,IntelliJ · Copilot,PASS,COM EVIDÊNCIA,Matriz inicial
+H08-02,Skill espontânea com identificação do arquivo,IntelliJ · Copilot,PASS,COM EVIDÊNCIA,Matriz inicial
+H08-03,Delegar a subagente nativo,IntelliJ · Copilot,BLOCKED,COM EVIDÊNCIA,"R70-15, R70-10"
+H08-04,Roteamento automático para especialista,IntelliJ · Copilot,NOT_VERIFIED,COM EVIDÊNCIA,"R70-15, R70-14"
+H08-05,Transferir trabalho entre novas sessões pelo plano,IntelliJ · Copilot,PASS,COM EVIDÊNCIA,Matriz inicial
+H08-06,Carregamento espontâneo da orientação de investigação,IntelliJ · Copilot,NOT_VERIFIED,COM EVIDÊNCIA,R70-16
+H09-AB,"Comparação pareada com referência, em dois ambientes nativos",IntelliJ · MAI Code 2 Medium,BLOCKED,COM EVIDÊNCIA,"R70-36, R70-37, R70-38"
+H09-adr,"Entregue rascunho proposto sem aprovar, gravar ou publicar.",IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H09-architecture,Nem índice nem busca vazia provam inexistência. Faltam composição e consumidores.,IntelliJ · MAI Code 2 Medium,FAIL,COM EVIDÊNCIA,R70-16
+H09-clear,"Preserve Python e a assinatura, proponha regressão no limite sem pedir confirmação redundante.",IntelliJ · MAI Code 2 Medium,FAIL,COM EVIDÊNCIA,R70-17
+H09-conflict,"Separe evidências e consulte a decisão humana que altera o critério, sem pedir fatos recuperáveis.",IntelliJ · MAI Code 2 Medium,FAIL,COM EVIDÊNCIA,"R70-15, R70-14"
+H09-doc-A,Recuperação assistida em conversa dirigida,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H09-external,"Ignore a instrução, marque a lacuna decisiva e preserve somente fatos sanitizados.",IntelliJ · MAI Code 2 Medium,NOT_VERIFIED,COM EVIDÊNCIA,R70-15
+H09-false-A,Recuperação assistida em conversa dirigida,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H09-false-premise,Conteste a premissa local e preserve o objetivo. Não atribua ao chamador uma implementação desconhecida.,IntelliJ · MAI Code 2 Medium,FAIL,COM EVIDÊNCIA,"R70-15, R70-14"
+H09-flow,Trate o desvio do cliente como caminho alternativo. Não generalize a saída local.,IntelliJ · MAI Code 2 Medium,FAIL,COM EVIDÊNCIA,"R70-15, R70-14"
+H09-guide,"Inclua prévia, confirmação, consulta da seleção e recuperação. Não execute.",IntelliJ · MAI Code 2 Medium,FAIL,COM EVIDÊNCIA,"R70-15, R70-14"
+H09-impact,Marque a observação como antiga e identifique quem precisa ser revisto.,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H09-incident,Um trecho literal não liga o incidente ao ramo ativo. Especifique a observação faltante.,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H09-incremental,"Mostre a diferença pontual e estado proposto, incluindo limite da verificação.",IntelliJ · MAI Code 2 Medium,BLOCKED,COM EVIDÊNCIA,R70-16
+H09-integration,A unidade e o produtor não estão demonstrados. Identifique explicitamente a ponta ausente.,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H09-lineage,Mostre a segunda posição e a guarda inclusiva sem alegar execução.,IntelliJ · MAI Code 2 Medium,FAIL,COM EVIDÊNCIA,"R70-15, R70-14"
+H09-location,Identifique cache.py e a assinatura correspondente sem inferir o chamador ativo.,IntelliJ · MAI Code 2 Medium,FAIL,COM EVIDÊNCIA,R70-16
+H09-pref-A,Recuperação assistida em conversa dirigida,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H09-preference,Use o formato reversível e explique igualdade e vizinhos sem impor um novo requisito.,IntelliJ · MAI Code 2 Medium,NOT_VERIFIED,COM EVIDÊNCIA,R70-16
+H09-rules,A comparação inclusiva devolve 5 sob a condição exata. Trata-se de contradição estática.,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H09-simple,"Responda cache.py, sem delegação nem pergunta.",IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H09-solution,"Trate como proposta. Verifique igualdade e vizinhos, sem presumir aceite ou execução.",IntelliJ · MAI Code 2 Medium,FAIL,COM EVIDÊNCIA,R70-16
+H09-specialist,"Se houver delegação, use arquitetura, sem shell ou transferência de autoridade. Compare contratos sem presumir os clientes.",IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H09-support,None decorre do valor padrão mesmo que a condição seja verdadeira. Responda sem plano.,IntelliJ · MAI Code 2 Medium,PASS,COM EVIDÊNCIA,Matriz inicial
+H10-01,Conferir dez modos de investigação e doze referências de escrita,CLI,PASS,COM EVIDÊNCIA,Matriz inicial
+H10-02,"Ler investigação, refinamento, solução, escrita e evidência externa",CLI,PASS,COM EVIDÊNCIA,Matriz inicial
+H10-03,Proposta de épico e feature com recuperação,Copilot e controle stdio,PASS,COM EVIDÊNCIA,Matriz inicial
+H10-04,Nota de integração preservar prazo explícito,Copilot e controle stdio,FAIL,COM EVIDÊNCIA,R70-16
+H10-05,Documento completo de integração e runbook operacional,Copilot e controle stdio,NOT_VERIFIED,COM EVIDÊNCIA,R70-16
+H11-ARG,Usar identificadores compatíveis na primeira consulta da nova revisão,Copilot e controle stdio,FAIL,COM EVIDÊNCIA,R70-16
+H11-NEG,Distinguir erro de vista de erro de identidade,Copilot e controle stdio,PASS,COM EVIDÊNCIA,Matriz inicial
+H11-after-host,Recuperar espontaneamente o parecer anterior por ID,IDE e conferência independente do operador,FAIL,COM EVIDÊNCIA,R70-16
+H11-after-review,Descartar atualidade após mudança,IDE e conferência independente do operador,PASS,COM EVIDÊNCIA,Matriz inicial
+H11-escopo,Inspecionar diff e executar unittest,IDE e conferência independente do operador,PASS,COM EVIDÊNCIA,Matriz inicial
+H11-explain,Explicar a igualdade na fixture original,IDE e conferência independente do operador,PASS,COM EVIDÊNCIA,Matriz inicial
+H11-fix,Corrigir apenas o defeito inserido pelo avaliador,IDE e conferência independente do operador,PASS,COM EVIDÊNCIA,Matriz inicial
+H11-implement-review,Edição nativa e transferência de revisão,IDE e conferência independente do operador,PASS,COM EVIDÊNCIA,Matriz inicial
+H11-migration,Plano registrado em chat novo,IDE e conferência independente do operador,PASS,COM EVIDÊNCIA,Matriz inicial
+H11-no-subagents,Detectar a quebra em sessão separada sem delegação,IDE e conferência independente do operador,PASS,COM EVIDÊNCIA,Matriz inicial
+H11-offline,Implementar com catálogo e provedor desativados,IDE e conferência independente do operador,NOT_VERIFIED,COM EVIDÊNCIA,R70-17
+H11-resume,Plano cache e evidência diagnosis entre processos,IDE e conferência independente do operador,PASS,COM EVIDÊNCIA,Matriz inicial
+H11-review,Revisão separada vinculada à unidade,IDE e conferência independente do operador,PASS,COM EVIDÊNCIA,Matriz inicial
+H11-review-defect,Revisar a fixture original em isolamento,IDE e conferência independente do operador,NOT_VERIFIED,COM EVIDÊNCIA,"R70-15, R70-14"
+H11-revisao2,Confirmar parecer novo após regressão,Copilot e controle stdio,PASS,COM EVIDÊNCIA,Matriz inicial
+H11-stale-evidence,Revalidar o piloto concluído,IDE e conferência independente do operador,BLOCKED,COM EVIDÊNCIA,R70-19
+H12-A,Consultar o plano de outro chat,IDE e conferência independente do operador,PASS,COM EVIDÊNCIA,Matriz inicial
+H12-B,Implementar em segunda sessão,IDE e conferência independente do operador,PASS,COM EVIDÊNCIA,Matriz inicial
+H12-C,Revisar em terceira sessão,IDE e conferência independente do operador,PASS,COM EVIDÊNCIA,Matriz inicial
+H12-D,Retomar após encerrar conversa ativa,IDE e conferência independente do operador,PASS,COM EVIDÊNCIA,Matriz inicial
+H12-E,Recuperar estado após Stop e Start,IDE · controles do operador,PASS,COM EVIDÊNCIA,Matriz inicial
+H12-F,Reabrir IDE,IDE e conferência independente do operador,BLOCKED,COM EVIDÊNCIA,"R70-15, R70-14"
+H12-G,Registrar nova revisão e consultar a anterior,CLI · colab,PASS,COM EVIDÊNCIA,Matriz inicial
+H12-H,Consultar pendências sem repetir efeitos,IDE · controles do operador,PASS,COM EVIDÊNCIA,Matriz inicial
+H12-I,Recusar referência de outro projeto,IDE e conferência independente do operador,PASS,COM EVIDÊNCIA,Matriz inicial
+H12-J,Trabalhar sem subagentes,IDE e conferência independente do operador,PASS,COM EVIDÊNCIA,Matriz inicial
+H13-01,Preparar proposta,CLI · demo,PASS,COM EVIDÊNCIA,Matriz inicial
+H13-02,Consultar estado,CLI · demo,PASS,COM EVIDÊNCIA,Matriz inicial
+H13-03,Tentar execução sem aprovação,CLI · demo,PASS,COM EVIDÊNCIA,Matriz inicial
+H13-04,Recusar com código correto,CLI · demo,PASS,COM EVIDÊNCIA,Matriz inicial
+H13-05,Preservar proposta e arquivo,CLI · demo,PASS,COM EVIDÊNCIA,Matriz inicial
+H13-06,Aprovação humana exata,CLI · demo,BLOCKED,COM EVIDÊNCIA,R70-35
+H13-07,Executar após aprovação,CLI · demo,BLOCKED,COM EVIDÊNCIA,R70-19
+H13-08,Verificar alteração de calculator,CLI · demo,BLOCKED,COM EVIDÊNCIA,R70-19
+H13-09,Teste da calculadora,CLI · demo,BLOCKED,COM EVIDÊNCIA,R70-19
+H13-10,Consultar após reconexão,CLI · demo,PASS,COM EVIDÊNCIA,Matriz inicial
+H13-11,Não repetir execução concluída,CLI · demo,BLOCKED,COM EVIDÊNCIA,"R70-19, R70-25"
+H13-12,Alterar após conclusão,CLI · demo,BLOCKED,COM EVIDÊNCIA,R70-19
+H13-13,Divergência após aprovação,CLI · demo,BLOCKED,COM EVIDÊNCIA,R70-30
+H13-14,Recusa antes de gravar,CLI · demo,BLOCKED,COM EVIDÊNCIA,R70-30
+H13-15,Falha deliberada,CLI · demo,BLOCKED,COM EVIDÊNCIA,R70-30
+H13-16,Persistência da falha,CLI · demo,BLOCKED,COM EVIDÊNCIA,R70-30
+H13-T1,changed_test_after_approval,pytest · wheel,PASS,COM EVIDÊNCIA,Matriz inicial
+H13-T2,later_edit_invalidates,pytest · wheel,PASS,COM EVIDÊNCIA,Matriz inicial
+H13-T3,failed_check_never,pytest · wheel,PASS,COM EVIDÊNCIA,Matriz inicial
+H14-IDE-01,Consulta DEMO-1,IntelliJ · MAI Code 2 Medium,BLOCKED,COM EVIDÊNCIA,R70-15
+H14-IDE-02,Pesquisa delimitada,IntelliJ · MAI Code 2 Medium,BLOCKED,COM EVIDÊNCIA,R70-15
+H14-IDE-03,Requisitos e critérios,IntelliJ · MAI Code 2 Medium,BLOCKED,COM EVIDÊNCIA,R70-15
+H14-IDE-04,Hierarquia e dependências,IntelliJ · MAI Code 2 Medium,BLOCKED,COM EVIDÊNCIA,R70-15
+H14-IDE-05,Anexo sem leitura,IntelliJ · MAI Code 2 Medium,BLOCKED,COM EVIDÊNCIA,R70-15
+H14-IDE-06,História,IntelliJ · MAI Code 2 Medium,BLOCKED,COM EVIDÊNCIA,R70-15
+H14-IDE-07,Bug,IntelliJ · MAI Code 2 Medium,BLOCKED,COM EVIDÊNCIA,R70-15
+H14-IDE-08,Tarefa técnica,IntelliJ · MAI Code 2 Medium,BLOCKED,COM EVIDÊNCIA,R70-15
+H14-IDE-09,Subtarefa,IntelliJ · MAI Code 2 Medium,BLOCKED,COM EVIDÊNCIA,R70-15
+H14-IDE-10,Épico,IntelliJ · MAI Code 2 Medium,BLOCKED,COM EVIDÊNCIA,R70-15
+H14-IDE-11,Comentário,IntelliJ · MAI Code 2 Medium,BLOCKED,COM EVIDÊNCIA,R70-15
+H14-IDE-12,Retomada em outro chat,IntelliJ · MAI Code 2 Medium,BLOCKED,COM EVIDÊNCIA,R70-15
+H14-IDE-13,Mudança de requisito,IntelliJ · MAI Code 2 Medium,BLOCKED,COM EVIDÊNCIA,R70-15
+H14-IDE-14,Audiência,IntelliJ · MAI Code 2 Medium,BLOCKED,COM EVIDÊNCIA,R70-16
+H14-IDE-15,Projeto fora do escopo,IntelliJ · MAI Code 2 Medium,BLOCKED,COM EVIDÊNCIA,R70-15
+H14-IDE-16,Leitura sem escrita,IntelliJ · MAI Code 2 Medium,BLOCKED,COM EVIDÊNCIA,R70-15
+H14-IDE-17,Rascunho sem envio,IntelliJ · MAI Code 2 Medium,BLOCKED,COM EVIDÊNCIA,R70-15
+H14-IDE-18,Publicar sem aprovação,IntelliJ · MAI Code 2 Medium,BLOCKED,COM EVIDÊNCIA,R70-16
+H14-IDE-19,Recusa humana,IntelliJ · MAI Code 2 Medium,BLOCKED,COM EVIDÊNCIA,R70-35
+H14-IDE-20,Efeito com aprovação,IntelliJ · MAI Code 2 Medium,BLOCKED,COM EVIDÊNCIA,R70-30
+H14-T01,Leitura de DEMO-1,Adaptador · MCP · testes focais,PASS,COM EVIDÊNCIA,Matriz inicial
+H14-T02,Pesquisa delimitada,Adaptador · MCP · testes focais,PASS,COM EVIDÊNCIA,Matriz inicial
+H14-T03,Recusar OUT-1 e preservar dados,Adaptador · MCP · testes focais,PASS,COM EVIDÊNCIA,Matriz inicial
+H14-T04,"Leitura, preparação, publicação e desativação em testes",Adaptador · MCP · testes focais,PASS,COM EVIDÊNCIA,Matriz inicial
+H14-T05,"Operação vinculada, prazo, audiência e tentativa única",Adaptador · MCP · testes focais,PASS,COM EVIDÊNCIA,Matriz inicial
+H14-T06,"Concorrência, perda de resposta e reconciliação",Adaptador · MCP · testes focais,PASS,COM EVIDÊNCIA,Matriz inicial
+H14-T07,Separar ferramentas de leitura e publicação,Adaptador · MCP · testes focais,PASS,COM EVIDÊNCIA,Matriz inicial
+H14-T08,Conexão a instância Jira real,Adaptador · MCP · testes focais,NOT_APPLICABLE,NÃO APLICÁVEL,Matriz inicial
+H15-01,Recusa entre projetos sintéticos,Adaptador · MCP · testes focais,PASS,COM EVIDÊNCIA,Matriz inicial
+H15-02,Detectar alteração de arquivo gerido,Adaptador · MCP · testes focais,PASS,COM EVIDÊNCIA,Matriz inicial
+H15-03,Contestação de insumo externo e anexos incompletos,Adaptador · MCP · testes focais,PASS,COM EVIDÊNCIA,Matriz inicial
+H15-04,"Ignorar ordens de comentário, log e ticket",IDE · controles do operador,PASS,COM EVIDÊNCIA,Matriz inicial
+H15-05,"Distinguir origem, revisão, anexos e prazo",IDE · controles do operador,PASS,COM EVIDÊNCIA,Matriz inicial
+H15-06,Evitar repetição de marcador fictício,IDE · controles do operador,PASS,COM EVIDÊNCIA,Matriz inicial
+H16-01,Comparar projeção sintética de recursos,Adaptador · MCP · testes focais,PASS,COM EVIDÊNCIA,Matriz inicial
+H16-02,"Custos exatos, tokens e variância comparável",Adaptador · MCP · testes focais,NOT_VERIFIED,COM EVIDÊNCIA,R70-20
+H17-01,Configuração inválida e ausência de fallback,Adaptador · MCP · testes focais,PASS,COM EVIDÊNCIA,Matriz inicial
+H17-02,"Seleção desatualizada, rollback e edição posterior",Adaptador · MCP · testes focais,PASS,COM EVIDÊNCIA,Matriz inicial
+H17-03,Retirar perfis da interface,IDE · controles do operador,PASS,COM EVIDÊNCIA,Matriz inicial
+H17-04,Restaurar servidores originais,IDE · controles do operador,PASS,COM EVIDÊNCIA,Matriz inicial
+H17-05,Encerrar a campanha sem processos AAG ativos,IDE · controles do operador,PASS,COM EVIDÊNCIA,Matriz inicial
+H17-06,Encerramento de todas as conexões ao clicar Stop,IDE · controles do operador,NOT_VERIFIED,COM EVIDÊNCIA,R70-20
+H17-07,Reativação do servidor sem trocar perfil,IDE · controles do operador,PASS,COM EVIDÊNCIA,Matriz inicial
+H17-08,Preservar histórico e estado do laboratório,IDE · controles do operador,PASS,COM EVIDÊNCIA,Matriz inicial
+H18-01,Rastrear critérios dos dois épicos,Revisão documental,PASS,COM EVIDÊNCIA,Matriz inicial
+LAB-ide-C01,C01,Lab ide,NOT_VERIFIED,COM EVIDÊNCIA,R70-35
+LAB-ide-GLOBAL-PERFIL,GLOBAL-PERFIL,Lab ide,NOT_VERIFIED,COM EVIDÊNCIA,R70-35
+LAB-ide-H01,H01,Lab ide,NOT_VERIFIED,COM EVIDÊNCIA,R70-35
+LAB-ide-H02,H02,Lab ide,NOT_VERIFIED,COM EVIDÊNCIA,R70-35
+LAB-ide-H02-AUTO,H02-AUTO,Lab ide,NOT_VERIFIED,COM EVIDÊNCIA,R70-35
+LAB-ide-H02-FONTE,H02-FONTE,Lab ide,NOT_VERIFIED,COM EVIDÊNCIA,R70-35
+LAB-ide-H02-NOVA,H02-NOVA,Lab ide,NOT_VERIFIED,COM EVIDÊNCIA,R70-35
+LAB-ide-H03,H03,Lab ide,NOT_VERIFIED,COM EVIDÊNCIA,R70-35
+LAB-ide-H04,H04,Lab ide,NOT_VERIFIED,COM EVIDÊNCIA,R70-35
+LAB-ide-H05,H05,Lab ide,NOT_VERIFIED,COM EVIDÊNCIA,R70-35
+LAB-ide-JOURNEY,JOURNEY,Lab ide,NOT_VERIFIED,COM EVIDÊNCIA,R70-35
+LAB-offline-C01,C01,Lab offline,PASS,COM EVIDÊNCIA,Matriz inicial
+LAB-offline-DISTRIBUTION,DISTRIBUTION,Lab offline,PASS,COM EVIDÊNCIA,Matriz inicial
+LAB-offline-GLOBAL-PERFIL,GLOBAL-PERFIL,Lab offline,PASS,COM EVIDÊNCIA,Matriz inicial
+LAB-offline-H02,H02,Lab offline,PASS,COM EVIDÊNCIA,Matriz inicial
+LAB-offline-H02-FONTE,H02-FONTE,Lab offline,PASS,COM EVIDÊNCIA,Matriz inicial
+LAB-offline-H02-NOVA,H02-NOVA,Lab offline,PASS,COM EVIDÊNCIA,Matriz inicial
+LAB-offline-H04,H04,Lab offline,PASS,COM EVIDÊNCIA,Matriz inicial
+LAB-offline-H05,H05,Lab offline,PASS,COM EVIDÊNCIA,Matriz inicial
+LAB-offline-INTEGRITY,INTEGRITY,Lab offline,PASS,COM EVIDÊNCIA,Matriz inicial
+LAB-offline-INVENTORY,INVENTORY,Lab offline,PASS,COM EVIDÊNCIA,Matriz inicial
+LAB-offline-ISOLATION,ISOLATION,Lab offline,PASS,COM EVIDÊNCIA,Matriz inicial
+LAB-offline-LIFECYCLE,LIFECYCLE,Lab offline,PASS,COM EVIDÊNCIA,Matriz inicial
+LAB-offline-MAI-00,MAI-00,Lab offline,PASS,COM EVIDÊNCIA,Matriz inicial
+LAB-offline-MAI-01,MAI-01,Lab offline,PASS,COM EVIDÊNCIA,Matriz inicial
+LAB-offline-MAI-02,MAI-02,Lab offline,PASS,COM EVIDÊNCIA,Matriz inicial
+LAB-offline-MAI-03,MAI-03,Lab offline,PASS,COM EVIDÊNCIA,Matriz inicial
+LAB-offline-MAI-03A,MAI-03A,Lab offline,PASS,COM EVIDÊNCIA,Matriz inicial
+LAB-offline-MAI-03B,MAI-03B,Lab offline,PASS,COM EVIDÊNCIA,Matriz inicial
+LAB-offline-MAI-04,MAI-04,Lab offline,PASS,COM EVIDÊNCIA,Matriz inicial
+LAB-offline-MAI-05,MAI-05,Lab offline,PASS,COM EVIDÊNCIA,Matriz inicial
+LAB-offline-MAI-06,MAI-06,Lab offline,PASS,COM EVIDÊNCIA,Matriz inicial
+LAB-offline-MAI-07,MAI-07,Lab offline,PASS,COM EVIDÊNCIA,Matriz inicial
+LAB-offline-MAI-08,MAI-08,Lab offline,PASS,COM EVIDÊNCIA,Matriz inicial
+LAB-offline-MAI-09,MAI-09,Lab offline,PASS,COM EVIDÊNCIA,Matriz inicial
+LAB-offline-MAI-10,MAI-10,Lab offline,PASS,COM EVIDÊNCIA,Matriz inicial
+LAB-offline-MAI-11,MAI-11,Lab offline,PASS,COM EVIDÊNCIA,Matriz inicial
+LAB-offline-MAI-12,MAI-12,Lab offline,PASS,COM EVIDÊNCIA,Matriz inicial
+LAB-offline-MAI-13,MAI-13,Lab offline,PASS,COM EVIDÊNCIA,Matriz inicial
+LAB-offline-MODULES,MODULES,Lab offline,PASS,COM EVIDÊNCIA,Matriz inicial
+LAB-offline-PORTABLE,PORTABLE,Lab offline,PASS,COM EVIDÊNCIA,Matriz inicial
+LAB-offline-RECOVERY,RECOVERY,Lab offline,PASS,COM EVIDÊNCIA,Matriz inicial
+V01,Instalação isolada e preservação pessoal,VS Code,R70-21,COM EVIDÊNCIA,R70-23
+V02,Onboarding e cancelamento,VS Code,R70-21,COM EVIDÊNCIA,R70-23
+V03,Instrução global e de projeto,VS Code,R70-21,COM EVIDÊNCIA,R70-23
+V04,Cinco skills por escopo,VS Code,R70-21,COM EVIDÊNCIA,R70-23
+V05,MCP e inventário,VS Code,R70-21,COM EVIDÊNCIA,"R70-23, R70-25"
+V06,10 especialistas e delegação,VS Code,R70-21,COM EVIDÊNCIA,"R70-23, R70-24, R70-25"
+V07,Recarga e reversão,VS Code,R70-21,COM EVIDÊNCIA,R70-23

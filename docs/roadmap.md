@@ -8,8 +8,15 @@ nos PRs [#66](https://github.com/jezreel8858/agnostic-agent-governance/pull/66)
 e [#67](https://github.com/jezreel8858/agnostic-agent-governance/pull/67).
 Os ensaios com dados sintéticos cobrem os controles de leitura e publicação.
 A qualidade das perguntas de refinamento e dos documentos gerados ainda
-depende de avaliação humana. Os pilotos em IntelliJ com Copilot e em Jira
-real exigem autorização e evidências próprias para esta versão.
+depende de avaliação humana.
+
+A [campanha #70](reference/homologation-0.5.0-copilot.md) verificou o
+Copilot no IntelliJ IDEA e no VS Code, com escopos diferentes. A campanha
+incluiu correções posteriores à 0.5.0. Para adotar outra revisão, confira
+o artefato e [revalide os fluxos afetados](explanation/homologation-strategy.md#o-que-revalidar).
+Para comparar a qualidade das respostas entre IDEs, ainda é preciso
+exercitar o mesmo conjunto de casos de engenharia no VS Code. Um piloto
+com Jira real exige autorização e evidências próprias.
 
 ## 0.4.0 — Preparação para distribuição standard
 

@@ -8,6 +8,31 @@ O [piloto do Codex Desktop no Windows](../roadmap.md#evidências-da-040)
 teve aceite para uso assistido no cenário da R8. A W04 foi parcial. O
 resultado não cobre Codex CLI, outros clientes ou políticas corporativas.
 
+## Copilot no Windows na campanha #70
+
+O [relatório da campanha](homologation-0.5.0-copilot.md) identifica as
+revisões e os critérios de aceite. A tabela reúne observações de rodadas
+distintas, incluindo candidatas locais posteriores à publicação da 0.5.0.
+Uma célula fora do roteiro indica ausência de ensaio naquela IDE.
+
+| Funcionalidade | IntelliJ IDEA 2026.3.2 com Copilot 1.23.1 | VS Code 1.151.1 com Copilot Chat 0.79.0 |
+| --- | --- | --- |
+| Instalação e retirada | Inicialização assistida, cancelamento e reversão do perfil de teste | Instalação isolada, cancelamento, aplicação pela CLI, recarga e reversão |
+| Instruções | Efeito de Global observado sem regra de projeto. Regra do projeto testada separadamente | Instrução pessoal em Local e Copilot, com controle de ausência. Marcador distinto no projeto |
+| Skills | Cinco skills de projeto lidas em rodadas distintas sem citar seus nomes no pedido | Cinco pessoais e cinco de projeto. Inicialização espontânea e quatro especialidades pedidas por nome |
+| MCP e inventário | Partida automática no Gateway com a opção ativa. Em Local foi preciso usar Start na partida a frio | No ambiente Copilot, 13 ferramentas e inventários automático e forçado |
+| Especialistas em chat direto | Dez perfis selecionados e uso do recurso de cada papel observado | Dez no seletor. Tester validado em chat direto |
+| Subagentes | Dez especialistas chamados pelo principal. Uma [escolha espontânea do Architect em H08-04](https://github.com/jezreel8858/agnostic-agent-governance/issues/70#issuecomment-8240864854) | Dez delegações concluídas em V06 no ambiente Copilot. Sem medição da escolha espontânea |
+| Tarefa via MCP | Execução, reconexão e invalidação em H11. Controles adicionais em H13 [por operação](#escopo-da-próxima-homologação) | Fora de V01–V07 |
+| Engenharia H09-AB | Candidata B com 20/20 em uma rodada no Agent Local com MAI Code 2 Max | Fora de V01–V07 |
+| Jira | Leitura, recusa e um comentário interno no simulador. Jira real fora do roteiro | Fora de V01–V07 |
+
+Os controles de instrução não estabelecem precedência entre arquivos e uma
+escolha espontânea não mede frequência. A [rodada final de H09-AB](https://github.com/jezreel8858/agnostic-agent-governance/issues/70#issuecomment-8290969275)
+usou Max só na candidata B. Preserve à parte os resultados com MAI Code 2
+Medium. Para testar outra combinação, siga o
+[roteiro de homologação do Copilot](../how-to/copilot-homologation.md).
+
 ## Onboarding no AAG 0.5.0
 
 Na candidata da [#70](https://github.com/jezreel8858/agnostic-agent-governance/issues/70),
@@ -158,12 +183,12 @@ entre hosts.
 | Tradução de eventos Claude/Codex/Copilot CLI | Fixtures sintéticas com os formatos documentados e avaliação pelo núcleo | Não são eventos capturados de sessões reais |
 | Transporte MCP stdio | Handshake e chamadas com cliente/servidor oficiais do SDK Python | Não é uma sessão de um cliente Codex/Claude/Copilot |
 | Aprovação pela aplicação | O teste MCP confirma leitura executável, escrita pendente e rejeição de execução sem aprovação | Não autentica identidade humana; o operador local e a instalação são confiáveis |
-| Tarefa bounded-change | Casos de uso compartilhados de preparação, execução, consulta e reconciliação, com contrato de inputs e conclusão | Não comprova execução de uma sessão nativa de Codex ou Copilot JetBrains |
+| Tarefa bounded-change | Casos de uso compartilhados de preparação, execução, consulta e reconciliação, com contrato de inputs e conclusão | Consulte a [evidência nativa por operação](#escopo-da-próxima-homologação) |
 | Consulta governada via MCP AAG | Fixtures de aplicação e protocolo exercitam preparação, recusa sem aprovação, execução, relatório e conferência suplementar | Não usam uma conta NotebookLM nem uma sessão nativa de IDE |
 | Cliente MCP para NotebookLM | Fixtures controladas de stdio e HTTP exercitam start/polling, checkpoints, limites e falhas | Não provam login, quota disponível ou qualidade semântica do provider real |
 | Fontes do sincronizador | Arquivos sintéticos no formato real exercitam joins, publicação, revisão, hashes e spans | Não representam nova publicação remota observada |
 | Hooks nativos ativos | Não implementado nesta versão | Não há comando `aag hook` nem configuração de hooks gerada |
-| Homologação por host, versão e SO | [Evidência específica do Codex Desktop](../roadmap.md#evidências-da-040) | Nenhum host recebe selo de produção com base nestas fixtures |
+| Homologação por host, versão e SO | [Codex Desktop](../roadmap.md#evidências-da-040) e [Copilot nas duas IDEs](homologation-0.5.0-copilot.md) | Cada resultado se limita ao ambiente e à revisão observados |
 
 A API do SDK MCP foi inspecionada em `mcp` 1.29.0. O teste de transporte desta
 implementação foi executado com 1.30.0; a dependência opcional declara
@@ -302,8 +327,10 @@ modelo e o inventário salvo pela IDE são evidências distintas.
 
 O cenário **A** preserva a descoberta nativa. **B** permite reproduzir a seleção local no
 [ensaio comparativo](../../benchmarks/README.md#descoberta-progressiva-por-stdio).
-**C** preserva o comportamento de produção sem presumir vantagem. Nenhum
-dos cinco hosts foi homologado aqui. Para todos, registre a versão instalada,
+**C** preserva o comportamento de produção sem presumir vantagem. A #70
+observou chamadas e filtros do Copilot. A comparação específica de busca,
+adiamento de schemas e reúso da #30 continua pendente nos dois clientes.
+Para todos, registre a versão instalada,
 o modelo, as políticas, as ferramentas dos demais servidores e a superfície
 ativa. Confirme a busca e a carga posterior em rastros do próprio cliente.
 Sem visibilidade do pedido ao modelo, marque esse dado como indisponível.
@@ -495,8 +522,8 @@ A [matriz de customização](https://docs.github.com/en/copilot/reference/custom
 não dá suporte a hooks nessa superfície. O bundle não herda essa capacidade da
 CLI ou de VS Code. Recursos como agentes e skills podem depender de versões e
 preview. Os [perfis nativos](https://docs.github.com/en/copilot/reference/custom-agents-configuration)
-usam aliases de ferramentas documentados; sua interpretação concreta permanece
-pendente de teste na versão escolhida.
+usam aliases de ferramentas documentados. O [filtro observado na #70](#onboarding-no-aag-050)
+orienta a repetição da conferência na versão escolhida.
 
 O [procedimento MCP do JetBrains](https://docs.github.com/en/copilot/how-tos/copilot-in-your-ide/customize-copilot/extend-copilot-with-tools-and-context/extend-copilot-chat-with-mcp?tool=jetbrains)
 inclui IntelliJ IDEA e usa o editor **Add MCP Tools** com objeto `servers`.
@@ -531,7 +558,7 @@ do VS Code não fornece tradução de eventos.
 
 #### Conferência no chat do Copilot
 
-No [piloto da #70](https://github.com/jezreel8858/agnostic-agent-governance/issues/70#issuecomment-8249820243)
+No [piloto da #70](https://github.com/jezreel8858/agnostic-agent-governance/issues/70#issuecomment-8250845628)
 com Windows, VS Code 1.151.1 e Copilot Chat 0.79.0, a superfície
 `copilot-global` funcionou com as skills e os agentes do projeto.
 Para repetir a conferência nessa combinação:
@@ -558,6 +585,9 @@ Para repetir a conferência nessa combinação:
 
 O ensaio de instruções também cobriu o chat Local. A evidência de MCP e
 delegação é específica do ambiente Copilot e da candidata testada.
+Em V06, a [nova coleta](https://github.com/jezreel8858/agnostic-agent-governance/issues/70#issuecomment-8251429787)
+comprovou o Tester direto e um lote de nove delegações. Registre os eventos
+ao fim do turno, antes que o histórico do cliente deixe de estar disponível.
 
 Copilot SDK, Claude Agent SDK, Codex SDK e agentes hospedados não são
 targets desta implementação. Compartilhar um fornecedor ou protocolo não
@@ -600,8 +630,10 @@ normalizadas conforme o [ADR 0017](../architecture/decisions/0017-workspace-obse
 O [benchmark stdio](../../benchmarks/README.md) observa as quatro listagens
 anunciadas pelo SDK, em sequência e simultaneamente, e a primeira leitura
 na mesma conexão. O `doctor --probe --mcp` usa outro processo sintético.
-O prazo efetivo e a inicialização automática no IntelliJ e no VS Code com
-Copilot aguardam o [piloto nativo](../how-to/onboarding-pilot.md).
+No IntelliJ, a [partida observada](#onboarding-no-aag-050) depende do modo.
+O inventário do VS Code comprova a conexão no ambiente Copilot. Confira
+a partida automática no ambiente escolhido e meça o prazo efetivo em cada
+[piloto nativo](../how-to/onboarding-pilot.md).
 
 `create_server(workspace, ...)` ou `create_server(ecosystem=...)` cria o
 servidor opcional. `serve(...)` inicia somente stdio. O SDK é opcional ao
@@ -664,8 +696,7 @@ As operações e tarefas locais independem de ambos.
 
 ## Escopo da próxima homologação
 
-A avaliação do Codex CLI e do Copilot JetBrains continua pendente. O
-[roteiro público](../how-to/bounded-change-host-pilot.md) usa uma sessão em
+O [roteiro de tarefa](../how-to/bounded-change-host-pilot.md) usa uma sessão em
 modo de agente com MCP habilitado; o perfil `aag-reviewer` é somente de
 revisão. A aprovação da proposta ocorre pelo contexto local do operador.
 
@@ -673,8 +704,14 @@ revisão. A aprovação da proposta ocorre pelo contexto local do operador.
 |---|---|---|
 | Codex Desktop no Windows, R8 | Tarefa via MCP | [Recusa sem aprovação, execução após aprovação e retomada observadas](https://github.com/jezreel8858/agnostic-agent-governance/issues/49#issuecomment-8018230279) |
 | Codex CLI, versão a registrar | Projeção e serviço MCP disponíveis para ensaio | Pendente |
-| Copilot no IntelliJ IDEA, IDE/plugin/versões a registrar | Projeção e serviço MCP disponíveis para ensaio | Pendente |
-| Copilot no VS Code, IDE/extensão/versões a registrar | Projeção e serviço MCP disponíveis para ensaio | Pendente |
+| Copilot 1.23.1 no IntelliJ IDEA 2026.3.2, Agent Local | Tarefa via MCP | [Execução após aprovação, reconexão, invalidação e restauração](https://github.com/jezreel8858/agnostic-agent-governance/issues/70#issuecomment-8247955705). Em outras cópias, [recusa por entrada divergente e persistência de falha](https://github.com/jezreel8858/agnostic-agent-governance/issues/70#issuecomment-8259426434) |
+| Copilot Chat 0.79.0 no VS Code 1.151.1 | Projeção e serviço MCP disponíveis para ensaio | Tarefa pendente de piloto próprio |
+
+No IntelliJ, o operador autorizou o registro das decisões por delegação
+fora do chat. A recusa inicial sem aprovação em H13 foi exercitada pela
+CLI. Na cópia com [aprovação pessoal em H13-06](https://github.com/jezreel8858/agnostic-agent-governance/issues/70#issuecomment-8283998433),
+a tarefa ficou pronta, sem execução. A reconexão após uma tarefa concluída
+não demonstra recuperação de uma interrupção durante a escrita.
 
 Uma homologação deve registrar a versão exata, sistema operacional, superfície,
 modo interativo ou headless, configurações efetivas e resultado por operação.
@@ -693,9 +730,9 @@ sendo perfil de revisão. Os dois pilotos permanecem pendentes nesta entrega.
 
 A opção `modules enable --scope project --host HOST` instala um ponteiro
 por agente selecionado. As referências abaixo orientam o formato.
-Não foi medida uma versão instalada de nenhum dos cinco clientes nesta
-campanha. O carregamento automático depende da versão, das políticas
-e das configurações da sessão.
+O carregamento automático depende da versão, das políticas e das
+configurações da sessão. A [campanha do Copilot](homologation-0.5.0-copilot.md)
+registrou o uso dos perfis nas duas IDEs.
 
 | Destino | Superfície do projeto | Como conferir no cliente |
 |---|---|---|
@@ -706,8 +743,8 @@ e das configurações da sessão.
 | [Copilot no IntelliJ](https://docs.github.com/en/copilot/how-tos/copilot-in-your-ide/use-copilot-agents/use-custom-agents?tool=jetbrains) | Mesmo arquivo Copilot | Registre versão do plugin e suporte observado. A superfície JetBrains está em prévia na documentação consultada. |
 
 A cobertura local verifica projeção, conflitos, instalação e remoção por
-arquivos para cada destino. O teste stdio usa o SDK fora da IDE. Para
-todos os destinos, descoberta, invocação, distinção entre automática e
-explícita, ferramentas, permissões, skills e MCP efetivos permanecem
-desconhecidos até o [piloto](../how-to/collaboration-pilots.md).
+arquivos para cada destino. O teste stdio usa o SDK fora da IDE. Para cada
+nova combinação, confira no [piloto](../how-to/collaboration-pilots.md)
+a descoberta, as invocações automática e explícita, as ferramentas,
+as permissões, as skills e o MCP efetivos.
 Quando o cliente não acessar o MCP, use o recorte verificado pela CLI.

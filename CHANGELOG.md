@@ -3,6 +3,24 @@
 O histórico registra alterações observáveis e limites relevantes. Uma seção
 de versão não implica publicação automática em um registry.
 
+## Alterações ainda não publicadas
+
+- **Copilot no IntelliJ IDEA e no VS Code.** Os perfis de engenharia
+  passam a declarar as ferramentas de leitura do host e as consultas
+  ao servidor MCP vinculado. O [roteiro de homologação](docs/how-to/copilot-homologation.md)
+  mostra como conferir a seleção e a delegação no cliente.
+- **MCP.** O inventário explicita os limites da observação parcial.
+  A consulta de módulos sinaliza páginas incompletas e orienta a
+  recuperação de erros de referência, seleção e argumentos.
+- **Retomada.** A visão `resume` preserva a referência ao último parecer
+  de cada tarefa, inclusive quando o parecer não tem achados nem ressalvas.
+- **Jira.** Ao ler comentários, o adaptador distingue audiência pública,
+  interna e desconhecida. O piloto de publicação usou um simulador.
+- **Engenharia.** Os roteiros orientam a verificar consumidores e
+  dependências, justificar retornos e propor testes que distingam o
+  comportamento atual do esperado. Consulte os
+  [resultados por ambiente e revisão da #70](docs/reference/homologation-0.5.0-copilot.md).
+
 ## 0.5.0 — Engenharia e integração opcional com Jira
 
 - **[Skills e agentes](docs/how-to/engineering.md) (#64).** Os cinco pontos
