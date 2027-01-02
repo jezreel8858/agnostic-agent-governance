@@ -6,6 +6,11 @@ from aag.interfaces.mcp_contracts import CONTRACTS, documents_enabled, work_acti
 from aag.interfaces.presentation import failure
 
 _STOP = {
+    "ecosystem_changed": (
+        "Stop. Confirm the current configuration with the operator. Reconnect only this MCP server "
+        "once. In a fresh chat check its catalog and revalidate the window and project with a read. "
+        "If still inconsistent, stop. Reconcile any uncertain effect. Never replay it."
+    ),
     "window_mismatch": "Stop. Confirm the original server and window with the operator. Never switch windows.",
     "handoff_project_mismatch": "Stop. Confirm the original project and its matching context with the operator.",
     "invalid_project_ref": "Confirm the qualified project_ref with the operator. Never substitute a similar name.",
@@ -240,7 +245,7 @@ def recovery(
         error.update(remediation=_STOP[code])
         # Some clients summarize only message. Keep the stop and the field
         # visible there too, without relaxing the operator requirement.
-        if (code == "project_not_in_window"
+        if (code in {"project_not_in_window", "ecosystem_changed"}
                 or tool == "plan_status" and code in {"plan_task_not_found", "invalid_plan_selection"}
                 or tool == "module_read" and code in {"module_disabled", "module_selection_changed", "module_page"}):
             error["message"] = error["remediation"]

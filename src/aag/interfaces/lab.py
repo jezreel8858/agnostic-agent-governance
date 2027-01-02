@@ -36,7 +36,8 @@ def add_commands(commands):
         "pilot",
     ):
         p = actions.add_parser(name)
-        p.add_argument("--format", choices=("json", "human"), default="json")
+        formats = ("json", "human", "html") if name == "insights" else ("json", "human")
+        p.add_argument("--format", choices=formats, default="json")
         if name in ("run", "resume", "retry", "calibrate"):
             p.add_argument("--review-timeout", type=positive, default=120)
             p.add_argument("--judge", choices=("off", "shadow"), default="off")
@@ -139,6 +140,10 @@ def run_lab(args):
             result = operator.command(vars(args))
         if args.action == "skill":
             print(result["skill"])
+        elif args.action == "insights" and args.format == "html":
+            from aag.interfaces.lab_insights import render
+
+            print(render(result))
         elif args.format == "human" and "exceptions" in result:
             metrics = result["metrics"]
             print(

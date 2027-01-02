@@ -261,6 +261,47 @@ Isso pode reter uma referência obsoleta até uma prévia com destino explícito
 Essa proteção impede remoções indevidas em perfis compartilhados e não
 atribui propriedade, autoriza edições ou exige migração.
 
+## Escolher o trabalho e comparar catálogos
+
+Use a mesma seleção de janela, host, escopo e intenção em `inspect`,
+`plan`, `apply` e `verify`. Estes exemplos só preparam ou conferem.
+
+```console
+aag onboard plan --host codex --intent query
+aag onboard plan --host codex --intent parallel --check focused
+aag onboard verify --host codex --intent query --probe --client-version "cliente 1" --client-tools workspace_inventory,workspace_roots,work_context
+```
+
+Em configuração nova, `query` solicita o grupo mínimo de descoberta
+`parallel`. Ele inclui `work_context` e não equivale a uma permissão
+de somente leitura. A intenção `parallel` acrescenta `collaboration`
+e `tasks`. O ecossistema requer também seu próprio grupo. Nenhuma
+intenção revoga grupos de uma configuração já existente. Confira
+`current_capabilities`, `capabilities`, `changes` e `conflicts` antes de
+decidir. Sem intenção explícita vale o fluxo anterior.
+
+Para o trabalho paralelo, confira o diretório de worktrees, o grupo
+de tarefas e `focal_check` no manifesto da âncora. O nome identifica
+uma entrada de `checks`, sem instalar dependências ou executar comandos.
+Se o check estiver ausente, configure-o no projeto, depois gere nova
+prévia. A seleção de módulos, a autorização da prévia, a admissão de
+projetos e a aprovação de cada tarefa continuam decisões separadas.
+
+Na verificação, use os nomes efetivamente vistos **na conversa** para um
+só servidor, sem o prefixo do cliente. A lista no exemplo é ilustrativa.
+`catalog.expected` deriva do perfil proposto, `probed` da sondagem stdio
+e `client` do relato do operador. Omitir `--client-tools` preserva
+`NOT_VERIFIED`. Uma string vazia indica uma conversa observada sem
+ferramentas. `missing` e `unexpected` comparam o relato ao esperado.
+Um relato compatível não comprova descoberta nativa, uso ou transporte.
+Registre as versões do cliente e da extensão em `--client-version`.
+
+Se o catálogo divergir ou aparecer `ecosystem_changed`, confira o perfil
+e o vínculo. Reconecte só o servidor afetado uma vez, abra uma conversa
+nova, confirme a janela e os projetos por leitura e confira o catálogo.
+Se a diferença persistir, guarde o diagnóstico e interrompa. Reconcilie
+qualquer efeito de resultado incerto antes de considerar nova ação.
+
 ## Prontidão para trabalhar
 
 Confira `readiness` na inspeção, na prévia e em `verify --probe`. Leia

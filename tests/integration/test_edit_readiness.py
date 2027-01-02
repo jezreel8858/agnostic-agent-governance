@@ -114,6 +114,62 @@ def test_local_develop_alone_is_not_creation_readiness(tmp_path, monkeypatch):
             validate("work_request", bad)
 
 
+def test_resume_matches_visible_bindings_only_even_when_creation_is_ready(tmp_path):
+    runtime, refs, _ = setup(tmp_path, multi=True)
+    a, = create(runtime, "BUG-123", refs["A"])
+    b, = create(runtime, "BUG-789", refs["B"])
+    linked = runtime.request(request("create", request_id="linked", reference="FEAT-456"))["work_id"]
+    runtime.request(request("link", project_ref=refs["A"], work_id=linked, resources=["visible"]))
+    empty = runtime.request(request("create", request_id="empty"))["work_id"]
+
+    def read(work_id, alias="A"):
+        return runtime.request(request("status", work_id=work_id, project_ref=refs[alias]))
+
+    assert read(b["work_id"], "B")["project_match"] == "confirmed"
+    assert read(linked, "B")["project_match"] == "unconfirmed"
+    runtime.windows.bind_scope()  # Only A is registered on the bound server.
+    assert len(runtime.request(request("list"))["items"]) == 4
+    assert read(a["work_id"])["project_match"] == "confirmed"
+    assert read(linked)["project_match"] == "confirmed"
+    remote = read(b["work_id"])
+    blank = read(empty)
+    for view in (remote, blank):
+        assert view["project_match"] == "unconfirmed"
+        assert view["targets"] == view["links"] == []
+        assert "Exclude from project choices" in view["resume_hint"]
+        assert view["readiness"]["next"] == "operator_prepare"
+        assert "Never suggest creation on resume" in view["readiness"]["hint"]
+        assert refs["B"] not in str(view) and b["worktree_ref"] not in str(view)
+    assert remote["readiness"] == blank["readiness"]
+    assert "project_match" not in runtime.request(request("status", work_id=b["work_id"]))
+
+
+def test_direct_link_requires_verified_project_but_not_git(tmp_path, monkeypatch):
+    from aag.application.project import initialize
+
+    def plain(path):
+        path.mkdir()
+        initialize(path)
+
+    monkeypatch.setattr("test_parallel_scenario.repository", plain)
+    runtime, refs, _ = setup(tmp_path)
+    runtime.windows.bind_scope()
+    key = runtime.request(request("create", request_id="linked"))["work_id"]
+    link = runtime.request(request("link", work_id=key, project_ref=refs["A"], resources=["note"]))
+    status = request("status", work_id=key, project_ref=refs["A"])
+    view = runtime.request(status)
+    assert view["readiness"]["reason"] == "not_git_checkout"
+    assert view["project_match"] == "confirmed" and view["links"] == [link]
+
+    def redirected(*args):
+        raise GovernanceError("project_redirected", "Restore the project")
+
+    monkeypatch.setattr(runtime.windows, "project", redirected)
+    blocked = runtime.request(status)
+    assert blocked["readiness"]["reason"] == "project_redirected"
+    assert blocked["project_match"] == "unconfirmed" and blocked["links"] == []
+
+
 def test_tracking_ref_moves_before_intent(tmp_path, monkeypatch):
     runtime, refs, _ = setup(tmp_path)
     origin = tmp_path / "A"

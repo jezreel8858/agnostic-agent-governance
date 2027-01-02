@@ -35,6 +35,11 @@ Os comandos de administração podem retornar 0 sem executar uma campanha.
 | `verify [--probe]` | Compara arquivos e inventário. O probe inicia stdio com o executável verificado e coteja a lista do ecossistema quando selecionado. Confira [readiness](contracts.md#onboarding-v1) para os requisitos de edição. |
 | `rollback --run-id ID --authorize` | Reverte apenas alterações pertencentes à execução, com conferência do conteúdo. |
 
+Em `inspect`, `plan`, `apply` e `verify`, use opcionalmente
+`--intent query` ou `--intent parallel [--check NOME]`. Só `verify` recebe
+`--client-tools NOME,NOME` e `--client-version VERSÃO`. Consulte o
+[guia de intenção e catálogos](../how-to/initialize-aag.md#escolher-o-trabalho-e-comparar-catálogos).
+
 Use `--host copilot-jetbrains|copilot-vscode|copilot-cli|codex|claude`,
 `--scope user|project` (padrão pessoal), `--profile` e `--window` (ambos
 `default`), `--format json|human` (JSON por padrão). `--home` aponta para
@@ -219,6 +224,7 @@ presença de uma resposta não significa que o efeito terminou com sucesso.
 | `pending` | `[--limit N]` | Consulta pendências históricas do projeto. |
 | `plan list` | `[--query TEXTO] [--limit N] [--after ID]` | Lista as revisões mais recentes em ordem de ID. |
 | `task inspect` | `TASK_ID --revision N` | Exibe proposta, comandos efetivos, aprovação e diferenças disponíveis. |
+| `task decide` | `TASK_ID --revision N` | [Revisão interativa privada](../how-to/bounded-change-host-pilot.md#3-aprovar-pelo-contexto-do-operador). Exija `decision=approved` para reconhecer aceite. Não executa. |
 | `host verify` e `host diff` | `--host HOST --bundle DIR` e opções da projeção. Diff exige `--destination DIR` | Confere o staging e compara a instalação sem atualizá-la. |
 | `validate` | `--kind KIND --file PATH` | Valida um documento contra o schema empacotado. |
 | `evaluate` | `--file PATH` | Retorna decisão diagnóstica, pedido normalizado e digests; não reserva execução. |

@@ -77,6 +77,12 @@ def test_first_read_contract_in_new_window_and_unbound_catalog(profiles):
         for catalog in (tools, plain):
             assert "before even listing demands" in catalog["work_context"]
             assert "ask which server and project" in catalog["work_context"]
+            assert "For project resume omit reference" in catalog["work_context"]
+            assert "exact work reference" in catalog["work_context"]
+            assert "status with project_ref" in catalog["work_context"]
+            assert "project_match=confirmed" in catalog["work_context"]
+            assert "has_more" in catalog["work_context"] and "after" in catalog["work_context"]
+            assert "Start discovery with workspace_inventory" in catalog["workspace_roots"]
             assert "confirm server and project before work_context" in catalog["workspace_inventory"]
         assert "Required: work_context" not in plain["pending"]
         assert "work_context list" not in plain["pending"]
@@ -177,6 +183,9 @@ def test_authorized_selection_is_distinct_from_observation_and_pending(profiles,
         for guide in (server.instructions, catalog["workspace_inventory"]):
             assert all(word in guide for word in ("force", "auto", "complete", "cached=false", "IDE"))
         assert len(server.instructions.encode()) <= 4096
+        assert "Resume by reads only" in server.instructions
+        assert "sole match or offer matching choices" in server.instructions
+        assert "Never infer ownership from chat" in server.instructions
         assert "demand list" in catalog["pending"]
         direct = await call(server, "workspace_inventory")
         assert "observation" not in direct
@@ -377,6 +386,62 @@ class Roots:
         if self.folders is None:
             raise TimeoutError("must not leak")
         return ListRootsResult(roots=[Root(uri=p.as_uri()) for p in self.folders])
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows file URI drive syntax")
+def test_encoded_drive_roots_are_local_and_decoded_once(profiles, monkeypatch):
+    a, b, config = profiles
+    folder = a / "café A %20" / "project"
+    folder.mkdir(parents=True)
+    registry((folder, b, config))
+    server = create_server(folder, config_file=config, window="live")
+    host = Roots()
+    monkeypatch.setattr(server, "get_context", lambda: SimpleNamespace(session=host))
+    def drive(separator):
+        return folder.as_uri().replace(f"/{folder.drive}/", f"/{folder.drive[0].lower()}{separator}/", 1)
+
+    async def observe(root):
+        host.folders = (SimpleNamespace(as_uri=lambda: root),)
+        return await call(server, "workspace_inventory", observe="force")
+
+    async def scenario():
+        baseline = await call(server, "workspace_inventory")
+        for sep in (":", "%3A", "%3a"):
+            result = await observe(drive(sep))
+            evidence = result.pop("observation")
+            assert evidence["available"] and evidence["source"] == "roots"
+            assert evidence["coverage"] == "unknown" and not evidence["changes"]
+            assert result == baseline
+        for invalid in (drive("%253A"), "file://server/share"):
+            result = await observe(invalid)
+            assert not result.pop("observation")["available"]
+            assert result == baseline
+
+    asyncio.run(scenario())
+
+
+def test_work_list_filters_by_exact_reference_in_the_bound_window(profiles):
+    a, _, config = profiles
+    registry(profiles)
+    server = create_server(a, config_file=config, window="live")
+
+    async def work(action, **fields):
+        return await call(server, "work_context", request={
+            "schema_version": "1", "window": "live", "action": action, **fields,
+        })
+
+    async def scenario():
+        for ref in ("BUG-123", "FEAT-456", "BUG-789"):
+            await work("create", request_id=ref, reference=ref)
+        for ref in ("bug-123", "BUG-123 ", "A", "Onde paramos no projeto repo-00"):
+            assert not (await work("list", limit=10, reference=ref))["items"]
+        exact, = (await work("list", limit=10, reference="BUG-123"))["items"]
+        assert exact["reference"] == "BUG-123"
+        unfiltered = (await work("list"))["items"]
+        assert exact in unfiltered
+        assert {row["reference"] for row in unfiltered} == {"BUG-123", "FEAT-456", "BUG-789"}
+
+    asyncio.run(scenario())
 
 
 def test_observation_ttl_concurrency_and_connection_isolation(profiles, monkeypatch):

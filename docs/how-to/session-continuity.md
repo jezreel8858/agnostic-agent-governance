@@ -5,6 +5,37 @@ quando o trabalho precisar sobreviver à sessão. O operador cadastra projetos
 no [TOML local](../reference/configuration.md#ecossistemas) e mantém o mesmo
 runtime ao trocar de ferramenta.
 
+## Onde paramos neste projeto
+
+Confirme servidor, janela e projeto com o caminho confiável do host ou
+com a escolha do operador. Se o vínculo estiver incerto, resolva-o antes
+da leitura. Para trabalho em andamento, consulte `work_context` com
+`action=list`. A lista cobre a janela. Consulte `status` com os IDs devolvidos
+e o `project_ref` selecionado. Inclua na retomada do projeto apenas demandas
+com `project_match=confirmed`. Com várias correspondências, ofereça uma
+escolha curta pelas referências e objetivos. Com uma só, prossiga sem pedir
+IDs. Se nenhuma corresponder, informe que não há vínculo visível nesse
+projeto. Não deduza que uma demanda precisa de outra worktree.
+Enquanto `has_more` for verdadeiro, leia a página seguinte com `after`
+igual ao último `work_id` e mantenha os filtros. Só conclua que não há
+correspondências ou que existe uma só após percorrer as páginas.
+
+Na retomada geral, omita `reference`. Esse filtro busca uma referência exata
+de demanda, como `BUG-123`. Usar a pergunta ou o nome do projeto nesse campo
+pode produzir uma lista vazia mesmo com trabalho ativo. Se isso ocorrer,
+confirme o vínculo e refaça somente a leitura sem o filtro. Se a pessoa
+pediu uma referência específica, preserve a busca exata e limite a conclusão
+àquela referência.
+
+Uma lista vazia não exclui pendências no checkout ou planos históricos.
+Consulte `pending` com o contexto atual do projeto quando disponível.
+Para planos e tarefas vinculados, use `plan_status` na vista `resume` e
+`task_status` na revisão indicada. Identifique as fontes indisponíveis.
+Resuma trabalho ativo, bloqueios, estado da reserva, conclusão histórica,
+validade atual e próxima ação. Não deduza titularidade pela conversa nem
+revele sessões de terceiros. Consultar não requer criar participação,
+reservar, aprovar ou executar.
+
 ## Selecionar apenas o projeto relevante
 
 Exemplo em PowerShell para um projeto inicializado e já cadastrado em

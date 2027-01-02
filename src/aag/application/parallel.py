@@ -29,6 +29,35 @@ def _tree(work, request):
     return found
 
 
+def _guidance(target, session, mine, activity):
+    """Explain the legacy next step without revealing another session's identity."""
+    holder = ("free" if not target["occupied"] else "mine" if mine
+              else "other" if session else "unconfirmed")
+    if activity == "needs_reconciliation":
+        hint = ("Stop. Have the holder reconcile uncertain effects on the original checkout "
+                "before changing the reservation. Do not retry.")
+    elif activity == "running":
+        hint = ("Wait for the running operation. If interrupted, verify it stopped and reconcile "
+                "on the original checkout before changing the reservation. Do not retry.")
+    elif target["next"] == "reconcile_or_release":
+        hint = "Unknown scope. Check pending effects with the operator before the holder releases."
+    elif target["expired"] and mine:
+        hint = ("To finish, release with the current generation without recovering first. "
+                "To continue, ask the operator to recover and refresh the context.")
+    elif target["expired"]:
+        hint = "Expiry preserves ownership. Stay read-only and ask the operator about recovery."
+    elif mine:
+        hint = "Use the current context within scope. Check effects before continuing or releasing."
+    elif target["next"] == "claim":
+        hint = ("Claim with the current generation. For general edits or new proposals omit task_id. "
+                "Use the work reference only in list or create.")
+    elif target["occupied"]:
+        hint = "Stay read-only. Confirm ownership or request a transfer from the operator."
+    else:
+        hint = "Stay read-only. Editing requires an active work item and an implementation session."
+    return {"holder": holder, "activity": activity, "hint": hint}
+
+
 def _reading(service, method, inputs):
     if method == "work_items":
         payload = inputs["request"]
@@ -53,12 +82,13 @@ def _reading(service, method, inputs):
 
 
 class Parallel:
-    def __init__(self, windows, git, portability, prerequisites):
+    def __init__(self, windows, git, portability, prerequisites, activity):
         self.windows = windows
         self.index = windows.index
         self.git = git
         self.portability = portability
         self.prerequisites = prerequisites
+        self.activity = activity
         self.clock = time.time
 
     def worktree(self, action, work_id, project_ref, *, branch=None, path=None, allow_dirty=False,
@@ -279,8 +309,9 @@ class Parallel:
         }
         try:
             project = self.windows.project(snapshot, ref)
+            info["project_id"] = project["project_id"]
             require(project["repository_id"], "not_git_checkout", "Select an admitted Git checkout")
-            info.update(repository="verified", project_id=project["project_id"])
+            info["repository"] = "verified"
             info.update(base=self.git.base_commit({"root": project["path"]}), git_base="verified")
         except (GovernanceError, OSError) as exc:
             code = getattr(exc, "code", "workspace_unavailable")
@@ -296,8 +327,11 @@ class Parallel:
 
     def _focal_status(self, snapshot, work, session, ref):
         info = self._readiness(snapshot, ref)
-        if info["repository"] != "verified":
+        if "project_id" not in info:
             work.update(links=[], trees=[])
+        elif info["repository"] != "verified":
+            # A verified non-Git project can carry direct links but no worktrees.
+            work["trees"] = []
         else:
             repository = snapshot["projects"][ref]["repository_id"]
             if any(t["repository"] == repository and t["project_ref"] != ref for t in work["trees"]):
@@ -305,13 +339,23 @@ class Parallel:
             work["trees"] = [t for t in work["trees"] if t["project_ref"] == ref]
         status = self._status(snapshot, work, session, focus=ref)
         self.windows.confirm(snapshot)
+        # Only the visible projection can establish a match. A hidden binding and
+        # a demand with no bindings must be indistinguishable in this project.
+        matched = bool(status["targets"] or status["links"])
+        status["project_match"] = "confirmed" if matched else "unconfirmed"
+        if not matched:
+            status["resume_hint"] = (
+                "Exclude from project choices. No visible binding here. "
+                "Readiness only assesses an explicitly requested new target."
+            )
         if status["targets"]:
             info["next"] = status["targets"][0]["next"]
         elif work["status"] != "active":
             info.update(next="read_only", reason="work_inactive")
         elif info["next"] == "select_work":
             info.update(next="operator_prepare",
-                        hint="Ask the operator to run worktree create for this work_id, window and project_ref.")
+                        hint="Only for an explicit new target request, the operator can run worktree create "
+                             "for this work_id, window and project_ref. Never suggest creation on resume.")
         return {**status, "readiness": info}
 
     def _status(self, snapshot, work, session, focus=None):
@@ -336,11 +380,11 @@ class Parallel:
                     self.windows.check(Path(tree["path"]))
                 self.windows.check_binding(Path(tree["path"]), tree)
                 self.git.validate_checkout(tree["checkout"])
-                if focus:
-                    # A transfer can commit during Git. Never hold a transaction over the probe.
-                    require(lease == self.index.current_lease(snapshot, tree), "reservation_stale",
-                            "Read the current holder and generation")
-                    target["expired"] = bool(lease["holder"] and lease["expires"] <= int(self.clock()))
+                activity = self.activity(Path(tree["path"]), tree)
+                # A transfer can commit during either probe. Never hold the index open across them.
+                require(lease == self.index.current_lease(snapshot, tree), "reservation_stale",
+                        "Read the current holder and generation")
+                target["expired"] = bool(lease["holder"] and lease["expires"] <= int(self.clock()))
                 mine = session and session == lease["holder"]
                 target["next"] = ("reconcile_or_recover" if target["expired"] else
                                   "continue" if mine else "read_only" if target["occupied"]
@@ -358,6 +402,7 @@ class Parallel:
                     target["reason"] = "implementation_session_required"
                 elif work["status"] != "active":
                     target["reason"] = "work_inactive"
+                target["guidance"] = _guidance(target, session, mine, activity)
                 if mine and known_claim(lease) and lease["claim"]["plan"]:
                     target.update(plan=lease["claim"]["plan"], proposal=lease["claim"]["proposal"])
             except (OSError, GovernanceError) as exc:

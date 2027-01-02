@@ -155,7 +155,7 @@ def _parser() -> argparse.ArgumentParser:
     task_commands = task.add_subparsers(dest="task_command", required=True)
     task_prepare = task_commands.add_parser("prepare", help="Freeze an explicit task proposal")
     task_prepare.add_argument("--file", type=Path, required=True)
-    for name in ("approve", "status", "inspect", "execute", "reconcile"):
+    for name in ("approve", "decide", "status", "inspect", "execute", "reconcile"):
         item = task_commands.add_parser(name)
         item.add_argument("task_id")
         item.add_argument("--revision", type=_positive_revision, required=True)
@@ -164,6 +164,8 @@ def _parser() -> argparse.ArgumentParser:
         if name == "approve":
             item.description = "Operator only: approve the exact task proposal digest"
             item.add_argument("--digest", required=True)
+        if name == "decide":
+            item.description = "Operator only: review and decide in a private terminal without executing"
     for name in ("next", "explain"):
         item = _output(commands.add_parser(name, help="Explain task eligibility and safe next actions"))
         item.add_argument("plan_id")
@@ -448,6 +450,10 @@ def _project_command(args: argparse.Namespace, service: GovernanceService) -> di
             return service.prepare_task(_load(args.file))
         if args.task_command == "approve":
             return service.approve_task(args.task_id, args.revision, args.digest)
+        if args.task_command == "decide":
+            from aag.interfaces.task_decision import decide
+
+            return decide(service, args.task_id, args.revision)
         if args.task_command == "inspect":
             return inspect_task(service, args.task_id, args.revision)
         if args.task_command == "status" and args.view == "compact":

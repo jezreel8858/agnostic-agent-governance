@@ -22,6 +22,7 @@ from aag.contracts import distribution
 from aag.contracts.validation import validate
 from aag.domain.errors import GovernanceError
 from aag.domain.serialization import canonical_digest
+from aag.interfaces import lab_product, lab_worker
 from aag.interfaces.cli import main
 from aag.interfaces.mcp import create_server
 from aag.packs import load_manifest
@@ -1497,6 +1498,46 @@ def test_pending_never_admitted_and_mcp_is_optional(session, monkeypatch):
     assert not plan["environment"]["tools"]
     assert apply(plan)["status"] == "applied"
     assert run("verify", "--probe", status=1)["evidence"]["transport"] == "not_verified"
+
+
+def test_lab_classifies_only_isolated_pilot_timeouts(session, monkeypatch):
+    run, apply, _, workspace, _ = session
+    monkeypatch.setattr(adapter, "importlib", SimpleNamespace(util=Mock()))
+    timeout = GovernanceError("mcp_probe_timeout", "private diagnostic")
+    monkeypatch.setattr("aag.interfaces.mcp.probe_window", Mock(side_effect=timeout))
+    plan = run("plan")
+    assert plan["changes"]
+    apply(plan)
+    report = run("verify", "--probe", status=1)
+    assert report["conflicts"] == ["mcp_probe_timeout"]
+    probe = ("--workspace", workspace, "onboard", "verify", "--probe")
+
+    def problem(error, args=probe):
+        with monkeypatch.context() as patch:
+            patch.setattr(subprocess, "run", Mock(side_effect=error))
+            with pytest.raises((subprocess.SubprocessError, TimeoutError)) as raised:
+                lab_product.cli(*args)
+        return lab_worker._worker_problem(raised.value, "product")
+
+    def failure(body, code=1):
+        return subprocess.CalledProcessError(code, ["private"], output=body, stderr=b"private")
+
+    valid = json.dumps(report).encode()
+    assert problem(failure(valid)) == "timeout"
+    assert problem(subprocess.TimeoutExpired(["private"], 180)) == "timeout"
+    assert problem(failure(valid, 2)) == "probe_failed"
+    assert problem(failure(valid), ("self-test", "--offline")) == "probe_failed"
+    assert problem(failure(b"private")) == "probe_failed"
+    assert problem(failure(b'{"conflicts":["mcp_probe_timeout"]}')) == "probe_failed"
+    drift = dict(report, changes=plan["changes"])
+    assert problem(failure(json.dumps(drift).encode())) == "probe_failed"
+    verified = dict(report, evidence=dict(report["evidence"], transport="verified"))
+    assert problem(failure(json.dumps(verified).encode())) == "probe_failed"
+    report["mcp_check"]["status"] = "mismatch"
+    assert problem(failure(json.dumps(report).encode())) == "probe_failed"
+    report["mcp_check"]["status"] = "match"
+    report["conflicts"].append("inventory_conflict")
+    assert problem(failure(json.dumps(report).encode())) == "probe_failed"
 
 
 def test_rejects_linked_host_file(session):

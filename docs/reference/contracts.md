@@ -30,6 +30,13 @@ O build em CI verifica também os contratos fora do perfil ativo no wheel.
 
 ## Onboarding v1
 
+`intent` identifica uma prévia orientada à intenção. Em `parallel`,
+`focal_check` informa o nome solicitado e se consta do manifesto da
+âncora. Presença é distinta de prontidão para executar. Na verificação,
+`catalog` separa nomes esperados, sondados e relatados, versões e diferenças.
+`comparison` compara o relato ao esperado e vale `NOT_VERIFIED` na ausência
+do relato. Campos de medição ausentes aparecem como `null`.
+
 O campo opcional `skills[].responsibility` no manifesto do pack descreve
 quando consultar uma skill. O cliente recebe a orientação de descoberta
 para o nome projetado. O ID interno e a política de aprovação são preservados.
@@ -214,6 +221,10 @@ Se já tiver a demanda, acrescente `project_ref` ao `status`. Nesse caso,
 focal limita os destinos e vínculos ao projeto. Sem esse campo o formato
 anterior de `status` permanece disponível.
 
+- No `status` focal, `project_match=confirmed` requer ao menos um destino ou
+  vínculo visível no projeto. `unconfirmed` exclui a demanda das opções de
+  retomada local sem distinguir falta de cadastro de vínculo fora do escopo.
+  A prontidão do repositório é independente dessa correspondência.
 - `mcp` informa os grupos configurados. `admitted` identifica a seleção,
   `git_available` a disponibilidade local, `repository` a identidade Git
   verificada e `worktree_dir` e `write_access` a estimativa do destino externo.
@@ -224,8 +235,9 @@ anterior de `status` permanece disponível.
   permanecem `not_verified` nessa consulta. Em `missing_develop`, solicite
   intervenção do operador antes de preparar uma nova worktree.
   O destino já preparado conserva sua própria base e validação.
-- `next` indica a ação sugerida. Sem destino, `operator_prepare` orienta a
-  criação administrativa. Não existe contexto de edição até a preparação.
+- `next` indica a ação sugerida. Sem destino, `operator_prepare` só orienta a
+  criação administrativa quando solicitada explicitamente. Uma consulta de
+  retomada não pede a criação. Não existe contexto de edição até a preparação.
   Siga [`targets[].next`](../how-to/parallel-work.md#decidir-sobre-a-reserva)
   para cada destino. Confira `reason`, `occupied`, `expired`, o papel
   da sessão e a validade da proposta na tarefa. A resposta não autoriza efeitos.

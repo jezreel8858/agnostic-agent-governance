@@ -45,6 +45,12 @@ parâmetros. Cada teste precisa de resultado e teardown. Falhas de coleta,
 módulos ignorados e skips fora das combinações conhecidas bloqueiam o CI.
 Revise o motivo e a plataforma em `allowed_skip` se a política mudar.
 
+Os cenários de URI com unidade de disco e de busca de executável pelo
+Windows precisam executar nas partições Windows. A suíte de Linux e macOS
+aceita a ausência de cada um somente para o ID integral e o motivo exato
+da restrição de plataforma. Um parâmetro adicional ou outro motivo exige
+nova revisão.
+
 Na base, 68 skips do Lab somavam-se a dois casos POSIX no Windows ou
 11 casos Windows nos demais sistemas. Com `AAG_LAB_WHEEL=1` a seleção
 explícita em 3.13 incluía os 68 e mais dois estados de limpeza já testados.

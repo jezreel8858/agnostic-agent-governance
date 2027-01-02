@@ -18,7 +18,7 @@ pytestmark = pytest.mark.skipif(not shutil.which("git"), reason="Git unavailable
 TASK = ("fix-answer", 1)
 
 
-def assert_blocked(runtime, receipt):
+def assert_blocked(runtime, receipt, activity):
     ctx = receipt["context"]
     other = runtime.request(participant(ctx, "other"))["session_ref"]
     key = dict(binding(ctx), generation=ctx["generation"], session_ref=ctx["session_ref"])
@@ -26,7 +26,14 @@ def assert_blocked(runtime, receipt):
         _assert_rejected("needs_reconciliation", runtime.request, action)
     clock = runtime.clock
     try:
+        view = request("status", work_id=ctx["work_id"], session_ref=ctx["session_ref"])
+        active, = runtime.request(view)["targets"]
+        assert active["guidance"]["activity"] == activity
+        assert "release" not in active["guidance"]["hint"]
         runtime.clock = lambda: receipt["expires"]
+        expired, = runtime.request(dict(view, project_ref=ctx["project_ref"]))["targets"]
+        assert expired["expired"] and expired["guidance"] == active["guidance"]
+        assert "reconcile" in expired["guidance"]["hint"]
         _assert_rejected("needs_reconciliation", runtime.request,
                          request("recover", **dict(key, session_ref=other)))
     finally:
@@ -105,7 +112,7 @@ def test_reopen_original_target_without_replaying_effects(tmp_path, monkeypatch,
         assert all(child["run"]["status"] == "succeeded" for child in status["runs"])
     else:
         assert resumed.execute_task(*TASK)["status"] == status["status"]
-        assert_blocked(runtime, receipt)
+        assert_blocked(runtime, receipt, "needs_reconciliation" if point == "after_write" else "running")
         if point == "after_write":
             assert counts == {"write": 1}
             reconciled = reconcile_stdio(config, context)

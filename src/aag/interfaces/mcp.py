@@ -7,6 +7,7 @@ module does not implement the wire protocol or any independent policy decision.
 import asyncio
 import inspect
 import json
+import os
 import re
 from collections.abc import Callable
 from contextvars import ContextVar
@@ -138,6 +139,11 @@ def instructions(tools: set[str], *, bound=False, skill_scope: str | None = None
             from aag.application.service import window_guidance
 
             parts.append(window_guidance())
+        if "work_context" in tools:
+            parts.append("Resume by reads only. List without reference unless given an exact work reference. "
+                         "Check status with project_ref. Only project_match=confirmed belongs in project choices. "
+                         "Use the sole match or offer matching choices. Report blockers, lease, history, "
+                         "current evidence and next action. Never infer ownership from chat.")
     elif "work_context" in tools:
         parts.append("Parallel work requires the explicit window and work_context. Open the exact worktree "
                      "in a separate window before native edits unless the host destination is proven.")
@@ -485,8 +491,13 @@ def create_server(
     def work_context(request: dict[str, Any]) -> dict[str, Any]:
         """For the open project, before even listing demands, match a trusted editor path
         to this server or ask which server and project. Window names and aliases can repeat.
-        Use action=list for active demands (demandas em andamento), even when a project is named.
-        Only attribute work to a project with evidence from status for a returned work_id.
+        Use action=list for active demands (demandas em andamento). For project resume omit reference.
+        It filters by exact work reference. Never pass the question, project or a guessed phrase.
+        A filtered empty page says nothing about other work. List spans the window, including unrelated work.
+        While has_more, keep filters and set after to the last work_id before concluding none or only one.
+        For each returned work_id use status with project_ref. Count only project_match=confirmed.
+        Offer a short choice for multiple matches. Exclude unconfirmed work even if the project is ready.
+        Never suggest creating worktrees on resume.
         Skip list for pending or inventory alone. Empty is valid.
         Include your session_ref for worktree contexts. Never create to probe.
         Check one project_ref with readiness or include it in status before editing.
@@ -519,8 +530,13 @@ def create_server(
             uri = urlsplit(str(root.uri))
             if uri.scheme != "file" or uri.netloc or uri.query or uri.fragment:
                 raise GovernanceError("invalid_root", "Select direct local folders")
+            path = uri.path
+            if os.name == "nt":
+                # Python 3.12 detects the drive before decoding URL escapes. Only
+                # normalize its colon, leaving the rest for one url2pathname pass.
+                path = re.sub(r"^/([A-Za-z])%3[Aa]/", r"/\1:/", path)
             try:
-                folders.append(Path(url2pathname(uri.path)))
+                folders.append(Path(url2pathname(path)))
             except (OSError, ValueError) as exc:
                 raise GovernanceError("invalid_root", "Select direct local folders") from exc
         return folders
@@ -572,7 +588,8 @@ def create_server(
 
     @ecosystem_tool
     async def workspace_roots(window: str = default_window) -> dict[str, Any]:
-        """Refresh admitted folders via negotiated roots/list. Missing roots never remove projects."""
+        """Refresh via negotiated roots/list only when configured. Start discovery with workspace_inventory.
+        Operator selections reject this refresh. Missing roots never remove projects."""
         windows = (await asyncio.to_thread(parallel, window)).windows
         await asyncio.to_thread(windows.check_roots)
         client = session()
@@ -652,8 +669,11 @@ def create_server(
     @project_tool
     def plan_list(project_ref: str, query: str = "",
                   limit: Annotated[int, Field(strict=True, ge=1, le=50)] = 10,
-                  after: str | None = None) -> dict[str, Any]:
-        """Find latest project plans by ID or objective. Continue with next_after."""
+                  after: Annotated[str, Field(min_length=1)] | None = None) -> dict[str, Any]:
+        """Find latest project plans by ID or objective. Omit after on the first page.
+
+        For later pages pass only the nonempty next_after from the previous result.
+        """
         return invoke(project_ref, lambda svc: svc.plan_list(query, limit, after))
 
     @project_tool
@@ -874,7 +894,8 @@ async def _probe_window(executable, args, timeout, errlog):
                          "available": True, "initialized": True} for row in inventory["projects"]]
             if visible != expected:
                 raise ValueError
-        return {"tools": sorted(tools), "inventory": inventory, "calls": calls}
+        return {"tools": sorted(tools), "inventory": inventory, "calls": calls,
+                "server_version": init.serverInfo.version}
 
 
 def probe_transport(report: dict, timeout: float = 30) -> None:

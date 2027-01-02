@@ -69,6 +69,13 @@ A missing PATH entry differs from a conflicting launcher. Preserve both.
 
 ## Discuss capabilities and editing together
 
+For discovery use `--intent query` on a new profile. For parallel planning,
+implementation and review use `--intent parallel` and, when known, the
+operator's `--check NAME`. Repeat the intent and check unchanged through
+verification. Review missing tasks, worktree and anchor check together.
+Preserve existing capabilities. Never infer read-only access from an intent
+or add a check command to the project during onboarding.
+
 Compare `current_capabilities` to `capabilities` and show the actual additional
 tools from `parallel_tools` when adding `parallel`. Explain their effects.
 

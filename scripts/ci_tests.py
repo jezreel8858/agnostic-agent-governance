@@ -52,6 +52,12 @@ def allowed_skip(node, reason, group, system):
                 and reason == "installed SDK simulator"
             )
         )
+    if group == "suite" and system in {"linux", "darwin"}:
+        # These cases exercise native drive URIs and executable lookup. Windows must run both.
+        if node == "tests/integration/test_mcp_windows.py::test_encoded_drive_roots_are_local_and_decoded_once":
+            return reason == "Windows file URI drive syntax"
+        if node == "tests/integration/test_tasks.py::test_preflight_windows_search_includes_parent_and_system_without_path":
+            return reason == "Windows process search"
     if (
         group == "suite"
         and system in {"linux", "darwin"}

@@ -40,9 +40,10 @@ Prepare through `task_prepare(request)` or `aag task prepare --file REQUEST` wit
 - `changes`: objects with `path`, `before_sha256`, and `content`.
 - `checks`: objects with configured `name` and nonempty explicit `inputs` paths.
 
-Review the returned proposal and exact digest with the operator. Approval remains
-in the trusted local CLI path, `aag task approve TASK_ID --revision N --digest D`;
-no MCP argument or native tool confirmation grants that authorization. Do not
+Review the proposal with the operator. Offer private terminal review with
+`aag task decide TASK_ID --revision N` or exact digest approval with
+`aag task approve TASK_ID --revision N --digest D`. Check approval via status.
+No MCP argument or native tool confirmation grants that authorization. Do not
 invoke the operator command on the operator's behalf or fall back to direct edits.
 One approval covers only that frozen set of operations. For changed content,
 commands, inputs or scope, prepare the next proposal revision for review.

@@ -42,13 +42,38 @@ def refused(code, fn, *args, **kwargs):
     raise ValueError("unapproved_effect")
 
 
-def cli(*args):
-    proc = subprocess.run(
-        [sys.executable, "-I", "-B", "-m", "aag", *map(str, args)],
-        capture_output=True,
-        timeout=180,
-        check=True,
+def _probe_timeout(output):
+    # Exit 1 still carries the verification report. Never infer a timeout from stderr.
+    try:
+        report = validate("onboarding_verification", json.loads(output))
+    except (TypeError, ValueError):
+        return False
+    return (
+        report["status"] == "incomplete"
+        and report["conflicts"] == ["mcp_probe_timeout"]
+        and not report["changes"]
+        and report["mcp_check"]["status"] == "match"
+        and report["evidence"]["transport"] == "not_verified"
     )
+
+
+def cli(*args):
+    probe = args[2:4] == ("onboard", "verify") and "--probe" in args
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-I", "-B", "-m", "aag", *map(str, args)],
+            capture_output=True,
+            timeout=180,
+            check=True,
+        )
+    except subprocess.TimeoutExpired:
+        if probe:
+            raise TimeoutError from None
+        raise
+    except subprocess.CalledProcessError as exc:
+        if probe and exc.returncode == 1 and _probe_timeout(exc.stdout):
+            raise TimeoutError from None
+        raise
     return json.loads(proc.stdout)
 
 

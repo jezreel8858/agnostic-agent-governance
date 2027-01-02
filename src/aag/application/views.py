@@ -76,7 +76,7 @@ def task_summary(report: dict) -> dict:
     return {
         "reuse": verification_reuse(report),
         **_pick(report, "schema_version", "task_id", "proposal_revision", "proposal_digest",
-                "is_current", "status", "revision"),
+                "is_current", "status", "revision", "readiness"),
         "approval_recorded": report["approval"] is not None,
         "completion_recorded": report["completion"] is not None,
         "current_verification": _pick(report["current_verification"], "valid", "reasons", "observed_at"),

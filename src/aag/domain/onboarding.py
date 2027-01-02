@@ -1,6 +1,11 @@
 """Stable actions for reported onboarding problems. No prompt grants permission."""
 
 _ACTIONS = {
+    "tasks_missing": "Review the tasks capability in the proposed profile. Execution needs separate approval.",
+    "focal_check_missing": "Select --check NAME from the anchor's .aag/project.yaml or have the owner "
+                           "configure it. Do not infer a command or run it during setup.",
+    "client_catalog_mismatch": "Check the active profile and tool filter. Reconnect this server once and "
+                               "verify a read in a new chat. Never replay effects.",
     "worktree_dir_missing": "Keep query-only access or authorize an external writable parallel.worktree_dir "
                             "in the operator TOML. Restart the server and verify again before editing.",
     "worktree_dir_invalid": "Check parallel.worktree_dir, permissions and checkout boundaries. Preserve "

@@ -98,6 +98,12 @@
     "base": {
       "type": "object",
       "properties": {
+        "intent": {"enum": ["query", "parallel"]},
+        "focal_check": {
+          "type": "object", "additionalProperties": false,
+          "properties": {"name": {"type": ["string", "null"]}, "configured": {"type": "boolean"}},
+          "required": ["name", "configured"]
+        },
         "schema_version": {
           "const": "1"
         },

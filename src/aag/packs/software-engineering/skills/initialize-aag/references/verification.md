@@ -21,6 +21,13 @@ skills and references, managed instructions, `mcp_check.status`, persisted
 selection and local stdio transport separately. A verified probe establishes
 only the local exchange. End the probe before counting host connections.
 
+When observed in a specific chat, pass just that server's comma-separated
+tool names with `--client-tools` and its client/plugin version with
+`--client-version`. Compare `catalog.expected`, `probed` and `client`.
+Omit the list if unknown. An empty list means an observed empty catalog.
+After `ecosystem_changed`, reconnect only that entry once and check a new
+chat by reading the bound inventory. Stop on repeated drift. Do not replay effects.
+
 On IntelliJ, match the chat footer to Configure Tools. For automatic startup
 use Copilot with Gateway auto-start already enabled. This preference spans
 projects and excludes Local. Do not toggle it for a probe. Before manual

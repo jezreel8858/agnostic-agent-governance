@@ -188,8 +188,17 @@ python -B -m benchmarks.delegation --evaluate A.json B.json C.json
 
 Repita para `list`, `failure`, `review` e `impact`. Entregue apenas
 `participant` em ambiente descartável, sem o módulo do avaliador.
+Especifique que a primeira linha de cada arquivo é a linha 1. Cada string
+deve conter só o identificador ou `caminho:linha`, sem espaço inicial,
+marcador ou numeração de lista. Preserve o mesmo texto nos três modos.
+Se mudar a instrução de apresentação, registre uma rodada separada.
 Preencha `observation` com identificadores e medições agregadas. Para
 delegação explícita ou automática guarde um recibo local da invocação.
+Em `observation.answers`, preserve a ordem e as repetições da resposta em
+uma lista de strings. O avaliador conta acertos, omissões e falsos positivos
+por identificador ou localização distinta. Uma resposta só recebe
+`exact=true` quando contém todos os itens esperados, uma vez cada, em
+qualquer ordem e sem itens extras.
 Confira quais ferramentas, skills e permissões estavam efetivamente
 disponíveis. Registre chamadas, releituras, retrabalho, intervenção,
 recuperação e efeitos indevidos. Inclua preparação, transporte e

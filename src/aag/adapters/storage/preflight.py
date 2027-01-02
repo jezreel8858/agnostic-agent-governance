@@ -9,7 +9,7 @@ import sys
 from importlib import metadata
 from pathlib import Path
 
-from aag.adapters.execution.local import capabilities
+from aag.adapters.execution.local import capabilities, command_available
 from aag.adapters.hosts import compatibility_report
 from aag.adapters.knowledge.config import load_connection
 from aag.adapters.storage.paths import portable_path, private_path
@@ -118,13 +118,6 @@ def _check(report, component, code, inspect, impact, remediation, *, status="pas
         item(report, component, code, status, evidence, impact, remediation)
 
 
-def _check_command(root, executable):
-    candidate = Path(executable)
-    if candidate.is_absolute() or os.path.dirname(executable):
-        return shutil.which(str(root / candidate)) is not None
-    return shutil.which(executable) is not None
-
-
 def _project(report, alias, root, load_project, parameters, check):
     try:
         version = check()
@@ -136,9 +129,13 @@ def _project(report, alias, root, load_project, parameters, check):
              "The manifest defines local checks.", "Review named checks before approval.")
         for index, name in enumerate(project["checks"]):
             bound = parameters(project, digest, name)
-            found = _check_command(root, bound["argv"][0])
-            item(report, "checks", "check_available" if found else "check_unavailable",
-                 "passed" if found else "warning",
+            found = command_available(root, bound["argv"][0])
+            code, status = {
+                True: ("check_available", "passed"),
+                False: ("check_unavailable", "warning"),
+                None: ("check_not_verified", "not_verified"),
+            }[found]
+            item(report, "checks", code, status,
                  {"project": alias, "index": index, "argc": len(bound["argv"]), "timeout": bound["timeout_seconds"]},
                  "Executable discovery does not prove check success.",
                  "Check argv and permissions or configure an absolute executable.")

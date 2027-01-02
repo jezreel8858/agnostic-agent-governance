@@ -51,6 +51,9 @@ Confira no resultado:
 - `runs`: a operação de aplicação e a verificação nomeada, com seus próprios
   IDs e digests.
 - `proposal_digest`, que será aprovado, e `approval`, ainda ausente.
+- [`readiness`](../explanation/bounded-change.md#prontidão-antes-de-aprovar),
+  com a reserva aplicável, a configuração do check, o executável e as
+  entradas declaradas. Confira essas condições antes da aprovação.
 - `completion`, ainda ausente, e `current_verification.valid`, ainda falso.
 
 O manifesto unido inclui `calculator.py`, `test_calculator.py` e

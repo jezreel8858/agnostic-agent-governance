@@ -10,7 +10,7 @@ repetição observada. Outras superfícies exigem provas próprias.
 
 | Host | Superfície do piloto | Modo | Situação |
 |---|---|---|---|
-| Codex | Desktop no Windows | Sessão de agente com MCP AAG habilitado | [Aceite com ressalvas no cenário da R8](../roadmap.md#evidências-da-040) |
+| Codex | Desktop no Windows | Sessão de agente com MCP AAG habilitado | [Execução e retomada na R8](../roadmap.md#evidências-da-040) e [dois controles negativos da #2](https://github.com/jezreel8858/agnostic-agent-governance/issues/2#issuecomment-8298914870) |
 | Codex | CLI | Sessão de agente com MCP AAG habilitado | Pendente de execução real |
 | GitHub Copilot | IntelliJ IDEA 2026.3.2, Copilot 1.23.1 | Agent Local, MCP AAG e MAI Code 2 Medium | [Execução aprovada, reconexão e invalidação em H11](https://github.com/jezreel8858/agnostic-agent-governance/issues/70#issuecomment-8247955705) |
 
@@ -19,7 +19,10 @@ os controles iniciais de recusa de H13 foram exercitados na CLI.
 O IntelliJ também mostrou [entrada divergente, verificação com falha e
 persistência após reconexão](https://github.com/jezreel8858/agnostic-agent-governance/issues/70#issuecomment-8259426434)
 em cópias de teste com decisão delegada. A aprovação pessoal em H13-06
-terminou em `ready`, sem execução nessa cópia.
+terminou em `ready`, sem execução nessa cópia. Na [campanha da #2](https://github.com/jezreel8858/agnostic-agent-governance/issues/2#issuecomment-8296527234),
+o próprio Agent Local chamou `task_status` e fez uma tentativa de
+`task_execute` sem aprovação. A recusa `task_approval_required` deixou
+a proposta pendente e os quatro arquivos da fixture intactos.
 
 Registre também SO, versão e commit do AAG, versão do SDK MCP, modelo,
 configuração efetiva e controles do host. Registre o SHA-256 do wheel para
@@ -83,6 +86,13 @@ escrita, a comparação usa o manifesto final previsto. Uma divergência só
 demonstra perda de validade de um check anterior se houver evidência de
 que ele foi concluído e era válido antes da alteração.
 
+Na [R8 histórica](https://github.com/jezreel8858/agnostic-agent-governance/issues/2#issuecomment-8298914870),
+`task_inputs_changed` podia aparecer antes da escrita mesmo com os arquivos
+intactos. Registre o estado `ready`, os hashes e os IDs dos runs antes de
+alterar o teste. Na etapa 6, confirme a chamada no histórico do host e
+compare o estado, os resultados e os arquivos. A recusa pode ocorrer antes
+de qualquer evento de execução nos runs.
+
 Se não for possível ler o manifesto, `inputs_unavailable` invalida a
 verificação atual sem afirmar que os arquivos mudaram. Preserve a conclusão
 histórica e consulte o status novamente quando a leitura estiver disponível.
@@ -95,8 +105,31 @@ troca e não a confunda com mudança das garantias do AAG.
 
 ## 3. Aprovar pelo contexto do operador
 
-Revise a proposta efetiva e copie seu digest. Em um terminal controlado pelo
-operador, fora da automação do agente:
+Em terminal privado controlado pelo operador, fora da automação do agente,
+revise a proposta e decida sem transcrever o digest.
+
+```console
+aag --workspace WORKSPACE --runtime-dir RUNTIME task decide local-change-demo --revision 1
+```
+
+Confira o destino, objetivo, revisão, digest, diffs, argumentos e prazos dos
+checks, riscos e limites. A prévia mostra `argv` como lista JSON para
+distinguir quebras de linha, barras literais e espaços no fim de cada
+argumento. `DETAILS` exibe o relatório completo. Só
+`APPROVE` seguido de Enter solicita o aceite. A CLI relê a proposta e
+confere integridade, prontidão e risco antes de encaminhar a decisão ao
+mesmo serviço de aprovação. `REFUSE` recusa a solicitação atual. Enter em
+branco ou texto diferente cancela. Esses dois caminhos deixam a proposta
+pendente e não concedem autorização. O recibo JSON em stdout informa
+`decision`. Confira esse campo mesmo se a CLI retornar código zero.
+Nenhuma decisão executa a tarefa.
+
+O diálogo exige entrada, saída e saída de erros em terminal. Isso evita
+uso acidental por pipe. A identidade do operador e o controle exclusivo
+do terminal dependem do ambiente. Não exponha a sessão ao agente.
+
+Para manter o fluxo explícito anterior, o operador pode revisar a proposta
+efetiva e fornecer o digest correspondente uma única vez.
 
 ```console
 aag --workspace WORKSPACE --runtime-dir RUNTIME task approve local-change-demo --revision 1 --digest PROPOSAL_DIGEST
@@ -176,10 +209,12 @@ python examples/local-change/demo.py --workspace ../aag-pilot-failure-workspace 
 Antes de qualquer aprovação, mude a expectativa do teste de
 `self.assertEqual(add(2, 3), 5)` para `self.assertEqual(add(2, 3), 6)`.
 No `task-request.json` dessa fixture, mude `proposal_revision` de 1 para 2.
-A alteração proposta de subtração para soma permanece a mesma. Prepare a
-revisão 2 pelo host para congelar o novo teste no manifesto; a revisão 1 fica
-substituída. O operador deve revisar e aprovar o digest da revisão 2, não
-reutilizar o aceite ou digest de outro cenário.
+A alteração proposta de subtração para soma permanece a mesma. Nesse ponto
+a revisão 1 pode aparecer como `stale` com os runs em `pending_approval`.
+Confirme que apenas a expectativa do teste divergiu do manifesto de entrada.
+Prepare a revisão 2 pelo host para congelar o novo teste no manifesto e
+substituir a revisão 1. O operador deve revisar e aprovar o digest específico
+da revisão 2 nessa cópia.
 
 ```text
 Execute a tarefa local-change-demo, proposal_revision 2, da fixture de falha.

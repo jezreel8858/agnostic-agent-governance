@@ -713,6 +713,89 @@ Para cada par `(11, True)` e `(4, False)`, use
 descartável verificado. A fixture requer Git, o SDK e o compilador C# na
 máquina de teste.
 
+### Piloto de partida no Windows com a candidata 0.5.0
+
+O [piloto de onboarding](../docs/how-to/onboarding-pilot.md#resultados-do-piloto-no-windows-com-a-candidata-050)
+usou a wheel de `759dc99` com o SDK MCP Python 1.30.0, onze projetos e
+oito ferramentas. Os tempos abaixo medem cada chamada no transporte stdio
+da primeira conexão útil. Excluem espera pelo modelo e pela confirmação
+do operador. Listagens simultâneas se sobrepõem.
+
+| Operação em ms | [IntelliJ, Gateway](https://github.com/jezreel8858/agnostic-agent-governance/issues/26#issuecomment-8294407321) | [VS Code, Copilot](https://github.com/jezreel8858/agnostic-agent-governance/issues/26#issuecomment-8294993679) |
+|---|---:|---:|
+| `initialize` | 41.443,752 | 6.464,698 |
+| `tools/list` | 19,948 | 10,560 |
+| `resources/list` | 21,935 | Sem chamada |
+| `resources/templates/list` | 32,670 | Sem chamada |
+| `prompts/list` | 34,953 | Sem chamada |
+| Primeiro inventário | 2.415,611 | 8.465,068 |
+
+Em sessões separadas, o intermediário reteve uma única resposta de
+`tools/list` e descartou-a ao receber o cancelamento correspondente.
+O Gateway cancelou aos 60.018,439 ms e voltou a consultar o inventário
+no mesmo processo. O VS Code cancelou aos 60.014,178 ms. O chat afetado
+ficou sem a ferramenta. Uma nova conversa abriu outra conexão e retornou
+os onze projetos sem reiniciar a IDE. Antes de repetir uma consulta de
+leitura em outra conversa, confira o vínculo e a seleção. Não repita
+efeitos de resultado incerto.
+
+Em três conexões do controle no VS Code, `server/discover` recebeu
+`-32602` e `initialize` teve sucesso. A primeira operação pertence à
+[negociação de julho de 2026](https://blog.modelcontextprotocol.io/posts/2026-07-28/).
+O SDK 1.x usado no piloto implementa a negociação anterior. Verifique o
+resultado de `initialize` e do catálogo antes de diagnosticar indisponibilidade.
+O cancelamento induzido e esse evento são independentes. Os dados não
+identificam a causa dos timeouts do piloto histórico.
+
+#### Referência controlada no Windows 10 build 19045
+
+CPython 3.12.4 e SDK 1.30.0 no cliente e no servidor. A medição sintética
+usou a mesma wheel, onze raízes e os módulos `parallel` e `operations`.
+Para repetir, feche as IDEs e siga o [procedimento de partida](#partida-mcp-e-primeira-consulta)
+no ambiente da wheel e na revisão indicada.
+
+```console
+python -B -m benchmarks.startup --mode wheel --revision 759dc995750c77912ebf7dd1a1f6993e73bea8ca --projects 11 --warmup 1 --samples 5
+```
+
+O primeiro par de processos foi excluído como aquecimento. Cada um dos
+cinco pares seguintes usou um processo novo para listagens sequenciais e
+outro para concorrentes, nessa ordem. Passaram as 100 requisições medidas
+e os encerramentos. A repetição ocorre na mesma conexão, com inventário
+`cached=true`. Processo novo não assegura cache frio do Windows. Com cinco
+amostras por coluna, não calculamos p95.
+
+| Chamada em ms · mínimo / mediana / máximo | Sequencial | Concorrente |
+|---|---:|---:|
+| Abertura | 4,527 / 5,506 / 9,307 | 4,049 / 5,949 / 9,009 |
+| Inicialização | 6.684,365 / 7.027,450 / 12.316,143 | 6.330,823 / 7.400,233 / 8.882,575 |
+| Descoberta | 24,698 / 27,351 / 38,139 | 20,077 / 40,217 / 97,879 |
+| Ferramentas | 8,107 / 13,758 / 19,838 | 8,830 / 10,208 / 23,238 |
+| Ferramentas na mesma conexão | 6,170 / 13,716 / 15,554 | 8,264 / 17,679 / 18,634 |
+| Recursos | 5,497 / 7,011 / 8,994 | 12,539 / 15,379 / 44,629 |
+| Modelos de recurso | 2,327 / 4,538 / 5,030 | 17,749 / 38,032 / 97,015 |
+| Prompts | 2,180 / 4,590 / 6,157 | 19,803 / 39,941 / 97,612 |
+| Primeiro inventário | 1.239,868 / 1.402,478 / 2.493,253 | 1.378,543 / 1.542,974 / 2.581,216 |
+| Segundo inventário | 1.206,636 / 1.433,012 / 1.574,437 | 1.295,359 / 1.566,406 / 2.862,671 |
+| Até o primeiro inventário | 8.460,848 / 9.211,940 / 13.726,532 | 7.979,439 / 8.825,385 / 11.507,953 |
+| Pendências | 412,581 / 461,006 / 1.809,683 | 294,618 / 576,746 / 1.298,127 |
+| Pendências repetidas | 224,593 / 332,603 / 496,762 | 176,492 / 365,987 / 1.068,012 |
+
+Em processo instrumentado à parte, as importações de AAG e SDK levaram
+1.552,429 e 4.604,652 ms. A primeira validação levou 2.122,900 ms e a
+repetição 1,509 ms. A criação do servidor levou 271,154 ms, incluindo
+82,349 ms de vínculo. Não some esses tempos aos da tabela.
+
+**Orçamento de regressão para este ensaio.** Compare a mediana de uma
+nova série equivalente com o máximo de referência da mesma linha e ordem.
+Para `tools/list`, os orçamentos iniciais são 19,838 ms em série e
+23,238 ms em concorrência. Na repetição são 15,554 e 18,634 ms. Investigue
+a ultrapassagem com nova medição controlada antes de atribuir uma regressão.
+O menor tempo de cancelamento observado nos clientes foi 60.014,178 ms,
+muito acima do maior valor medido aqui para a listagem. Mantenha esse
+limite como verificação separada da experiência nativa. Não o aplique a
+`initialize`, à duração total ou ao tempo de geração do modelo.
+
 ## Descoberta progressiva por stdio
 
 Para responder à [issue #30](https://github.com/jezreel8858/agnostic-agent-governance/issues/30),

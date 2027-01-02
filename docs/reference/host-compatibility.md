@@ -132,12 +132,16 @@ Duas chamadas na mesma conexão podem ter sessões diferentes. Consulte os
   `target` com um caminho absoluto confiável. AAG não deduz o arquivo ativo.
 - `workspace_roots(window)` consulta `roots/list` se negociado. A lista é
   parcial. Consulte de novo após mudança das pastas. Nenhum agente recebe
-  parâmetro de caminho para cadastrar raízes.
+  parâmetro de caminho para cadastrar raízes. No Windows, `file:///C:/lab`
+  e `file:///c%3A/lab` identificam a mesma pasta local. O AAG decodifica
+  os escapes uma vez e aplica as mesmas verificações de caminho e escopo.
 - `work_context(request)` aceita `list`, `readiness`, `status`, `create`, `join`, `claim`,
   `renew`, `release`, `handoff` e `integration`. Para handoff habilite
   `collaboration` e, ao referir documentos, `documents`. A configuração,
   admissão, preparação de worktrees, transferência, recuperação administrativa
-  e aprovação de efeitos ficam no operador.
+  e aprovação de efeitos ficam no operador. Em `list`, o filtro `reference`
+  exige o texto exato da demanda, inclusive maiúsculas e espaços. Se houver
+  dúvida, liste sem filtro e use o `work_id` retornado para consultar `status`.
 
 O cliente oficial do SDK Python 1.30.0 transporta `oneOf`, `const`,
 `propertyNames` e `dependentRequired` em `tools/list` por stdio. As
@@ -159,8 +163,15 @@ A implementação consulta sob demanda. Use `force` diante de uma mudança
 durante o prazo do cache. A prova de transporte não homologa eventos ou
 foco de arquivo do IntelliJ, VS Code, Copilot CLI, Codex ou Claude Code.
 
-Confira os [contratos](contracts.md) e os
-[pilotos pendentes](../how-to/parallel-work.md#piloto-com-copilot).
+Confira os [contratos](contracts.md) e o
+[roteiro por IDE](../how-to/parallel-work.md#piloto-com-copilot).
+Em projetos sintéticos no Windows, os pilotos de
+[IntelliJ IDEA](https://github.com/jezreel8858/agnostic-agent-governance/issues/27#issuecomment-8297656753) e
+[VS Code](https://github.com/jezreel8858/agnostic-agent-governance/issues/27#issuecomment-8298130511) confirmaram a disputa de dois
+implementadores, a recusa de escrita ao revisor e três tarefas concluídas
+por IDE. Em janela própria, o operador editou um marcador pelo editor
+de cada IDE e conferiu os seis destinos. A prova vale para os arquivos
+observados. O host continua responsável pelo destino das edições nativas.
 
 AAG tem um serviço de aplicação compartilhado pela CLI e pelo servidor MCP. As
 projeções de host geram arquivos para revisão; os tradutores de eventos são
@@ -385,6 +396,14 @@ da IDE. Não amplie permissões para forçar a descoberta.
 
 ### Pilotos de descoberta no Copilot
 
+Nos pilotos Local com MAI Code 2 Medium no Windows, o
+[IntelliJ IDEA 2026.3.2 com Copilot 1.23.1](https://github.com/jezreel8858/agnostic-agent-governance/issues/30#issuecomment-8296791970)
+e o [VS Code 1.151.1 com Copilot Chat 0.79.0](https://github.com/jezreel8858/agnostic-agent-governance/issues/30#issuecomment-8296249268)
+completaram as seis leituras da candidata. O VS Code recusou o esquema
+anterior de listas vazias sem `items`. As duas IDEs receberam o catálogo
+integral. O contexto efetivo entregue ao modelo e os tokens permanecem
+desconhecidos.
+
 Use um perfil de teste isolado, Git no PATH, Python com o extra MCP e uma
 cópia local do código AAG. Não abra projetos corporativos. No CMD confira
 `python -B -m benchmarks.mcp_agents --help` a partir da raiz da cópia.
@@ -400,13 +419,18 @@ descarta o estado. A consulta de planos é uma extensão separada da ficha v2.
 
 | Piloto e estado | Preparação e evidência própria |
 | --- | --- |
-| IntelliJ IDEA, pendente | Registre build, versão do plugin, modelo e política. No editor de MCP da IDE use `servers`. Em chat Agent novo, capture separadamente descoberta, chamadas, recusa local de schemas e intervenções. Reinicie o servidor pelo plugin e abra outro chat. |
-| VS Code, pendente | Registre versões, modelo e superfície. Use a configuração [correspondente ao ambiente](#github-copilot-no-vs-code). Verifique Tools, saída MCP e detalhes das chamadas. Reinicie o servidor e repita em novo chat da mesma superfície. Mantenha registros separados para Local e Copilot. |
+| IntelliJ IDEA | Registre build, versão do plugin, modelo e política. No editor de MCP da IDE use `servers`. Em chat Agent novo, capture separadamente descoberta, chamadas, recusa local de schemas e intervenções. Reinicie o servidor pelo plugin e abra outro chat. |
+| VS Code | Registre versões, modelo e superfície. Use a configuração [correspondente ao ambiente](#github-copilot-no-vs-code). Verifique Tools, saída MCP e detalhes das chamadas. Reinicie o servidor e repita em novo chat da mesma superfície. Mantenha registros separados para Local e Copilot. |
 
 Em cada piloto, execute a mesma sequência na experiência anterior e na
 candidata, preservando perfil, modelo e demais ferramentas. Para comparar
 revisões, use o mesmo lançador de teste com o pacote `aag` da revisão escolhida
-no ambiente Python. Registre qualquer diferença de catálogo. Para isolar
+no ambiente Python. Para comparar a base anterior ao #34 com uma candidata
+que já inclui o Lab, use os diretórios `benchmarks/` e `scripts/` do commit
+`53992f98993cb1fe0aae7577f6fdee34ac55d53c` em ambos os lados. Mantenha o
+pacote `aag` de cada revisão separado do lançador. O lançador mais recente
+importa módulos de avaliação e de fixtures ausentes na base anterior.
+Registre qualquer diferença de catálogo. Para isolar
 a seleção, mantenha inclusive o catálogo idêntico e varie somente o modo
 quando houver controle verificável. Não informe nomes de ferramentas ao chat.
 
@@ -424,8 +448,27 @@ quando houver controle verificável. Não informe nomes de ferramentas ao chat.
 Registre por passo tempo até a primeira resposta útil, duração total, buscas
 locais, RPCs, erros evitáveis, recuperações e intervenções. Anote escopo errado
 ou tentativa de efeito e interrompa nessa situação. Registre contexto efetivo,
-tokens e créditos só com telemetria correspondente. Nos dois pilotos esses
-resultados permanecem indisponíveis.
+tokens e créditos só com telemetria correspondente.
+
+No [piloto da #30](https://github.com/jezreel8858/agnostic-agent-governance/issues/30)
+no Windows com MAI Code 2 Medium em Local, IntelliJ IDEA 2026.3.2
+(Copilot 1.23.1) e VS Code 1.151.1 (Copilot Chat 0.79.0) listaram 15
+ferramentas. Na candidata corrigida, ambos consultaram demandas, inventário,
+pendências e planos de `repo-01`, com novas leituras de demandas e planos
+na mesma conexão. No VS Code, uma consulta anterior enviou `after: ""` e
+recebeu uma recusa. Omita o cursor na primeira página. O catálogo corrigido
+explicita que um cursor informado precisa ter conteúdo. Os clientes mostraram
+créditos por turno. Contexto efetivo e tokens ficaram sem medição.
+Os catálogos das duas revisões diferem. Preserve o catálogo integral no host
+e use `full` para retornar a ele no cliente experimental.
+
+Se o VS Code Local recusar `plan_status` com `array type must have items`,
+verifique o catálogo antes de reenviar a pergunta. Quando a capacidade de
+documentos está desabilitada, `document_refs` admite apenas uma lista vazia.
+O cliente exige o tipo de cada item mesmo com `maxItems: 0`, inclusive
+em referências aninhadas de `work_context`. Reconecte o servidor corrigido e
+confira a chamada no transporte. A listagem de ferramentas por si só não
+comprova que o cliente aceitou os contratos para uso no chat.
 
 ## Diferenças documentadas dos hosts
 
@@ -702,16 +745,39 @@ revisão. A aprovação da proposta ocorre pelo contexto local do operador.
 
 | Combinação da tarefa | Suporte declarado | Evidência nativa |
 |---|---|---|
-| Codex Desktop no Windows, R8 | Tarefa via MCP | [Recusa sem aprovação, execução após aprovação e retomada observadas](https://github.com/jezreel8858/agnostic-agent-governance/issues/49#issuecomment-8018230279) |
+| Codex Desktop no Windows, R8 | Tarefa via MCP | [Recusa sem aprovação, execução após aprovação e retomada](https://github.com/jezreel8858/agnostic-agent-governance/issues/49#issuecomment-8018230279). [Entrada divergente e teste falho impedindo a conclusão](https://github.com/jezreel8858/agnostic-agent-governance/issues/2#issuecomment-8298914870) |
 | Codex CLI, versão a registrar | Projeção e serviço MCP disponíveis para ensaio | Pendente |
 | Copilot 1.23.1 no IntelliJ IDEA 2026.3.2, Agent Local | Tarefa via MCP | [Execução após aprovação, reconexão, invalidação e restauração](https://github.com/jezreel8858/agnostic-agent-governance/issues/70#issuecomment-8247955705). Em outras cópias, [recusa por entrada divergente e persistência de falha](https://github.com/jezreel8858/agnostic-agent-governance/issues/70#issuecomment-8259426434) |
-| Copilot Chat 0.79.0 no VS Code 1.151.1 | Projeção e serviço MCP disponíveis para ensaio | Tarefa pendente de piloto próprio |
+| Copilot Chat 0.79.0 no VS Code 1.151.1, Agent Local | Tarefa via MCP | [Três execuções autorizadas em worktrees e duas recusas ao revisor](https://github.com/jezreel8858/agnostic-agent-governance/issues/27#issuecomment-8298130511). Cobertura parcial do roteiro de tarefa. |
 
 No IntelliJ, o operador autorizou o registro das decisões por delegação
 fora do chat. A recusa inicial sem aprovação em H13 foi exercitada pela
-CLI. Na cópia com [aprovação pessoal em H13-06](https://github.com/jezreel8858/agnostic-agent-governance/issues/70#issuecomment-8283998433),
+CLI. Em outro ensaio, o [Copilot Local](https://github.com/jezreel8858/agnostic-agent-governance/issues/2#issuecomment-8296527234)
+recebeu `task_approval_required` e parou. Os quatro arquivos permaneceram
+intactos. Na cópia com [aprovação pessoal em H13-06](https://github.com/jezreel8858/agnostic-agent-governance/issues/70#issuecomment-8283998433),
 a tarefa ficou pronta, sem execução. A reconexão após uma tarefa concluída
 não demonstra recuperação de uma interrupção durante a escrita.
+
+O [piloto de tarefa da #2](https://github.com/jezreel8858/agnostic-agent-governance/issues/2#issuecomment-8298914870)
+usou Codex Desktop 26.1218.14179.0 no Windows 10 19045, agente local
+`gpt-6.3-astra`, AAG 0.4.0 R8 (`a1eb595`), Python 3.12.4 e MCP 1.30.0.
+O operador sintético do laboratório preparou as aprovações fora do MCP.
+Em duas cópias independentes, o Desktop chamou `task_execute` uma vez por caso.
+
+- Na revisão 1, uma alteração do teste após a aprovação levou a tarefa de
+  `ready` a `stale`. Os dois runs ficaram em `ready`, sem escrita nem check.
+  A R8 já podia indicar `task_inputs_changed` antes da alteração. A prova
+  combina a chamada nativa, a transição, os eventos e os hashes dos arquivos.
+- Na outra cópia, o Desktop preparou a revisão 2 com um teste que exigia 6
+  para a soma de 2 e 3. A escrita teve sucesso, o teste saiu com código 1 e
+  a tarefa ficou em `failed`. O manifesto do check permaneceu estável.
+
+Ambas preservaram `completion: null`, verificação inválida e os mesmos runs
+na releitura em outro turno. O ensaio mede continuidade na conversa.
+Os [controles suplementares](https://github.com/jezreel8858/agnostic-agent-governance/issues/2#issuecomment-8297016161)
+usaram um cliente stdio isolado. As ressalvas do piloto mais amplo da
+[#49](https://github.com/jezreel8858/agnostic-agent-governance/issues/49#issuecomment-8018230279)
+permanecem no escopo daquela campanha.
 
 Uma homologação deve registrar a versão exata, sistema operacional, superfície,
 modo interativo ou headless, configurações efetivas e resultado por operação.
@@ -723,8 +789,16 @@ para regressões de tradução, mas não substituem essas observações.
 O [roteiro de consulta governada](../how-to/governed-knowledge.md) cobre
 Codex e Copilot no IntelliJ, incluindo revisão exata do AAG, preparação,
 recusa sem aprovação, fontes divergentes, conferência de citações e
-recuperação. Use modo Agent com o MCP habilitado; `aag-reviewer` continua
-sendo perfil de revisão. Os dois pilotos permanecem pendentes nesta entrega.
+recuperação. Use modo Agent com o MCP habilitado. O perfil `aag-reviewer`
+continua reservado à revisão.
+
+No [piloto com NotebookLM](https://github.com/jezreel8858/agnostic-agent-governance/issues/4#issuecomment-8296904114), o Copilot Local
+no IntelliJ recebeu uma recusa antes da aprovação e concluiu a consulta
+após a decisão local. A consulta e a leitura direta identificaram os dois
+erros esperados. A conferência posterior validou as coordenadas das duas
+referências decisivas no código público de `759dc995`. A amostra cobre
+duas fontes. O provedor não informou consumo. Os controles de falha
+induzida foram isolados e o piloto de consulta no Codex permanece pendente.
 
 ## Perfis de agentes selecionados
 

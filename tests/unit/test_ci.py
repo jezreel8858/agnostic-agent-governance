@@ -168,6 +168,24 @@ def test_launcher_skip_requires_exact_case_platform_group_and_reason():
     assert not allowed(alias, "Native Windows paths", "second", "win32")
 
 
+@pytest.mark.parametrize(("node", "reason"), [
+    ("tests/integration/test_mcp_windows.py::test_encoded_drive_roots_are_local_and_decoded_once",
+     "Windows file URI drive syntax"),
+    ("tests/integration/test_tasks.py::test_preflight_windows_search_includes_parent_and_system_without_path",
+     "Windows process search"),
+])
+def test_native_windows_skips_are_bound_to_the_exact_suite_and_reason(node, reason):
+    for system in ("linux", "darwin"):
+        assert ci_tests.allowed_skip(node, reason, "suite", system)
+        assert not ci_tests.allowed_skip(node + "[extra]", reason, "suite", system)
+        assert not ci_tests.allowed_skip(node, reason + "!", "suite", system)
+        for group in ("first", "second", "reference", "smoke", "installed"):
+            assert not ci_tests.allowed_skip(node, reason, group, system)
+    for group in ("suite", "first", "second"):
+        assert not ci_tests.allowed_skip(node, reason, group, "win32")
+    assert not ci_tests.allowed_skip(node, reason, "suite", "freebsd")
+
+
 def test_wrong_launcher_skip_blocks_evidence(run, monkeypatch):
     monkeypatch.setattr(ci_tests, "sys", SimpleNamespace(platform="linux"))
     node = PUBLIC_COPY + "[uv]"

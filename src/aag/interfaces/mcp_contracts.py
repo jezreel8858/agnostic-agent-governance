@@ -81,7 +81,8 @@ def _summary(node: dict, root: dict, depth: int = 2) -> dict:
 
 def _documents(enabled: set[str]) -> dict:
     if not documents_enabled(enabled):
-        return {"type": "array", "maxItems": 0}
+        # Copilot Local validates items even when only an empty list is legal.
+        return {"type": "array", "items": {"type": "object"}, "maxItems": 0}
     refs = schema("plan_handoff")["properties"]["document_refs"]
     return _summary(refs, refs)
 

@@ -1,0 +1,23 @@
+block,round,ide,arm,repeat,principal_prompt_bytes,coordinator_handoff_bytes,delegate_model,observed_wall_ms,ui_elapsed_seconds,ui_credits,exact_cases,hits,missed,false_positives,ordinal_prefix,review,list,failure,impact
+ip1,initial,idea,principal,1,2173,,,36242,,0.3,4,7,0,0,false,math.py:2|math.py:4,W1|W2,worker.py:1,web/view.py:2|batch/job.py:2
+in1,initial,idea,native_subagent,1,2330,,,89051,,3,4,7,0,0,false,math.py:2|math.py:4,W1|W2,worker.py:1,web/view.py:2|batch/job.py:2
+io1,initial,idea,other_session,1,,2299,,22883,,0.2,4,7,0,0,false,math.py:2|math.py:4,W1|W2,worker.py:1,web/view.py:2|batch/job.py:2
+in2,initial,idea,native_subagent,2,2330,,,71093,,2.8,0,0,7,7,true,1. math.py:2|2. math.py:4,1. W1|2. W2,1. worker.py:1,1. web/view.py:2|2. batch/job.py:2
+io2,initial,idea,other_session,2,,2299,,21256,,0.2,0,0,7,7,true,1. math.py:2|2. math.py:4,1. W1|2. W2,1. worker.py:1,1. web/view.py:2|2. batch/job.py:2
+ip2,initial,idea,principal,2,2173,,,19021,,0.2,4,7,0,0,false,math.py:2|math.py:4,W1|W2,worker.py:1,web/view.py:2|batch/job.py:2
+io3,initial,idea,other_session,3,,2299,,23553,,0.2,0,0,7,7,true,1. math.py:2|2. math.py:4,1. W1|2. W2,1. worker.py:1,1. web/view.py:2|2. batch/job.py:2
+ip3,initial,idea,principal,3,2173,,,16580,,0.2,4,7,0,0,false,math.py:2|math.py:4,W1|W2,worker.py:1,web/view.py:2|batch/job.py:2
+in3,initial,idea,native_subagent,3,2330,,,89871,,3.3,0,0,7,7,true,1. math.py:2|2. math.py:4,1. W1|2. W2,1. worker.py:1,1. web/view.py:2|2. batch/job.py:2
+in3b,retest,idea,native_subagent,3,2449,,,43158,,1.5,4,7,0,0,false,math.py:2|math.py:4,W1|W2,worker.py:1,web/view.py:2|batch/job.py:2
+io3b,retest,idea,other_session,3,,2418,,21159,,0.2,4,7,0,0,false,math.py:2|math.py:4,W1|W2,worker.py:1,web/view.py:2|batch/job.py:2
+vp1,initial,vscode,principal,1,2173,,,44528,33,0.8,4,7,0,0,false,math.py:2|math.py:4,W1|W2,worker.py:1,web/view.py:2|batch/job.py:2
+vn1,initial,vscode,native_subagent,1,2330,,Claude Haiku 4.5,121752,95,2.6,4,7,0,0,false,math.py:2|math.py:4,W1|W2,worker.py:1,web/view.py:2|batch/job.py:2
+vo1,initial,vscode,other_session,1,,2299,,80930,40,0.2,4,7,0,0,false,math.py:2|math.py:4,W1|W2,worker.py:1,web/view.py:2|batch/job.py:2
+vn2,initial,vscode,native_subagent,2,2330,,Claude Haiku 4.5,123952,101,2.9,4,7,0,0,false,math.py:2|math.py:4,W1|W2,worker.py:1,web/view.py:2|batch/job.py:2
+vo2,initial,vscode,other_session,2,,2299,,54822,26,0.2,4,7,0,0,false,math.py:2|math.py:4,W1|W2,worker.py:1,web/view.py:2|batch/job.py:2
+vp2,initial,vscode,principal,2,2173,,,100567,36,0.2,4,7,0,0,false,math.py:2|math.py:4,W1|W2,worker.py:1,web/view.py:2|batch/job.py:2
+vo3,initial,vscode,other_session,3,,2299,,49002,23,0.2,0,0,7,7,true,1. math.py:2|2. math.py:4,1. W1|2. W2,1. worker.py:1,1. web/view.py:2|2. batch/job.py:2
+vp3,initial,vscode,principal,3,2173,,,85067,39,0.2,4,7,0,0,false,math.py:2|math.py:4,W1|W2,worker.py:1,web/view.py:2|batch/job.py:2
+vn3,initial,vscode,native_subagent,3,2330,,MAI Code 2 Medium,132237,111,1.2,0,0,7,7,true,1. math.py:2|2. math.py:4,1. W1|2. W2,1. worker.py:1,1. web/view.py:2|2. batch/job.py:2
+vn3b,retest,vscode,native_subagent,3,2449,,Claude Haiku 4.5,135989,126,2.5,4,7,0,0,false,math.py:2|math.py:4,W1|W2,worker.py:1,web/view.py:2|batch/job.py:2
+vo3b,retest,vscode,other_session,3,,2418,,110428,49,0.2,4,7,0,0,false,math.py:2|math.py:4,W1|W2,worker.py:1,web/view.py:2|batch/job.py:2

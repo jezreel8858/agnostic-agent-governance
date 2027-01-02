@@ -24,6 +24,7 @@ from aag.domain.tasks import task_identity as _task_identity
 from aag.domain.work_items import WRITES
 
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
+_ACTIVE_STATUSES = ("running", "needs_reconciliation")
 _TASK_OPERATION_FIELDS = frozenset({
     "role", "request", "request_digest", "policy", "policy_digest",
     "project_digest", "host", "status",
@@ -85,14 +86,16 @@ def _check_binding(conn: sqlite3.Connection, workspace: Path, identity: str) -> 
     return row["legacy_version"]
 
 
-def inspect_database(database: Path, workspace: Path) -> int | None:
+@contextmanager
+def _inspection(database: Path, workspace: Path):
     """Inspect the v4 binding without creating, migrating or recovering a database."""
     identity = _workspace_identity(workspace)
     try:
         try:
             info = database.lstat()
         except FileNotFoundError:
-            return None
+            yield None, None
+            return
         if (not stat.S_ISREG(info.st_mode) or database.resolve() != database or info.st_nlink != 1):
             raise GovernanceError("project_redirected", "Use a direct workspace database")
         # This store uses rollback journals. Do not open a live WAL in read-only
@@ -111,9 +114,26 @@ def inspect_database(database: Path, workspace: Path) -> int | None:
             if version != 4:
                 raise GovernanceError("unsupported_database_version", str(version))
             _check_binding(conn, workspace, identity)
-            return version
+            yield conn, version
     except (sqlite3.Error, OSError) as exc:
         raise GovernanceError("storage_unavailable", "Cannot inspect workspace state") from exc
+
+
+def inspect_database(database: Path, workspace: Path) -> int | None:
+    with _inspection(database, workspace) as (_, version):
+        return version
+
+
+def inspect_activity(database: Path, workspace: Path) -> str:
+    """Summarize the same runs that block release, without loading their payloads."""
+    with _inspection(database, workspace) as (conn, _):
+        if conn is None:
+            raise GovernanceError("database_changed", "Restore the original workspace database")
+        statuses = {row[0] for row in conn.execute(
+            "SELECT DISTINCT status FROM runs WHERE status IN (?, ?)", _ACTIVE_STATUSES)}
+    if "needs_reconciliation" in statuses:
+        return "needs_reconciliation"
+    return "running" if statuses else "idle"
 
 
 class RunStore:
@@ -580,8 +600,8 @@ class RunStore:
     def active_runs(self) -> list[dict]:
         with self._read_connection() as conn:
             rows = conn.execute(
-                "SELECT * FROM runs WHERE status IN ('running','needs_reconciliation') "
-                "ORDER BY created_at,run_id",
+                "SELECT * FROM runs WHERE status IN (?, ?) ORDER BY created_at,run_id",
+                _ACTIVE_STATUSES,
             ).fetchall()
         return [self._decode(row) for row in rows]
 

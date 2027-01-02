@@ -21,7 +21,7 @@ def _result(action, status, run_id, paths, conflicts, **details):
 
 class Onboarding:
     def __init__(self, options, *, files, paths, windows, selection, inspect, project, modules=None,
-                 inventory, template, probe, raw, settings, readiness):
+                 inventory, template, probe, raw, settings, readiness, configured_checks):
         self.modules = modules
         self.options = options
         self.files = files
@@ -30,6 +30,7 @@ class Onboarding:
         self.selection = selection
         self.inspect = inspect
         self.readiness = readiness
+        self.configured_checks = configured_checks
         self.project = project
         self.inventory = inventory
         self.template = template
@@ -233,6 +234,16 @@ class Onboarding:
                         "Keep project projections in the selected checkout")
             self.files.add(path, content, kind)
         module_info = {}
+        if intent := o.get("intent"):
+            module_info["intent"] = intent
+            if intent == "parallel":
+                if self.raw is None or "tasks" not in groups(self.settings):
+                    diagnostics.append("tasks_missing")
+                name = o.get("check")
+                checks = self.configured_checks()
+                module_info["focal_check"] = {"name": name, "configured": name in checks}
+                if not name or name not in checks:
+                    diagnostics.append("focal_check_missing")
         if self.modules:
             profile = o.get("module_profile") or ("custom" if o.get("module") else None)
             preview = self.modules.stage("enable", profile=profile, selectors=o.get("module") or [],
@@ -336,6 +347,24 @@ class Onboarding:
         host = self.projection
         diagnostics = plan["diagnostics"]
         conflicts = plan["conflicts"]
+        raw = self.options.get("client_tools")
+        client = [name.strip() for name in raw.split(",")] if raw else []
+        require(all(re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", name) for name in client)
+                and len(client) == len(set(client)) and len(client) <= 256,
+                "invalid_client_catalog", "List distinct tool names from only the selected server")
+        catalog = {
+            "expected": sorted(self.tools), "probed": None, "server_version": None,
+            "client": sorted(client) if raw is not None else None,
+            "client_version": self.options.get("client_version"), "source": "not_verified",
+            "missing": None, "unexpected": None, "comparison": "NOT_VERIFIED",
+        }
+        if raw is not None:
+            missing = sorted(set(self.tools) - set(client))
+            unexpected = sorted(set(client) - set(self.tools))
+            catalog.update(source="operator_report", missing=missing, unexpected=unexpected,
+                           comparison="mismatch" if missing or unexpected else "match")
+            if missing or unexpected:
+                diagnostics.append("client_catalog_mismatch")
         kinds = {kind for _, _, kind in host.targets}
         collisions = any(code.startswith(("skill_", "reference_", "external_skill_")) for code in host.conflicts)
         verified = "skill" in kinds and not changes.intersection({"skill", "reference"}) and not collisions
@@ -356,6 +385,7 @@ class Onboarding:
                 and evidence["inventory"] and evidence["configuration"]):
             try:
                 reply = self.probe(self.command, self.args)
+                catalog.update(probed=sorted(reply["tools"]), server_version=reply.get("server_version"))
                 actual = reply["inventory"]
                 require(set(reply["tools"]) == set(self.tools)
                         and actual["window"] == plan["window"] and actual["generation"] == plan["generation"]
@@ -368,11 +398,13 @@ class Onboarding:
         complete = all((evidence["executable"], evidence["configuration"], evidence["inventory"],
                         evidence["instructions"], evidence["mcp_configured"], verified, env["mcp"],
                         not changes.intersection({"selection", "agent"}),
-                        not self.probe or evidence["transport"] == "verified", not conflicts))
+                        not self.probe or evidence["transport"] == "verified", not conflicts,
+                        catalog["comparison"] != "mismatch"))
         readiness = {**plan["readiness"], "mcp": evidence["transport"]}
         return validate("onboarding_verification", {
             "schema_version": "1", "action": "verify", "status": "verified" if complete else "incomplete",
             "evidence": evidence, "diagnostics": diagnostics, "conflicts": conflicts, "readiness": readiness,
+            "catalog": catalog,
             "remediation": remediation(conflicts + diagnostics + plan["issues"]),
             "changes": plan["changes"], "assisted": host.assisted, "mcp_check": host.mcp_check,
         })

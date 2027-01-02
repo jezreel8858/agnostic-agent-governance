@@ -27,7 +27,7 @@ from aag.adapters.storage.paths import (
     resolve_paths,
     runtime_paths,
 )
-from aag.adapters.storage.sqlite import RunStore, inspect_database
+from aag.adapters.storage.sqlite import RunStore, inspect_activity, inspect_database
 from aag.application import views
 from aag.application.consultations import (
     Connection,
@@ -198,7 +198,7 @@ def inspect_task(service, task_id, revision):
         preimages = {}
         result = preview(service.workspace, task, _registered_project(service.workspace), preimages=preimages)
         review = proposal_review(service.workspace, service.store, task, preimages=preimages)
-        return {**result, "test_integrity": review, "risk": review["risk"],
+        return {**result, "readiness": task["readiness"], "test_integrity": review, "risk": review["risk"],
                 "reuse": views.verification_reuse(task)}
 
 
@@ -525,7 +525,12 @@ def parallel_runtime(window="default", runtime_dir=None, config_file=None, *,
             "git_available": probe["git_available"],
         }
 
-    return Parallel(windows, worktrees, portability, prerequisites)
+    def activity(path, tree):
+        state = inspect_activity(_database(path, paths), path)
+        check_binding(path, tree)
+        return state
+
+    return Parallel(windows, worktrees, portability, prerequisites, activity)
 
 
 def _agent_binding(workspace, paths):
@@ -612,7 +617,7 @@ def onboard(options, *, probe=None, service=None):
     from aag.adapters.storage.onboarding import OnboardingFiles, checked
     from aag.adapters.storage.preflight import parallel_readiness
     from aag.application.onboarding import Onboarding
-    from aag.application.project import project_template
+    from aag.application.project import parse_project, project_template
 
     anchor = checked(options["anchor"]).resolve(strict=True)
     options = dict(options, anchor=anchor)
@@ -648,7 +653,12 @@ def onboard(options, *, probe=None, service=None):
             or options.get("jira_agent") or options["action"] == "rollback"):
         modules = module_library(anchor, paths, options["scope"], files=files, settings=settings,
                                  ecosystem=bool(options.get("ecosystem")))
+    def configured_checks():
+        manifest = files.read(anchor / PROJECT_FILE)
+        return parse_project(manifest)[0]["checks"] if manifest is not None else {}
+
     return Onboarding(options, modules=modules, files=files, paths=paths, windows=windows, selection=selection,
+                      configured_checks=configured_checks,
                       inspect=partial(environment.inspect_environment, options, paths, raw),
                       readiness=partial(parallel_readiness, paths, settings),
                       project=project_host, inventory=environment.inventory_file, template=project_template,
@@ -707,6 +717,7 @@ class GovernanceService:
         self._tasks = BoundedChange(
             operations=self._operations, store=self.store, lock=self.workspace_lock,
             observe=observe, now=observed_at, workflow=partial(load_workflow, "bounded-change"),
+            reservation=self._task_reservation,
         )
         namespace = {"workspace_id": self.store.database.parent.name, "database": str(self.store.database.resolve())}
         # Preserve existing v3 reviews on explicit adoption. Fresh stores also
@@ -725,6 +736,21 @@ class GovernanceService:
             namespace=canonical_digest(namespace), confirmations=self.review_confirmations,
             checkout=self.checkout_reference, validate_submission=self._validate_submission,
         )
+
+    def _task_reservation(self, task_id, proposal_revision):
+        """Observe the same routing and claim checks as approval without making a decision."""
+        try:
+            self.authorize_write("approve_task", {"task_id": task_id, "proposal_revision": proposal_revision})
+        except GovernanceError as exc:
+            if exc.code == "reservation_expired":
+                return "expired"
+            if exc.code in {"work_context_required", "worktree_required", "reservation_stale",
+                            "writer_required", "reservation_scope_unknown", "reservation_task_mismatch"}:
+                return "unavailable"
+            return "unknown"
+        except OSError:
+            return "unknown"
+        return "verified" if self.work_guard else "not_required"
 
     def authorize_write(self, method, inputs):
         """Recheck routing and lease under the target workspace lock."""

@@ -31,6 +31,9 @@ def add_commands(commands, hosts):
             child.add_argument("--renew-mcp-receipt", action="store_true",
                                help="Renew an unchanged project MCP entry without module or Jira selectors")
         if action not in {"rollback", "windows"}:
+            child.add_argument("--intent", choices=("query", "parallel"),
+                               help="Preview minimum inventory access or parallel planning and tasks")
+            child.add_argument("--check", help="Named project check to inspect for --intent parallel")
             child.add_argument("--worktree-dir", type=Path, metavar="ABS",
                                help="Preview a private parallel.worktree_dir without creating worktrees")
         child.add_argument("--source", choices=("registry", "inventory", "code-workspace", "jetbrains", "roots"))
@@ -41,6 +44,8 @@ def add_commands(commands, hosts):
         child.add_argument("--skill", action="append", metavar="ID@DIGEST")
         if action == "verify":
             child.add_argument("--probe", action="store_true", help="Test stdio with the invoking installation")
+            child.add_argument("--client-tools", help="Comma-separated tools observed for this server in chat")
+            child.add_argument("--client-version", help="Observed client and plugin version")
         if action in {"apply", "rollback"}:
             child.add_argument("--authorize", action="store_true", help="Operator decision for these changes")
         if action == "apply":
@@ -51,6 +56,10 @@ def add_commands(commands, hosts):
 
 
 def dispatch(args, *, service=None):
+    if getattr(args, "check", None) is not None and (not args.check or args.intent != "parallel"):
+        raise GovernanceError("invalid_intent", "Specify --intent parallel and a nonempty check name")
+    if getattr(args, "intent", None) == "query" and args.worktree_dir:
+        raise GovernanceError("invalid_intent", "Omit worktree setup for a query")
     if args.project or (args.work_context and not service) or (args.workspace and args.anchor):
         raise GovernanceError("ambiguous_workspace", "Select a workspace or an ecosystem and anchor")
     if args.ecosystem and not args.anchor and not service:

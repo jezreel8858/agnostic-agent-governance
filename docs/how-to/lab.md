@@ -806,6 +806,13 @@ confira o destino global e o filtro compartilhado. Em VS Code confira a superfí
 global Copilot e as raízes de `pilot.code-workspace`. Abra a pasta do projeto
 sintético, nunca a pasta dos relatórios.
 
+Durante a preparação, `BLOCKED / timeout` pode indicar que venceu o prazo de
+30 segundos da sondagem MCP ou o limite de 180 segundos do processo de
+`onboard verify --probe`. Confira a carga da máquina e o início do servidor
+antes de repetir a preparação em uma nova campanha. Uma divergência de
+configuração ou outro conflito junto com o timeout preserva `FAIL / probe_failed`.
+Esses resultados antecedem o uso do Copilot e não medem o limite da IDE.
+
 Em cada cliente registre separadamente o catálogo oferecido pelo servidor, as
 ferramentas habilitadas pelo filtro MCP, a seleção lógica do AAG e as raízes
 e o foco demonstrados pelo editor. Se o cliente não isolar o perfil do usuário,
@@ -894,6 +901,22 @@ projeção local sem as sequências individuais. `diagnose` separa observação,
 hipótese, causa confirmada e próxima ação, sem editar código ou abrir issues.
 Cada tentativa preserva o primeiro erro. O resumo omite sucessos e casos não
 aplicáveis. Confira a cobertura antes de interpretar uma lista vazia.
+
+Para consultar o mesmo resumo e a matriz de combinações em uma página
+estática, grave a saída em um arquivo novo dentro de uma pasta privada.
+Exemplo no PowerShell 7, com a campanha atual selecionada.
+
+```powershell
+aag lab insights --format html | Out-File -NoClobber -Encoding utf8 resumo.html
+```
+
+A página funciona offline, sem scripts ou telemetria. Exibe contagens,
+custos quando medidos, pendências e próxima ação. Ausência de medida
+aparece como “sem dado”. O JSON continua disponível por padrão. Os códigos
+de saída permanecem os mesmos, inclusive quando há falhas ou bloqueios.
+Confirme o estado e a cobertura antes de comparar. A exportação é uma
+cópia independente. Remova-a ao fim da revisão conforme a política de
+retenção local, pois `lab clean` só gerencia artefatos do runtime.
 
 Compare pelo ID da campanha anterior com `--baseline`. Os eixos de `--variable`
 são `version`, `model`, `host`, `sdk`, `profile`, `configuration` e `repeat`.

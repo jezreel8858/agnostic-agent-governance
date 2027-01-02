@@ -65,6 +65,10 @@ def test_disposable_ide_pilot_empty_list_advanced_read_full_fallback_and_profile
             listed = [t.model_dump(mode="json", by_alias=True, exclude_none=True)
                       for t in (await sdk.list_tools()).tools]
             assert advanced.definition() == next(t for t in listed if t["name"] == "plan_list")
+            plan_tool = advanced.definition()
+            cursor = plan_tool["inputSchema"]["properties"]["after"]
+            assert {"type": "string", "minLength": 1} in cursor["anyOf"]
+            assert "Omit after" in plan_tool["description"]
             client.full()
             assert client.initial == listed
             assert await journey(client, window, True, "repo-01") == "empty_list"
