@@ -379,6 +379,60 @@ class Roots:
         return ListRootsResult(roots=[Root(uri=p.as_uri()) for p in self.folders])
 
 
+@pytest.mark.skipif(os.name != "nt", reason="Windows file URI drive syntax")
+def test_encoded_drive_roots_are_local_and_decoded_once(profiles, monkeypatch):
+    a, b, config = profiles
+    folder = a / "café A %20" / "project"
+    folder.mkdir(parents=True)
+    registry((folder, b, config))
+    server = create_server(folder, config_file=config, window="live")
+    host = Roots()
+    monkeypatch.setattr(server, "get_context", lambda: SimpleNamespace(session=host))
+    def drive(separator):
+        return folder.as_uri().replace(f"/{folder.drive}/", f"/{folder.drive[0].lower()}{separator}/", 1)
+
+    async def observe(root):
+        host.folders = (SimpleNamespace(as_uri=lambda: root),)
+        return await call(server, "workspace_inventory", observe="force")
+
+    async def scenario():
+        baseline = await call(server, "workspace_inventory")
+        for sep in (":", "%3A", "%3a"):
+            result = await observe(drive(sep))
+            evidence = result.pop("observation")
+            assert evidence["available"] and evidence["source"] == "roots"
+            assert evidence["coverage"] == "unknown" and not evidence["changes"]
+            assert result == baseline
+        for invalid in (drive("%253A"), "file://server/share"):
+            result = await observe(invalid)
+            assert not result.pop("observation")["available"]
+            assert result == baseline
+
+    asyncio.run(scenario())
+
+
+def test_work_list_filters_by_exact_reference_in_the_bound_window(profiles):
+    a, _, config = profiles
+    registry(profiles)
+    server = create_server(a, config_file=config, window="live")
+
+    async def work(action, **fields):
+        return await call(server, "work_context", request={
+            "schema_version": "1", "window": "live", "action": action, **fields,
+        })
+
+    async def scenario():
+        for ref in ("BUG-123", "FEAT-456", "BUG-789"):
+            await work("create", request_id=ref, reference=ref)
+        for ref in ("bug-123", "BUG-123 ", "A"):
+            assert not (await work("list", limit=10, reference=ref))["items"]
+        exact, = (await work("list", limit=10, reference="BUG-123"))["items"]
+        assert exact["reference"] == "BUG-123"
+        assert exact in (await work("list", limit=10))["items"]
+
+    asyncio.run(scenario())
+
+
 def test_observation_ttl_concurrency_and_connection_isolation(profiles, monkeypatch):
     a, b, config = profiles
     registry(profiles)

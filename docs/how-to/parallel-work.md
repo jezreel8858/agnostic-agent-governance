@@ -175,7 +175,10 @@ permissão para executar ou aprovar alterações.
 
 O exemplo acima usa a reserva geral. Ela permite preparar e executar
 operações governadas no destino depois das aprovações e verificações
-aplicáveis. Use essa modalidade para preparar uma proposta nova.
+aplicáveis. Para preparar uma proposta nova, omita `task_id` no `claim`.
+Por exemplo, procure `BUG-123` com `reference` em `list` e use o `work_id`
+retornado para participar e reservar o destino. Copiar `BUG-123` para
+`task_id` restringe a reserva e impede preparar a proposta geral.
 
 Para trabalhar somente em uma tarefa de um plano, consulte a orientação
 atual e acrescente `--plan-id ID --revision N --task-id T --expected-version V`

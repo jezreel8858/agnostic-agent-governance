@@ -132,12 +132,16 @@ Duas chamadas na mesma conexão podem ter sessões diferentes. Consulte os
   `target` com um caminho absoluto confiável. AAG não deduz o arquivo ativo.
 - `workspace_roots(window)` consulta `roots/list` se negociado. A lista é
   parcial. Consulte de novo após mudança das pastas. Nenhum agente recebe
-  parâmetro de caminho para cadastrar raízes.
+  parâmetro de caminho para cadastrar raízes. No Windows, `file:///C:/lab`
+  e `file:///c%3A/lab` identificam a mesma pasta local. O AAG decodifica
+  os escapes uma vez e aplica as mesmas verificações de caminho e escopo.
 - `work_context(request)` aceita `list`, `readiness`, `status`, `create`, `join`, `claim`,
   `renew`, `release`, `handoff` e `integration`. Para handoff habilite
   `collaboration` e, ao referir documentos, `documents`. A configuração,
   admissão, preparação de worktrees, transferência, recuperação administrativa
-  e aprovação de efeitos ficam no operador.
+  e aprovação de efeitos ficam no operador. Em `list`, o filtro `reference`
+  exige o texto exato da demanda, inclusive maiúsculas e espaços. Se houver
+  dúvida, liste sem filtro e use o `work_id` retornado para consultar `status`.
 
 O cliente oficial do SDK Python 1.30.0 transporta `oneOf`, `const`,
 `propertyNames` e `dependentRequired` em `tools/list` por stdio. As

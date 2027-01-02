@@ -7,6 +7,7 @@ module does not implement the wire protocol or any independent policy decision.
 import asyncio
 import inspect
 import json
+import os
 import re
 from collections.abc import Callable
 from contextvars import ContextVar
@@ -519,8 +520,13 @@ def create_server(
             uri = urlsplit(str(root.uri))
             if uri.scheme != "file" or uri.netloc or uri.query or uri.fragment:
                 raise GovernanceError("invalid_root", "Select direct local folders")
+            path = uri.path
+            if os.name == "nt":
+                # Python 3.12 detects the drive before decoding URL escapes. Only
+                # normalize its colon, leaving the rest for one url2pathname pass.
+                path = re.sub(r"^/([A-Za-z])%3[Aa]/", r"/\1:/", path)
             try:
-                folders.append(Path(url2pathname(uri.path)))
+                folders.append(Path(url2pathname(path)))
             except (OSError, ValueError) as exc:
                 raise GovernanceError("invalid_root", "Select direct local folders") from exc
         return folders

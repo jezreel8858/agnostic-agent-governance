@@ -49,7 +49,8 @@ def _guidance(target, session, mine, activity):
     elif mine:
         hint = "Use the current context within scope. Check effects before continuing or releasing."
     elif target["next"] == "claim":
-        hint = "Claim with the current generation before editing."
+        hint = ("Claim with the current generation. For general edits or new proposals omit task_id. "
+                "Use the work reference only in list or create.")
     elif target["occupied"]:
         hint = "Stay read-only. Confirm ownership or request a transfer from the operator."
     else:
