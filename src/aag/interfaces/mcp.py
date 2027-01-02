@@ -140,7 +140,8 @@ def instructions(tools: set[str], *, bound=False, skill_scope: str | None = None
 
             parts.append(window_guidance())
         if "work_context" in tools:
-            parts.append("Resume by reads only. Match listed work to the selected project via status. "
+            parts.append("Resume by reads only. List without reference unless given an exact work reference. "
+                         "Match listed work to the selected project via status. "
                          "Use the sole match or offer matching choices. Report blockers, lease, history, "
                          "current evidence and next action. Never infer ownership from chat.")
     elif "work_context" in tools:
@@ -490,8 +491,9 @@ def create_server(
     def work_context(request: dict[str, Any]) -> dict[str, Any]:
         """For the open project, before even listing demands, match a trusted editor path
         to this server or ask which server and project. Window names and aliases can repeat.
-        Use action=list for active demands (demandas em andamento), even when a project is named.
-        Only attribute work to a project with evidence from status for a returned work_id.
+        Use action=list for active demands (demandas em andamento). For project resume omit reference.
+        It filters by exact work reference. Never pass the question, project or a guessed phrase.
+        A filtered empty page says nothing about other work. Match projects via status for returned work_ids.
         Skip list for pending or inventory alone. Empty is valid.
         Include your session_ref for worktree contexts. Never create to probe.
         Check one project_ref with readiness or include it in status before editing.
@@ -582,7 +584,8 @@ def create_server(
 
     @ecosystem_tool
     async def workspace_roots(window: str = default_window) -> dict[str, Any]:
-        """Refresh admitted folders via negotiated roots/list. Missing roots never remove projects."""
+        """Refresh via negotiated roots/list only when configured. Start discovery with workspace_inventory.
+        Operator selections reject this refresh. Missing roots never remove projects."""
         windows = (await asyncio.to_thread(parallel, window)).windows
         await asyncio.to_thread(windows.check_roots)
         client = session()

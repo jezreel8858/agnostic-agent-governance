@@ -77,6 +77,9 @@ def test_first_read_contract_in_new_window_and_unbound_catalog(profiles):
         for catalog in (tools, plain):
             assert "before even listing demands" in catalog["work_context"]
             assert "ask which server and project" in catalog["work_context"]
+            assert "For project resume omit reference" in catalog["work_context"]
+            assert "exact work reference" in catalog["work_context"]
+            assert "Start discovery with workspace_inventory" in catalog["workspace_roots"]
             assert "confirm server and project before work_context" in catalog["workspace_inventory"]
         assert "Required: work_context" not in plain["pending"]
         assert "work_context list" not in plain["pending"]
@@ -427,11 +430,13 @@ def test_work_list_filters_by_exact_reference_in_the_bound_window(profiles):
     async def scenario():
         for ref in ("BUG-123", "FEAT-456", "BUG-789"):
             await work("create", request_id=ref, reference=ref)
-        for ref in ("bug-123", "BUG-123 ", "A"):
+        for ref in ("bug-123", "BUG-123 ", "A", "Onde paramos no projeto repo-00"):
             assert not (await work("list", limit=10, reference=ref))["items"]
         exact, = (await work("list", limit=10, reference="BUG-123"))["items"]
         assert exact["reference"] == "BUG-123"
-        assert exact in (await work("list", limit=10))["items"]
+        unfiltered = (await work("list"))["items"]
+        assert exact in unfiltered
+        assert {row["reference"] for row in unfiltered} == {"BUG-123", "FEAT-456", "BUG-789"}
 
     asyncio.run(scenario())
 

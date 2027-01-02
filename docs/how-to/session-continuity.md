@@ -14,6 +14,13 @@ da leitura. Para trabalho em andamento, consulte `work_context` com
 trabalhos do projeto. Com várias correspondências, ofereça uma escolha
 curta pelas referências e objetivos. Com uma só, prossiga sem pedir IDs.
 
+Na retomada geral, omita `reference`. Esse filtro busca uma referência exata
+de demanda, como `BUG-123`. Usar a pergunta ou o nome do projeto nesse campo
+pode produzir uma lista vazia mesmo com trabalho ativo. Se isso ocorrer,
+confirme o vínculo e refaça somente a leitura sem o filtro. Se a pessoa
+pediu uma referência específica, preserve a busca exata e limite a conclusão
+àquela referência.
+
 Uma lista vazia não exclui pendências no checkout ou planos históricos.
 Consulte `pending` com o contexto atual do projeto quando disponível.
 Para planos e tarefas vinculados, use `plan_status` na vista `resume` e
