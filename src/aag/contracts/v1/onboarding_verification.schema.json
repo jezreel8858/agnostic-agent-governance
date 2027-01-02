@@ -2,7 +2,26 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:aag:contracts:v1:onboarding-verification",
   "type": "object",
+  "$defs": {
+    "names": {"type": ["array", "null"], "items": {"type": "string"}, "uniqueItems": true}
+  },
   "properties": {
+    "catalog": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "expected": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "probed": {"$ref": "#/$defs/names"},
+        "client": {"$ref": "#/$defs/names"},
+        "missing": {"$ref": "#/$defs/names"},
+        "unexpected": {"$ref": "#/$defs/names"},
+        "client_version": {"type": ["string", "null"]},
+        "server_version": {"type": ["string", "null"]},
+        "source": {"enum": ["operator_report", "not_verified"]},
+        "comparison": {"enum": ["match", "mismatch", "NOT_VERIFIED"]}
+      },
+      "required": ["expected", "probed", "client", "missing", "unexpected", "client_version",
+                   "server_version", "source", "comparison"]
+    },
     "schema_version": {
       "const": "1"
     },

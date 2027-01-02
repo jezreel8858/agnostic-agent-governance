@@ -30,6 +30,13 @@ O build em CI verifica também os contratos fora do perfil ativo no wheel.
 
 ## Onboarding v1
 
+`intent` identifica uma prévia orientada à intenção. Em `parallel`,
+`focal_check` informa o nome solicitado e se consta do manifesto da
+âncora. Presença é distinta de prontidão para executar. Na verificação,
+`catalog` separa nomes esperados, sondados e relatados, versões e diferenças.
+`comparison` compara o relato ao esperado e vale `NOT_VERIFIED` na ausência
+do relato. Campos de medição ausentes aparecem como `null`.
+
 O campo opcional `skills[].responsibility` no manifesto do pack descreve
 quando consultar uma skill. O cliente recebe a orientação de descoberta
 para o nome projetado. O ID interno e a política de aprovação são preservados.

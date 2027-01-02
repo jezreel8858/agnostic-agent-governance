@@ -5,6 +5,24 @@ quando o trabalho precisar sobreviver à sessão. O operador cadastra projetos
 no [TOML local](../reference/configuration.md#ecossistemas) e mantém o mesmo
 runtime ao trocar de ferramenta.
 
+## Onde paramos neste projeto
+
+Confirme servidor, janela e projeto com o caminho confiável do host ou
+com a escolha do operador. Se o vínculo estiver incerto, resolva-o antes
+da leitura. Para trabalho em andamento, consulte `work_context` com
+`action=list`. Use `status` só com IDs devolvidos para identificar os
+trabalhos do projeto. Com várias correspondências, ofereça uma escolha
+curta pelas referências e objetivos. Com uma só, prossiga sem pedir IDs.
+
+Uma lista vazia não exclui pendências no checkout ou planos históricos.
+Consulte `pending` com o contexto atual do projeto quando disponível.
+Para planos e tarefas vinculados, use `plan_status` na vista `resume` e
+`task_status` na revisão indicada. Identifique as fontes indisponíveis.
+Resuma trabalho ativo, bloqueios, estado da reserva, conclusão histórica,
+validade atual e próxima ação. Não deduza titularidade pela conversa nem
+revele sessões de terceiros. Consultar não requer criar participação,
+reservar, aprovar ou executar.
+
 ## Selecionar apenas o projeto relevante
 
 Exemplo em PowerShell para um projeto inicializado e já cadastrado em

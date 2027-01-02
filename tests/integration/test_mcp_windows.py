@@ -177,6 +177,9 @@ def test_authorized_selection_is_distinct_from_observation_and_pending(profiles,
         for guide in (server.instructions, catalog["workspace_inventory"]):
             assert all(word in guide for word in ("force", "auto", "complete", "cached=false", "IDE"))
         assert len(server.instructions.encode()) <= 4096
+        assert "Resume by reads only" in server.instructions
+        assert "sole match or offer matching choices" in server.instructions
+        assert "Never infer ownership from chat" in server.instructions
         assert "demand list" in catalog["pending"]
         direct = await call(server, "workspace_inventory")
         assert "observation" not in direct

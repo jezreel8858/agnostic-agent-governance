@@ -20,10 +20,14 @@ from aag.domain.errors import GovernanceError
 from aag.domain.work import require
 
 
-def _configuration(raw, runtime, ecosystem):
+def _configuration(raw, runtime, ecosystem, intent=None):
     settings = parse_settings(raw or b"")
-    missing = [c for c in (["parallel", "ecosystem"] if ecosystem else ["parallel"])
-               if c not in groups(settings)]
+    requested = ["parallel"]
+    if intent == "parallel":
+        requested.extend(("collaboration", "tasks"))
+    if ecosystem:
+        requested.append("ecosystem")
+    missing = [c for c in requested if c not in groups(settings)]
     if raw is None:
         text = "runtime_dir = " + json.dumps(str(runtime), ensure_ascii=False) + "\n" if runtime else ""
     else:
@@ -35,7 +39,7 @@ def _configuration(raw, runtime, ecosystem):
     caps = [*groups(settings), *missing]
     if "mcp" not in settings:
         if raw is None:
-            caps = ["parallel", "collaboration"] + (["ecosystem"] if ecosystem else [])
+            caps = requested if intent else ["parallel", "collaboration"] + (["ecosystem"] if ecosystem else [])
         text += (nl if text and not text.endswith("\n") else "") + "[mcp]" + nl
         text += "capabilities = " + json.dumps(caps) + nl
     else:
@@ -177,7 +181,7 @@ def inspect_environment(options, paths, raw):
         ],
     }
     runtime = paths.state.parent if paths.source != "platform" else None
-    candidate, settings = _configuration(raw, runtime, ecosystem)
+    candidate, settings = _configuration(raw, runtime, ecosystem, options.get("intent"))
     if options.get("worktree_dir"):
         candidate, settings = _worktree_configuration(candidate, settings, options["worktree_dir"])
     selection = ["--ecosystem", options["ecosystem"]] if ecosystem else ["--workspace", str(options["anchor"])]

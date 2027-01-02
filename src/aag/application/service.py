@@ -617,7 +617,7 @@ def onboard(options, *, probe=None, service=None):
     from aag.adapters.storage.onboarding import OnboardingFiles, checked
     from aag.adapters.storage.preflight import parallel_readiness
     from aag.application.onboarding import Onboarding
-    from aag.application.project import project_template
+    from aag.application.project import parse_project, project_template
 
     anchor = checked(options["anchor"]).resolve(strict=True)
     options = dict(options, anchor=anchor)
@@ -653,7 +653,12 @@ def onboard(options, *, probe=None, service=None):
             or options.get("jira_agent") or options["action"] == "rollback"):
         modules = module_library(anchor, paths, options["scope"], files=files, settings=settings,
                                  ecosystem=bool(options.get("ecosystem")))
+    def configured_checks():
+        manifest = files.read(anchor / PROJECT_FILE)
+        return parse_project(manifest)[0]["checks"] if manifest is not None else {}
+
     return Onboarding(options, modules=modules, files=files, paths=paths, windows=windows, selection=selection,
+                      configured_checks=configured_checks,
                       inspect=partial(environment.inspect_environment, options, paths, raw),
                       readiness=partial(parallel_readiness, paths, settings),
                       project=project_host, inventory=environment.inventory_file, template=project_template,

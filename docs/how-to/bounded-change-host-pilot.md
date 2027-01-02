@@ -105,8 +105,29 @@ troca e não a confunda com mudança das garantias do AAG.
 
 ## 3. Aprovar pelo contexto do operador
 
-Revise a proposta efetiva e copie seu digest. Em um terminal controlado pelo
-operador, fora da automação do agente:
+Em terminal privado controlado pelo operador, fora da automação do agente,
+revise a proposta e decida sem transcrever o digest.
+
+```console
+aag --workspace WORKSPACE --runtime-dir RUNTIME task decide local-change-demo --revision 1
+```
+
+Confira o destino, objetivo, revisão, digest, diffs, argumentos e prazos dos
+checks, riscos e limites. `DETAILS` exibe o relatório completo. Só
+`APPROVE` seguido de Enter solicita o aceite. A CLI relê a proposta e
+confere integridade, prontidão e risco antes de encaminhar a decisão ao
+mesmo serviço de aprovação. `REFUSE` recusa a solicitação atual. Enter em
+branco ou texto diferente cancela. Esses dois caminhos deixam a proposta
+pendente e não concedem autorização. O recibo JSON em stdout informa
+`decision`. Confira esse campo mesmo se a CLI retornar código zero.
+Nenhuma decisão executa a tarefa.
+
+O diálogo exige entrada, saída e saída de erros em terminal. Isso evita
+uso acidental por pipe. A identidade do operador e o controle exclusivo
+do terminal dependem do ambiente. Não exponha a sessão ao agente.
+
+Para manter o fluxo explícito anterior, o operador pode revisar a proposta
+efetiva e fornecer o digest correspondente uma única vez.
 
 ```console
 aag --workspace WORKSPACE --runtime-dir RUNTIME task approve local-change-demo --revision 1 --digest PROPOSAL_DIGEST

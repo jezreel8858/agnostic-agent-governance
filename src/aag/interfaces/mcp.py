@@ -139,6 +139,10 @@ def instructions(tools: set[str], *, bound=False, skill_scope: str | None = None
             from aag.application.service import window_guidance
 
             parts.append(window_guidance())
+        if "work_context" in tools:
+            parts.append("Resume by reads only. Match listed work to the selected project via status. "
+                         "Use the sole match or offer matching choices. Report blockers, lease, history, "
+                         "current evidence and next action. Never infer ownership from chat.")
     elif "work_context" in tools:
         parts.append("Parallel work requires the explicit window and work_context. Open the exact worktree "
                      "in a separate window before native edits unless the host destination is proven.")
@@ -883,7 +887,8 @@ async def _probe_window(executable, args, timeout, errlog):
                          "available": True, "initialized": True} for row in inventory["projects"]]
             if visible != expected:
                 raise ValueError
-        return {"tools": sorted(tools), "inventory": inventory, "calls": calls}
+        return {"tools": sorted(tools), "inventory": inventory, "calls": calls,
+                "server_version": init.serverInfo.version}
 
 
 def probe_transport(report: dict, timeout: float = 30) -> None:

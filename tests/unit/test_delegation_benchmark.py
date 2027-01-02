@@ -3,6 +3,13 @@ import pytest
 from benchmarks.delegation import ARMS, CASES, evaluate, offline, score, template
 
 
+def test_ordinals_are_not_part_of_an_id_or_source_location():
+    assert score("list", ["1. W1", "2. W2"]) == {
+        "exact": False, "hits": 0, "missed": 2, "false_positives": 2}
+    assert score("failure", ["1. worker.py:1"]) == {
+        "exact": False, "hits": 0, "missed": 1, "false_positives": 1}
+
+
 def test_duplicate_answers_invalidate_exactness_without_inflating_location_counts():
     row = template("list", "principal", 1)
     obs = row["observation"]

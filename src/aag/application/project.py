@@ -23,7 +23,10 @@ def load_project(root: Path) -> tuple[dict, str]:
 
 
 def parse_project(raw: bytes) -> tuple[dict, str]:
-    data = yaml.safe_load(raw)
+    try:
+        data = yaml.safe_load(raw)
+    except (yaml.YAMLError, UnicodeError) as exc:
+        raise GovernanceError("invalid_project_config", "Invalid project YAML") from exc
     if not isinstance(data, dict) or set(data) - {"schema_version", "project_id", "pack", "checks"}:
         raise GovernanceError("invalid_project_config", "Unknown project fields")
     if data.get("schema_version") != "1" or data.get("pack") != "software-engineering":

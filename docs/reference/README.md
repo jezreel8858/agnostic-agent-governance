@@ -8,3 +8,5 @@
   declarados por integração.
 - [Homologação do Copilot na linha 0.5.0](homologation-0.5.0-copilot.md)
   com os resultados por cliente e os limites das evidências.
+- [Delegação em sessões Local](delegation-local-0.5.0.md) com 72 respostas
+  e 16 retestes separados no IntelliJ e no VS Code.
