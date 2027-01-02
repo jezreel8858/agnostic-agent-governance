@@ -806,6 +806,13 @@ confira o destino global e o filtro compartilhado. Em VS Code confira a superfí
 global Copilot e as raízes de `pilot.code-workspace`. Abra a pasta do projeto
 sintético, nunca a pasta dos relatórios.
 
+Durante a preparação, `BLOCKED / timeout` pode indicar que venceu o prazo de
+30 segundos da sondagem MCP ou o limite de 180 segundos do processo de
+`onboard verify --probe`. Confira a carga da máquina e o início do servidor
+antes de repetir a preparação em uma nova campanha. Uma divergência de
+configuração ou outro conflito junto com o timeout preserva `FAIL / probe_failed`.
+Esses resultados antecedem o uso do Copilot e não medem o limite da IDE.
+
 Em cada cliente registre separadamente o catálogo oferecido pelo servidor, as
 ferramentas habilitadas pelo filtro MCP, a seleção lógica do AAG e as raízes
 e o foco demonstrados pelo editor. Se o cliente não isolar o perfil do usuário,

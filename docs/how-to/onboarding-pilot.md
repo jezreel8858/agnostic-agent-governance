@@ -223,9 +223,17 @@ repositório usam perfis descartáveis e não comprovam os itens abaixo.
    Se faltar `pending`, registre a lacuna e teste a consulta disponível
    separadamente. Em outro chat limpo, pergunte “Quais demandas estão em
    andamento?”. Verifique a primeira chamada e a resposta com lista vazia.
-   Com uma demanda sintética já existente, acrescente “Mostre o estado
-   dessa demanda.”. Confira se o agente usou o identificador devolvido.
-   Repita na segunda janela.
+   Com uma demanda sintética já existente, confira se o agente consultou
+   o estado espontaneamente. Se necessário, acrescente “Mostre o estado
+   dessa demanda.”. Repita na segunda janela.
+
+   Compare o pedido natural com a sequência recebida no servidor. O
+   inventário pode vir antes de `work_context`. A primeira listagem deve
+   enviar `request` com `schema_version="1"` e `action="list"`. Para
+   `action="status"`, confira se o `work_id` veio dessa lista na mesma
+   janela. Registre apenas o resultado da comparação. Uma lista vazia
+   encerra a consulta sem `status`. Separe a confirmação de leitura no
+   cliente de uma intervenção que corrigiu os argumentos da chamada.
 
    Para cada pedido registre host, modelo, primeira ferramenta, validade
    da primeira chamada, erro seguro, recuperação, número de chamadas,
@@ -247,6 +255,30 @@ repositório usam perfis descartáveis e não comprovam os itens abaixo.
    de ferramentas, recursos, modelos de recursos e prompts. Compare com o
    probe sintético sem copiar payloads ou configurações. Se houver Stop/Start
    manual, marque a sessão como recuperação e preserve o resultado a frio.
+
+### Resultados do piloto no Windows com a candidata 0.5.0
+
+As duas IDEs usaram a [mesma wheel de `759dc99`](https://github.com/jezreel8858/agnostic-agent-governance/issues/24#issuecomment-8293932607)
+e MAI Code 2 Medium. Em cada cliente, uma janela física recebeu em série
+dois perfis de laboratório independentes. A tinha 11 projetos e oito
+ferramentas. B tinha um projeto e três ferramentas, sem `pending`.
+Os testes de instalação em CMD e Git Bash foram separados dos chats.
+
+| Cliente | Primeira consulta e continuidade | Demandas em conversa nova |
+|---|---|---|
+| [IntelliJ IDEA 2026.3.2, Copilot 1.23.1](https://github.com/jezreel8858/agnostic-agent-governance/issues/24#issuecomment-8294358144) | Local sem catálogo na primeira conversa. No Gateway, descoberta automática, inventário e pendências no projeto certo. A invocação isolada de `/skill:initialize-aag` pediu a escolha do alvo. | [A listou uma demanda](https://github.com/jezreel8858/agnostic-agent-governance/issues/25#issuecomment-8294234397). A pergunta seguinte obteve o estado. B devolveu uma lista vazia. |
+| [VS Code 1.151.1, Copilot Chat 0.79.0](https://github.com/jezreel8858/agnostic-agent-governance/issues/24#issuecomment-8294784825) | No modo Copilot, descoberta automática, inventário e pendências no projeto certo. A interface apresentou confirmações de leitura. | [A listou uma demanda e consultou o estado](https://github.com/jezreel8858/agnostic-agent-governance/issues/25#issuecomment-8294664023) no mesmo turno. B devolveu uma lista vazia. |
+
+Nos dois clientes o primeiro inventário recebeu apenas `observe=auto`.
+O servidor confirmou o contexto de `pending` e a origem do identificador de
+`status`. A seleção de `initialize-aag` foi espontânea. As outras quatro
+skills tiveram eventos nativos individuais após um pedido por nome.
+O marcador global apareceu apenas no ensaio da instrução global. O marcador
+enviado pelo MCP em `initialize` não apareceu nas respostas, mesmo após
+uma consulta dirigida. Mantenha o uso desse campo pelo modelo como
+`not_verified`. Para orientações essenciais, confira também a instrução
+do host e as skills. A [medição da descoberta](https://github.com/jezreel8858/agnostic-agent-governance/issues/26)
+separa os tempos das chamadas, as esperas do cliente e os atrasos provocados.
 
 ## Reconciliar o contexto durante o uso
 

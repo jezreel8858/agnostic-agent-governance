@@ -154,6 +154,15 @@ def test_catalog_coverage_independent_of_missing_sdks(tmp_path, monkeypatch):
     assert all(r["verdict"] == "NOT_VERIFIED" for r in report["results"] if r["layer"] == "ide")
 
 
+def test_pilot_timeout_blocks_before_native_observation(tmp_path, monkeypatch):
+    operator = laboratory(tmp_path.resolve())
+    monkeypatch.setattr(process, "run", lambda *_: {"problem": "timeout"})
+    summary = operator.command({"action": "run", "suite": "ide", "host": "intellij"})
+    assert {(r["verdict"], r["reason"]) for r in summary["exceptions"]} == {
+        ("BLOCKED", "timeout")
+    }
+
+
 @pytest.mark.parametrize("host", ["intellij", "vscode"])
 def test_pilot_separates_probe_from_client(tmp_path, monkeypatch, host):
     operator = laboratory(tmp_path.resolve())
