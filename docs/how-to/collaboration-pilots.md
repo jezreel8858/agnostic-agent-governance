@@ -190,6 +190,11 @@ Repita para `list`, `failure`, `review` e `impact`. Entregue apenas
 `participant` em ambiente descartável, sem o módulo do avaliador.
 Preencha `observation` com identificadores e medições agregadas. Para
 delegação explícita ou automática guarde um recibo local da invocação.
+Em `observation.answers`, preserve a ordem e as repetições da resposta em
+uma lista de strings. O avaliador conta acertos, omissões e falsos positivos
+por identificador ou localização distinta. Uma resposta só recebe
+`exact=true` quando contém todos os itens esperados, uma vez cada, em
+qualquer ordem e sem itens extras.
 Confira quais ferramentas, skills e permissões estavam efetivamente
 disponíveis. Registre chamadas, releituras, retrabalho, intervenção,
 recuperação e efeitos indevidos. Inclua preparação, transporte e

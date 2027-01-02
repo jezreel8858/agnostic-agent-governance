@@ -3,6 +3,26 @@ import pytest
 from benchmarks.delegation import ARMS, CASES, evaluate, offline, score, template
 
 
+def test_duplicate_answers_invalidate_exactness_without_inflating_location_counts():
+    row = template("list", "principal", 1)
+    obs = row["observation"]
+    obs.update(host="test", version="1", model="fixture", configuration="readonly",
+               answers=["W2", "W1"])
+    assert evaluate([row])[0]["exact"]
+    obs["answers"].append("W2")
+    result, = evaluate([row])
+    assert not result["exact"]
+    assert (result["hits"], result["missed"], result["false_positives"]) == (2, 0, 0)
+    assert score("review", ["math.py:2", "math.py:2", "math.py:1", "math.py:1"]) == {
+        "exact": False, "hits": 1, "missed": 1, "false_positives": 1}
+
+
+@pytest.mark.parametrize("answers", ["W1,W2", ["W1", "W2", None], {"W1": True, "W2": True}])
+def test_malformed_answers_are_not_scored(answers):
+    with pytest.raises(ValueError):
+        score("list", answers)
+
+
 def test_operator_measurements_require_matching_trials_and_provider_sources():
     row = template("review", "native_subagent", 1)
     assert "answers" not in row["participant"]

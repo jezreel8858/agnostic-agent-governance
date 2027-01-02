@@ -45,8 +45,10 @@ def score(case, answers):
     if not isinstance(answers, list) or not all(isinstance(s, str) for s in answers):
         raise ValueError("Use a list of answer locations")
     expected, got = EXPECTED[case], set(answers)
+    # Counts describe distinct locations. Exactness also requires a duplicate-free answer.
     return {"hits": len(expected & got), "missed": len(expected - got),
-            "false_positives": len(got - expected), "exact": got == expected}
+            "false_positives": len(got - expected),
+            "exact": got == expected and len(answers) == len(got)}
 
 
 def participant(case, arm, repeat):
