@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import copy
+import json
+import os
+import shutil
+import sys
 from dataclasses import replace
 
 import pytest
@@ -53,6 +57,126 @@ def approved(project, payload=None):
     prepared = project.prepare_task(payload or task_payload())
     return project.approve_task(prepared["task_id"], prepared["proposal_revision"],
                                 prepared["proposal_digest"])
+
+
+def test_preflight_is_diagnostic_only_and_keeps_v1_reports_readable(project, monkeypatch):
+    monkeypatch.setattr(local, "execute", lambda *_: pytest.fail("premature effect"))
+    initial = {p: p.read_bytes() for p in project.workspace.rglob("*") if p.is_file()}
+    report = project.prepare_task(task_payload())
+    readiness = report["readiness"]
+    assert readiness == {
+        "proposal": "verified", "reservation": "not_required", "environment": "unknown",
+        "checks": [{"position": 1, "configured": "verified", "executable": "available",
+                    "inputs": "verified"}],
+    }
+    assert sys.executable not in json.dumps(readiness) and "check.py" not in json.dumps(readiness)
+    assert report["status"] == "pending_approval" and report["approval"] is None
+    assert not report["current_verification"]["valid"]
+    assert project.task_status("fix-answer", 1, view="compact")["readiness"] == readiness
+    assert {p: p.read_bytes() for p in project.workspace.rglob("*") if p.is_file()} == initial
+    del report["readiness"]
+    assert validate("task", report) == report
+
+
+def test_preflight_missing_executable_blocks_approval_without_writing(project):
+    manifest = project.workspace / ".aag/project.yaml"
+    manifest.write_text(manifest.read_text(encoding="utf-8").replace(
+        "{python}", "aag-27-missing-executable-never-installed"), encoding="utf-8")
+    prepared = project.prepare_task(task_payload())
+    assert prepared["readiness"]["checks"] == [
+        {"position": 1, "configured": "verified", "executable": "unavailable", "inputs": "verified"}]
+    assert "check_unavailable" in prepared["current_verification"]["reasons"]
+    with pytest.raises(GovernanceError) as exc:
+        project.approve_task("fix-answer", 1, prepared["proposal_digest"])
+    assert "check_unavailable" in str(exc.value)
+    assert project.task_status("fix-answer", 1)["approval"] is None
+    assert (project.workspace / "answer.txt").read_bytes() == b"before"
+
+
+def test_preflight_reports_current_reservation_separately_from_proposal(project):
+    initial = project.prepare_task(task_payload())
+
+    def guard(method, inputs):
+        assert method == "approve_task" and inputs == {"task_id": "fix-answer", "proposal_revision": 1}
+        if issue:
+            raise GovernanceError(issue, "private detail")
+
+    project.work_guard = guard
+    for issue, state in ((None, "verified"), ("reservation_expired", "expired"),
+                         ("reservation_stale", "unavailable"), ("database_changed", "unknown")):
+        report = project.task_status("fix-answer", 1)
+        assert report["proposal_digest"] == initial["proposal_digest"]
+        assert report["readiness"]["reservation"] == state and report["approval"] is None
+        assert "private detail" not in json.dumps(report["readiness"])
+
+
+def test_preflight_missing_input_and_configured_check_are_distinct(project):
+    path = project.workspace / "dependency.txt"
+    original = path.read_bytes()
+    path.unlink()
+    with pytest.raises(GovernanceError) as exc:
+        project.prepare_task(task_payload())
+    assert exc.value.code == "task_input_missing"
+    path.write_bytes(original)
+    with pytest.raises(GovernanceError) as exc:
+        project.prepare_task(task_payload(checks=[{"name": "absent", "inputs": ["check.py"]}]))
+    assert exc.value.code == "check_not_configured"
+    project.prepare_task(task_payload())
+    path.unlink()
+    report = project.task_status("fix-answer", 1)
+    assert report["readiness"]["checks"][0]["inputs"] == "missing"
+    assert report["status"] == "stale" and report["approval"] is None
+
+
+def test_preflight_rechecks_executable_before_write_and_keeps_approval(project, monkeypatch):
+    receipt = approved(project)
+    with monkeypatch.context() as patch:
+        patch.setattr(local, "command_available", lambda *_: False)
+        changed = project.execute_task("fix-answer", 1)
+        assert changed["status"] == "stale" and changed["approval"] == receipt["approval"]
+        assert changed["runs"] == receipt["runs"]
+        assert (project.workspace / "answer.txt").read_bytes() == b"before"
+        assert not (project.workspace / "executions.txt").exists()
+        patch.setattr(local, "command_available", lambda *_: None)
+        uncertain = project.task_status("fix-answer", 1)
+        assert uncertain["status"] == "ready"
+        assert uncertain["readiness"]["checks"][0]["executable"] == "unknown"
+    assert project.execute_task("fix-answer", 1)["status"] == "completed"
+    monkeypatch.setattr(local, "command_available", lambda *_: False)
+    assert project.task_status("fix-answer", 1)["current_verification"]["valid"]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows process search")
+def test_preflight_windows_search_includes_parent_and_system_without_path(project, monkeypatch):
+    monkeypatch.chdir(project.workspace)
+    monkeypatch.setenv("PATH", os.environ["SystemRoot"])
+    monkeypatch.setattr(local, "execute", lambda *_: pytest.fail("premature effect"))
+    assert shutil.which("python.exe") is None
+    assert local.command_available(project.workspace, "cmd") is True
+    assert local.command_available(project.workspace, "aag-27-missing-executable-never-installed") is False
+    manifest = project.workspace / ".aag/project.yaml"
+    manifest.write_text(manifest.read_text(encoding="utf-8").replace(
+        "{python}", "python.exe"), encoding="utf-8")
+    report = project.prepare_task(task_payload())
+    assert report["status"] == "pending_approval" and report["approval"] is None
+    assert report["readiness"]["checks"][0]["executable"] == "available"
+    assert not (project.workspace / "executions.txt").exists()
+
+
+def test_preflight_executable_search_respects_child_working_directory(tmp_path, monkeypatch):
+    root = tmp_path / "target"
+    root.mkdir()
+    tool = root / "tool"
+    tool.write_bytes(b"not a real command")
+    tool.chmod(0o700)
+    monkeypatch.chdir(tmp_path)
+    if os.name == "nt":
+        # CreateProcess resolves relative names in the parent, not the requested child cwd.
+        assert local.command_available(root, r".\tool.exe") is None
+    else:
+        assert local.command_available(root, "./tool") is True
+        monkeypatch.setenv("PATH", ".")
+        assert local.command_available(root, "tool") is True
 
 
 def test_lost_control_invalidates_all_children_before_group_approval(project):

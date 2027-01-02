@@ -107,6 +107,13 @@ def test_transfer_and_return_never_restore_or_grant_authority(tmp_path):
     assert renewed["generation"] == 1 and renewed["expires"] == receipt["expires"] + 10
     transfer = request("transfer", **key, session_ref=first, generation=1, to_session=second)
     other = client.request(transfer)["context"]
+    view = request("status", work_id=tree["work_id"], project_ref=refs["A"])
+    former, = client.request(dict(view, session_ref=first))["targets"]
+    current_holder, = client.request(dict(view, session_ref=second))["targets"]
+    assert former["guidance"]["holder"] == "other" and former["next"] == "read_only"
+    assert current_holder["guidance"]["holder"] == "mine" and current_holder["next"] == "continue"
+    _assert_rejected("reservation_stale", client.request,
+                     request("release", **key, session_ref=first, generation=1))
     _assert_rejected("reservation_stale", previous.approve_task, "fix-answer", 1, task["proposal_digest"])
     _assert_rejected("task_approval_required", client.route(other).execute_task, "fix-answer", 1)
     returned = client.request(dict(transfer, session_ref=second, generation=2, to_session=first))
@@ -125,3 +132,38 @@ def test_transfer_and_return_never_restore_or_grant_authority(tmp_path):
     released = client.request(request("release", **key, session_ref=second, generation=4))
     assert not released["occupied"] and released["generation"] == 5
     assert client.request(request("sessions", work_id=tree["work_id"]))["writers"] == []
+
+
+def test_expiry_preserves_holder_and_allows_release_without_recovery(tmp_path, monkeypatch):
+    runtime, refs, _ = setup(tmp_path)
+    runtime.clock = lambda: 1000
+    tree, = create(runtime, "EXPIRED", refs["A"])
+    first, second = [runtime.request(participant(tree, who))["session_ref"] for who in ("a", "b")]
+    key = binding(tree)
+    view = request("status", work_id=tree["work_id"], project_ref=refs["A"])
+
+    def target(session):
+        return runtime.request(dict(view, session_ref=session))["targets"][0]
+
+    free = target(first)
+    assert free["next"] == "claim" and free["guidance"]["holder"] == "free"
+    receipt = runtime.request(request("claim", **key, session_ref=first, generation=0))
+    runtime.clock = lambda: receipt["expires"]
+    with monkeypatch.context() as patch:
+        # Reading guidance must not initialize or migrate any workspace.
+        patch.setattr(runtime.windows, "open_project", lambda *_: pytest.fail("opened project"))
+        own = target(first)
+        assert own["expired"] and own["next"] == "reconcile_or_recover"
+        assert own["guidance"]["holder"] == "mine" and own["guidance"]["activity"] == "idle"
+        assert "release" in own["guidance"]["hint"] and "recover" in own["guidance"]["hint"]
+        assert target(first)["context"] == receipt["context"]
+        other = target(second)
+        assert other["guidance"]["holder"] == "other" and other["expired"]
+        assert runtime.request(view)["targets"][0]["guidance"]["holder"] == "unconfirmed"
+    _assert_rejected("checkout_reserved", runtime.request,
+                     request("claim", **key, session_ref=second, generation=1))
+    _assert_rejected("reservation_stale", runtime.request,
+                     request("release", **key, session_ref=second, generation=1))
+    released = runtime.request(request("release", **key, session_ref=first, generation=1))
+    assert released["generation"] == 2 and not released["occupied"]
+    assert target(second)["guidance"]["holder"] == "free"

@@ -56,6 +56,21 @@ def test_doctor_checks_manifest_executable_and_pack_without_writing(context):
         validate("doctor", report)
 
 
+def test_doctor_keeps_unknown_executable_distinct_from_unavailable(context, monkeypatch):
+    root, runtime, config = context
+    initialize_project(root, "demo")
+    manifest = root / ".aag/project.yaml"
+    manifest.write_text(manifest.read_text().replace(
+        "checks: {}", "checks:\n  unit:\n    argv: ['.\\tool.exe', privateArgument]"))
+    if sys.platform != "win32":
+        monkeypatch.setattr("aag.adapters.storage.preflight.command_available", lambda *_: None)
+    report = doctor(None, config, probe=False, workspace=root)
+    check, = [entry for entry in report["items"] if entry["component"] == "checks"]
+    assert check["code"] == "check_not_verified" and check["status"] == "not_verified"
+    assert "tool.exe" not in json.dumps(check) and "privateArgument" not in json.dumps(check)
+    assert not runtime.exists()
+
+
 def test_identity_replacement_and_legacy_diagnosis(context):
     root, runtime, config = context
     initialize_project(root, "app")
@@ -184,6 +199,8 @@ def test_task_inspect_reports_commands_and_staleness_without_approval(context, c
     cmd = ["--config", str(config), "--workspace", str(root), "task", "inspect", "update", "--revision", "1"]
     assert cli.main(cmd) == 0
     details = json.loads(capsys.readouterr().out)
+    assert details["readiness"] == original["readiness"]
+    assert details["readiness"]["checks"][0]["executable"] == "available"
     assert details["checks"][0]["argv"][0] == sys.executable
     assert "-old\n+new" in details["changes"][0]["diff"]
     assert cli.main([*cmd, "--format", "human"]) == 0

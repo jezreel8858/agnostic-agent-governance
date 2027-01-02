@@ -29,6 +29,34 @@ def _tree(work, request):
     return found
 
 
+def _guidance(target, session, mine, activity):
+    """Explain the legacy next step without revealing another session's identity."""
+    holder = ("free" if not target["occupied"] else "mine" if mine
+              else "other" if session else "unconfirmed")
+    if activity == "needs_reconciliation":
+        hint = ("Stop. Have the holder reconcile uncertain effects on the original checkout "
+                "before changing the reservation. Do not retry.")
+    elif activity == "running":
+        hint = ("Wait for the running operation. If interrupted, verify it stopped and reconcile "
+                "on the original checkout before changing the reservation. Do not retry.")
+    elif target["next"] == "reconcile_or_release":
+        hint = "Unknown scope. Check pending effects with the operator before the holder releases."
+    elif target["expired"] and mine:
+        hint = ("To finish, release with the current generation without recovering first. "
+                "To continue, ask the operator to recover and refresh the context.")
+    elif target["expired"]:
+        hint = "Expiry preserves ownership. Stay read-only and ask the operator about recovery."
+    elif mine:
+        hint = "Use the current context within scope. Check effects before continuing or releasing."
+    elif target["next"] == "claim":
+        hint = "Claim with the current generation before editing."
+    elif target["occupied"]:
+        hint = "Stay read-only. Confirm ownership or request a transfer from the operator."
+    else:
+        hint = "Stay read-only. Editing requires an active work item and an implementation session."
+    return {"holder": holder, "activity": activity, "hint": hint}
+
+
 def _reading(service, method, inputs):
     if method == "work_items":
         payload = inputs["request"]
@@ -53,12 +81,13 @@ def _reading(service, method, inputs):
 
 
 class Parallel:
-    def __init__(self, windows, git, portability, prerequisites):
+    def __init__(self, windows, git, portability, prerequisites, activity):
         self.windows = windows
         self.index = windows.index
         self.git = git
         self.portability = portability
         self.prerequisites = prerequisites
+        self.activity = activity
         self.clock = time.time
 
     def worktree(self, action, work_id, project_ref, *, branch=None, path=None, allow_dirty=False,
@@ -336,11 +365,11 @@ class Parallel:
                     self.windows.check(Path(tree["path"]))
                 self.windows.check_binding(Path(tree["path"]), tree)
                 self.git.validate_checkout(tree["checkout"])
-                if focus:
-                    # A transfer can commit during Git. Never hold a transaction over the probe.
-                    require(lease == self.index.current_lease(snapshot, tree), "reservation_stale",
-                            "Read the current holder and generation")
-                    target["expired"] = bool(lease["holder"] and lease["expires"] <= int(self.clock()))
+                activity = self.activity(Path(tree["path"]), tree)
+                # A transfer can commit during either probe. Never hold the index open across them.
+                require(lease == self.index.current_lease(snapshot, tree), "reservation_stale",
+                        "Read the current holder and generation")
+                target["expired"] = bool(lease["holder"] and lease["expires"] <= int(self.clock()))
                 mine = session and session == lease["holder"]
                 target["next"] = ("reconcile_or_recover" if target["expired"] else
                                   "continue" if mine else "read_only" if target["occupied"]
@@ -358,6 +387,7 @@ class Parallel:
                     target["reason"] = "implementation_session_required"
                 elif work["status"] != "active":
                     target["reason"] = "work_inactive"
+                target["guidance"] = _guidance(target, session, mine, activity)
                 if mine and known_claim(lease) and lease["claim"]["plan"]:
                     target.update(plan=lease["claim"]["plan"], proposal=lease["claim"]["proposal"])
             except (OSError, GovernanceError) as exc:

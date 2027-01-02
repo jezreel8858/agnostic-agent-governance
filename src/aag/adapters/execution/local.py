@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import platform
+import shutil
 import stat
 import subprocess
 import tempfile
@@ -27,6 +28,49 @@ from aag.domain.models import HostCapabilities, OperationRequest
 
 EXECUTION_SOURCE = "reference_executor"
 RECONCILIATION_SOURCE = "filesystem_observation"
+
+
+def _windows_command(executable: str) -> bool | None:
+    """Probe bare names including the parent image directory and Windows system directories."""
+    import ctypes
+    from ctypes import wintypes
+
+    if any(part.strip(' "').startswith(("\\\\", "//")) for part in os.get_exec_path()):
+        return None
+    # shell=False uses the parent process search, not just PATH and PATHEXT.
+    search = ctypes.WinDLL("kernel32", use_last_error=True).SearchPathW
+    search.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.LPCWSTR,
+                       wintypes.DWORD, wintypes.LPWSTR, ctypes.c_void_p]
+    search.restype = wintypes.DWORD
+    result = ctypes.create_unicode_buffer(32768)
+    length = search(None, executable, ".exe", len(result), result, None)
+    if not length:
+        return False if ctypes.get_last_error() == 2 else None  # ERROR_FILE_NOT_FOUND
+    if length >= len(result) or not Path(result.value).is_file():
+        return None
+    return True
+
+
+def command_available(root: Path, executable: str) -> bool | None:
+    """Probe only argv[0], without changing cwd, running a process or returning the path."""
+    try:
+        candidate = Path(executable)
+        if os.name == "nt":
+            # CreateProcess with shell=False does not resolve a relative path
+            # against the child's cwd. Avoid guessing or probing network paths.
+            if executable.startswith(("\\\\", "//")) or (
+                not candidate.is_absolute() and (candidate.drive or os.path.dirname(executable))
+            ):
+                return None
+        if candidate.is_absolute() or os.path.dirname(executable):
+            return shutil.which(str(root / candidate)) is not None
+        if os.name == "nt":
+            return _windows_command(executable)
+        # execvpe searches relative and empty PATH entries after changing cwd.
+        search = os.pathsep.join(str(root / item) for item in os.get_exec_path())
+        return shutil.which(executable, path=search) is not None
+    except (OSError, ValueError):
+        return None
 
 
 def capabilities() -> HostCapabilities:

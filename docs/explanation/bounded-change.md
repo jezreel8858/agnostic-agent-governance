@@ -40,6 +40,36 @@ não começa. A aprovação registrada continua no histórico. Cada efeito
 passa por nova verificação imediatamente antes de ser executado. A perda
 de um controle entre efeitos ainda pode deixar uma alteração parcial.
 
+## Prontidão antes de aprovar
+
+Confira `readiness` em `task prepare`, `task inspect` ou `task status`. O
+diagnóstico também aparece no resumo compacto. Ele fica fora do digest
+da proposta e é opcional nos relatórios v1 anteriores.
+
+| Campo | Interpretação |
+| --- | --- |
+| `proposal` | `verified` confirma a integridade da proposta congelada. Confira também `is_current` e o estado da tarefa. |
+| `reservation` | `not_required` indica uso direto sem reserva exigida. Em uma worktree gerenciada, confira `verified`. Para `expired` ou `unavailable`, consulte o [estado da reserva](../how-to/parallel-work.md#decidir-sobre-a-reserva). |
+| `checks[].configured` | Confirma se o check na posição indicada ainda corresponde à configuração revisada. |
+| `checks[].executable` | Indica se foi possível localizar o executável do check pendente, sem executar o comando. |
+| `checks[].inputs` | Compara as entradas declaradas ao manifesto da etapa atual. `planned` indica criação prevista na proposta. `missing` ou `changed` exige revisar as entradas. |
+| `environment` | Permanece `unknown`. Bibliotecas instaladas, serviços externos, dependências transitivas e sucesso do check exigem provas próprias. |
+
+A ausência inicial de uma entrada obrigatória ou de um check configurado
+interrompe a preparação com `task_input_missing` ou `check_not_configured`.
+Se o executável estiver indisponível, `check_unavailable` impede a aprovação
+e o início de novos efeitos. Corrija o ambiente no destino original e
+consulte o estado novamente. A aprovação anterior permanece registrada.
+
+O diagnóstico usa o destino da tarefa e o ambiente do processo que faz a
+consulta. No Windows, a busca de um nome simples também considera o
+diretório do processo e os diretórios do sistema. Um caminho relativo
+como `.\tool.exe` pode ter resolução ambígua. Nesse caso, a tarefa informa
+`unknown` e o `doctor` informa `check_not_verified`. Prefira um caminho
+absoluto na configuração revisada. A observação é repetida
+antes dos efeitos, sem instalar pacotes, executar testes ou gravar no projeto.
+A conclusão continua exigindo a execução observada de cada check.
+
 ## Conclusão histórica e validade atual
 
 `completion` registra a conclusão sustentada pelos runs previstos. Os checks

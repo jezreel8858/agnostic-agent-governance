@@ -16,6 +16,7 @@ from aag.domain.policy import evaluate
 from aag.domain.serialization import canonical_digest, canonical_json
 from aag.domain.tasks import (
     COMPLETION_KIND,
+    check_inputs,
     completion_reasons,
     current_verification,
     declared_paths,
@@ -39,6 +40,7 @@ class BoundedChange:
     observe: Callable[[tuple[str, ...] | list[str]], dict]
     now: Callable[[], str]
     workflow: Callable[[], dict]
+    reservation: Callable[[str, int], str]
 
     def _get(self, task_id: str, proposal_revision: int) -> dict:
         task_identity(task_id, proposal_revision)
@@ -122,25 +124,48 @@ class BoundedChange:
         if blocker is not None:
             raise GovernanceError("workspace_busy", blocker)
 
-    def _environment_reasons(self, task: dict, *, check_controls: bool = True) -> list[str]:
+    def _environment(self, task: dict, pending: set[int], *,
+                     check_controls: bool = True) -> tuple[list[str], list[dict]]:
         proposal = task["proposal"]
         reasons = []
+        checks = {op["position"]: {"position": op["position"], "configured": "unknown",
+                                   "executable": "unknown"}
+                  for op in proposal["operations"] if op["role"] == "verify"}
         try:
             context = self.operations.context()
             reasons.extend(context.changes(proposal))
-            if check_controls:
-                # Preflight the whole proposal, including checks after the write.
-                # Operations.execute still authorizes each individual effect.
-                for operation in proposal["operations"]:
+            for operation in proposal["operations"]:
+                check = checks.get(operation["position"])
+                try:
                     request = context.bind(OperationRequest.from_dict(operation["request"]))
-                    if evaluate(request, context.policy, self.operations.host).status == "deny":
-                        reasons.append("control_unavailable")
-                        break
+                except GovernanceError as exc:
+                    if check and exc.code in {"check_not_configured", "check_configuration_mismatch"}:
+                        check["configured"] = "missing" if exc.code == "check_not_configured" else "changed"
+                    raise
+                if check:
+                    check["configured"] = "verified"
+                if check_controls and evaluate(request, context.policy, self.operations.host).status == "deny":
+                    reasons.append("control_unavailable")
+                    break
+                # Probe only the current bound configuration. Completed checks are
+                # historical evidence and never require today's executable.
+                if check and operation["position"] in pending:
+                    found = self.operations.executor.command_available(
+                        self.operations.workspace, request.parameters["argv"][0])
+                    if found is not None:
+                        check["executable"] = "available" if found else "unavailable"
+                    if found is False:
+                        reasons.append("check_unavailable")
             if canonical_digest(self.workflow()) != proposal["workflow_digest"]:
                 reasons.append("workflow_changed")
         except (GovernanceError, OSError) as exc:
             reasons.append(getattr(exc, "code", "context_unavailable"))
-        return reasons
+        return list(dict.fromkeys(reasons)), list(checks.values())
+
+    @staticmethod
+    def _pending(entries):
+        return {entry["position"] for entry in entries if entry["role"] == "verify"
+                and entry["run"]["status"] in {"pending_approval", "ready"}}
 
     def approve(self, task_id: str, proposal_revision: int, expected_digest: str) -> dict:
         with self.lock:
@@ -153,12 +178,13 @@ class BoundedChange:
                 return self._report(task)
             self._require_idle()
             # check_approval below enforces the decision with the original error code.
-            reasons = self._environment_reasons(task, check_controls=False)
+            entries = self.store.task_runs(task_id, proposal_revision)
+            reasons, _ = self._environment(task, self._pending(entries), check_controls=False)
             if reasons:
                 raise GovernanceError("task_context_changed", ", ".join(reasons))
             if self.observe(self._paths(task)) != task["proposal"]["input_manifest"]:
                 raise GovernanceError("task_inputs_changed", "Review a new proposal for the current files")
-            for entry in self.store.task_runs(task_id, proposal_revision):
+            for entry in entries:
                 self.operations.check_approval(entry["run"])
             approved = self.store.approve_task(
                 task_id, proposal_revision, task["revision"], expected_digest, getpass.getuser(),
@@ -171,7 +197,7 @@ class BoundedChange:
 
     def _report(self, task: dict) -> dict:
         entries = self.store.task_runs(task["task_id"], task["proposal_revision"])
-        context_reasons = self._environment_reasons(task)
+        context_reasons, checks = self._environment(task, self._pending(entries))
         manifest = None
         try:
             manifest = self.observe(self._paths(task))
@@ -181,8 +207,17 @@ class BoundedChange:
             task, entries, manifest, context_reasons, workspace_binding=self.store.evidence_scope(),
             unresolved=self.store.local_blocker() is not None,
         )
+        inputs = check_inputs(task, entries, manifest)
+        for check in checks:
+            check["inputs"] = inputs[check["position"]]
+        readiness = {
+            "proposal": "verified",
+            "reservation": self.reservation(task["task_id"], task["proposal_revision"]),
+            "environment": "unknown", "checks": checks,
+        }
         return validate("task", {
             **task, "status": status, "runs": entries,
+            "readiness": readiness,
             "current_verification": {"valid": not reasons, "reasons": reasons,
                                      "observed_at": self.now(), "manifest": manifest},
         })
@@ -201,6 +236,7 @@ class BoundedChange:
             expected = task["proposal"]["expected_manifest"]
             binding = verification_binding(task)
             paths = self._paths(task)
+            pending = self._pending(report["runs"])
             for entry in report["runs"]:
                 run = entry["run"]
                 if run["status"] == "succeeded":
@@ -209,7 +245,8 @@ class BoundedChange:
                     return self._report(task)
                 # Write preconditions and check inputs are re-observed while holding
                 # the same interprocess lock used by every mediated operation.
-                if self._environment_reasons(task):
+                reasons, _ = self._environment(task, pending)
+                if reasons:
                     return self._report(task)
                 expected_inputs = task["proposal"]["input_manifest"] if entry["role"] == "apply" else expected
                 if self.observe(paths) != expected_inputs:
@@ -226,9 +263,10 @@ class BoundedChange:
                 )
                 if result["status"] != "succeeded":
                     return self._report(task)
+                pending.discard(entry["position"])
             entries = self.store.task_runs(task_id, proposal_revision)
             if (completion_reasons(task, entries, workspace_binding=self.store.evidence_scope())
-                    or self._environment_reasons(task)
+                    or self._environment(task, set())[0]
                     or self.observe(paths) != expected):
                 return self._report(task)
             if task["completion"] is None:

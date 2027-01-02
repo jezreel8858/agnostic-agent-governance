@@ -129,6 +129,27 @@ def completion_reasons(task: dict, operations: list[dict], *, workspace_binding:
     return reasons
 
 
+def check_inputs(task: dict, entries: list[dict], manifest: dict | None) -> dict[int, str]:
+    """Compare only the declared check inputs at the current stage of the change."""
+    proposal = task["proposal"]
+    applied = entries and entries[0]["run"]["status"] == "succeeded"
+    expected = proposal["expected_manifest" if applied else "input_manifest"]
+    wanted = {item["path"]: item for item in expected["files"]}
+    actual = {item["path"]: item for item in manifest["files"]} if manifest else {}
+
+    def state(paths):
+        if any(p not in wanted or p not in actual for p in paths):
+            return "unknown"
+        if any(wanted[p]["exists"] and not actual[p]["exists"] for p in paths):
+            return "missing"
+        if any(wanted[p] != actual[p] for p in paths):
+            return "changed"
+        return "planned" if any(not wanted[p]["exists"] for p in paths) else "verified"
+
+    return {op["position"]: state(op["declared_inputs"]) for op in proposal["operations"]
+            if op["role"] == "verify"}
+
+
 def current_verification(task: dict, entries: list[dict], manifest: dict | None,
                          context_reasons: list[str], *, workspace_binding: str,
                          unresolved: bool) -> tuple[str, list[str]]:

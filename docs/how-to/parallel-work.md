@@ -38,15 +38,31 @@ decide como [obter a base](worktrees.md) antes de preparar um novo destino.
 
 ### Decidir sobre a reserva
 
-Leia `targets[].next` na resposta de `status` para a participação escolhida.
-O contexto de leitura por si só não dá permissão para editar.
+Na resposta de `status`, selecione o destino e confira primeiro
+`targets[].guidance.activity`. O campo `next` mantém os valores anteriores
+para os clientes existentes. O contexto de leitura por si só não dá
+permissão para editar.
+
+- Com `needs_reconciliation`, o titular deve conferir e reconciliar os
+  efeitos incertos no destino original. Com `running`, aguarde a execução.
+  Se a sessão foi interrompida, confirme que o processo terminou antes de
+  [reconciliar](recovery.md). Em ambos os casos, preserve a reserva e
+  evite repetir a operação, mesmo após o vencimento.
+- Com `idle`, confira `guidance.holder`, `expired` e `next`. A reserva pode
+  estar livre (`free`), pertencer à participação atual (`mine`) ou a outra
+  (`other`). Sem `session_ref`, uma reserva ocupada fica `unconfirmed`.
+  Consulte `guidance.hint` para a orientação do caso. Uma leitura ou o
+  vencimento do prazo preserva o titular e a geração.
+
+Se o destino indicar `inspect`, interrompa a edição mesmo que falte
+`guidance`. Cada operação volta a conferir a geração e as condições aplicáveis.
 
 | Valor de `next` | Conduta |
 |---|---|
 | `claim` | Adquira a reserva com a geração observada. Guarde o pedido completo, inclusive essa geração. |
 | `continue` | A participação já é titular. Confira identidade e escopo, reutilize o `context` do status e consulte proposta e efeitos pendentes. Não faça outro `claim`. |
 | `read_only` | Limite-se às consultas permitidas. Se precisar receber a edição, solicite transferência ao operador. |
-| `reconcile_or_recover` | Confira pendências e reconcilie efeitos incertos no destino original. Solicite ao operador a recuperação após expiração, se necessária. |
+| `reconcile_or_recover` | Com a reserva expirada e sem efeitos pendentes, o titular pode encerrar com `release` e a geração vigente, sem recuperar antes. Para continuar a edição, solicite `recover` ao operador e obtenha o novo contexto. Os demais participantes permanecem em leitura. |
 | `reconcile_or_release` | Mantenha as [restrições da reserva legada](recovery.md#reserva-anterior-sem-identidade-completa). Reconcilie antes de liberar. |
 | `inspect` | Interrompa a edição e investigue a divergência com o operador. Nunca reconstrua o contexto ou altere IDs manualmente. |
 
