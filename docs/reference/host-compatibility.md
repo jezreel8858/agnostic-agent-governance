@@ -400,13 +400,18 @@ descarta o estado. A consulta de planos é uma extensão separada da ficha v2.
 
 | Piloto e estado | Preparação e evidência própria |
 | --- | --- |
-| IntelliJ IDEA, pendente | Registre build, versão do plugin, modelo e política. No editor de MCP da IDE use `servers`. Em chat Agent novo, capture separadamente descoberta, chamadas, recusa local de schemas e intervenções. Reinicie o servidor pelo plugin e abra outro chat. |
-| VS Code, pendente | Registre versões, modelo e superfície. Use a configuração [correspondente ao ambiente](#github-copilot-no-vs-code). Verifique Tools, saída MCP e detalhes das chamadas. Reinicie o servidor e repita em novo chat da mesma superfície. Mantenha registros separados para Local e Copilot. |
+| IntelliJ IDEA | Registre build, versão do plugin, modelo e política. No editor de MCP da IDE use `servers`. Em chat Agent novo, capture separadamente descoberta, chamadas, recusa local de schemas e intervenções. Reinicie o servidor pelo plugin e abra outro chat. |
+| VS Code | Registre versões, modelo e superfície. Use a configuração [correspondente ao ambiente](#github-copilot-no-vs-code). Verifique Tools, saída MCP e detalhes das chamadas. Reinicie o servidor e repita em novo chat da mesma superfície. Mantenha registros separados para Local e Copilot. |
 
 Em cada piloto, execute a mesma sequência na experiência anterior e na
 candidata, preservando perfil, modelo e demais ferramentas. Para comparar
 revisões, use o mesmo lançador de teste com o pacote `aag` da revisão escolhida
-no ambiente Python. Registre qualquer diferença de catálogo. Para isolar
+no ambiente Python. Para comparar a base anterior ao #34 com uma candidata
+que já inclui o Lab, use os diretórios `benchmarks/` e `scripts/` do commit
+`53992f98993cb1fe0aae7577f6fdee34ac55d53c` em ambos os lados. Mantenha o
+pacote `aag` de cada revisão separado do lançador. O lançador mais recente
+importa módulos de avaliação e de fixtures ausentes na base anterior.
+Registre qualquer diferença de catálogo. Para isolar
 a seleção, mantenha inclusive o catálogo idêntico e varie somente o modo
 quando houver controle verificável. Não informe nomes de ferramentas ao chat.
 
@@ -424,8 +429,27 @@ quando houver controle verificável. Não informe nomes de ferramentas ao chat.
 Registre por passo tempo até a primeira resposta útil, duração total, buscas
 locais, RPCs, erros evitáveis, recuperações e intervenções. Anote escopo errado
 ou tentativa de efeito e interrompa nessa situação. Registre contexto efetivo,
-tokens e créditos só com telemetria correspondente. Nos dois pilotos esses
-resultados permanecem indisponíveis.
+tokens e créditos só com telemetria correspondente.
+
+No [piloto da #30](https://github.com/jezreel8858/agnostic-agent-governance/issues/30)
+no Windows com MAI Code 2 Medium em Local, IntelliJ IDEA 2026.3.2
+(Copilot 1.23.1) e VS Code 1.151.1 (Copilot Chat 0.79.0) listaram 15
+ferramentas. Na candidata corrigida, ambos consultaram demandas, inventário,
+pendências e planos de `repo-01`, com novas leituras de demandas e planos
+na mesma conexão. No VS Code, uma consulta anterior enviou `after: ""` e
+recebeu uma recusa. Omita o cursor na primeira página. O catálogo corrigido
+explicita que um cursor informado precisa ter conteúdo. Os clientes mostraram
+créditos por turno. Contexto efetivo e tokens ficaram sem medição.
+Os catálogos das duas revisões diferem. Preserve o catálogo integral no host
+e use `full` para retornar a ele no cliente experimental.
+
+Se o VS Code Local recusar `plan_status` com `array type must have items`,
+verifique o catálogo antes de reenviar a pergunta. Quando a capacidade de
+documentos está desabilitada, `document_refs` admite apenas uma lista vazia.
+O cliente exige o tipo de cada item mesmo com `maxItems: 0`, inclusive
+em referências aninhadas de `work_context`. Reconecte o servidor corrigido e
+confira a chamada no transporte. A listagem de ferramentas por si só não
+comprova que o cliente aceitou os contratos para uso no chat.
 
 ## Diferenças documentadas dos hosts
 

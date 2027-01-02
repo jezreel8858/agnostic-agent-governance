@@ -119,7 +119,9 @@ def test_disabled_documents_preserve_empty_returned_handoff():
     assert "document_refs" not in request["properties"]
     reference = request["properties"]["previous"]["properties"]["handoff"]
     assert reference["required"] == schema("plan_handoff")["required"]
-    assert reference["properties"]["document_refs"]["maxItems"] == 0
+    # Local validates arrays before allowing any call, including nested handoffs.
+    empty_refs = {"type": "array", "items": {"type": "object"}, "maxItems": 0}
+    assert reference["properties"]["document_refs"] == empty_refs
     previous = {"handoff": {"document_refs": []}}
     mcp.check_work_access({"action": "handoff", "previous": previous}, enabled)
     previous["handoff"]["document_refs"].append({})
@@ -131,6 +133,7 @@ def test_disabled_documents_preserve_empty_returned_handoff():
     plan = projected("plan_status", signature, enabled)
     assert set(plan["properties"]) == {"handoff", "document_refs"}
     assert plan["properties"]["handoff"]["anyOf"][0] == reference
+    assert plan["properties"]["document_refs"]["anyOf"][0] == empty_refs
     validator = Draft202012Validator(plan)
     assert validator.is_valid({"document_refs": []})
     assert not validator.is_valid({"document_refs": [{}]})

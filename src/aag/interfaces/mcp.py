@@ -652,8 +652,11 @@ def create_server(
     @project_tool
     def plan_list(project_ref: str, query: str = "",
                   limit: Annotated[int, Field(strict=True, ge=1, le=50)] = 10,
-                  after: str | None = None) -> dict[str, Any]:
-        """Find latest project plans by ID or objective. Continue with next_after."""
+                  after: Annotated[str, Field(min_length=1)] | None = None) -> dict[str, Any]:
+        """Find latest project plans by ID or objective. Omit after on the first page.
+
+        For later pages pass only the nonempty next_after from the previous result.
+        """
         return invoke(project_ref, lambda svc: svc.plan_list(query, limit, after))
 
     @project_tool

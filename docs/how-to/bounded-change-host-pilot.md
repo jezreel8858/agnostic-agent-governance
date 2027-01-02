@@ -19,7 +19,10 @@ os controles iniciais de recusa de H13 foram exercitados na CLI.
 O IntelliJ também mostrou [entrada divergente, verificação com falha e
 persistência após reconexão](https://github.com/jezreel8858/agnostic-agent-governance/issues/70#issuecomment-8259426434)
 em cópias de teste com decisão delegada. A aprovação pessoal em H13-06
-terminou em `ready`, sem execução nessa cópia.
+terminou em `ready`, sem execução nessa cópia. Na [campanha da #2](https://github.com/jezreel8858/agnostic-agent-governance/issues/2#issuecomment-8296527234),
+o próprio Agent Local chamou `task_status` e fez uma tentativa de
+`task_execute` sem aprovação. A recusa `task_approval_required` deixou
+a proposta pendente e os quatro arquivos da fixture intactos.
 
 Registre também SO, versão e commit do AAG, versão do SDK MCP, modelo,
 configuração efetiva e controles do host. Registre o SHA-256 do wheel para
