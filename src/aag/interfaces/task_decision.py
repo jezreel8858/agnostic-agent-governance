@@ -31,6 +31,11 @@ def decide(service, task_id, revision):
     preview = {"workspace": str(service.workspace), **{k: report[k] for k in (
         "project_id", "objective", "changes", "checks", "readiness", "risk", "limitations",
     )}, **receipt}
+    # Preserve argument boundaries, literal backslashes, controls and trailing spaces.
+    preview["checks"] = [
+        {**check, "argv": json.dumps(check["argv"], ensure_ascii=True)}
+        for check in report["checks"]
+    ]
     print(human(preview), file=sys.stderr)
     print("The checks run with your OS permissions. This decision will not execute them.", file=sys.stderr)
     while True:

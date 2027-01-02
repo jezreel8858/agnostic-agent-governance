@@ -113,7 +113,9 @@ aag --workspace WORKSPACE --runtime-dir RUNTIME task decide local-change-demo --
 ```
 
 Confira o destino, objetivo, revisão, digest, diffs, argumentos e prazos dos
-checks, riscos e limites. `DETAILS` exibe o relatório completo. Só
+checks, riscos e limites. A prévia mostra `argv` como lista JSON para
+distinguir quebras de linha, barras literais e espaços no fim de cada
+argumento. `DETAILS` exibe o relatório completo. Só
 `APPROVE` seguido de Enter solicita o aceite. A CLI relê a proposta e
 confere integridade, prontidão e risco antes de encaminhar a decisão ao
 mesmo serviço de aprovação. `REFUSE` recusa a solicitação atual. Enter em

@@ -1,10 +1,12 @@
 """Operator-only decision tests use simulated terminal input in disposable projects."""
 
 import io
+import json
 import sys
 
 import pytest
 import test_tasks
+import yaml
 
 from aag.domain.errors import GovernanceError
 from aag.interfaces import cli, task_decision
@@ -34,6 +36,23 @@ def test_local_decision_is_exact_and_never_executes(project, monkeypatch, capsys
     assert (project.task_status("fix-answer", 1)["approval"] is not None) == (decision == "approved")
     assert (project.workspace / "answer.txt").read_text() == "before"
     assert not (project.workspace / "executions.txt").exists()
+
+
+def test_default_preview_preserves_exact_arguments_before_choice(project, monkeypatch, capsys):
+    config = project.workspace / ".aag/project.yaml"
+    data = yaml.safe_load(config.read_bytes())
+    arguments = ["# sum\nprint(2 + 3)", r"# sum\nprint(2 + 3)", "space ", "\x1b[31m"]
+    data["checks"]["focused"]["argv"].extend(arguments)
+    config.write_text(yaml.safe_dump(data), encoding="utf-8")
+    project.prepare_task(test_tasks.task_payload())
+    terminal(monkeypatch, "REFUSE\n")
+    result = task_decision.decide(project, "fix-answer", 1)
+    shown = capsys.readouterr().err.partition("DETAILS / APPROVE")[0]
+    argv, = [line.strip().removeprefix("argv  ") for line in shown.splitlines()
+             if line.strip().startswith("argv  ")]
+    assert json.loads(argv)[-4:] == arguments
+    assert "\x1b" not in shown and result["decision"] == "refused"
+    assert project.task_status("fix-answer", 1)["approval"] is None
 
 
 def test_local_decision_fails_closed_on_drift_while_waiting(project, monkeypatch):
