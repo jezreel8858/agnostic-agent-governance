@@ -38,6 +38,15 @@ decide como [obter a base](worktrees.md) antes de preparar um novo destino.
 
 ### Decidir sobre a reserva
 
+Na retomada, diferencie a geração do inventário da geração da reserva.
+Por exemplo, o inventário pode continuar na geração 2 enquanto a liberação
+e a nova reserva de uma worktree levam o destino à geração 3. Consulte
+`work_context` com `action=status` e a participação original. Compare
+`context.inventory_generation` com a geração do inventário e
+`context.generation` com `generation` do destino selecionado em `targets`.
+Se os vínculos conferirem, reutilize o contexto inteiro. Nunca copie o
+número de uma geração para a outra.
+
 Na resposta de `status`, selecione o destino e confira primeiro
 `targets[].guidance.activity`. O campo `next` mantém os valores anteriores
 para os clientes existentes. O contexto de leitura por si só não dá
