@@ -141,7 +141,7 @@ def instructions(tools: set[str], *, bound=False, skill_scope: str | None = None
             parts.append(window_guidance())
         if "work_context" in tools:
             parts.append("Resume by reads only. List without reference unless given an exact work reference. "
-                         "Match listed work to the selected project via status. "
+                         "Check status with project_ref. Only project_match=confirmed belongs in project choices. "
                          "Use the sole match or offer matching choices. Report blockers, lease, history, "
                          "current evidence and next action. Never infer ownership from chat.")
     elif "work_context" in tools:
@@ -493,7 +493,11 @@ def create_server(
         to this server or ask which server and project. Window names and aliases can repeat.
         Use action=list for active demands (demandas em andamento). For project resume omit reference.
         It filters by exact work reference. Never pass the question, project or a guessed phrase.
-        A filtered empty page says nothing about other work. Match projects via status for returned work_ids.
+        A filtered empty page says nothing about other work. List spans the window, including unrelated work.
+        While has_more, keep filters and set after to the last work_id before concluding none or only one.
+        For each returned work_id use status with project_ref. Count only project_match=confirmed.
+        Offer a short choice for multiple matches. Exclude unconfirmed work even if the project is ready.
+        Never suggest creating worktrees on resume.
         Skip list for pending or inventory alone. Empty is valid.
         Include your session_ref for worktree contexts. Never create to probe.
         Check one project_ref with readiness or include it in status before editing.

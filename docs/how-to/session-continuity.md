@@ -10,9 +10,15 @@ runtime ao trocar de ferramenta.
 Confirme servidor, janela e projeto com o caminho confiável do host ou
 com a escolha do operador. Se o vínculo estiver incerto, resolva-o antes
 da leitura. Para trabalho em andamento, consulte `work_context` com
-`action=list`. Use `status` só com IDs devolvidos para identificar os
-trabalhos do projeto. Com várias correspondências, ofereça uma escolha
-curta pelas referências e objetivos. Com uma só, prossiga sem pedir IDs.
+`action=list`. A lista cobre a janela. Consulte `status` com os IDs devolvidos
+e o `project_ref` selecionado. Inclua na retomada do projeto apenas demandas
+com `project_match=confirmed`. Com várias correspondências, ofereça uma
+escolha curta pelas referências e objetivos. Com uma só, prossiga sem pedir
+IDs. Se nenhuma corresponder, informe que não há vínculo visível nesse
+projeto. Não deduza que uma demanda precisa de outra worktree.
+Enquanto `has_more` for verdadeiro, leia a página seguinte com `after`
+igual ao último `work_id` e mantenha os filtros. Só conclua que não há
+correspondências ou que existe uma só após percorrer as páginas.
 
 Na retomada geral, omita `reference`. Esse filtro busca uma referência exata
 de demanda, como `BUG-123`. Usar a pergunta ou o nome do projeto nesse campo

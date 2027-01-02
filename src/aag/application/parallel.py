@@ -309,8 +309,9 @@ class Parallel:
         }
         try:
             project = self.windows.project(snapshot, ref)
+            info["project_id"] = project["project_id"]
             require(project["repository_id"], "not_git_checkout", "Select an admitted Git checkout")
-            info.update(repository="verified", project_id=project["project_id"])
+            info["repository"] = "verified"
             info.update(base=self.git.base_commit({"root": project["path"]}), git_base="verified")
         except (GovernanceError, OSError) as exc:
             code = getattr(exc, "code", "workspace_unavailable")
@@ -326,8 +327,11 @@ class Parallel:
 
     def _focal_status(self, snapshot, work, session, ref):
         info = self._readiness(snapshot, ref)
-        if info["repository"] != "verified":
+        if "project_id" not in info:
             work.update(links=[], trees=[])
+        elif info["repository"] != "verified":
+            # A verified non-Git project can carry direct links but no worktrees.
+            work["trees"] = []
         else:
             repository = snapshot["projects"][ref]["repository_id"]
             if any(t["repository"] == repository and t["project_ref"] != ref for t in work["trees"]):
@@ -335,13 +339,23 @@ class Parallel:
             work["trees"] = [t for t in work["trees"] if t["project_ref"] == ref]
         status = self._status(snapshot, work, session, focus=ref)
         self.windows.confirm(snapshot)
+        # Only the visible projection can establish a match. A hidden binding and
+        # a demand with no bindings must be indistinguishable in this project.
+        matched = bool(status["targets"] or status["links"])
+        status["project_match"] = "confirmed" if matched else "unconfirmed"
+        if not matched:
+            status["resume_hint"] = (
+                "Exclude from project choices. No visible binding here. "
+                "Readiness only assesses an explicitly requested new target."
+            )
         if status["targets"]:
             info["next"] = status["targets"][0]["next"]
         elif work["status"] != "active":
             info.update(next="read_only", reason="work_inactive")
         elif info["next"] == "select_work":
             info.update(next="operator_prepare",
-                        hint="Ask the operator to run worktree create for this work_id, window and project_ref.")
+                        hint="Only for an explicit new target request, the operator can run worktree create "
+                             "for this work_id, window and project_ref. Never suggest creation on resume.")
         return {**status, "readiness": info}
 
     def _status(self, snapshot, work, session, focus=None):
