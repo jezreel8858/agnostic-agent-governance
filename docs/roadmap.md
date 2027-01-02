@@ -93,8 +93,11 @@ pelos commits e digests efetivamente conferidos.
 A [issue #27](https://github.com/jezreel8858/agnostic-agent-governance/issues/27)
 reúne a prontidão focal, a tarefa delimitada em worktree e a retomada entre
 participantes. O [laboratório local](../examples/parallel/README.md) cobre Git,
-SQLite, CLI e MCP stdio. A [homologação por IDE](how-to/parallel-work.md#piloto-com-copilot)
-permanece pendente em IntelliJ IDEA e VS Code, inclusive o destino nativo.
+SQLite, CLI e MCP stdio. Na [homologação por IDE](how-to/parallel-work.md#piloto-com-copilot),
+duas conversas disputaram a mesma reserva em cada host. Os pilotos
+de [IntelliJ IDEA](https://github.com/jezreel8858/agnostic-agent-governance/issues/27#issuecomment-8297656753) e
+[VS Code](https://github.com/jezreel8858/agnostic-agent-governance/issues/27#issuecomment-8298130511) confirmaram separadamente o destino
+da edição nativa do operador. Houve intervenção na retomada no VS Code.
 
 ## Descoberta progressiva de ferramentas
 
@@ -103,9 +106,10 @@ preserva o catálogo MCP autorizado e prioriza a seleção nativa de cada host.
 O [cliente de referência](../benchmarks/README.md#descoberta-progressiva-por-stdio)
 compara a entrega integral com contratos sob demanda na mesma jornada.
 A seleção é opcional e fica fora do runtime. O custo de transporte permanece
-e a vantagem para o consumidor depende do perfil. Continuam pendentes os
+e a vantagem para o consumidor depende do perfil. Os
 [pilotos separados do Copilot](reference/host-compatibility.md#pilotos-de-descoberta-no-copilot)
-no IntelliJ IDEA e no VS Code, inclusive medições de contexto e consumo reais.
+no IntelliJ IDEA e no VS Code confirmaram a jornada de leitura com o catálogo
+integral. O contexto real do modelo e a economia de tokens continuam sem medição.
 
 ## Bibliotecas e delegação
 
@@ -171,7 +175,7 @@ mudanças de comportamento em fixtures. Permanecem pendentes os
 | AAG-DX | [Diagnóstico, instalação e self-test](how-to/operational-readiness.md), comparação de bundles e métricas locais opcionais. | A experiência corporativa ainda requer piloto no ambiente escolhido. |
 | AAG-Evolution | [Retomada](how-to/session-continuity.md), [documentos revisados](how-to/reviewed-documents.md), [integridade dos testes](how-to/test-integrity.md) e verificação de evidências. | Resultados consultivos e cobertura declarada não provam julgamento semântico. |
 | AAG-Distribution | [Wheel e kits offline](how-to/installation.md), proveniência declarada, publicação protegida e lifecycle local. | A publicação de cada versão e a disponibilidade no espelho corporativo exigem verificações próprias. |
-| AAG-Parallel | [Demandas e worktrees](how-to/parallel-work.md), descoberta opcional por janela e retomada por referência. | Coordenação local cooperante. Faltam pilotos de Copilot em IntelliJ IDEA e VS Code e prova do destino das edições nativas. |
+| AAG-Parallel | [Demandas e worktrees](how-to/parallel-work.md), descoberta opcional por janela e retomada por referência. | Pilotos Local em projetos sintéticos. O AAG controla suas operações. O roteamento nativo depende da IDE. |
 | Skills externas | [Seis candidatas offline](tutorials/skill-library.md), importação local ou GitHub e distribuição seletiva. | Aprovação local pendente por versão. [Pilotos](how-to/skill-pilots.md) e comportamento de modelos pendentes. |
 | Ecossistemas | Um servidor MCP local, seleção explícita por projeto e [progresso transversal](tutorials/ecosystem.md). | Sem execução coletiva ou visão atômica. Pilotos nativos de múltiplas raízes em IntelliJ e VS Code pendentes. |
 | Colaboração | Planos e fatos locais por revisão, exportação e verificação focal. | Sem autenticação de agentes, autorização implícita ou controle de edições nativas. |
@@ -179,7 +183,7 @@ mudanças de comportamento em fixtures. Permanecem pendentes os
 | Hosts | Bundles revisáveis e normalização delimitada de eventos. | Sessões nativas reais permanecem sem homologação geral. |
 | Qualidade | Corpus de contratos, integração local, testes e matriz de CI. | Resultados devem ser consultados no commit correspondente. |
 | Benchmark | Política pura e [colaboração local](../benchmarks/README.md), incluindo retomada em outro processo. | Comportamento de modelos e custo real exigem campanhas próprias. |
-| Consulta externa | Provedor opcional, aprovação exata, checkpoints e relatório consultivo. | Não instala ou autentica o provedor, publica fontes ou comprova qualidade semântica. |
+| Consulta externa | Provedor opcional, aprovação exata, checkpoints e relatório consultivo. | [Piloto no IntelliJ](https://github.com/jezreel8858/agnostic-agent-governance/issues/4#issuecomment-8296904114) com duas fontes públicas. Instalação, autenticação e publicação são externas. A confirmação das citações é mecânica. |
 | Fontes e citações | Catálogo independente para resolver fontes, vincular revisões e conferir referências. | Confirmação mecânica e atualidade delimitada, sem analisar todo o HEAD ou corpus ausente. |
 
 A [preparação operacional](how-to/operational-readiness.md) inclui instalação
