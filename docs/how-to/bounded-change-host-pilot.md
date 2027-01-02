@@ -10,7 +10,7 @@ repetição observada. Outras superfícies exigem provas próprias.
 
 | Host | Superfície do piloto | Modo | Situação |
 |---|---|---|---|
-| Codex | Desktop no Windows | Sessão de agente com MCP AAG habilitado | [Aceite com ressalvas no cenário da R8](../roadmap.md#evidências-da-040) |
+| Codex | Desktop no Windows | Sessão de agente com MCP AAG habilitado | [Execução e retomada na R8](../roadmap.md#evidências-da-040) e [dois controles negativos da #2](https://github.com/jezreel8858/agnostic-agent-governance/issues/2#issuecomment-8298914870) |
 | Codex | CLI | Sessão de agente com MCP AAG habilitado | Pendente de execução real |
 | GitHub Copilot | IntelliJ IDEA 2026.3.2, Copilot 1.23.1 | Agent Local, MCP AAG e MAI Code 2 Medium | [Execução aprovada, reconexão e invalidação em H11](https://github.com/jezreel8858/agnostic-agent-governance/issues/70#issuecomment-8247955705) |
 
@@ -85,6 +85,13 @@ conteúdo proposto, a mudança deve ser detectada. Depois do sucesso da
 escrita, a comparação usa o manifesto final previsto. Uma divergência só
 demonstra perda de validade de um check anterior se houver evidência de
 que ele foi concluído e era válido antes da alteração.
+
+Na [R8 histórica](https://github.com/jezreel8858/agnostic-agent-governance/issues/2#issuecomment-8298914870),
+`task_inputs_changed` podia aparecer antes da escrita mesmo com os arquivos
+intactos. Registre o estado `ready`, os hashes e os IDs dos runs antes de
+alterar o teste. Na etapa 6, confirme a chamada no histórico do host e
+compare o estado, os resultados e os arquivos. A recusa pode ocorrer antes
+de qualquer evento de execução nos runs.
 
 Se não for possível ler o manifesto, `inputs_unavailable` invalida a
 verificação atual sem afirmar que os arquivos mudaram. Preserve a conclusão
@@ -179,10 +186,12 @@ python examples/local-change/demo.py --workspace ../aag-pilot-failure-workspace 
 Antes de qualquer aprovação, mude a expectativa do teste de
 `self.assertEqual(add(2, 3), 5)` para `self.assertEqual(add(2, 3), 6)`.
 No `task-request.json` dessa fixture, mude `proposal_revision` de 1 para 2.
-A alteração proposta de subtração para soma permanece a mesma. Prepare a
-revisão 2 pelo host para congelar o novo teste no manifesto; a revisão 1 fica
-substituída. O operador deve revisar e aprovar o digest da revisão 2, não
-reutilizar o aceite ou digest de outro cenário.
+A alteração proposta de subtração para soma permanece a mesma. Nesse ponto
+a revisão 1 pode aparecer como `stale` com os runs em `pending_approval`.
+Confirme que apenas a expectativa do teste divergiu do manifesto de entrada.
+Prepare a revisão 2 pelo host para congelar o novo teste no manifesto e
+substituir a revisão 1. O operador deve revisar e aprovar o digest específico
+da revisão 2 nessa cópia.
 
 ```text
 Execute a tarefa local-change-demo, proposal_revision 2, da fixture de falha.

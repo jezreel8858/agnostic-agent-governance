@@ -229,11 +229,14 @@ A [ADR 0006](architecture/decisions/0006-bounded-change-tasks.md) registra suas
 decisões. As evidências desta revisão devem ser consultadas no CI do
 commit correspondente.
 
-O [piloto do Codex Desktop](#evidências-da-040) registrou a execução
-governada na R8. Os ensaios com Codex CLI e Copilot JetBrains continuam
-pendentes e têm um [roteiro próprio](how-to/bounded-change-host-pilot.md).
-Registre o resultado por combinação e cenário. Preparação de bundle,
-fixture e teste de transporte não satisfazem esse aceite nativo.
+Os dois pilotos de tarefa da #2 foram concluídos. O
+[Codex Desktop na R8](https://github.com/jezreel8858/agnostic-agent-governance/issues/2#issuecomment-8298914870)
+e o [Copilot Local no IntelliJ IDEA](https://github.com/jezreel8858/agnostic-agent-governance/issues/2#issuecomment-8296527234)
+demonstraram recusa sem aprovação, execução autorizada, divergência antes
+da escrita, falha de teste sem conclusão e retomada. A
+[matriz](reference/host-compatibility.md#escopo-da-próxima-homologação)
+separa as versões e os limites de cada ensaio. O Codex CLI continua com
+[validação própria pendente](how-to/bounded-change-host-pilot.md).
 
 ## Estado da issue #4
 

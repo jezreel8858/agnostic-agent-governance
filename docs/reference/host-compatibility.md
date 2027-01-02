@@ -745,7 +745,7 @@ revisão. A aprovação da proposta ocorre pelo contexto local do operador.
 
 | Combinação da tarefa | Suporte declarado | Evidência nativa |
 |---|---|---|
-| Codex Desktop no Windows, R8 | Tarefa via MCP | [Recusa sem aprovação, execução após aprovação e retomada observadas](https://github.com/jezreel8858/agnostic-agent-governance/issues/49#issuecomment-8018230279) |
+| Codex Desktop no Windows, R8 | Tarefa via MCP | [Recusa sem aprovação, execução após aprovação e retomada](https://github.com/jezreel8858/agnostic-agent-governance/issues/49#issuecomment-8018230279). [Entrada divergente e teste falho impedindo a conclusão](https://github.com/jezreel8858/agnostic-agent-governance/issues/2#issuecomment-8298914870) |
 | Codex CLI, versão a registrar | Projeção e serviço MCP disponíveis para ensaio | Pendente |
 | Copilot 1.23.1 no IntelliJ IDEA 2026.3.2, Agent Local | Tarefa via MCP | [Execução após aprovação, reconexão, invalidação e restauração](https://github.com/jezreel8858/agnostic-agent-governance/issues/70#issuecomment-8247955705). Em outras cópias, [recusa por entrada divergente e persistência de falha](https://github.com/jezreel8858/agnostic-agent-governance/issues/70#issuecomment-8259426434) |
 | Copilot Chat 0.79.0 no VS Code 1.151.1, Agent Local | Tarefa via MCP | [Três execuções autorizadas em worktrees e duas recusas ao revisor](https://github.com/jezreel8858/agnostic-agent-governance/issues/27#issuecomment-8298130511). Cobertura parcial do roteiro de tarefa. |
@@ -758,9 +758,26 @@ intactos. Na cópia com [aprovação pessoal em H13-06](https://github.com/jezre
 a tarefa ficou pronta, sem execução. A reconexão após uma tarefa concluída
 não demonstra recuperação de uma interrupção durante a escrita.
 
-No Codex Desktop R8 ainda faltam as provas de pré-imagem divergente e
-teste falho impedindo a conclusão. Os [controles suplementares](https://github.com/jezreel8858/agnostic-agent-governance/issues/2#issuecomment-8297016161)
-exercitaram o servidor com um cliente stdio isolado.
+O [piloto de tarefa da #2](https://github.com/jezreel8858/agnostic-agent-governance/issues/2#issuecomment-8298914870)
+usou Codex Desktop 26.1218.14179.0 no Windows 10 19045, agente local
+`gpt-6.3-astra`, AAG 0.4.0 R8 (`a1eb595`), Python 3.12.4 e MCP 1.30.0.
+O operador sintético do laboratório preparou as aprovações fora do MCP.
+Em duas cópias independentes, o Desktop chamou `task_execute` uma vez por caso.
+
+- Na revisão 1, uma alteração do teste após a aprovação levou a tarefa de
+  `ready` a `stale`. Os dois runs ficaram em `ready`, sem escrita nem check.
+  A R8 já podia indicar `task_inputs_changed` antes da alteração. A prova
+  combina a chamada nativa, a transição, os eventos e os hashes dos arquivos.
+- Na outra cópia, o Desktop preparou a revisão 2 com um teste que exigia 6
+  para a soma de 2 e 3. A escrita teve sucesso, o teste saiu com código 1 e
+  a tarefa ficou em `failed`. O manifesto do check permaneceu estável.
+
+Ambas preservaram `completion: null`, verificação inválida e os mesmos runs
+na releitura em outro turno. O ensaio mede continuidade na conversa.
+Os [controles suplementares](https://github.com/jezreel8858/agnostic-agent-governance/issues/2#issuecomment-8297016161)
+usaram um cliente stdio isolado. As ressalvas do piloto mais amplo da
+[#49](https://github.com/jezreel8858/agnostic-agent-governance/issues/49#issuecomment-8018230279)
+permanecem no escopo daquela campanha.
 
 Uma homologação deve registrar a versão exata, sistema operacional, superfície,
 modo interativo ou headless, configurações efetivas e resultado por operação.
